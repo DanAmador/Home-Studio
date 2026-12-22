@@ -1,0 +1,25 @@
+{
+  "name": "homestudio",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "description": "A programmable bridge between real apps and HyperFrames: records footage by driving each app through its own tools, then composes and renders it.",
+  "packageManager": "pnpm@10.20.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @homestudio/app --filter @homestudio/ui dev",
+    "build": "pnpm --filter @homestudio/ui build",
+    "start": "pnpm build && pnpm --filter @homestudio/app start",
+    "package": "node scripts/package.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "generate": "pnpm --filter @homestudio/contract generate",
+    "test": "pnpm -r --no-bail test",
+    "test:e2e": "pnpm --filter @homestudio/ui test:e2e",
+    "typecheck": "pnpm -r --no-bail typecheck",
+    "check:ui-build": "node -e \"const fs=require('fs'),p=require('path'),d=process.argv[1]||'packages/ui/dist',bad=[],dev=['@vite/client','/src/main','jsxDEV','react-refresh'];if(dev.some(k=>fs.readFileSync(d+'/index.html','utf8').includes(k)))bad.push('index.html');for(const f of fs.readdirSync(d+'/assets'))if(f.endsWith('.js')&&dev.slice(2).some(k=>fs.readFileSync(p.join(d,'assets',f),'utf8').includes(k)))bad.push(f);if(bad.length){console.error('Not a production build: '+bad.join(', '));process.exit(1)}console.log(d+' is a production build')\"",
+    "test:real": "pnpm --filter @homestudio/engine test:cli"
+  }
+}

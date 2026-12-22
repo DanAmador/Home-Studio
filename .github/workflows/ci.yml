@@ -1,0 +1,90 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # Nightly: the tests that run the real renderer, which the per-change run leaves out.
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+jobs:
+  check:
+    # One mark per system. fail-fast off: a red Windows run must not hide Mac and Linux.
+    name: check (${{ matrix.os }})
+    if: github.event_name != 'schedule'
+    strategy:
+      fail-fast: false
+      matrix:
+        # Windows and Mac are what ships (release-candidate); Linux stays as the cheap check: a POSIX that isn't the
+        # owner's Mac, so a test leaning on macOS alone shows up here first.
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install ffmpeg
+        run: |
+          case "$RUNNER_OS" in
+            Linux) sudo apt-get update && sudo apt-get install -y ffmpeg ;;
+            macOS) brew install ffmpeg ;;
+            Windows) choco install ffmpeg -y ;;
+          esac
+      - run: pnpm install --frozen-lockfile
+      # The browser the screens are opened in (the browser adapter's install fetches it); Linux needs its system libraries too.
+      - name: Chromium's system libraries
+        if: runner.os == 'Linux'
+        run: pnpm --filter @homestudio/ui exec playwright-core install-deps chromium
+      # Each step below runs every package to the end (pnpm --no-bail) and each step runs even when the one before failed,
+      # so one run shows everything that is red.
+      - name: Type check
+        if: always()
+        run: pnpm typecheck
+      - name: Tests (logic and components)
+        if: always()
+        run: pnpm test
+      - name: Build the screens
+        if: always()
+        run: pnpm build
+      - name: The shipped screens are the production build
+        if: always()
+        run: pnpm check:ui-build
+      # The engine on a throwaway store, the built screens opened in Chromium: the six main pages and the four core paths.
+      - name: Open the screens (end to end)
+        if: always()
+        env:
+          HOMESTUDIO_E2E_DIST: packages/ui/dist
+          HOMESTUDIO_E2E_SHOTS: ${{ runner.temp }}/screens
+        run: pnpm test:e2e
+      - name: Keep the screens it saw
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-${{ matrix.os }}
+          path: ${{ runner.temp }}/screens
+          if-no-files-found: ignore
+
+  real-renderer:
+    name: real renderer (nightly)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:real

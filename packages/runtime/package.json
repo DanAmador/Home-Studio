@@ -1,0 +1,28 @@
+{
+  "name": "@homestudio/runtime",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "The cue runtime a composition carries: the camera (zooms that follow a region the shot recorded), the words and the highlights, drawn frame by frame from a paused GSAP timeline. Its camera maths is also the UI's preview, so the two can't differ.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./camera": "./src/camera.ts",
+    "./camera-track": "./src/camera-track.ts",
+    "./bundle": "./src/bundle.ts",
+    "./values": "./src/values.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "esbuild": "0.28.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.13.9",
+    "typescript": "5.9.3",
+    "vitest": "4.1.11",
+    "@homestudio/contract": "workspace:*"
+  }
+}

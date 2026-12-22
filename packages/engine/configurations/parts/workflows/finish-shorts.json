@@ -1,0 +1,81 @@
+{
+  "id": "finish-shorts",
+  "name": "Finish shorts",
+  "summary": "Turn an approved cut into a vertical short and slides.",
+  "tag": "finish",
+  "about": "A cut in, a 9:16 render and a carousel out, straight from its source: the one finishing tail every preset calls. Who said each line is already found, on the whole recording, by the workflow that calls it; the look puts the brand's captions on (left out, the cut passes through undressed); a 9:16 shape is added to its source; the shots are planned from this run's lines and the camera follows whoever talks, where two or more people talk; the clean sound and the better picture are then made. The run waits on the owner's review of the cut, on its Cuts lane; Continue approves it, renders it in 9:16 and makes its carousel from its caption groups. Given several cuts, each is finished on its own. A workflow that holds it sets its options as params named by step: `look.brand`, `format.format`, `clean-sound.clean` and `better-picture.better` (false plays the sound or picture as recorded).",
+  "inputs": {
+    "cut": "cut"
+  },
+  "nodes": [
+    {
+      "id": "look",
+      "node": "look",
+      "from": {
+        "cut": "cut"
+      }
+    },
+    {
+      "id": "format",
+      "node": "format",
+      "from": {
+        "cut": "look.cut"
+      },
+      "params": {
+        "format": "9x16"
+      }
+    },
+    {
+      "id": "plan-shots",
+      "node": "plan-shots",
+      "from": {
+        "cut": "format.cut"
+      }
+    },
+    {
+      "id": "follow-speakers",
+      "node": "follow-speakers",
+      "from": {
+        "cut": "plan-shots.cut"
+      }
+    },
+    {
+      "id": "clean-sound",
+      "node": "clean-sound",
+      "from": {
+        "cut": "follow-speakers.cut"
+      }
+    },
+    {
+      "id": "better-picture",
+      "node": "better-picture",
+      "from": {
+        "cut": "clean-sound.cut"
+      }
+    },
+    {
+      "id": "review",
+      "node": "review",
+      "from": {
+        "cut": "better-picture.cut"
+      }
+    },
+    {
+      "id": "render",
+      "node": "render",
+      "from": {
+        "approved": "review.approved"
+      },
+      "params": {
+        "format": "9x16"
+      }
+    },
+    {
+      "id": "carousel",
+      "node": "carousel",
+      "from": {
+        "approved": "review.approved"
+      }
+    }
+  ]
+}

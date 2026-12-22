@@ -1,0 +1,84 @@
+{
+  "node": {
+    "version": "22.24.0",
+    "files": {
+      "darwin-arm64": [
+        {
+          "url": "https://nodejs.org/dist/v22.24.0/node-v22.24.0-darwin-arm64.tar.gz",
+          "sha256": "3c50870c74752340f1413be9b5005f1b1d71dbbe8e1a890a9425568614a75b5b",
+          "take": {
+            "bin/node": "runtime/node",
+            "node-v22.24.0-darwin-arm64/LICENSE": "runtime/LICENSE.txt"
+          }
+        }
+      ],
+      "win32-x64": [
+        {
+          "url": "https://nodejs.org/dist/v22.24.0/node-v22.24.0-win-x64.zip",
+          "sha256": "4263b6f719b291ceec663d4416100e745429f3981e76eb97d362409e635e3366",
+          "take": {
+            "node-v22.24.0-win-x64/node.exe": "runtime/node.exe",
+            "node-v22.24.0-win-x64/LICENSE": "runtime/LICENSE.txt"
+          }
+        }
+      ]
+    }
+  },
+  "ffmpeg": {
+    "version": "8.1.2",
+    "files": {
+      "darwin-arm64": [
+        {
+          "url": "https://ffmpeg.martin-riedl.de/download/macos/arm64/1783011502_8.1.2/ffmpeg.zip",
+          "sha256": "ef1aa60006c7b77ce170c1608c08d8e4ba1c30c5746f2ac986ded932d0ac2c3c",
+          "take": {
+            "ffmpeg": "vendor/ffmpeg/darwin-arm64/ffmpeg"
+          }
+        },
+        {
+          "url": "https://ffmpeg.martin-riedl.de/download/macos/arm64/1783011502_8.1.2/ffprobe.zip",
+          "sha256": "c39787f4af7a3932502d2d48db6f6feaaa836b48a73ef78c32cc3285df61dfaf",
+          "take": {
+            "ffprobe": "vendor/ffmpeg/darwin-arm64/ffprobe"
+          }
+        }
+      ],
+      "win32-x64": [
+        {
+          "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-08-31-13-27/ffmpeg-n8.1.2-50-g1a748fe2cd-win64-gpl-shared-8.1.zip",
+          "sha256": "0a41f31caff48e3035b48f09f5d840bd8d1863008240fc43e457f15e589cf5b3",
+          "take": {
+            "bin/ffmpeg.exe": "vendor/ffmpeg/win32-x64/ffmpeg.exe",
+            "bin/ffprobe.exe": "vendor/ffmpeg/win32-x64/ffprobe.exe",
+            "bin/avcodec-62.dll": "vendor/ffmpeg/win32-x64/avcodec-62.dll",
+            "bin/avdevice-62.dll": "vendor/ffmpeg/win32-x64/avdevice-62.dll",
+            "bin/avfilter-11.dll": "vendor/ffmpeg/win32-x64/avfilter-11.dll",
+            "bin/avformat-62.dll": "vendor/ffmpeg/win32-x64/avformat-62.dll",
+            "bin/avutil-60.dll": "vendor/ffmpeg/win32-x64/avutil-60.dll",
+            "bin/swresample-6.dll": "vendor/ffmpeg/win32-x64/swresample-6.dll",
+            "bin/swscale-9.dll": "vendor/ffmpeg/win32-x64/swscale-9.dll"
+          }
+        }
+      ]
+    }
+  },
+  "chrome": {
+    "version": "152.0.7977.30",
+    "files": {
+      "darwin-arm64": [
+        {
+          "url": "https://storage.googleapis.com/chrome-for-testing-public/152.0.7977.30/mac-arm64/chrome-headless-shell-mac-arm64.zip",
+          "sha256": "1db16c16e72bedfa747ed01c207a3fe8ee7370c35f2094279eb8878c996e8c79",
+          "into": "vendor/chrome/chrome-headless-shell/mac_arm-152.0.7977.30"
+        }
+      ],
+      "win32-x64": [
+        {
+          "url": "https://storage.googleapis.com/chrome-for-testing-public/152.0.7977.30/win64/chrome-headless-shell-win64.zip",
+          "sha256": "5d7df999a6e4a65a1b16b25b61064f7337b8aa8ee2ed1b4e07bfdd24f6e4275e",
+          "into": "vendor/chrome/chrome-headless-shell/win64-152.0.7977.30"
+        }
+      ]
+    }
+  }
+}

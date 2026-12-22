@@ -1,0 +1,155 @@
+{
+  "id": "comedian-set",
+  "name": "Comedian set",
+  "summary": "Find the best bits of a stand-up set and finish each as a short.",
+  "tag": "find-moments",
+  "about": "A stand-up set in, a 9:16 short and a carousel out for each of its best bits. The set is prepped (words, laughs, bits, and who performs each bit; the Stand-up set recipe, installed from its preset when the store hasn't it); Pick units picks up to 4 bits of 15 to 90 seconds for each performer, the host left out, from the top half of that performer's laugh scores, each one whole joke named by its premise, punchline and tags and ended a breath after its laugh; Check reads alone reads each short alone and moves its start back to what it refers to and never says, or drops it. Each is marked as a cut, a range of its source named for its performer and bit (nothing is copied), started at the hook, and finished by Finish shorts: a 9:16 shape on the source, the owner's review of the cut, then its render and carousel, straight from the source. Given a stacked composition too (`composition`, from Sync takes) the cuts are ranges of that stack; else of the recording, wrapped whole into one composition once. A run again replaces the cuts its earlier runs marked that no one touched and keeps the rest: no copies. For more shorts of a solo set, raise `per_group` for the run (`overrides.pick.per_group`). Left open, `cast` (the bill, \"host: Nathan; comedians: Juni, Kira, Rocco, Ben\") is asked at Run, so the prep spells each performer as the poster does; a run may leave it out.",
+  "inputs": {
+    "recording": "recording",
+    "composition": "composition",
+    "cast": "text"
+  },
+  "nodes": [
+    {
+      "id": "prep",
+      "node": "prep",
+      "from": {
+        "cast": "cast"
+      },
+      "params": {
+        "recipe": "standup-set"
+      }
+    },
+    {
+      "id": "pick",
+      "node": "pick-units",
+      "from": {
+        "tracks": "prep.tracks",
+        "segments": "prep.bits"
+      },
+      "params": {
+        "score": "bits-scored",
+        "curve": {
+          "handle": "laughs",
+          "mark": "laugh",
+          "query": {
+            "op": "mergeGaps",
+            "seconds": 0.5,
+            "of": {
+              "op": "above",
+              "on": 0.3,
+              "off": 0.2,
+              "of": {
+                "op": "max",
+                "of": [
+                  {
+                    "op": "channel",
+                    "track": "audio-events",
+                    "label": "laughter"
+                  },
+                  {
+                    "op": "channel",
+                    "track": "audio-events",
+                    "label": "giggling"
+                  },
+                  {
+                    "op": "channel",
+                    "track": "audio-events",
+                    "label": "snicker"
+                  },
+                  {
+                    "op": "channel",
+                    "track": "audio-events",
+                    "label": "belly_laugh"
+                  },
+                  {
+                    "op": "channel",
+                    "track": "audio-events",
+                    "label": "chuckle_chortle"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "marks": [
+          {
+            "name": "premise",
+            "says": "the first word of the first line the joke needs: where its topic is set up AND where every person or thing its later lines refer to is introduced (\"my girlfriend\", \"my dad\", a name), even when that is before the bit's start (up to 60 seconds before it). A viewer who starts there knows who \"she\", \"he\", \"they\", \"it\" and \"that\" are."
+          },
+          {
+            "name": "punchline",
+            "says": "the first word of the line that gets the joke's laugh, inside the bit."
+          },
+          {
+            "name": "tag",
+            "says": "the first word of each later line that adds to the same joke and gets its own laugh, if any.",
+            "many": true
+          }
+        ],
+        "group_by": "performer",
+        "skip": [
+          "host"
+        ],
+        "per_group": 4,
+        "min_s": 15,
+        "max_s": 90,
+        "tail_s": 3,
+        "prompt": "You pick shorts from a stand-up set. Lines (each marked with the laugh after it; each word is written id:word, and a premise, punchline or tag is one of those ids):\n{lines}\nBits (id, title, start, end, stands alone, laugh score z{group_column}):\n{units}\nPick up to {count} bits{each} for 9:16 shorts, laugh score in the top half of {scope}. Each short is one whole joke of its bit, named by word ids:\n{marks}\nThe short runs from the premise's sentence to the laugh after the punchline (or the last tag) and a breath after it. Aim for {min_s} to {max_s} seconds; a whole joke may run up to {cap_s} seconds, and one that can't be told whole within that is not picked. Never start after the premise to make a short shorter.{long}\nSkip a bit whose joke needs an earlier bit the viewer has not seen.\nRank by how complete and funny the joke is on its own; use the laugh score as a floor and tie-break, not the judge.\nAnswer JSON only: {answer}, best first.\n{instructions}"
+      }
+    },
+    {
+      "id": "who-said",
+      "node": "who-said",
+      "from": {
+        "composition": "composition",
+        "tracks": "prep.tracks"
+      }
+    },
+    {
+      "id": "on-screen",
+      "node": "check-on-screen",
+      "from": {
+        "composition": "who-said.composition",
+        "tracks": "who-said.tracks"
+      }
+    },
+    {
+      "id": "check",
+      "node": "check-reads-alone",
+      "from": {
+        "units": "pick.units",
+        "tracks": "on-screen.tracks",
+        "dropped": "pick.dropped"
+      },
+      "params": {
+        "prompt": "Each unit below is a stand-up joke cut from a set, as a viewer who starts watching it sees it. For each one read ONLY its own words (\"Words\") and list each word or phrase a viewer needs to get the joke that refers to someone or something the short never makes clear: a pronoun (she, he, they, it, that, this), \"the thing\", a name or place said as if known, a callback to something said before. Not missing: what the short makes clear before or soon after (\"she always makes me cook\", then \"my wife\"), what any stranger knows (\"Germans\", \"the bar\"), and a word that is plainly a mis-transcription. Then say whether its punchline is fully set up by the short alone.\nFor each missing reference, find in \"Before\" (what was said just before the short, each word written id:word) the word where it is introduced, and give that word's id, or null when it isn't there.\n{units}\nAnswer JSON only: {\"units\": [{\"unit\": id, \"missing\": [{\"words\": \"she\", \"needs\": \"who she is\", \"introduced\": wordId or null}], \"setUp\": true or false}]}"
+      }
+    },
+    {
+      "id": "cut",
+      "node": "cut-bits",
+      "from": {
+        "bit": "check.units",
+        "composition": "composition"
+      }
+    },
+    {
+      "id": "hook",
+      "node": "hook-trim",
+      "from": {
+        "cut": "cut.cut"
+      }
+    },
+    {
+      "id": "finish",
+      "node": "workflow",
+      "params": {
+        "workflow": "finish-shorts"
+      },
+      "from": {
+        "cut": "hook.cut"
+      }
+    }
+  ]
+}

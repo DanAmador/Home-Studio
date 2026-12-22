@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "video": "turntable",
+  "about": "Turns the model, zooms in, and scrolls the list.",
+  "viewport": { "width": 1280, "height": 720 },
+  "events": [
+    { "type": "view", "t": 200, "view": { "angle": 0, "zoom": 1 } },
+    { "type": "clip", "t": 0, "name": "turn" },
+    { "type": "down", "t": 1000, "x": 350, "y": 350, "button": "left", "target": { "kind": "stage", "args": {}, "box": [100, 100, 500, 500], "at": [0.5, 0.5] } },
+    { "type": "move", "t": 1100, "x": 380, "y": 350 },
+    { "type": "view", "t": 1100, "view": { "angle": 10, "zoom": 1 } },
+    { "type": "view", "t": 1200, "view": { "angle": 20, "zoom": 1 } },
+    { "type": "move", "t": 1300, "x": 420, "y": 350 },
+    { "type": "view", "t": 1300, "view": { "angle": 30, "zoom": 1 } },
+    { "type": "view", "t": 1400, "view": { "angle": 40, "zoom": 1 } },
+    { "type": "view", "t": 1500, "view": { "angle": 50, "zoom": 1 } },
+    { "type": "up", "t": 1600, "x": 450, "y": 350 },
+    { "type": "wheel", "t": 2500, "x": 350, "y": 350, "dy": -100, "target": { "kind": "stage", "args": {}, "box": [100, 100, 500, 500], "at": [0.5, 0.5] } },
+    { "type": "view", "t": 2510, "view": { "angle": 50, "zoom": 1.5 } },
+    { "type": "wheel", "t": 3500, "x": 950, "y": 300, "dy": 300, "target": { "kind": "list", "args": {}, "box": [800, 100, 300, 400], "at": [0.5, 0.5] } },
+    { "type": "stop", "t": 4500, "title": "Turn and zoom" }
+  ]
+}

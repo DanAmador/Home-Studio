@@ -1,0 +1,13 @@
+{
+  "id": "game",
+  "name": "Game",
+  "look": "studio",
+  "projectKinds": ["game", "recording"],
+  "forbiddenWords": ["stand-up", "comedian", "comedy", "laugh", "laughs", "joke", "punchline", "crowd work", "gig-to-shorts", "acme", "hubspot", "sample-tutorial", "sample-show"],
+  "parts": {
+    "workflows": ["publish-approved-cuts"],
+    "steps": ["film", "plan-shots", "composition", "row-of-takes", "format", "look", "render", "review", "publish-youtube", "workflow", "wrap", "stack", "compile", "promote"],
+    "presets": "all",
+    "producers": ["unity", "browser", "command"]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "id": "speakers-and-people",
+  "name": "Speakers and people",
+  "about": "A camera of a stacked take, prepped for who speaks when and who stands where, so its camera can follow whoever talks: the words its own sound hears (which the speakers are read against), the speakers, and the people in its picture. No sections: the take's reference recording has the moments.",
+  "steps": [
+    { "id": "probe", "capability": "probe" },
+    { "id": "audio", "capability": "audio" },
+    { "id": "words", "capability": "words" },
+    { "id": "speakers", "capability": "speakers" },
+    { "id": "people", "capability": "people" }
+  ]
+}

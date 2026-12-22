@@ -1,0 +1,55 @@
+{
+  "questions": [
+    {
+      "id": "recording",
+      "step": "prep",
+      "label": "Recording",
+      "example": "the whole show or set",
+      "help": "A library recording, `<folder>/<file>`.",
+      "kind": "recording",
+      "required": true
+    },
+    {
+      "id": "cast",
+      "step": "prep",
+      "label": "Who is on stage",
+      "example": "Ana, Ben, Carla",
+      "help": "Who is in the recording, by role, as \"moderator: Ana; speakers: Ben, Cleo\": the recipe's `bits` step spells each name as it says. Left open, it is asked at Run; a run may leave it out.",
+      "kind": "text",
+      "required": true
+    },
+    {
+      "id": "composition",
+      "step": "who-said",
+      "label": "Show to cut from",
+      "example": "leave empty to use the recording",
+      "help": "Optional. Left empty, the recording is the show, and a show made from it before is used again.",
+      "kind": "composition",
+      "required": false
+    }
+  ],
+  "presets": [
+    {
+      "id": "stand-up",
+      "name": "Stand-up",
+      "summary": "A stand-up set: each performer's best jokes, whole.",
+      "answers": {},
+      "by": "built-in"
+    },
+    {
+      "id": "every-moment",
+      "name": "Every moment",
+      "summary": "Every moment found, none picked, the camera following whoever speaks.",
+      "answers": {},
+      "by": "built-in"
+    },
+    {
+      "id": "comedy-show",
+      "name": "Comedy show",
+      "summary": "A live comedy show: every joke, checked and finished with captions.",
+      "answers": {},
+      "by": "built-in"
+    }
+  ],
+  "preset": "stand-up"
+}

@@ -1,0 +1,5 @@
+{
+  "name": "cjs-producer",
+  "private": true,
+  "description": "A producer rooted like a monorepo: no \"type\", so its .ts loads as CommonJS; recipes reach its own libs through tsconfig paths, and a lib re-exports with an extensionless `export *`."
+}

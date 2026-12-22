@@ -1,0 +1,51 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Steps</title>
+    <style>
+      body { margin: 0; font: 16px sans-serif; background: #eef1f4; }
+      #note { position: absolute; left: 80px; top: 90px; width: 200px; height: 30px; box-sizing: border-box; }
+      .step { position: absolute; left: 900px; width: 300px; height: 40px; background: #fff; }
+      .step.active { background: #9cf; }
+      #play { position: absolute; left: 616px; top: 626px; width: 28px; height: 28px; padding: 0; }
+      #pad { position: absolute; left: 800px; top: 400px; width: 400px; height: 200px; background: #ddd; }
+    </style>
+  </head>
+  <body>
+    <input id="note" aria-label="Note" />
+    <div id="steps"></div>
+    <button id="play" aria-label="Play">▶</button>
+    <div id="pad"></div>
+    <div id="status"></div>
+    <script>
+      const steps = document.getElementById("steps");
+      const names = ["Kick", "Snare", "Hi-hat", "Clap"];
+      for (let n = 1; n <= 4; n++) {
+        const row = Object.assign(document.createElement("div"), { className: "step", textContent: names[n - 1] });
+        row.dataset.step = String(n);
+        row.style.top = 100 + (n - 1) * 50 + "px";
+        row.addEventListener("click", () => {
+          for (const r of steps.children) r.classList.toggle("active", r === row);
+        });
+        steps.appendChild(row);
+      }
+      document.getElementById("play").addEventListener("click", () => {
+        document.getElementById("status").textContent = "playing step " + (document.querySelector(".step.active")?.dataset.step ?? "none");
+      });
+      const pad = document.getElementById("pad");
+      let dragging = false;
+      pad.addEventListener("pointerdown", (e) => ((dragging = true), (pad.dataset.from = Math.round(e.clientX) + "," + Math.round(e.clientY))));
+      window.addEventListener("pointerup", (e) => dragging && ((dragging = false), (pad.dataset.to = Math.round(e.clientX) + "," + Math.round(e.clientY))));
+      // What an app's command looks like from outside: it picks a step a moment later, on page time, and says when it's busy.
+      window.pick = (n) => {
+        window.picking = true;
+        setTimeout(() => {
+          steps.children[n - 1].click();
+          window.picking = false;
+        }, 200);
+      };
+      document.body.setAttribute("data-ready", "yes");
+    </script>
+  </body>
+</html>

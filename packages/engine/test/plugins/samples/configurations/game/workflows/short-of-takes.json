@@ -1,0 +1,20 @@
+{
+  "id": "short-of-takes",
+  "name": "Short of takes",
+  "summary": "Takes in a row as a 9:16 short: your yes, then a private YouTube video.",
+  "tag": "publish",
+  "about": "A list of takes, a title and a description in; a private video on the owner's YouTube channel out. Row of takes puts the takes in a row, one scene each in the order given, in a new composition copied from the template composition `short-template` (9:16, with a label cue reading the scene variable `label` — created plain if the store has none yet, never overwritten once one exists), its title and about the ones given. Format makes sure it has 9:16. The run then waits on the owner's Review. Continue renders it in 9:16 at delivery quality, 1080 by 1920 and never above, and sends that render to YouTube private, under the title and description given, unless the publish step says otherwise. The render is in Exports: the file to put on TikTok by hand. A run waiting on Review still waits after a restart. YouTube must be connected first (Destinations).",
+  "inputs": { "shots": "shots", "title": "text", "description": "text" },
+  "form": {
+    "shots": { "label": "Takes", "help": "The takes, in the order they play." },
+    "title": { "label": "Title", "example": "Three builds, one range", "help": "The video's title on YouTube." },
+    "description": { "label": "Description", "help": "The video's description on YouTube." }
+  },
+  "nodes": [
+    { "id": "row", "node": "row-of-takes", "from": { "shots": "shots", "title": "title", "description": "description" }, "params": { "template": "short-template" } },
+    { "id": "format", "node": "format", "from": { "composition": "row.composition" }, "params": { "format": "9x16" } },
+    { "id": "review", "node": "review", "from": { "composition": "format.composition" } },
+    { "id": "render", "node": "render", "from": { "approved": "review.approved" }, "params": { "format": "9x16", "quality": "delivery", "full": false } },
+    { "id": "publish", "node": "publish-youtube", "from": { "approved": "review.approved", "render": "render.render" }, "params": { "privacy": "private" } }
+  ]
+}

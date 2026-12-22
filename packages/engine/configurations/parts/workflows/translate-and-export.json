@@ -1,0 +1,13 @@
+{
+  "id": "translate-and-export",
+  "name": "Translate and export",
+  "summary": "Add a language to a composition and export every language.",
+  "tag": "publish",
+  "about": "A composition in, its words in one more language and a render in each language out. Translate adds the language when the composition doesn't speak it yet, and Claude drafts every line that has no words in it, from the composition's own language, keeping names and product terms; each line it wrote is listed on its step and in the composition's history as the run's. The run then waits on the owner's Review: check the lines in the studio's Languages list first. Continue renders every format in every language the composition speaks. Left open, `language` (a BCP 47 tag: es, de, pt-br) is asked at Run, and a run must say it.",
+  "inputs": { "composition": "composition", "language": "text" },
+  "nodes": [
+    { "id": "translate", "node": "translate", "from": { "composition": "composition", "language": "language" } },
+    { "id": "review", "node": "review", "from": { "composition": "translate.composition" } },
+    { "id": "render", "node": "render", "from": { "approved": "review.approved" } }
+  ]
+}

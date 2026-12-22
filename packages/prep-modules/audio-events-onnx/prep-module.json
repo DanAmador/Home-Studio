@@ -1,0 +1,127 @@
+{
+  "id": "audio-events.onnx",
+  "version": "1.0.0",
+  "name": "CED-mini by onnxruntime",
+  "about": "What a recording sounds like, a curve per label, on any machine: CED-mini (an AudioSet sound tagger, Apache-2.0 weights, an 11 MB ONNX file fetched once into the store's models folder) hears each 2 s window every 0.5 s (Apple's step) of the 16 kHz sound through onnxruntime-node and writes the same curve (a frame a window, the labels as 0...255), so the laughs query reads it unchanged. It runs on the GPU where there is one, in this order: DirectML on Windows, CoreML on a Mac, CUDA on Linux, then the CPU; the step's note says which one ran. Its scores are scaled by a gain to sit on Apple's scale, and its laughs run about half a second wider each side than Apple's.",
+  "capability": "audio-events",
+  "priority": 40,
+  "takes": [
+    {
+      "name": "audio",
+      "kind": "artifact",
+      "format": "pcm-16k-mono"
+    }
+  ],
+  "makes": [
+    {
+      "name": "audio-events",
+      "kind": "curve",
+      "ext": "u8",
+      "labels": [
+        "laughter",
+        "giggling",
+        "snicker",
+        "belly_laugh",
+        "chuckle_chortle",
+        "applause",
+        "cheering",
+        "clapping",
+        "crowd",
+        "speech",
+        "music"
+      ]
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "labels": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "minItems": 1,
+        "uniqueItems": true,
+        "default": [
+          "laughter",
+          "giggling",
+          "snicker",
+          "belly_laugh",
+          "chuckle_chortle",
+          "applause",
+          "cheering",
+          "clapping",
+          "crowd",
+          "speech",
+          "music"
+        ],
+        "description": "The names of the curve's channels, in this order: laughter, giggling, snicker, belly_laugh, chuckle_chortle, applause, cheering, clapping, crowd, speech, music (the same names Apple's classifier has, each the AudioSet class of that name)."
+      },
+      "windowSeconds": {
+        "type": "number",
+        "minimum": 0.1,
+        "default": 2,
+        "description": "How much sound the model hears at once. 2 s, not Apple's 1 s: CED-mini is a clip tagger trained on 10 s, and on a second of a crowd's laugh it scores low (measured on the three real sets, 1 s windows found 6 to 53 % of Apple's laughs at any bar; 2 s found 80 to 90 %)."
+      },
+      "overlap": {
+        "type": "number",
+        "minimum": 0,
+        "exclusiveMaximum": 1,
+        "default": 0.75,
+        "description": "How much of a window the next one hears again: windows start every windowSeconds × (1 − overlap), 0.5 s by default, Apple's step."
+      },
+      "hop": {
+        "type": "number",
+        "minimum": 0.005,
+        "description": "A frame length in seconds of your own, to hold the windows onto (each frame takes the window centred nearest it). Left out, the curve has the windows' own hop, windowSeconds × (1 − overlap)."
+      },
+      "providers": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "dml",
+            "coreml",
+            "cuda",
+            "cpu"
+          ]
+        },
+        "description": "onnxruntime's providers, the first that makes a session and runs wins. Left out: dml then cpu on Windows, coreml then cpu on a Mac, cuda then cpu on Linux."
+      },
+      "batch": {
+        "type": "integer",
+        "minimum": 1,
+        "default": 32,
+        "description": "How many windows go through the model in one run."
+      },
+      "model": {
+        "type": "string",
+        "format": "path",
+        "default": "",
+        "description": "A CED ONNX file (input waveform, output the 527 AudioSet logits) to use instead of the one in the store's models folder."
+      },
+      "gain": {
+        "type": "number",
+        "exclusiveMinimum": 0,
+        "default": 3,
+        "description": "The model's 0...1 scores times this, cut at 1, so the laughs query's bars (on 0.6, off 0.35), set on Apple's scale, find what Apple's finds: CED's laugh scores run about a third of Apple's. 3 is from the three real sets, where it found 80 to 91 % of Apple's laughs. 1 writes the model's own scores."
+      }
+    },
+    "additionalProperties": false
+  },
+  "requires": {
+    "binaries": [
+      "node"
+    ]
+  },
+  "run": {
+    "command": [
+      "node",
+      "run.mjs"
+    ]
+  },
+  "timeout": {
+    "base": 300,
+    "perMinute": 10
+  }
+}

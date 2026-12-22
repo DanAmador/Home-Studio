@@ -1,0 +1,40 @@
+{
+  "id": "audio-events.soundanalysis",
+  "version": "1.2.0",
+  "name": "Apple SoundAnalysis",
+  "about": "What a recording sounds like, a curve per label: how sure Apple's built-in sound classifier (SoundAnalysis, 300 sound classes, on this Mac with no download) is of each label in every window of the recording. The curve (a frame a window of the classifier, 0.5 s) is read at a bar to find the moments, so the labels are data in the params.",
+  "capability": "audio-events",
+  "priority": 50,
+  "takes": [{ "name": "recording", "kind": "recording", "media": ["video", "audio"], "sound": true }],
+  "makes": [
+    {
+      "name": "audio-events",
+      "kind": "curve",
+      "ext": "u8",
+      "labels": ["laughter", "giggling", "snicker", "belly_laugh", "chuckle_chortle", "applause", "cheering", "clapping", "crowd", "speech", "music"]
+    }
+  ],
+  "params": {
+    "type": "object",
+    "properties": {
+      "labels": {
+        "type": "array",
+        "items": { "type": "string" },
+        "minItems": 1,
+        "uniqueItems": true,
+        "default": ["laughter", "giggling", "snicker", "belly_laugh", "chuckle_chortle", "applause", "cheering", "clapping", "crowd", "speech", "music"],
+        "description": "The classifier's own names, one curve channel each, in this order. The built analyzer prints them all: `audio-events list`."
+      },
+      "windowSeconds": { "type": "number", "minimum": 0.1, "default": 1, "description": "How much sound the classifier hears at once (the model takes 1 s, or what its constraint lists)." },
+      "overlap": { "type": "number", "minimum": 0, "exclusiveMaximum": 1, "default": 0.5, "description": "How much of a window the next one hears again: windows start every windowSeconds × (1 − overlap)." },
+      "hop": { "type": "number", "minimum": 0.005, "description": "A frame length in seconds of your own, to hold the classifier's windows onto (each frame takes the window centred nearest it). Left out, the curve has the classifier's own hop, windowSeconds × (1 − overlap), a frame a window (0.5 s by default), and says it in its index head." }
+    },
+    "additionalProperties": false
+  },
+  "requires": { "os": ["darwin"], "binaries": ["swift", "node"] },
+  "run": {
+    "command": ["node", "run.mjs"],
+    "setup": ["sh", "build.sh"]
+  },
+  "timeout": { "base": 300, "perMinute": 20 }
+}

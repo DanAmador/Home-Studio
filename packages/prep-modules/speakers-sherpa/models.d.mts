@@ -1,0 +1,12 @@
+export const SEGMENTATION_FILE: string;
+export const EMBEDDING_FILE: string;
+export const SEGMENTATION_URL: string;
+export const SEGMENTATION_BYTES: number;
+export const SEGMENTATION_SHA256: string;
+export const SEGMENTATION_ONNX_BYTES: number;
+export const SEGMENTATION_ONNX_SHA256: string;
+export const EMBEDDING_URL: string;
+export const EMBEDDING_BYTES: number;
+export const EMBEDDING_SHA256: string;
+export function tarOnPath(): string;
+export function speakerModels(models: string, which?: ("segmentation" | "embedding")[]): Promise<{ segmentation: string; embedding: string }>;

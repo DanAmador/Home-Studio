@@ -1,0 +1,27 @@
+{
+  "id": "people.bytetrack",
+  "version": "1.2.0",
+  "name": "ByteTrack",
+  "about": "Who is on stage and where, from the boxes a detector found: the boxes are followed from one sample to the next (matched on how much they overlap where the person was going and how far apart they are, the sure ones first), a second pass holds people who stay in their place (a camera that doesn't move, people in a row) as one each however long they were missed, a third joins a person who left and came back, the audience's boxes are left out, and the people are named P1, P2, ... by how long they are on screen. Written as the regions track the framer reads, a row for every sample.",
+  "capability": "people",
+  "priority": 50,
+  "takes": [{ "name": "detections", "kind": "artifact", "format": "detections" }],
+  "makes": [{ "name": "regions", "kind": "regions" }],
+  "params": {
+    "type": "object",
+    "properties": {
+      "stage": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.65, "description": "Boxes whose top (the head) is lower than this share of the picture's height are the audience's heads, not the stage's, and are left out; a tall box on a vertical picture is the stage's while its head is above the line. 1 keeps every box." },
+      "minConfidence": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.1, "description": "A box the detector is less sure of than this is not looked at." },
+      "highConfidence": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.5, "description": "Boxes at or above this take tracks first and can start one; the ones between it and minConfidence only keep a track going." },
+      "minSeconds": { "type": "number", "minimum": 0, "default": 1, "description": "A person on screen for less than this, in all, is left out." },
+      "lostSeconds": { "type": "number", "minimum": 0, "default": 1, "description": "A track no box is found for in this long is finished." },
+      "rejoinSeconds": { "type": "number", "minimum": 0, "default": 10, "description": "A person who leaves and comes back within this long, near where they left and as big, stays the same P. 0 turns this pass off." },
+      "fillSeconds": { "type": "number", "minimum": 0, "default": 1, "description": "A person missed for at most this long between two boxes gets boxes in between, so a sample the detector missed is not a gap." },
+      "sameSpot": { "type": "number", "minimum": 0, "default": 0.5, "description": "People whose boxes usually stand at most this many box widths apart, and are as wide, are one person who stays in their place, however long they were missed; a box well out of a settled person's place goes to the neighbour whose place it is in. 0 turns it off." }
+    },
+    "additionalProperties": false
+  },
+  "requires": { "binaries": ["node"] },
+  "run": { "command": ["node", "--experimental-strip-types", "run.ts"] },
+  "timeout": { "base": 60, "perMinute": 5 }
+}

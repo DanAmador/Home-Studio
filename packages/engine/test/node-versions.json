@@ -1,0 +1,162 @@
+{
+  "clips": {
+    "version": "1.0.0",
+    "source": "efdc7365a19b893b"
+  },
+  "wrap": {
+    "version": "1.1.0",
+    "source": "3bc54209f2298648"
+  },
+  "prep": {
+    "version": "1.5.0",
+    "source": "9e51985593995926"
+  },
+  "sync": {
+    "version": "2.2.0",
+    "source": "758d539066517337"
+  },
+  "stack": {
+    "version": "1.3.0",
+    "source": "8ea30c14e4e9a44e"
+  },
+  "reference-recording": {
+    "version": "1.0.0",
+    "source": "4a04c289d93583f5"
+  },
+  "pick-units": {
+    "version": "2.0.0",
+    "source": "a6ea2c023f4c123e"
+  },
+  "check-reads-alone": {
+    "version": "1.5.0",
+    "source": "d7e62fc53646cefc"
+  },
+  "check-joke": {
+    "version": "1.2.0",
+    "source": "c72e96f9af1b3875"
+  },
+  "more-clips": {
+    "version": "1.4.0",
+    "source": "82fd321c469ba007"
+  },
+  "check-words": {
+    "version": "1.5.1",
+    "source": "13f465fd2f7ea4cc"
+  },
+  "check-on-screen": {
+    "version": "1.4.0",
+    "source": "c9ecba81a3958d66"
+  },
+  "name-speakers": {
+    "version": "1.0.0",
+    "source": "b245cd0a3d73aacc"
+  },
+  "cuts-from-lines": {
+    "version": "1.0.0",
+    "source": "cf4ce441ecf81ba6"
+  },
+  "mark-cuts": {
+    "version": "2.3.0",
+    "source": "de5b9d02c95b39f8"
+  },
+  "promote": {
+    "version": "1.0.0",
+    "source": "64ef4e27ea6df43e"
+  },
+  "compile": {
+    "version": "1.0.0",
+    "source": "102257f113ea1e28"
+  },
+  "hook-trim": {
+    "version": "2.1.0",
+    "source": "4f74964a61cf141b"
+  },
+  "look": {
+    "version": "1.4.0",
+    "source": "819964262ed640a6"
+  },
+  "format": {
+    "version": "1.1.0",
+    "source": "b1d0e22630a88f12"
+  },
+  "caption-lines": {
+    "version": "1.0.0",
+    "source": "e7d32b6bf1f54a65"
+  },
+  "clean-sound": {
+    "version": "1.0.0",
+    "source": "35c4d7626fe4e95c"
+  },
+  "better-picture": {
+    "version": "1.0.0",
+    "source": "6e87192f222e564a"
+  },
+  "words": {
+    "version": "1.1.0",
+    "source": "b2438ef80061a6c6"
+  },
+  "who-said": {
+    "version": "1.2.0",
+    "source": "64a1f31137984c34"
+  },
+  "plan-shots": {
+    "version": "1.1.0",
+    "source": "b51a5c70c80f78d5"
+  },
+  "follow-speakers": {
+    "version": "1.8.0",
+    "source": "393d53608d618680"
+  },
+  "translate": {
+    "version": "1.0.1",
+    "source": "a282ce433459c4fa"
+  },
+  "review": {
+    "version": "1.2.0",
+    "source": "5f71087818caf88d"
+  },
+  "review-sync": {
+    "version": "1.0.0",
+    "source": "e97b1cd52e2b02c3"
+  },
+  "render": {
+    "version": "1.4.0",
+    "source": "588791bf9986ec3f"
+  },
+  "carousel": {
+    "version": "1.4.0",
+    "source": "46d1cf19764f6892"
+  },
+  "publish-youtube": {
+    "version": "1.1.0",
+    "source": "02a768c3e41c5f48"
+  },
+  "film": {
+    "version": "1.0.0",
+    "source": "ff9310f8911fe615"
+  },
+  "workflow": {
+    "version": "1.1.0",
+    "source": "a058c97432650b65"
+  },
+  "cut-bits": {
+    "version": "2.3.0",
+    "source": "5afa96ca1b01bde3"
+  },
+  "cameras": {
+    "version": "1.0.0",
+    "source": "0f694395fbbb9171"
+  },
+  "prepped": {
+    "version": "1.0.0",
+    "source": "a861ec2e9fc21606"
+  },
+  "composition": {
+    "version": "1.0.0",
+    "source": "5cfdb92cf909bb53"
+  },
+  "row-of-takes": {
+    "version": "1.3.0",
+    "source": "2668192e8f9a58c0"
+  }
+}

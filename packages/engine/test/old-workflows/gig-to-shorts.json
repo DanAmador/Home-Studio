@@ -1,0 +1,13 @@
+{
+  "id": "gig-to-shorts",
+  "name": "Gig → shorts",
+  "summary": "Line up a gig's cameras, then find each comedian's best bits and finish them as shorts.",
+  "tag": "find-moments",
+  "about": "A gig's clips in, shorts out, take by take: Sync takes stacks each room recorder's cameras and lapels; for each take, Reference recording names that recorder's recording, and Comedian set preps it, picks up to 4 bits per comedian (the host left out), reads each alone and marks each as a cut, a range of the take's stack (nothing copied); Finish shorts then adds a 9:16 shape to the stack, waits on the owner's review of each cut on the stack's Cuts lane, and renders the approved ones and their carousels straight from the stack. A run again replaces the cuts its earlier runs marked that no one touched, and keeps the rest. The gig's `cast` (\"host: Nathan; comedians: Juni, Kira, Rocco, Ben\"), when the run gives one, goes to every take's prep.",
+  "inputs": { "clips": "recording", "cast": "text" },
+  "nodes": [
+    { "id": "sync", "node": "workflow", "params": { "workflow": "sync-takes" }, "from": { "clips": "clips" } },
+    { "id": "reference", "node": "reference-recording", "from": { "composition": "sync.composition" } },
+    { "id": "set", "node": "workflow", "params": { "workflow": "comedian-set" }, "from": { "recording": "reference.recording", "composition": "sync.composition", "cast": "cast" } }
+  ]
+}

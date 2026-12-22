@@ -1,0 +1,2501 @@
+{
+  "/api/nodes": {
+    "nodes": [
+      {
+        "id": "clips",
+        "name": "Pinned recording",
+        "summary": "Reads the library recording this workflow is pinned to.",
+        "stage": "bring-in",
+        "version": "1.0.0",
+        "hidden": true,
+        "takes": [],
+        "makes": [
+          {
+            "name": "recording",
+            "kind": "recording",
+            "description": "The pinned library recording, `<folder>/<file>`."
+          }
+        ],
+        "lane": "none",
+        "tool": null,
+        "cache": false,
+        "family": "source",
+        "kind": "native",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "wrap",
+        "name": "Wrap recording",
+        "summary": "Wraps a recording into a composition that plays it whole.",
+        "stage": "bring-in",
+        "version": "1.1.0",
+        "hidden": true,
+        "takes": [
+          {
+            "name": "recording",
+            "kind": "recording",
+            "description": "A library recording, `<folder>/<file>`."
+          }
+        ],
+        "makes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The new composition; `data.recording` is the recording."
+          }
+        ],
+        "lane": "instant",
+        "tool": "add_recording",
+        "cache": false,
+        "family": "make",
+        "kind": "native",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "prep",
+        "name": "Analyse footage",
+        "summary": "Learns a recording's words, sounds, speakers and picture.",
+        "stage": "read",
+        "shows": "tracks",
+        "version": "1.5.0",
+        "takes": [
+          {
+            "name": "recording",
+            "kind": "recording",
+            "description": "A library recording, `<folder>/<file>`."
+          },
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The stack from Stack the recording is the reference of: what its room recorders heard of the audience ends the sections too. Left out, what the recording heard alone.",
+            "optional": true
+          }
+        ],
+        "makes": [
+          {
+            "name": "tracks",
+            "kind": "tracks",
+            "description": "What the prep learned of it."
+          },
+          {
+            "name": "bits",
+            "kind": "bit",
+            "description": "Every bit of the recording, in time order.",
+            "list": true
+          }
+        ],
+        "lane": "analyser",
+        "tool": "prep",
+        "cache": true,
+        "family": "analyse",
+        "kind": "native",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "sync",
+        "name": "Sync by sound",
+        "summary": "Lines up a take's clips by sound against a reference.",
+        "stage": "bring-in",
+        "version": "2.2.0",
+        "takes": [
+          {
+            "name": "clips",
+            "kind": "recording",
+            "list": true,
+            "description": "The clips to sync, library recordings `<folder>/<file>`: video or sound."
+          }
+        ],
+        "makes": [
+          {
+            "name": "offsets",
+            "kind": "offsets",
+            "list": true,
+            "description": "One value per reference (a list when there are several): `data.reference` the reference recording; `data.clips` each clip's `recording`, `offset_s` (the reference's time at the clip's first frame, negative when it starts before the reference), `drift_ppm` (how much faster its clock runs than the reference's: the reference's time at clip second t is offset_s + t × (1 + drift_ppm / 10⁶)), `residual_ms` (the distance from that line half the points it was read at lie within), `level_db` (how loud it is against the reference over the seconds they share: a room recorder under a stage mic reads a few dB under 0), for a clip with no picture `levels_db` (the same over each 300 s of the reference from its 0 s, null where they share no sound) and `confidence` (0–1); `data.unplaced` the clips that fit no reference, each with its best peak `ratio`."
+          }
+        ],
+        "lane": "analyser",
+        "tool": null,
+        "cache": true,
+        "family": "analyse",
+        "kind": "native",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "stack",
+        "name": "Stack synced footage",
+        "summary": "Builds one composition from a take's cameras and microphones.",
+        "stage": "bring-in",
+        "version": "1.3.0",
+        "takes": [
+          {
+            "name": "offsets",
+            "kind": "offsets",
+            "description": "Where each clip starts on the reference, from Sync."
+          }
+        ],
+        "makes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The new composition; `data.recording` is the reference recording; `data.clips` each clip's `recording`, `offset_s` and `drift_ppm` from Sync, by which a cut of it places each clip; `data.skipped` lists `{ recording, why }` for each clip left out (a camera outside the reference, a lapel outside the composition), `data.trimmed` the same for each clip cut at an end."
+          }
+        ],
+        "lane": "instant",
+        "tool": "add_recording",
+        "cache": false,
+        "family": "make",
+        "kind": "native",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "reference-recording",
+        "was": [
+          "its-recording"
+        ],
+        "name": "The reference recording",
+        "summary": "Reads the recording a synced take is lined up to.",
+        "stage": "read",
+        "hidden": true,
+        "version": "1.0.0",
+        "takes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "A stack from Stack; `data.recording` is its reference."
+          }
+        ],
+        "makes": [
+          {
+            "name": "recording",
+            "kind": "recording",
+            "description": "The reference recording, `<folder>/<file>`."
+          }
+        ],
+        "lane": "none",
+        "tool": null,
+        "cache": false,
+        "family": "analyse",
+        "kind": "native",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "pick-units",
+        "was": [
+          "pick-shorts"
+        ],
+        "name": "Ask Claude: pick moments",
+        "summary": "Picks the best moments of a transcript as clips.",
+        "stage": "find",
+        "version": "2.0.0",
+        "takes": [
+          {
+            "name": "tracks",
+            "kind": "tracks",
+            "description": "What the prep learned of the recording."
+          },
+          {
+            "name": "segments",
+            "kind": "bit",
+            "description": "Every segment of the recording (a prep's sections).",
+            "list": true
+          }
+        ],
+        "makes": [
+          {
+            "name": "units",
+            "kind": "bit",
+            "description": "The picked units, best first; `start` (seconds of the recording) is where its first mark's sentence begins when inside its segment, `from` when before it, `to` a breath after its end, `reason` why, `marks` each `{ name, at, word? }`, `score` its score, `segment` the segment's own `{ from, to }`, and with `group_by` `group` (and that field) its group.",
+            "list": true
+          },
+          {
+            "name": "dropped",
+            "kind": "bit",
+            "description": "The picks left out, each with `reason`: why. A list, maybe empty.",
+            "list": true
+          }
+        ],
+        "lane": "agent",
+        "tool": null,
+        "cache": true,
+        "family": "choose",
+        "needs": {
+          "tracks": [
+            "audio-events"
+          ],
+          "ifParam": "curve",
+          "without": "it picks from the words alone, with no peaks to weigh"
+        },
+        "kind": "prompt",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "check-reads-alone",
+        "name": "Ask Claude: does it stand alone",
+        "summary": "Checks each clip makes sense alone, moving its start back.",
+        "stage": "find",
+        "version": "1.5.0",
+        "takes": [
+          {
+            "name": "units",
+            "kind": "bit",
+            "description": "The units to check, from Pick units: `segment.from` bounds how far back it reads.",
+            "list": true
+          },
+          {
+            "name": "tracks",
+            "kind": "tracks",
+            "description": "What the prep learned of their recording."
+          },
+          {
+            "name": "dropped",
+            "kind": "bit",
+            "description": "Units dropped before it, passed on with its own.",
+            "list": true,
+            "optional": true
+          },
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The stack from Stack the recording is the reference of: who said each word is found on it before a unit moves back across another person's turn. Left out, the recording's speakers track says who talks.",
+            "optional": true
+          }
+        ],
+        "makes": [
+          {
+            "name": "units",
+            "kind": "bit",
+            "description": "The units that read alone, a moved one's `start` (or `from`) earlier and `movedFor` saying why, each read one `selfContained`.",
+            "list": true
+          },
+          {
+            "name": "dropped",
+            "kind": "bit",
+            "description": "Every unit left out, the ones it was given too, each with `reason`; one the unit around it holds, with `heldBy` naming that unit.",
+            "list": true
+          }
+        ],
+        "lane": "agent",
+        "tool": null,
+        "cache": true,
+        "family": "choose",
+        "kind": "prompt",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "check-joke",
+        "name": "Ask Claude: check the joke",
+        "summary": "Marks each joke's setup, punchline and last laugh, then scores it.",
+        "stage": "find",
+        "version": "1.2.0",
+        "takes": [
+          {
+            "name": "units",
+            "kind": "bit",
+            "description": "The units to check, from Pick units or Check reads alone.",
+            "list": true
+          },
+          {
+            "name": "tracks",
+            "kind": "tracks",
+            "description": "What the prep learned of their recording: its words and its sound classes."
+          },
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The composition whose voice reads the recording (Check the words ran on it): its corrected words, a hand fix included, are the words Claude reads. Left out, the recording's words as first heard.",
+            "optional": true
+          }
+        ],
+        "makes": [
+          {
+            "name": "units",
+            "kind": "bit",
+            "description": "The same units, each one Claude read with its `from` and `to` moved, its `marks` (premise, punchline, laugh, laugh end), its `score`, `crowdWork: true` for crowd work (the whole exchange, scored more leniently), and `weak` with why when it scored 1 or 2 (1 for crowd work).",
+            "list": true
+          }
+        ],
+        "lane": "agent",
+        "tool": null,
+        "cache": true,
+        "family": "choose",
+        "needs": {
+          "tracks": [
+            "audio-events"
+          ],
+          "without": "skips with a note: no laughs to read"
+        },
+        "kind": "prompt",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "more-clips",
+        "name": "Ask Claude: find more clips",
+        "summary": "Finds strong laughs the picked moments missed and frames them.",
+        "stage": "find",
+        "version": "1.4.0",
+        "takes": [
+          {
+            "name": "units",
+            "kind": "bit",
+            "description": "The units the moments step found, or Check the joke's.",
+            "list": true
+          },
+          {
+            "name": "tracks",
+            "kind": "tracks",
+            "description": "What the prep learned of their recording: its words and its sound classes."
+          },
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The composition whose voice reads the recording (Check the words ran on it): the words Claude reads for each candidate are its corrected ones. Left out, as first heard.",
+            "optional": true
+          },
+          {
+            "name": "dropped",
+            "kind": "bit",
+            "description": "The units Check reads alone dropped: one that says `heldBy` holds its laughs, as the unit around it is the clip for that stretch; the others hold none.",
+            "list": true,
+            "optional": true
+          }
+        ],
+        "makes": [
+          {
+            "name": "units",
+            "kind": "bit",
+            "description": "The given units, then the proposed ones, each with its marks and score, `madeBy` and a `reason` that starts \"More clips\".",
+            "list": true
+          }
+        ],
+        "lane": "agent",
+        "tool": null,
+        "cache": true,
+        "family": "choose",
+        "needs": {
+          "tracks": [
+            "audio-events"
+          ],
+          "without": "skips with a note: no laughs to read"
+        },
+        "kind": "prompt",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "check-words",
+        "name": "Ask Claude: check the words",
+        "summary": "Fixes misheard names, places and words in the transcript.",
+        "stage": "find",
+        "version": "1.5.1",
+        "takes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The composition whose voice's words to check."
+          }
+        ],
+        "makes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The same composition, its words corrected."
+          },
+          {
+            "name": "fixed",
+            "kind": "words",
+            "description": "The words it changed: the word, what it heard, what it says now, why; `slur` when it was a slur, `heardAgain` when the line heard again made it.",
+            "list": true
+          },
+          {
+            "name": "unsure",
+            "kind": "words",
+            "description": "The words that look wrong where the right one isn't sure: the word, what it says, Claude's guess, why, and what its line heard again said (`heardAgain`). Nothing changed.",
+            "list": true
+          }
+        ],
+        "lane": "agent",
+        "tool": null,
+        "cache": true,
+        "family": "choose",
+        "kind": "prompt",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "check-on-screen",
+        "name": "Ask Claude: check who is on screen",
+        "summary": "Looks at the picture to see who is speaking.",
+        "stage": "find",
+        "version": "1.4.0",
+        "takes": [
+          {
+            "name": "cut",
+            "kind": "cut",
+            "description": "The cuts to look at, after Who said each line.",
+            "list": true,
+            "optional": true
+          },
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "Or a composition: the whole of its voice is looked at once, after Who said each line, before any clip is picked.",
+            "optional": true
+          },
+          {
+            "name": "tracks",
+            "kind": "tracks",
+            "description": "Or a recording's tracks: the whole recording is looked at once, after Who said each line, before any clip is picked.",
+            "optional": true
+          }
+        ],
+        "makes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The same composition, when one was given."
+          },
+          {
+            "name": "tracks",
+            "kind": "tracks",
+            "description": "The tracks it was given, so the step after reads them once the picture is checked."
+          },
+          {
+            "name": "cut",
+            "kind": "cut",
+            "description": "The same cuts, each with `onScreen`: how many lines it looked at and the ones it gave to someone else (when, the words, who-said's person, the new one, why).",
+            "list": true
+          }
+        ],
+        "lane": "agent",
+        "tool": null,
+        "cache": false,
+        "family": "analyse",
+        "kind": "prompt",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "name-speakers",
+        "name": "Ask Claude: name the speakers",
+        "summary": "Names each voice and links it to the person on stage.",
+        "stage": "read",
+        "shows": "who",
+        "version": "1.0.0",
+        "takes": [
+          {
+            "name": "tracks",
+            "kind": "tracks",
+            "description": "What the prep learned of the recording."
+          }
+        ],
+        "makes": [
+          {
+            "name": "tracks",
+            "kind": "tracks",
+            "description": "The same tracks; `data.speakers` each speaker's name, how sure, why and the person linked."
+          }
+        ],
+        "lane": "agent",
+        "tool": null,
+        "cache": false,
+        "family": "analyse",
+        "kind": "prompt",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "cuts-from-lines",
+        "name": "Cuts from lines",
+        "summary": "Turns a composition's timed lines into cuts.",
+        "stage": "find",
+        "version": "1.0.0",
+        "takes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The composition whose lines become cuts."
+          }
+        ],
+        "makes": [
+          {
+            "name": "bits",
+            "kind": "bit",
+            "description": "One bit per line or grouped step, ready for Mark cuts.",
+            "list": true
+          }
+        ],
+        "lane": "agent",
+        "tool": null,
+        "cache": false,
+        "family": "choose",
+        "kind": "prompt",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "mark-cuts",
+        "name": "Mark cuts",
+        "summary": "Marks each picked moment as a named cut.",
+        "stage": "find",
+        "shows": "cuts",
+        "version": "2.3.0",
+        "takes": [
+          {
+            "name": "bit",
+            "kind": "bit",
+            "description": "The unit to mark."
+          },
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The source: a stack from Stack, `data.recording` the reference the unit's seconds are of. Left out, the unit's recording wrapped whole is.",
+            "optional": true
+          }
+        ],
+        "makes": [
+          {
+            "name": "cut",
+            "kind": "cut",
+            "description": "The range it marked, `data` its source, name, from and to in the source's seconds, the pick's `start` (where Start at the hook starts it) and the earlier runs' ranges it `replaced`."
+          },
+          {
+            "name": "kept",
+            "kind": "cut",
+            "description": "The range of the same unit an earlier run marked that someone touched since, kept as it is: made in place of `cut`, so nothing below runs for it."
+          }
+        ],
+        "lane": "instant",
+        "tool": "add_cut",
+        "cache": false,
+        "family": "make",
+        "kind": "native",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "promote",
+        "name": "Make it a composition",
+        "summary": "Turns a cut into a composition of its own.",
+        "stage": "export",
+        "version": "1.0.0",
+        "takes": [
+          {
+            "name": "cut",
+            "kind": "cut",
+            "description": "A cut from Mark cuts."
+          }
+        ],
+        "makes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The cut as a composition of its own; its `meta:source` names the source and the cut."
+          }
+        ],
+        "lane": "instant",
+        "tool": "promote_cut",
+        "cache": false,
+        "family": "make",
+        "kind": "native",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "compile",
+        "name": "Join in order",
+        "summary": "Joins several compositions into one, one after another.",
+        "stage": "export",
+        "version": "1.0.0",
+        "takes": [
+          {
+            "name": "compositions",
+            "kind": "composition",
+            "description": "The compositions to put one after another.",
+            "list": true
+          }
+        ],
+        "makes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The new composition, named `compile-<the first>`."
+          }
+        ],
+        "lane": "instant",
+        "tool": "add_composition_scene",
+        "cache": false,
+        "family": "make",
+        "kind": "native",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "hook-trim",
+        "name": "Start at the hook",
+        "summary": "Starts the clip where the hook begins.",
+        "stage": "dress",
+        "version": "2.1.0",
+        "takes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The composition to start later.",
+            "optional": true
+          },
+          {
+            "name": "cut",
+            "kind": "cut",
+            "description": "Or a cut (a range of its source) to start later.",
+            "optional": true
+          }
+        ],
+        "makes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The same composition, its scene starting later."
+          },
+          {
+            "name": "cut",
+            "kind": "cut",
+            "description": "The same cut, playing from its start."
+          }
+        ],
+        "lane": "instant",
+        "tool": "trim_scene_head",
+        "cache": false,
+        "family": "shape",
+        "kind": "native",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "look",
+        "name": "Apply a look",
+        "summary": "Dresses a composition in a brand's captions and end card.",
+        "stage": "dress",
+        "version": "1.4.0",
+        "takes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The composition to dress.",
+            "optional": true
+          },
+          {
+            "name": "cut",
+            "kind": "cut",
+            "description": "Or a cut (a range of its source) to dress.",
+            "optional": true
+          }
+        ],
+        "makes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The same composition, dressed."
+          },
+          {
+            "name": "cut",
+            "kind": "cut",
+            "description": "The same cut, dressed when it renders."
+          }
+        ],
+        "lane": "instant",
+        "tool": "apply_look",
+        "cache": false,
+        "family": "shape",
+        "kind": "native",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "format",
+        "name": "Add a format",
+        "summary": "Adds another video shape, such as vertical, to the composition.",
+        "stage": "dress",
+        "version": "1.1.0",
+        "takes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The composition to add a format to.",
+            "optional": true
+          },
+          {
+            "name": "cut",
+            "kind": "cut",
+            "description": "Or a cut (a range of its source) to add a format to.",
+            "optional": true
+          }
+        ],
+        "makes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The same composition, with the format."
+          },
+          {
+            "name": "cut",
+            "kind": "cut",
+            "description": "The same cut, its source with the format."
+          }
+        ],
+        "lane": "instant",
+        "tool": "add_format",
+        "cache": false,
+        "family": "shape",
+        "kind": "native",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "caption-lines",
+        "name": "Caption lines",
+        "summary": "Puts captions and highlights on a composition's timed lines.",
+        "stage": "dress",
+        "version": "1.0.0",
+        "takes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The composition to caption the lines of.",
+            "optional": true
+          },
+          {
+            "name": "cut",
+            "kind": "cut",
+            "description": "Or a cut (a range of its source) to caption the lines of.",
+            "optional": true
+          }
+        ],
+        "makes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The same composition, its lines captioned."
+          },
+          {
+            "name": "cut",
+            "kind": "cut",
+            "description": "The same cut, its source's lines captioned over its range."
+          }
+        ],
+        "lane": "instant",
+        "tool": "set_cue",
+        "cache": false,
+        "family": "shape",
+        "kind": "native",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "clean-sound",
+        "name": "Clean the sound",
+        "summary": "Quiets room noise and lifts the audience reactions.",
+        "stage": "dress",
+        "version": "1.0.0",
+        "takes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The composition to clean the sound of.",
+            "optional": true
+          },
+          {
+            "name": "cut",
+            "kind": "cut",
+            "description": "Or a cut (a range of its source) to clean the sound of.",
+            "optional": true
+          }
+        ],
+        "makes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The same composition, as it was."
+          },
+          {
+            "name": "cut",
+            "kind": "cut",
+            "description": "The same cut, playing the cleaned sound."
+          }
+        ],
+        "lane": "instant",
+        "tool": "clean_sound",
+        "cache": false,
+        "family": "shape",
+        "needs": {
+          "tracks": [
+            "audio-events"
+          ],
+          "without": "the room is not lifted where the audience reacts"
+        },
+        "kind": "native",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "better-picture",
+        "name": "Better the picture",
+        "summary": "Cleans noise and brightens dark footage.",
+        "stage": "dress",
+        "version": "1.0.0",
+        "takes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The composition to better the picture of.",
+            "optional": true
+          },
+          {
+            "name": "cut",
+            "kind": "cut",
+            "description": "Or a cut (a range of its source) to better the picture of.",
+            "optional": true
+          }
+        ],
+        "makes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The same composition, as it was."
+          },
+          {
+            "name": "cut",
+            "kind": "cut",
+            "description": "The same cut, playing the better picture."
+          }
+        ],
+        "lane": "instant",
+        "tool": "better_picture",
+        "cache": false,
+        "family": "shape",
+        "kind": "native",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "words",
+        "was": [
+          "first-word-times"
+        ],
+        "name": "Words",
+        "summary": "Reads the spoken words with their start and end times.",
+        "stage": "read",
+        "shows": "words",
+        "version": "1.1.0",
+        "takes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The composition to read the words of.",
+            "optional": true
+          },
+          {
+            "name": "cut",
+            "kind": "cut",
+            "description": "Or a cut (a range of its source) to read the words of.",
+            "optional": true
+          }
+        ],
+        "makes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The same composition."
+          },
+          {
+            "name": "cut",
+            "kind": "cut",
+            "description": "The same cut."
+          },
+          {
+            "name": "words",
+            "kind": "words",
+            "description": "The voice's words over the stretch, as transcribed, or with Heard on, each line's first word where its voice is heard: one value per scene, each word's start and end in the voice recording's seconds (`shift` to the composition's).",
+            "list": true
+          }
+        ],
+        "lane": "instant",
+        "tool": "voice_words",
+        "cache": false,
+        "family": "analyse",
+        "kind": "native",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "who-said",
+        "name": "Who said each line",
+        "summary": "Matches faces and voices to decide who said each word.",
+        "stage": "read",
+        "shows": "who",
+        "version": "1.2.0",
+        "takes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The composition to find who said each word of.",
+            "optional": true
+          },
+          {
+            "name": "cut",
+            "kind": "cut",
+            "description": "Or a cut (a range of its source) to find who said each word of.",
+            "optional": true
+          },
+          {
+            "name": "tracks",
+            "kind": "tracks",
+            "description": "Or a recording's tracks (a Prep's): the whole recording, once, before clips are picked; wrapped into a composition that plays it whole. Also what a step after waits on.",
+            "optional": true
+          }
+        ],
+        "makes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The same composition, its voice's words given their speakers."
+          },
+          {
+            "name": "cut",
+            "kind": "cut",
+            "description": "The same cut, its source's words given their speakers over its range."
+          },
+          {
+            "name": "tracks",
+            "kind": "tracks",
+            "description": "The tracks it was given, so the step after reads them once the speakers are found."
+          }
+        ],
+        "lane": "instant",
+        "tool": "who_said",
+        "cache": false,
+        "family": "analyse",
+        "needs": {
+          "os": [
+            "darwin"
+          ],
+          "programs": [
+            "swift"
+          ],
+          "models": [
+            "Light-ASD (a Python with torch)"
+          ],
+          "tracks": [
+            "people",
+            "speaking"
+          ],
+          "without": "Nobody to hear: passes through"
+        },
+        "kind": "native",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "plan-shots",
+        "name": "Plan shots",
+        "summary": "Plans close-ups and two-shots from who speaks and reacts.",
+        "stage": "dress",
+        "shows": "shots",
+        "version": "1.1.0",
+        "takes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The composition to plan the shots of.",
+            "optional": true
+          },
+          {
+            "name": "cut",
+            "kind": "cut",
+            "description": "Or a cut (a range of its source) to plan the shots of.",
+            "optional": true
+          }
+        ],
+        "makes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The same composition, its recording's shots planned."
+          },
+          {
+            "name": "cut",
+            "kind": "cut",
+            "description": "The same cut, its source's shots planned over its range."
+          }
+        ],
+        "lane": "instant",
+        "tool": "plan_shots",
+        "cache": false,
+        "family": "shape",
+        "needs": {
+          "tracks": [
+            "people",
+            "speaking"
+          ],
+          "without": "Nobody to follow: passes through"
+        },
+        "kind": "native",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "follow-speakers",
+        "name": "Camera follows who talks",
+        "summary": "Frames whoever is talking and pans between speakers.",
+        "stage": "dress",
+        "shows": "camera",
+        "version": "1.8.0",
+        "takes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The composition to follow who talks in.",
+            "optional": true
+          },
+          {
+            "name": "cut",
+            "kind": "cut",
+            "description": "Or a cut (a range of its source) to follow who talks in.",
+            "optional": true
+          }
+        ],
+        "makes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The same composition, its camera following who talks."
+          },
+          {
+            "name": "cut",
+            "kind": "cut",
+            "description": "The same cut, its source's camera following who talks over its range."
+          }
+        ],
+        "lane": "instant",
+        "tool": "follow_speakers",
+        "cache": false,
+        "family": "shape",
+        "needs": {
+          "tracks": [
+            "people",
+            "speaking"
+          ],
+          "without": "centre framing"
+        },
+        "kind": "native",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "translate",
+        "name": "Translate",
+        "summary": "Drafts the composition's lines in another language.",
+        "stage": "dress",
+        "version": "1.0.1",
+        "takes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The composition to translate."
+          }
+        ],
+        "makes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The same composition, speaking the language; `data.written` the lines written, `data.left` any Claude left out."
+          }
+        ],
+        "lane": "agent",
+        "tool": null,
+        "cache": false,
+        "family": "shape",
+        "kind": "prompt",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "review",
+        "name": "Your review",
+        "summary": "Waits until you approve the cut or composition.",
+        "stage": "review",
+        "version": "1.2.0",
+        "takes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The composition to look at.",
+            "optional": true
+          },
+          {
+            "name": "cut",
+            "kind": "cut",
+            "description": "Or a cut (a range of its source) to look at.",
+            "optional": true
+          }
+        ],
+        "makes": [
+          {
+            "name": "approved",
+            "kind": "approved",
+            "description": "The composition, once the owner said yes; for a cut its source, `data.cut` the cut."
+          }
+        ],
+        "lane": "none",
+        "tool": null,
+        "cache": false,
+        "family": "gate",
+        "kind": "gate",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "review-sync",
+        "name": "Check unsure sync",
+        "summary": "Pauses for you only when a clip's alignment is unsure.",
+        "stage": "review",
+        "shows": "sync-review",
+        "version": "1.0.0",
+        "takes": [
+          {
+            "name": "offsets",
+            "kind": "offsets",
+            "description": "Where each clip starts, from Sync."
+          }
+        ],
+        "makes": [
+          {
+            "name": "offsets",
+            "kind": "offsets",
+            "description": "The offsets, as the owner left them."
+          }
+        ],
+        "lane": "none",
+        "tool": null,
+        "cache": false,
+        "family": "gate",
+        "kind": "gate",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "render",
+        "was": [
+          "draft-render"
+        ],
+        "name": "Export",
+        "summary": "Exports a composition or cut as video in each format.",
+        "stage": "export",
+        "shows": "render",
+        "version": "1.4.0",
+        "takes": [
+          {
+            "name": "approved",
+            "kind": "approved",
+            "description": "An approved composition or cut: what `looks` and `delivery` render.",
+            "optional": true
+          },
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "A composition to render as a draft, with no review.",
+            "optional": true
+          },
+          {
+            "name": "cut",
+            "kind": "cut",
+            "description": "Or a cut (a range of its source) to render as a draft, with no review.",
+            "optional": true
+          }
+        ],
+        "makes": [
+          {
+            "name": "render",
+            "kind": "render",
+            "description": "The renders, one per format.",
+            "list": true
+          }
+        ],
+        "lane": "renderer",
+        "tool": "render",
+        "cache": true,
+        "family": "out",
+        "kind": "output",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "carousel",
+        "name": "Export a carousel",
+        "summary": "Exports an approved clip as slide images with captions.",
+        "stage": "export",
+        "version": "1.4.0",
+        "takes": [
+          {
+            "name": "approved",
+            "kind": "approved",
+            "description": "An approved short or cut."
+          }
+        ],
+        "makes": [
+          {
+            "name": "stills",
+            "kind": "stills",
+            "description": "The render of the slides, `<format>/<id>` in Exports."
+          }
+        ],
+        "lane": "renderer",
+        "tool": "render",
+        "cache": true,
+        "family": "out",
+        "needs": {
+          "tracks": [
+            "pose"
+          ],
+          "without": "stills are picked without body pose"
+        },
+        "kind": "output",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "publish-youtube",
+        "name": "Publish to YouTube",
+        "summary": "Uploads the approved video to your YouTube channel.",
+        "stage": "export",
+        "version": "1.1.0",
+        "takes": [
+          {
+            "name": "approved",
+            "kind": "approved",
+            "description": "The composition the owner approved."
+          },
+          {
+            "name": "render",
+            "kind": "render",
+            "description": "Its renders, one video each.",
+            "list": true
+          }
+        ],
+        "makes": [
+          {
+            "name": "sent",
+            "kind": "render",
+            "description": "Each render sent, with its video's id, link and privacy, and what sent it.",
+            "list": true
+          }
+        ],
+        "lane": "instant",
+        "tool": "send_to_youtube",
+        "cache": false,
+        "family": "out",
+        "connector": "youtube",
+        "kind": "output",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "film",
+        "name": "Film a recipe",
+        "summary": "Films a recipe from a producer's app.",
+        "stage": "bring-in",
+        "hidden": true,
+        "version": "1.0.0",
+        "takes": [],
+        "makes": [
+          {
+            "name": "shots",
+            "kind": "shots",
+            "description": "Every shot the film landed (a take lands one per clip), as the producer's shot ids.",
+            "list": true
+          }
+        ],
+        "lane": "film",
+        "tool": "film",
+        "cache": false,
+        "family": "source",
+        "kind": "native",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "workflow",
+        "name": "Use a workflow",
+        "summary": "Runs another saved workflow as a single step.",
+        "stage": "glue",
+        "version": "1.1.0",
+        "takes": [],
+        "makes": [],
+        "lane": "none",
+        "tool": null,
+        "cache": false,
+        "family": null,
+        "kind": null,
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "cut-bits",
+        "name": "Mark cuts",
+        "summary": "Marks each picked moment as a named cut.",
+        "stage": "find",
+        "shows": "cuts",
+        "version": "2.3.0",
+        "takes": [
+          {
+            "name": "bit",
+            "kind": "bit",
+            "description": "The unit to mark."
+          },
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The source: a stack from Stack, `data.recording` the reference the unit's seconds are of. Left out, the unit's recording wrapped whole is.",
+            "optional": true
+          }
+        ],
+        "makes": [
+          {
+            "name": "cut",
+            "kind": "cut",
+            "description": "The range it marked, `data` its source, name, from and to in the source's seconds, the pick's `start` (where Start at the hook starts it) and the earlier runs' ranges it `replaced`."
+          },
+          {
+            "name": "kept",
+            "kind": "cut",
+            "description": "The range of the same unit an earlier run marked that someone touched since, kept as it is: made in place of `cut`, so nothing below runs for it."
+          }
+        ],
+        "lane": "instant",
+        "tool": "add_cut",
+        "cache": false,
+        "family": "make",
+        "hidden": true,
+        "kind": "native",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "cameras",
+        "name": "Cameras of a stack",
+        "summary": "Lists each camera recording in a synced take.",
+        "stage": "glue",
+        "version": "1.0.0",
+        "hidden": true,
+        "takes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "A stack from Stack; `data.clips` names its clips, `data.recording` its reference."
+          }
+        ],
+        "makes": [
+          {
+            "name": "recordings",
+            "kind": "recording",
+            "list": true,
+            "description": "Each camera, `<folder>/<file>`, in the order Sync gave the clips."
+          }
+        ],
+        "lane": "none",
+        "tool": null,
+        "cache": false,
+        "family": "analyse",
+        "kind": "native",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "prepped",
+        "name": "Wait for camera preps",
+        "summary": "Waits until every camera has been analysed, then continues.",
+        "stage": "glue",
+        "version": "1.0.0",
+        "hidden": true,
+        "takes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The composition to pass on."
+          },
+          {
+            "name": "tracks",
+            "kind": "tracks",
+            "list": true,
+            "description": "The preps to wait for."
+          }
+        ],
+        "makes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The same composition."
+          }
+        ],
+        "lane": "none",
+        "tool": null,
+        "cache": false,
+        "family": "analyse",
+        "kind": "native",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "composition",
+        "name": "Composition",
+        "summary": "An existing composition, or a template for a new one per recording.",
+        "stage": "bring-in",
+        "version": "1.0.0",
+        "takes": [
+          {
+            "name": "recording",
+            "kind": "recording",
+            "description": "A recording to make a new composition of, shaped like the template; none: the composition itself.",
+            "optional": true
+          }
+        ],
+        "makes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The composition, or the new one made of the recording; `data.template` names the template."
+          }
+        ],
+        "lane": "none",
+        "tool": null,
+        "cache": false,
+        "family": "source",
+        "kind": "native",
+        "about": "",
+        "params": {}
+      },
+      {
+        "id": "row-of-takes",
+        "name": "Row of takes",
+        "summary": "Puts takes in a row, one scene each, in a new composition.",
+        "stage": "bring-in",
+        "version": "1.1.0",
+        "takes": [
+          {
+            "name": "shots",
+            "kind": "shots",
+            "description": "The takes, in the order they play.",
+            "list": true
+          },
+          {
+            "name": "title",
+            "kind": "text",
+            "description": "The new composition's title, as the video goes out.",
+            "optional": true
+          },
+          {
+            "name": "description",
+            "kind": "text",
+            "description": "The new composition's about, as the video's description.",
+            "optional": true
+          }
+        ],
+        "makes": [
+          {
+            "name": "composition",
+            "kind": "composition",
+            "description": "The new composition, named `<template>-row`; `data.template` names the template."
+          }
+        ],
+        "lane": "none",
+        "tool": null,
+        "cache": false,
+        "family": "make",
+        "kind": "native",
+        "about": "",
+        "params": {}
+      }
+    ]
+  },
+  "/api/workflows": [
+    {
+      "id": "find-moments",
+      "name": "Find clips",
+      "summary": "Find a recording's best moments and finish each as a short.",
+      "tag": "find-moments",
+      "about": "A recording in, its moments found, each read alone, marked as a cut (a range of its source, nothing copied) and finished by Finish shorts: a 9:16 shape, the owner's review of the cut, then its render and carousel. Pick a preset at Run. Stand-up: the Stand-up set recipe preps it for words, laughs and bits; Pick units picks up to 4 bits of 15 to 90 seconds per performer (the host left out) from the top half of the laugh scores, each one whole joke named by its premise, punchline and tags; each cut starts at its hook. Given `cast`, the prep spells each performer as the bill does. Talk (the default): the Podcast topics recipe; Pick units picks up to 3 topics of 20 to 90 seconds by how densely they are talked through; each cut starts at its hook. Every moment: the run's `recipe` (one whose sections step gives only moments that play alone, such as `improv-scenes` or `advice-panel`; left empty, the folder's own) finds them all, with no count and no pick; Name speakers names the voices by `cast` and, given `places` (who stands where, left to right), links each to the person standing there; Who said each word is found once, on the whole recording, so the camera follows the right person. Comedy show: Every moment's steps, given the composition the cuts are of (a fresh one with the recording on it), with the checks a live comedy show needs: once the speakers are named, Check the words fixes the mis-heard names and places in its captions (`city` and `show` tell Claude where and what); each moment read alone is then cut to a whole joke by Check the joke (from its premise to a breath after its last laugh), More clips proposes the laugh-backed jokes no moment holds, and Check who is on screen gives a line to the person the picture shows talking. Each cut is finished by Finish shorts, like every preset's, in a brand's look only when the run sets one (`look.brand`): 9:16, its shots planned again from this run's lines (never an older plan) and the camera following who talks, the clean sound and the better picture, then the owner's review and the render. Tutorial: reads the composition's step lines (or asks Claude to group its action lines into steps with a title each), marks one cut per step, dresses each in the brand kit, adds a 16:9 shape, writes one caption per step and one highlight per action with a recorded region, waits on review, and renders each approved step as a draft beside the whole composition. In every preset but Tutorial, who said each word is found once on the whole recording, and Check who is on screen then gives a line to the person the picture shows talking, before any clip is picked; Check reads alone and the picks read those speakers. In every preset, Check reads alone reads each moment as a viewer who starts there would and moves its start back to what it refers to and never says, or drops it. Given a stacked composition too (`composition`, from Sync takes) the cuts are ranges of that stack; else of the recording, wrapped whole into one composition once. A run again replaces the cuts its earlier runs marked that no one touched and keeps the rest. The old Comedian set, Recording → cuts and Every moment are these presets under their old ids.",
+      "inputs": {
+        "recording": "recording"
+      },
+      "defaultPreset": "stand-up",
+      "nodes": [
+        {
+          "id": "prep",
+          "node": "prep",
+          "params": {
+            "recipe": "podcast"
+          }
+        },
+        {
+          "id": "pick",
+          "node": "pick-units",
+          "from": {
+            "tracks": "prep.tracks",
+            "segments": "prep.bits"
+          },
+          "params": {
+            "score": "topics-scored",
+            "count": 3,
+            "min_s": 20,
+            "max_s": 90
+          }
+        },
+        {
+          "id": "who-said",
+          "node": "who-said",
+          "from": {
+            "tracks": "prep.tracks"
+          }
+        },
+        {
+          "id": "on-screen",
+          "node": "check-on-screen",
+          "from": {
+            "composition": "who-said.composition",
+            "tracks": "who-said.tracks"
+          }
+        },
+        {
+          "id": "check",
+          "node": "check-reads-alone",
+          "from": {
+            "units": "pick.units",
+            "tracks": "on-screen.tracks",
+            "dropped": "pick.dropped"
+          }
+        },
+        {
+          "id": "cut",
+          "node": "cut-bits",
+          "from": {
+            "bit": "check.units"
+          }
+        },
+        {
+          "id": "hook",
+          "node": "hook-trim",
+          "from": {
+            "cut": "cut.cut"
+          }
+        },
+        {
+          "id": "finish",
+          "node": "workflow",
+          "params": {
+            "workflow": "finish-shorts"
+          },
+          "from": {
+            "cut": "hook.cut"
+          }
+        }
+      ],
+      "presets": [
+        {
+          "id": "stand-up",
+          "name": "Stand-up",
+          "summary": "A stand-up set: each performer's best jokes, whole.",
+          "inputs": {
+            "recording": "recording",
+            "composition": "composition",
+            "cast": "text"
+          },
+          "nodes": [
+            {
+              "id": "prep",
+              "node": "prep",
+              "from": {
+                "cast": "cast"
+              },
+              "params": {
+                "recipe": "standup-set"
+              }
+            },
+            {
+              "id": "pick",
+              "node": "pick-units",
+              "from": {
+                "tracks": "prep.tracks",
+                "segments": "prep.bits"
+              },
+              "params": {
+                "score": "bits-scored",
+                "curve": {
+                  "handle": "laughs",
+                  "mark": "laugh",
+                  "query": {
+                    "op": "mergeGaps",
+                    "seconds": 0.5,
+                    "of": {
+                      "op": "above",
+                      "on": 0.3,
+                      "off": 0.2,
+                      "of": {
+                        "op": "max",
+                        "of": [
+                          {
+                            "op": "channel",
+                            "track": "audio-events",
+                            "label": "laughter"
+                          },
+                          {
+                            "op": "channel",
+                            "track": "audio-events",
+                            "label": "giggling"
+                          },
+                          {
+                            "op": "channel",
+                            "track": "audio-events",
+                            "label": "snicker"
+                          },
+                          {
+                            "op": "channel",
+                            "track": "audio-events",
+                            "label": "belly_laugh"
+                          },
+                          {
+                            "op": "channel",
+                            "track": "audio-events",
+                            "label": "chuckle_chortle"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                "marks": [
+                  {
+                    "name": "premise",
+                    "says": "the first word of the first line the joke needs: where its topic is set up AND where every person or thing its later lines refer to is introduced (\"my girlfriend\", \"my dad\", a name), even when that is before the bit's start (up to 60 seconds before it). A viewer who starts there knows who \"she\", \"he\", \"they\", \"it\" and \"that\" are."
+                  },
+                  {
+                    "name": "punchline",
+                    "says": "the first word of the line that gets the joke's laugh, inside the bit."
+                  },
+                  {
+                    "name": "tag",
+                    "says": "the first word of each later line that adds to the same joke and gets its own laugh, if any.",
+                    "many": true
+                  }
+                ],
+                "group_by": "performer",
+                "skip": [
+                  "host"
+                ],
+                "per_group": 4,
+                "min_s": 15,
+                "max_s": 90,
+                "tail_s": 3,
+                "prompt": "You pick shorts from a stand-up set. Lines (each marked with the laugh after it; each word is written id:word, and a premise, punchline or tag is one of those ids):\n{lines}\nBits (id, title, start, end, stands alone, laugh score z{group_column}):\n{units}\nPick up to {count} bits{each} for 9:16 shorts, laugh score in the top half of {scope}. Each short is one whole joke of its bit, named by word ids:\n{marks}\nThe short runs from the premise's sentence to the laugh after the punchline (or the last tag) and a breath after it. Aim for {min_s} to {max_s} seconds; a whole joke may run up to {cap_s} seconds, and one that can't be told whole within that is not picked. Never start after the premise to make a short shorter.{long}\nSkip a bit whose joke needs an earlier bit the viewer has not seen.\nRank by how complete and funny the joke is on its own; use the laugh score as a floor and tie-break, not the judge.\nAnswer JSON only: {answer}, best first.\n{instructions}"
+              }
+            },
+            {
+              "id": "who-said",
+              "node": "who-said",
+              "from": {
+                "composition": "composition",
+                "tracks": "prep.tracks"
+              }
+            },
+            {
+              "id": "on-screen",
+              "node": "check-on-screen",
+              "from": {
+                "composition": "who-said.composition",
+                "tracks": "who-said.tracks"
+              }
+            },
+            {
+              "id": "check",
+              "node": "check-reads-alone",
+              "from": {
+                "units": "pick.units",
+                "tracks": "on-screen.tracks",
+                "dropped": "pick.dropped"
+              },
+              "params": {
+                "prompt": "Each unit below is a stand-up joke cut from a set, as a viewer who starts watching it sees it. For each one read ONLY its own words (\"Words\") and list each word or phrase a viewer needs to get the joke that refers to someone or something the short never makes clear: a pronoun (she, he, they, it, that, this), \"the thing\", a name or place said as if known, a callback to something said before. Not missing: what the short makes clear before or soon after (\"she always makes me cook\", then \"my wife\"), what any stranger knows (\"Germans\", \"the bar\"), and a word that is plainly a mis-transcription. Then say whether its punchline is fully set up by the short alone.\nFor each missing reference, find in \"Before\" (what was said just before the short, each word written id:word) the word where it is introduced, and give that word's id, or null when it isn't there.\n{units}\nAnswer JSON only: {\"units\": [{\"unit\": id, \"missing\": [{\"words\": \"she\", \"needs\": \"who she is\", \"introduced\": wordId or null}], \"setUp\": true or false}]}"
+              }
+            },
+            {
+              "id": "cut",
+              "node": "cut-bits",
+              "from": {
+                "bit": "check.units",
+                "composition": "composition"
+              }
+            },
+            {
+              "id": "hook",
+              "node": "hook-trim",
+              "from": {
+                "cut": "cut.cut"
+              }
+            },
+            {
+              "id": "finish",
+              "node": "workflow",
+              "params": {
+                "workflow": "finish-shorts"
+              },
+              "from": {
+                "cut": "hook.cut"
+              }
+            }
+          ],
+          "form": {
+            "recording": {
+              "label": "Recording",
+              "example": "the whole show or set"
+            },
+            "composition": {
+              "label": "Show to cut from",
+              "example": "leave empty to use the recording",
+              "help": "Optional. Left empty, the recording is the show, and a show made from it before is used again."
+            },
+            "cast": {
+              "label": "Who is on stage",
+              "example": "Ana, Ben, Carla"
+            }
+          }
+        },
+        {
+          "id": "talk",
+          "name": "Talk",
+          "summary": "A talk or podcast: its best topics, each whole.",
+          "form": {
+            "recording": {
+              "label": "Recording",
+              "example": "the whole show or set"
+            }
+          }
+        },
+        {
+          "id": "every-moment",
+          "name": "Every moment",
+          "summary": "Every moment found, none picked, the camera following whoever speaks.",
+          "inputs": {
+            "recording": "recording",
+            "composition": "composition",
+            "cast": "text",
+            "places": "text",
+            "recipe": "text"
+          },
+          "nodes": [
+            {
+              "id": "prep",
+              "node": "prep",
+              "from": {
+                "composition": "composition",
+                "cast": "cast",
+                "recipe": "recipe"
+              }
+            },
+            {
+              "id": "name",
+              "node": "name-speakers",
+              "from": {
+                "tracks": "prep.tracks",
+                "cast": "cast",
+                "places": "places"
+              }
+            },
+            {
+              "id": "who-said",
+              "node": "who-said",
+              "from": {
+                "composition": "composition",
+                "tracks": "name.tracks"
+              }
+            },
+            {
+              "id": "on-screen",
+              "node": "check-on-screen",
+              "from": {
+                "composition": "who-said.composition",
+                "tracks": "who-said.tracks"
+              }
+            },
+            {
+              "id": "check",
+              "node": "check-reads-alone",
+              "from": {
+                "units": "prep.bits",
+                "tracks": "on-screen.tracks",
+                "composition": "composition",
+                "cast": "cast"
+              },
+              "params": {
+                "max_s": 300
+              }
+            },
+            {
+              "id": "cut",
+              "node": "cut-bits",
+              "from": {
+                "bit": "check.units",
+                "composition": "composition"
+              }
+            },
+            {
+              "id": "finish",
+              "node": "workflow",
+              "params": {
+                "workflow": "finish-shorts"
+              },
+              "from": {
+                "cut": "cut.cut"
+              }
+            }
+          ],
+          "form": {
+            "recording": {
+              "label": "Recording",
+              "example": "the whole show or set"
+            },
+            "composition": {
+              "label": "Show to cut from",
+              "example": "leave empty to use the recording",
+              "help": "Optional. Left empty, the recording is the show, and a show made from it before is used again."
+            },
+            "cast": {
+              "label": "Who is on stage",
+              "example": "Ana, Ben, Carla"
+            },
+            "places": {
+              "label": "Who stands where, left to right",
+              "example": "Ana, Ben, Carla"
+            },
+            "recipe": {
+              "label": "How to find the moments",
+              "example": "improv-scenes"
+            }
+          }
+        },
+        {
+          "id": "comedy-show",
+          "name": "Comedy show",
+          "summary": "A live comedy show: every joke, checked and finished with captions.",
+          "inputs": {
+            "recording": "recording",
+            "composition": "composition",
+            "cast": "text",
+            "places": "text",
+            "recipe": "text",
+            "city": "text",
+            "show": "text"
+          },
+          "nodes": [
+            {
+              "id": "prep",
+              "node": "prep",
+              "from": {
+                "composition": "composition",
+                "cast": "cast",
+                "recipe": "recipe"
+              }
+            },
+            {
+              "id": "name",
+              "node": "name-speakers",
+              "from": {
+                "tracks": "prep.tracks",
+                "cast": "cast",
+                "places": "places"
+              }
+            },
+            {
+              "id": "ready",
+              "node": "prepped",
+              "from": {
+                "composition": "composition",
+                "tracks": "name.tracks"
+              }
+            },
+            {
+              "id": "who-said",
+              "node": "who-said",
+              "from": {
+                "composition": "ready.composition",
+                "tracks": "name.tracks"
+              }
+            },
+            {
+              "id": "on-screen",
+              "node": "check-on-screen",
+              "from": {
+                "composition": "who-said.composition",
+                "tracks": "who-said.tracks"
+              }
+            },
+            {
+              "id": "check-words",
+              "node": "check-words",
+              "from": {
+                "composition": "on-screen.composition",
+                "cast": "cast",
+                "city": "city",
+                "show": "show"
+              }
+            },
+            {
+              "id": "check",
+              "node": "check-reads-alone",
+              "from": {
+                "units": "prep.bits",
+                "tracks": "on-screen.tracks",
+                "composition": "check-words.composition",
+                "cast": "cast"
+              },
+              "params": {
+                "max_s": 300
+              }
+            },
+            {
+              "id": "check-joke",
+              "node": "check-joke",
+              "from": {
+                "units": "check.units",
+                "tracks": "name.tracks",
+                "composition": "check-words.composition"
+              }
+            },
+            {
+              "id": "more-clips",
+              "node": "more-clips",
+              "from": {
+                "units": "check-joke.units",
+                "tracks": "name.tracks",
+                "composition": "check-words.composition",
+                "dropped": "check.dropped"
+              }
+            },
+            {
+              "id": "cut",
+              "node": "cut-bits",
+              "from": {
+                "bit": "more-clips.units",
+                "composition": "composition"
+              }
+            },
+            {
+              "id": "finish",
+              "node": "workflow",
+              "params": {
+                "workflow": "finish-shorts"
+              },
+              "from": {
+                "cut": "cut.cut"
+              }
+            }
+          ],
+          "form": {
+            "recording": {
+              "label": "Recording",
+              "example": "the whole show or set"
+            },
+            "composition": {
+              "label": "Show to cut from",
+              "example": "leave empty to use the recording",
+              "help": "Optional. Left empty, the recording is the show, and a show made from it before is used again."
+            },
+            "cast": {
+              "label": "Who is on stage",
+              "example": "Ana, Ben, Carla"
+            },
+            "places": {
+              "label": "Who stands where, left to right",
+              "example": "Ana, Ben, Carla"
+            },
+            "recipe": {
+              "label": "How to find the moments",
+              "example": "improv-scenes"
+            },
+            "city": {
+              "label": "City of the show",
+              "example": "Berlin"
+            },
+            "show": {
+              "label": "Name of the show",
+              "example": "Friday Night Laughs"
+            }
+          }
+        },
+        {
+          "id": "tutorial",
+          "name": "Tutorial",
+          "summary": "A filmed tutorial or screen recording: one captioned step per cut.",
+          "inputs": {
+            "composition": "composition",
+            "brand": "brand"
+          },
+          "nodes": [
+            {
+              "id": "lines",
+              "node": "cuts-from-lines",
+              "from": {
+                "composition": "composition"
+              },
+              "params": {
+                "prompt": "Group these recorded actions of a tutorial into clear steps, each with a short title for the viewer.\n{lines}\nAnswer JSON only: {\"steps\": [{\"title\": \"...\", \"from\": lineId, \"to\": lineId}]}"
+              }
+            },
+            {
+              "id": "cut",
+              "node": "cut-bits",
+              "from": {
+                "bit": "lines.bits",
+                "composition": "composition"
+              }
+            },
+            {
+              "id": "look",
+              "node": "look",
+              "from": {
+                "cut": "cut.cut",
+                "brand": "brand"
+              }
+            },
+            {
+              "id": "format",
+              "node": "format",
+              "from": {
+                "cut": "look.cut"
+              },
+              "params": {
+                "format": "16x9"
+              }
+            },
+            {
+              "id": "captions",
+              "node": "caption-lines",
+              "from": {
+                "cut": "format.cut"
+              }
+            },
+            {
+              "id": "review",
+              "node": "review",
+              "from": {
+                "cut": "captions.cut"
+              }
+            },
+            {
+              "id": "render",
+              "node": "render",
+              "from": {
+                "approved": "review.approved"
+              },
+              "params": {
+                "format": "16x9",
+                "quality": "draft"
+              }
+            },
+            {
+              "id": "render-whole",
+              "node": "render",
+              "from": {
+                "composition": "composition"
+              },
+              "params": {
+                "quality": "draft"
+              }
+            }
+          ],
+          "form": {
+            "composition": {
+              "label": "Tutorial composition",
+              "example": "motor-tutorial",
+              "help": "The composition holding the filmed takes or screen recording."
+            },
+            "brand": {
+              "label": "Brand kit",
+              "example": "my-brand",
+              "help": "Optional. Left empty, the tutorial passes through undressed."
+            }
+          }
+        }
+      ],
+      "builtin": true
+    },
+    {
+      "id": "sync-takes",
+      "name": "Sync takes",
+      "summary": "Line up a gig's cameras and lapels, one take each.",
+      "tag": "line-up",
+      "about": "A gig's clips (room recorders, cameras and lapels) in, one stacked composition per take out: Sync makes a take of each room recorder and finds where each camera and lapel starts on the recorder it overlaps best; Review sync parks a take only when a clip is unsure; Stack lays the take's cameras on the recorder's time, its lapels audible over the recorder's sound and the cameras' own muted, and names what it trims or leaves out.",
+      "inputs": {
+        "clips": "recording"
+      },
+      "nodes": [
+        {
+          "id": "sync",
+          "node": "sync",
+          "from": {
+            "clips": "clips"
+          }
+        },
+        {
+          "id": "check",
+          "node": "review-sync",
+          "from": {
+            "offsets": "sync.offsets"
+          }
+        },
+        {
+          "id": "stack",
+          "node": "stack",
+          "from": {
+            "offsets": "check.offsets"
+          }
+        }
+      ],
+      "builtin": true
+    },
+    {
+      "id": "find-moments-in-a-gig",
+      "name": "Find moments in a gig",
+      "summary": "Sync a gig's cameras, then find and finish each take's moments.",
+      "tag": "find-moments",
+      "about": "A gig's clips (room recorders, cameras and lapels) in, its moments out, take by take: Sync takes stacks each room recorder's cameras and lapels into one take; for each take, Reference recording names that recorder's recording, and Find moments finds its moments with the preset picked at Run, marks each as a cut and finishes it with Finish shorts. Pick a preset at Run. Stand-up: Find moments' Stand-up preset on each take, its cuts ranges of the take's stack; given `cast`, it goes to every take's prep. Talk (the default): Find moments' Talk preset on each take's recording, its cuts ranges of that recording. Every moment: first each camera of a take is prepped for who speaks and who stands where (`speakers-and-people`), and Prepped waits for those preps so the camera can follow whoever talks; then Find moments' Every moment preset by the run's `recipe`, its cuts ranges of the take's stack; the run's `recipe`, `cast` and `places`, when given, go to every take. A run again replaces the cuts its earlier runs marked that no one touched, and keeps the rest. The old Gig → shorts and Clips → every moment are the Stand-up and Every moment presets under their old ids.",
+      "inputs": {
+        "clips": "recording"
+      },
+      "defaultPreset": "stand-up",
+      "form": {
+        "clips": {
+          "label": "Recordings of the gig",
+          "example": "every camera and mic of the night"
+        }
+      },
+      "nodes": [
+        {
+          "id": "sync",
+          "node": "workflow",
+          "params": {
+            "workflow": "sync-takes"
+          },
+          "from": {
+            "clips": "clips"
+          }
+        },
+        {
+          "id": "reference",
+          "node": "reference-recording",
+          "from": {
+            "composition": "sync.composition"
+          }
+        },
+        {
+          "id": "moments",
+          "node": "workflow",
+          "params": {
+            "workflow": "find-moments",
+            "preset": "talk"
+          },
+          "from": {
+            "recording": "reference.recording"
+          }
+        }
+      ],
+      "presets": [
+        {
+          "id": "stand-up",
+          "name": "Stand-up",
+          "summary": "A stand-up gig: each performer's best jokes, take by take.",
+          "inputs": {
+            "clips": "recording",
+            "cast": "text"
+          },
+          "nodes": [
+            {
+              "id": "sync",
+              "node": "workflow",
+              "params": {
+                "workflow": "sync-takes"
+              },
+              "from": {
+                "clips": "clips"
+              }
+            },
+            {
+              "id": "reference",
+              "node": "reference-recording",
+              "from": {
+                "composition": "sync.composition"
+              }
+            },
+            {
+              "id": "set",
+              "node": "workflow",
+              "params": {
+                "workflow": "find-moments",
+                "preset": "stand-up"
+              },
+              "from": {
+                "recording": "reference.recording",
+                "composition": "sync.composition",
+                "cast": "cast"
+              }
+            }
+          ],
+          "form": {
+            "cast": {
+              "label": "Who is on stage",
+              "example": "Ana, Ben, Carla"
+            }
+          }
+        },
+        {
+          "id": "talk",
+          "name": "Talk",
+          "summary": "A talk or panel on several cameras: each take's best topics."
+        },
+        {
+          "id": "every-moment",
+          "name": "Every moment",
+          "summary": "Every moment of each take, the camera following whoever speaks.",
+          "inputs": {
+            "clips": "recording",
+            "cast": "text",
+            "places": "text",
+            "recipe": "text"
+          },
+          "nodes": [
+            {
+              "id": "sync",
+              "node": "workflow",
+              "params": {
+                "workflow": "sync-takes"
+              },
+              "from": {
+                "clips": "clips"
+              }
+            },
+            {
+              "id": "cameras",
+              "node": "cameras",
+              "from": {
+                "composition": "sync.composition"
+              }
+            },
+            {
+              "id": "camera-prep",
+              "node": "prep",
+              "from": {
+                "recording": "cameras.recordings"
+              },
+              "params": {
+                "recipe": "speakers-and-people"
+              }
+            },
+            {
+              "id": "prepped",
+              "node": "prepped",
+              "from": {
+                "composition": "sync.composition",
+                "tracks": "camera-prep.tracks"
+              }
+            },
+            {
+              "id": "reference",
+              "node": "reference-recording",
+              "from": {
+                "composition": "sync.composition"
+              }
+            },
+            {
+              "id": "moments",
+              "node": "workflow",
+              "params": {
+                "workflow": "find-moments",
+                "preset": "every-moment"
+              },
+              "from": {
+                "recording": "reference.recording",
+                "composition": "prepped.composition",
+                "cast": "cast",
+                "places": "places",
+                "recipe": "recipe"
+              }
+            }
+          ],
+          "form": {
+            "cast": {
+              "label": "Who is on stage",
+              "example": "Ana, Ben, Carla"
+            },
+            "places": {
+              "label": "Who stands where, left to right",
+              "example": "Ana, Ben, Carla"
+            },
+            "recipe": {
+              "label": "How to find the moments",
+              "example": "improv-scenes"
+            }
+          }
+        }
+      ],
+      "builtin": true
+    },
+    {
+      "id": "finish-shorts",
+      "name": "Finish shorts",
+      "summary": "Turn an approved cut into a vertical short and slides.",
+      "tag": "finish",
+      "about": "A cut in, a 9:16 render and a carousel out, straight from its source: the one finishing tail every preset calls. Who said each line is already found, on the whole recording, by the workflow that calls it; the look puts the brand's captions on (left out, the cut passes through undressed); a 9:16 shape is added to its source; the shots are planned from this run's lines and the camera follows whoever talks, where two or more people talk; the clean sound and the better picture are then made. The run waits on the owner's review of the cut, on its Cuts lane; Continue approves it, renders it in 9:16 and makes its carousel from its caption groups. Given several cuts, each is finished on its own. A workflow that holds it sets its options as params named by step: `look.brand`, `format.format`, `clean-sound.clean` and `better-picture.better` (false plays the sound or picture as recorded).",
+      "inputs": {
+        "cut": "cut"
+      },
+      "nodes": [
+        {
+          "id": "look",
+          "node": "look",
+          "from": {
+            "cut": "cut"
+          }
+        },
+        {
+          "id": "format",
+          "node": "format",
+          "from": {
+            "cut": "look.cut"
+          },
+          "params": {
+            "format": "9x16"
+          }
+        },
+        {
+          "id": "plan-shots",
+          "node": "plan-shots",
+          "from": {
+            "cut": "format.cut"
+          }
+        },
+        {
+          "id": "follow-speakers",
+          "node": "follow-speakers",
+          "from": {
+            "cut": "plan-shots.cut"
+          }
+        },
+        {
+          "id": "clean-sound",
+          "node": "clean-sound",
+          "from": {
+            "cut": "follow-speakers.cut"
+          }
+        },
+        {
+          "id": "better-picture",
+          "node": "better-picture",
+          "from": {
+            "cut": "clean-sound.cut"
+          }
+        },
+        {
+          "id": "review",
+          "node": "review",
+          "from": {
+            "cut": "better-picture.cut"
+          }
+        },
+        {
+          "id": "render",
+          "node": "render",
+          "from": {
+            "approved": "review.approved"
+          },
+          "params": {
+            "format": "9x16"
+          }
+        },
+        {
+          "id": "carousel",
+          "node": "carousel",
+          "from": {
+            "approved": "review.approved"
+          }
+        }
+      ],
+      "builtin": true
+    },
+    {
+      "id": "check-a-clip",
+      "name": "Check a clip",
+      "summary": "Check a cut step by step to see what went wrong.",
+      "tag": "check",
+      "about": "One cut in, each step of making it shown on its own so you can see which went wrong: the words as transcribed, the same words with each line's first word where its voice is heard, who said each word, the shots planned, the camera following who talks, and a draft render to watch. Nothing waits on a review: the draft is only for looking, and the final render stays behind one.",
+      "inputs": {
+        "cut": "cut"
+      },
+      "nodes": [
+        {
+          "id": "words",
+          "node": "words",
+          "from": {
+            "cut": "cut"
+          }
+        },
+        {
+          "id": "first-word-times",
+          "node": "words",
+          "from": {
+            "cut": "words.cut"
+          },
+          "params": {
+            "heard": true
+          }
+        },
+        {
+          "id": "who-said",
+          "node": "who-said",
+          "from": {
+            "cut": "first-word-times.cut"
+          }
+        },
+        {
+          "id": "plan-shots",
+          "node": "plan-shots",
+          "from": {
+            "cut": "who-said.cut"
+          }
+        },
+        {
+          "id": "follow-speakers",
+          "node": "follow-speakers",
+          "from": {
+            "cut": "plan-shots.cut"
+          }
+        },
+        {
+          "id": "draft",
+          "node": "render",
+          "from": {
+            "cut": "follow-speakers.cut"
+          },
+          "params": {
+            "quality": "draft"
+          }
+        }
+      ],
+      "builtin": true
+    }
+  ]
+}

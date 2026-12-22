@@ -1,0 +1,40 @@
+{
+  "id": "sections.claude",
+  "version": "1.3.0",
+  "name": "Sections by Claude",
+  "about": "A recording split into sections by asking Claude once: the words as numbered lines (with where a saved query's spans begin written into them, and who speaks when a speakers track is given), and Claude answers with the line ranges, a title, a kind, tags and where each lands. What a section is, a bit of a set or a topic of a talk, is the prompt param, not code. Written as a segments track, with each end moved to the end of the span that follows it when asked.",
+  "capability": "sections",
+  "priority": 50,
+  "takes": [
+    { "name": "words", "kind": "words" },
+    { "name": "spans", "kind": "events", "optional": true },
+    { "name": "segments", "kind": "segments", "optional": true }
+  ],
+  "makes": [{ "name": "sections", "kind": "segments" }],
+  "params": {
+    "type": "object",
+    "properties": {
+      "prompt": { "type": "string", "minLength": 1, "default": "one stretch of the recording about one thing, that starts where the talk turns to it and ends where it moves on.", "description": "What a section is, as Claude is told it, after \"What a <label> is here:\". The criteria of the split live here: a bit of a stand-up set, a topic of a podcast, a feature in a devlog." },
+      "label": { "type": "string", "minLength": 1, "default": "section", "description": "What one section is called: the label of its segments (\"bit\", \"topic\", \"feature\"), and the word the prompt uses for it." },
+      "kinds": { "type": "array", "items": { "type": "string" }, "uniqueItems": true, "default": [], "description": "The kinds a section may be. Empty lets Claude name a kind of its own; a list makes any other kind a failure." },
+      "markerHandle": { "type": "string", "default": "", "description": "What the spans input is called in the text, as [HANDLE n s]. Empty takes the saved query's handle (\"laughs\"), or \"span\"." },
+      "minSeconds": { "type": "number", "minimum": 0, "default": 0, "description": "A section shorter than this is told to Claude and, when one comes back shorter, marked attrs.tooShort. 0 asks for no least." },
+      "maxSeconds": { "type": "number", "minimum": 0, "default": 0, "description": "A section longer than this is told to Claude and, when one comes back longer, marked attrs.tooLong. 0 asks for no most." },
+      "flagSeconds": { "type": "number", "minimum": 0, "description": "A section longer than this is kept and marked attrs.long, and its title ends \"over <n> s\", so a cut made of it says so; Claude is not told it. Left out, nothing is flagged. (No default, so a step without it keeps its cache key.)" },
+      "kindInTitle": { "type": "boolean", "description": "Write the section's kind in front of its title (\"round · …\"), so a cut made of it is labelled by its kind. Left out, the title is Claude's alone." },
+      "nested": { "type": "boolean", "description": "Let a section lie wholly inside another (a whole and a part of it that also stands alone); two that overlap otherwise still fail. Left out, sections never overlap." },
+      "moreSpans": { "type": "array", "items": { "type": "object", "required": ["start", "end"], "properties": { "start": { "type": "number" }, "end": { "type": "number" } } }, "description": "Spans another recording heard, in this recording's seconds (a room recorder's laughter, mapped through its sync offset), read with the spans input as one list. (No default, so a step without it keeps its cache key.)" },
+      "snapToSpanEnd": { "type": "boolean", "default": false, "description": "Move the end of each section to the end of the last span of the spans input that begins in its last line or in the pause after it (a laugh after a punchline), never past where the next section starts." },
+      "performer": { "type": "string", "default": "", "description": "Who is on stage for a section, as Claude is told to name it (the \"performer\" line of the answer). Empty asks for no performer, and a section carries none; a line makes Claude name one for each, written as attrs.performer." },
+      "cast": { "type": "string", "default": "", "description": "Who is on the bill, as \"host: Nathan; comedians: Juni, Kira, Rocco, Ben\" (or any text naming them). With a performer line, Claude writes each comedian exactly as spelled here, maps a garbled introduction to the closest name, and takes whoever brings up the comedians for the host, also before the first introduction. Empty leaves the performer line as it is." },
+      "gap": { "type": "number", "minimum": 0, "default": 1, "description": "A pause of this many seconds between two words starts a new line." },
+      "model": { "type": "string", "default": "", "description": "The agent's model (\"opus\", \"sonnet\"), in place of the engine's (config.agent.model). Empty is the engine's." },
+      "agentSeconds": { "type": "number", "minimum": 30, "default": 840, "description": "How long the agent may take to answer." }
+    },
+    "additionalProperties": false
+  },
+  "requires": { "binaries": ["node"] },
+  "uses": ["agent"],
+  "run": { "command": ["node", "run.mjs"] },
+  "timeout": { "base": 900, "perMinute": 30 }
+}

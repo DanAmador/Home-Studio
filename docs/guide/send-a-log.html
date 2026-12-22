@@ -1,0 +1,19 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Send a log · HomeStudio guide</title>
+<style>body{font:16px/1.55 system-ui,sans-serif;max-width:700px;margin:40px auto;padding:0 16px;color:#222}h1{font-size:1.6em}h2{margin-top:1.8em}pre,code{background:#f0f0f0;border-radius:4px}pre{padding:10px 12px;overflow:auto}code{padding:1px 4px}pre code{padding:0}nav{font-size:.9em;margin-bottom:1.5em}li{margin:6px 0}</style>
+<nav><a href="index.html">Guide</a> · <a href="install.html">Install</a> · <a href="first-run.html">First run</a> · <a href="troubleshooting.html">Troubleshooting</a> · <a href="send-a-log.html">Send a log</a> · <a href="update.html">Update</a></nav>
+<h1>Send a log</h1>
+<p>Nothing is sent anywhere by HomeStudio. You copy the text and paste it into a message to whoever is helping you.</p>
+<h2>The easy way</h2>
+<ol>
+<li>Open <b>Settings</b> in the top bar.</li>
+<li>Press <b>Copy diagnostics</b>.</li>
+<li>Paste into your message.</li>
+</ol>
+<p>It copies the version, your system, and the last 40 lines of the log. Passwords, keys and tokens are replaced with <code>[hidden]</code>, and your home folder shows as <code>~</code>.</p>
+<h2>When HomeStudio does not open</h2>
+<p>Send the files in the <code>logs</code> folder inside the store folder (<code>HomeStudio\logs</code> in your home folder):</p>
+<ul>
+<li><code>engine.log</code>: one line per event, newest last. Older ones are <code>engine.log.1</code> to <code>.3</code>.</li>
+<li><code>last-crash.txt</code>: the note written when HomeStudio stopped itself.</li>
+</ul>
+<p>Also copy the last lines of the terminal window.</p>

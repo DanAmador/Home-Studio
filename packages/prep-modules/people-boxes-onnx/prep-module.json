@@ -1,0 +1,29 @@
+{
+  "id": "people-boxes.onnx",
+  "version": "1.0.0",
+  "name": "RF-DETR Nano by onnxruntime",
+  "about": "Where the people are in a recording's picture, a few times a second, on any machine: RF-DETR Nano (Apache-2.0 code and weights, a 108 MB ONNX file fetched once into the store's models folder) looks at every sample of the recording through onnxruntime-node and writes the boxes of the people it found, the audience's heads and the stage's people alike, one line per sample, as Apple's module writes them, so the people module follows them unchanged. It runs on the GPU where there is one, in this order: DirectML on Windows, CoreML on a Mac, CUDA on Linux, then the CPU; the step's note says which one ran. Apple's module is chosen first on a Mac.",
+  "capability": "people-boxes",
+  "priority": 40,
+  "takes": [{ "name": "recording", "kind": "recording", "media": ["video"] }],
+  "makes": [{ "name": "detections", "kind": "artifact", "format": "detections", "ext": "jsonl" }],
+  "params": {
+    "type": "object",
+    "properties": {
+      "sampleFps": { "type": "number", "minimum": 0.1, "maximum": 30, "default": 5, "description": "How many samples a second are looked at. A walking comedian needs 5; the recording is read in order and the frames between samples are dropped." },
+      "start": { "type": "number", "minimum": 0, "default": 0, "description": "Where in the recording to begin, in seconds." },
+      "seconds": { "type": "number", "minimum": 0, "default": 0, "description": "How much of the recording to look at from start, in seconds. 0 is to the end." },
+      "minConfidence": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.1, "description": "A person the model is less sure of than this is not written. The people module's own bars (0.1 and 0.5) decide from there." },
+      "providers": {
+        "type": "array",
+        "items": { "type": "string", "enum": ["dml", "coreml", "cuda", "cpu"] },
+        "description": "onnxruntime's providers, the first that makes a session and runs wins. Left out: dml then cpu on Windows, coreml then cpu on a Mac, cuda then cpu on Linux."
+      },
+      "model": { "type": "string", "format": "path", "default": "", "description": "An RF-DETR ONNX file (input pixel_values 384x384, outputs pred_boxes and logits) to use instead of the one in the store's models folder." }
+    },
+    "additionalProperties": false
+  },
+  "requires": { "binaries": ["node"] },
+  "run": { "command": ["node", "run.mjs"] },
+  "timeout": { "base": 600, "perMinute": 120 }
+}

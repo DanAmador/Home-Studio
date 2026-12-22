@@ -1,0 +1,608 @@
+{
+  "id": "find-moments",
+  "name": "Find clips",
+  "summary": "Find a recording's best moments and finish each as a short.",
+  "tag": "find-moments",
+  "about": "A recording in, its moments found, each read alone, marked as a cut (a range of its source, nothing copied) and finished by Finish shorts: a 9:16 shape, the owner's review of the cut, then its render and carousel. Pick a preset at Run. Stand-up: the Stand-up set recipe preps it for words, laughs and bits; Pick units picks up to 4 bits of 15 to 90 seconds per performer (the host left out) from the top half of the laugh scores, each one whole joke named by its premise, punchline and tags; each cut starts at its hook. Given `cast`, the prep spells each performer as the bill does. Talk (the default): the Podcast topics recipe; Pick units picks up to 3 topics of 20 to 90 seconds by how densely they are talked through; each cut starts at its hook. Every moment: the run's `recipe` (one whose sections step gives only moments that play alone, such as `improv-scenes` or `advice-panel`; left empty, the folder's own) finds them all, with no count and no pick; Name speakers names the voices by `cast` and, given `places` (who stands where, left to right), links each to the person standing there; Who said each word is found once, on the whole recording, so the camera follows the right person. Comedy show: Every moment's steps, given the composition the cuts are of (a fresh one with the recording on it), with the checks a live comedy show needs: once the speakers are named, Check the words fixes the mis-heard names and places in its captions (`city` and `show` tell Claude where and what); each moment read alone is then cut to a whole joke by Check the joke (from its premise to a breath after its last laugh), More clips proposes the laugh-backed jokes no moment holds, and Check who is on screen gives a line to the person the picture shows talking. Each cut is finished by Finish shorts, like every preset's, in a brand's look only when the run sets one (`look.brand`): 9:16, its shots planned again from this run's lines (never an older plan) and the camera following who talks, the clean sound and the better picture, then the owner's review and the render. Tutorial: reads the composition's step lines (or asks Claude to group its action lines into steps with a title each), marks one cut per step, dresses each in the brand kit, adds a 16:9 shape, writes one caption per step and one highlight per action with a recorded region, waits on review, and renders each approved step as a draft beside the whole composition. In every preset but Tutorial, who said each word is found once on the whole recording, and Check who is on screen then gives a line to the person the picture shows talking, before any clip is picked; Check reads alone and the picks read those speakers. In every preset, Check reads alone reads each moment as a viewer who starts there would and moves its start back to what it refers to and never says, or drops it. Given a stacked composition too (`composition`, from Sync takes) the cuts are ranges of that stack; else of the recording, wrapped whole into one composition once. A run again replaces the cuts its earlier runs marked that no one touched and keeps the rest. The old Comedian set, Recording \u2192 cuts and Every moment are these presets under their old ids.",
+  "inputs": {
+    "recording": "recording"
+  },
+  "defaultPreset": "stand-up",
+  "nodes": [
+    {
+      "id": "prep",
+      "node": "prep",
+      "params": {
+        "recipe": "podcast"
+      }
+    },
+    {
+      "id": "pick",
+      "node": "pick-units",
+      "from": {
+        "tracks": "prep.tracks",
+        "segments": "prep.bits"
+      },
+      "params": {
+        "score": "topics-scored",
+        "count": 3,
+        "min_s": 20,
+        "max_s": 90
+      }
+    },
+    {
+      "id": "who-said",
+      "node": "who-said",
+      "from": {
+        "tracks": "prep.tracks"
+      }
+    },
+    {
+      "id": "on-screen",
+      "node": "check-on-screen",
+      "from": {
+        "composition": "who-said.composition",
+        "tracks": "who-said.tracks"
+      }
+    },
+    {
+      "id": "check",
+      "node": "check-reads-alone",
+      "from": {
+        "units": "pick.units",
+        "tracks": "on-screen.tracks",
+        "dropped": "pick.dropped"
+      }
+    },
+    {
+      "id": "cut",
+      "node": "cut-bits",
+      "from": {
+        "bit": "check.units"
+      }
+    },
+    {
+      "id": "hook",
+      "node": "hook-trim",
+      "from": {
+        "cut": "cut.cut"
+      }
+    },
+    {
+      "id": "finish",
+      "node": "workflow",
+      "params": {
+        "workflow": "finish-shorts"
+      },
+      "from": {
+        "cut": "hook.cut"
+      }
+    }
+  ],
+  "presets": [
+    {
+      "id": "stand-up",
+      "name": "Stand-up",
+      "summary": "A stand-up set: each performer's best jokes, whole.",
+      "inputs": {
+        "recording": "recording",
+        "composition": "composition",
+        "cast": "text"
+      },
+      "nodes": [
+        {
+          "id": "prep",
+          "node": "prep",
+          "from": {
+            "cast": "cast"
+          },
+          "params": {
+            "recipe": "standup-set"
+          }
+        },
+        {
+          "id": "pick",
+          "node": "pick-units",
+          "from": {
+            "tracks": "prep.tracks",
+            "segments": "prep.bits"
+          },
+          "params": {
+            "score": "bits-scored",
+            "curve": {
+              "handle": "laughs",
+              "mark": "laugh",
+              "query": {
+                "op": "mergeGaps",
+                "seconds": 0.5,
+                "of": {
+                  "op": "above",
+                  "on": 0.3,
+                  "off": 0.2,
+                  "of": {
+                    "op": "max",
+                    "of": [
+                      {
+                        "op": "channel",
+                        "track": "audio-events",
+                        "label": "laughter"
+                      },
+                      {
+                        "op": "channel",
+                        "track": "audio-events",
+                        "label": "giggling"
+                      },
+                      {
+                        "op": "channel",
+                        "track": "audio-events",
+                        "label": "snicker"
+                      },
+                      {
+                        "op": "channel",
+                        "track": "audio-events",
+                        "label": "belly_laugh"
+                      },
+                      {
+                        "op": "channel",
+                        "track": "audio-events",
+                        "label": "chuckle_chortle"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "marks": [
+              {
+                "name": "premise",
+                "says": "the first word of the first line the joke needs: where its topic is set up AND where every person or thing its later lines refer to is introduced (\"my girlfriend\", \"my dad\", a name), even when that is before the bit's start (up to 60 seconds before it). A viewer who starts there knows who \"she\", \"he\", \"they\", \"it\" and \"that\" are."
+              },
+              {
+                "name": "punchline",
+                "says": "the first word of the line that gets the joke's laugh, inside the bit."
+              },
+              {
+                "name": "tag",
+                "says": "the first word of each later line that adds to the same joke and gets its own laugh, if any.",
+                "many": true
+              }
+            ],
+            "group_by": "performer",
+            "skip": [
+              "host"
+            ],
+            "per_group": 4,
+            "min_s": 15,
+            "max_s": 90,
+            "tail_s": 3,
+            "prompt": "You pick shorts from a stand-up set. Lines (each marked with the laugh after it; each word is written id:word, and a premise, punchline or tag is one of those ids):\n{lines}\nBits (id, title, start, end, stands alone, laugh score z{group_column}):\n{units}\nPick up to {count} bits{each} for 9:16 shorts, laugh score in the top half of {scope}. Each short is one whole joke of its bit, named by word ids:\n{marks}\nThe short runs from the premise's sentence to the laugh after the punchline (or the last tag) and a breath after it. Aim for {min_s} to {max_s} seconds; a whole joke may run up to {cap_s} seconds, and one that can't be told whole within that is not picked. Never start after the premise to make a short shorter.{long}\nSkip a bit whose joke needs an earlier bit the viewer has not seen.\nRank by how complete and funny the joke is on its own; use the laugh score as a floor and tie-break, not the judge.\nAnswer JSON only: {answer}, best first.\n{instructions}"
+          }
+        },
+        {
+          "id": "who-said",
+          "node": "who-said",
+          "from": {
+            "composition": "composition",
+            "tracks": "prep.tracks"
+          }
+        },
+        {
+          "id": "on-screen",
+          "node": "check-on-screen",
+          "from": {
+            "composition": "who-said.composition",
+            "tracks": "who-said.tracks"
+          }
+        },
+        {
+          "id": "check",
+          "node": "check-reads-alone",
+          "from": {
+            "units": "pick.units",
+            "tracks": "on-screen.tracks",
+            "dropped": "pick.dropped"
+          },
+          "params": {
+            "prompt": "Each unit below is a stand-up joke cut from a set, as a viewer who starts watching it sees it. For each one read ONLY its own words (\"Words\") and list each word or phrase a viewer needs to get the joke that refers to someone or something the short never makes clear: a pronoun (she, he, they, it, that, this), \"the thing\", a name or place said as if known, a callback to something said before. Not missing: what the short makes clear before or soon after (\"she always makes me cook\", then \"my wife\"), what any stranger knows (\"Germans\", \"the bar\"), and a word that is plainly a mis-transcription. Then say whether its punchline is fully set up by the short alone.\nFor each missing reference, find in \"Before\" (what was said just before the short, each word written id:word) the word where it is introduced, and give that word's id, or null when it isn't there.\n{units}\nAnswer JSON only: {\"units\": [{\"unit\": id, \"missing\": [{\"words\": \"she\", \"needs\": \"who she is\", \"introduced\": wordId or null}], \"setUp\": true or false}]}"
+          }
+        },
+        {
+          "id": "cut",
+          "node": "cut-bits",
+          "from": {
+            "bit": "check.units",
+            "composition": "composition"
+          }
+        },
+        {
+          "id": "hook",
+          "node": "hook-trim",
+          "from": {
+            "cut": "cut.cut"
+          }
+        },
+        {
+          "id": "finish",
+          "node": "workflow",
+          "params": {
+            "workflow": "finish-shorts"
+          },
+          "from": {
+            "cut": "hook.cut"
+          }
+        }
+      ],
+      "form": {
+        "recording": {
+          "label": "Recording",
+          "example": "the whole show or set"
+        },
+        "composition": {
+          "label": "Show to cut from",
+          "example": "leave empty to use the recording",
+          "help": "Optional. Left empty, the recording is the show, and a show made from it before is used again."
+        },
+        "cast": {
+          "label": "Who is on stage",
+          "example": "Ana, Ben, Carla"
+        }
+      }
+    },
+    {
+      "id": "talk",
+      "name": "Talk",
+      "summary": "A talk or podcast: its best topics, each whole.",
+      "form": {
+        "recording": {
+          "label": "Recording",
+          "example": "the whole show or set"
+        }
+      }
+    },
+    {
+      "id": "every-moment",
+      "name": "Every moment",
+      "summary": "Every moment found, none picked, the camera following whoever speaks.",
+      "inputs": {
+        "recording": "recording",
+        "composition": "composition",
+        "cast": "text",
+        "places": "text",
+        "recipe": "text"
+      },
+      "nodes": [
+        {
+          "id": "prep",
+          "node": "prep",
+          "from": {
+            "composition": "composition",
+            "cast": "cast",
+            "recipe": "recipe"
+          }
+        },
+        {
+          "id": "name",
+          "node": "name-speakers",
+          "from": {
+            "tracks": "prep.tracks",
+            "cast": "cast",
+            "places": "places"
+          }
+        },
+        {
+          "id": "who-said",
+          "node": "who-said",
+          "from": {
+            "composition": "composition",
+            "tracks": "name.tracks"
+          }
+        },
+        {
+          "id": "on-screen",
+          "node": "check-on-screen",
+          "from": {
+            "composition": "who-said.composition",
+            "tracks": "who-said.tracks"
+          }
+        },
+        {
+          "id": "check",
+          "node": "check-reads-alone",
+          "from": {
+            "units": "prep.bits",
+            "tracks": "on-screen.tracks",
+            "composition": "composition",
+            "cast": "cast"
+          },
+          "params": {
+            "max_s": 300
+          }
+        },
+        {
+          "id": "cut",
+          "node": "cut-bits",
+          "from": {
+            "bit": "check.units",
+            "composition": "composition"
+          }
+        },
+        {
+          "id": "finish",
+          "node": "workflow",
+          "params": {
+            "workflow": "finish-shorts"
+          },
+          "from": {
+            "cut": "cut.cut"
+          }
+        }
+      ],
+      "form": {
+        "recording": {
+          "label": "Recording",
+          "example": "the whole show or set"
+        },
+        "composition": {
+          "label": "Show to cut from",
+          "example": "leave empty to use the recording",
+          "help": "Optional. Left empty, the recording is the show, and a show made from it before is used again."
+        },
+        "cast": {
+          "label": "Who is on stage",
+          "example": "Ana, Ben, Carla"
+        },
+        "places": {
+          "label": "Who stands where, left to right",
+          "example": "Ana, Ben, Carla"
+        },
+        "recipe": {
+          "label": "How to find the moments",
+          "example": "improv-scenes"
+        }
+      }
+    },
+    {
+      "id": "comedy-show",
+      "name": "Comedy show",
+      "summary": "A live comedy show: every joke, checked and finished with captions.",
+      "inputs": {
+        "recording": "recording",
+        "composition": "composition",
+        "cast": "text",
+        "places": "text",
+        "recipe": "text",
+        "city": "text",
+        "show": "text"
+      },
+      "nodes": [
+        {
+          "id": "prep",
+          "node": "prep",
+          "from": {
+            "composition": "composition",
+            "cast": "cast",
+            "recipe": "recipe"
+          }
+        },
+        {
+          "id": "name",
+          "node": "name-speakers",
+          "from": {
+            "tracks": "prep.tracks",
+            "cast": "cast",
+            "places": "places"
+          }
+        },
+        {
+          "id": "ready",
+          "node": "prepped",
+          "from": {
+            "composition": "composition",
+            "tracks": "name.tracks"
+          }
+        },
+        {
+          "id": "who-said",
+          "node": "who-said",
+          "from": {
+            "composition": "ready.composition",
+            "tracks": "name.tracks"
+          }
+        },
+        {
+          "id": "on-screen",
+          "node": "check-on-screen",
+          "from": {
+            "composition": "who-said.composition",
+            "tracks": "who-said.tracks"
+          }
+        },
+        {
+          "id": "check-words",
+          "node": "check-words",
+          "from": {
+            "composition": "on-screen.composition",
+            "cast": "cast",
+            "city": "city",
+            "show": "show"
+          }
+        },
+        {
+          "id": "check",
+          "node": "check-reads-alone",
+          "from": {
+            "units": "prep.bits",
+            "tracks": "on-screen.tracks",
+            "composition": "check-words.composition",
+            "cast": "cast"
+          },
+          "params": {
+            "max_s": 300
+          }
+        },
+        {
+          "id": "check-joke",
+          "node": "check-joke",
+          "from": {
+            "units": "check.units",
+            "tracks": "name.tracks",
+            "composition": "check-words.composition"
+          }
+        },
+        {
+          "id": "more-clips",
+          "node": "more-clips",
+          "from": {
+            "units": "check-joke.units",
+            "tracks": "name.tracks",
+            "composition": "check-words.composition",
+            "dropped": "check.dropped"
+          }
+        },
+        {
+          "id": "cut",
+          "node": "cut-bits",
+          "from": {
+            "bit": "more-clips.units",
+            "composition": "composition"
+          }
+        },
+        {
+          "id": "finish",
+          "node": "workflow",
+          "params": {
+            "workflow": "finish-shorts"
+          },
+          "from": {
+            "cut": "cut.cut"
+          }
+        }
+      ],
+      "form": {
+        "recording": {
+          "label": "Recording",
+          "example": "the whole show or set"
+        },
+        "composition": {
+          "label": "Show to cut from",
+          "example": "leave empty to use the recording",
+          "help": "Optional. Left empty, the recording is the show, and a show made from it before is used again."
+        },
+        "cast": {
+          "label": "Who is on stage",
+          "example": "Ana, Ben, Carla"
+        },
+        "places": {
+          "label": "Who stands where, left to right",
+          "example": "Ana, Ben, Carla"
+        },
+        "recipe": {
+          "label": "How to find the moments",
+          "example": "improv-scenes"
+        },
+        "city": {
+          "label": "City of the show",
+          "example": "Berlin"
+        },
+        "show": {
+          "label": "Name of the show",
+          "example": "Friday Night Laughs"
+        }
+      }
+    },
+    {
+      "id": "tutorial",
+      "name": "Tutorial",
+      "summary": "A filmed tutorial or screen recording: one captioned step per cut.",
+      "inputs": {
+        "composition": "composition",
+        "brand": "brand"
+      },
+      "nodes": [
+        {
+          "id": "lines",
+          "node": "cuts-from-lines",
+          "from": {
+            "composition": "composition"
+          },
+          "params": {
+            "prompt": "Group these recorded actions of a tutorial into clear steps, each with a short title for the viewer.\n{lines}\nAnswer JSON only: {\"steps\": [{\"title\": \"...\", \"from\": lineId, \"to\": lineId}]}"
+          }
+        },
+        {
+          "id": "cut",
+          "node": "cut-bits",
+          "from": {
+            "bit": "lines.bits",
+            "composition": "composition"
+          }
+        },
+        {
+          "id": "look",
+          "node": "look",
+          "from": {
+            "cut": "cut.cut",
+            "brand": "brand"
+          }
+        },
+        {
+          "id": "format",
+          "node": "format",
+          "from": {
+            "cut": "look.cut"
+          },
+          "params": {
+            "format": "16x9"
+          }
+        },
+        {
+          "id": "captions",
+          "node": "caption-lines",
+          "from": {
+            "cut": "format.cut"
+          }
+        },
+        {
+          "id": "review",
+          "node": "review",
+          "from": {
+            "cut": "captions.cut"
+          }
+        },
+        {
+          "id": "render",
+          "node": "render",
+          "from": {
+            "approved": "review.approved"
+          },
+          "params": {
+            "format": "16x9",
+            "quality": "draft"
+          }
+        },
+        {
+          "id": "render-whole",
+          "node": "render",
+          "from": {
+            "composition": "composition"
+          },
+          "params": {
+            "quality": "draft"
+          }
+        }
+      ],
+      "form": {
+        "composition": {
+          "label": "Tutorial composition",
+          "example": "motor-tutorial",
+          "help": "The composition holding the filmed takes or screen recording."
+        },
+        "brand": {
+          "label": "Brand kit",
+          "example": "my-brand",
+          "help": "Optional. Left empty, the tutorial passes through undressed."
+        }
+      }
+    }
+  ]
+}

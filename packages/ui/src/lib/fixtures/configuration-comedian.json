@@ -1,0 +1,35 @@
+{
+  "id": "comedian",
+  "name": "Comedian",
+  "look": "comedy",
+  "projectKinds": [
+    "recording",
+    "stand-up"
+  ],
+  "fixed": false,
+  "counts": {
+    "steps": 54,
+    "workflows": 11,
+    "producers": 0,
+    "destinations": 1,
+    "looks": 1
+  },
+  "available": [
+    {
+      "id": "docs",
+      "name": "Docs"
+    },
+    {
+      "id": "comedian",
+      "name": "Comedian"
+    },
+    {
+      "id": "everything",
+      "name": "Everything"
+    },
+    {
+      "id": "game",
+      "name": "Game"
+    }
+  ]
+}

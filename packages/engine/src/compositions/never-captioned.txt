@@ -1,0 +1,25 @@
+# Words a caption must never show (two-new-shows 427). A render whose captions show one says so before it goes out.
+# One word a line, any case; a word with an s or es after it is the word too. Lines starting with # are notes.
+# English
+nigger
+nigga
+niggaz
+chink
+gook
+spic
+kike
+wetback
+beaner
+raghead
+towelhead
+paki
+coon
+faggot
+fag
+tranny
+trannies
+# German
+neger
+kanake
+kanaken
+schwuchtel

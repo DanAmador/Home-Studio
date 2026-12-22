@@ -1,0 +1,75 @@
+<template id="captions">
+  <div id="captions-root" data-composition-id="captions" data-start="0" data-duration="15" data-width="1920" data-height="1080">
+    <style>
+      /* The rail (embedded-captions' rail.md): one group at a time, centred in the lower third, inside title-safe; two lines balanced, never one word left dangling. */
+      #captions-root { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; container-type: size; }
+      #captions-root .caption-group { position: absolute; left: 10%; right: 10%; bottom: 11%; display: flex; justify-content: center; visibility: hidden; opacity: 0; }
+      #captions-root .caption-line { max-width: 100%; padding: 0.16em 0.5em 0.2em; border-radius: 0.3em; background: rgba(0, 0, 0, 0.42); color: #fff; font: 600 4.5cqh/1.25 sans-serif; text-align: center; text-wrap: balance; text-shadow: 0 0.04em 0.18em rgba(0, 0, 0, 0.6); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+      /* A square frame: a little higher. */
+      @container (max-aspect-ratio: 5/4) { #captions-root .caption-group { bottom: 16%; } #captions-root .caption-line { font-size: min(4.5cqh, 5.5cqw); } }
+      /* A tall frame (9:16): about 600–700 px of 1920 up, clear of a platform's own buttons. */
+      @container (max-aspect-ratio: 3/4) { #captions-root .caption-group { bottom: 34%; } #captions-root .caption-line { font-size: min(4.5cqh, 6.4cqw); } }
+    </style>
+    <div class="caption-group" id="captions-cg-0" data-in="3.92" data-out="5.7"><span class="caption-line"><span class="word" data-word="voice:w0" data-word-start="4" data-word-end="4.3">One</span> <span class="word" data-word="voice:w1" data-word-start="4.4" data-word-end="4.7">two</span> <span class="word" data-word="voice:w2" data-word-start="4.8" data-word-end="5.1">three.</span></span></div>
+    <div class="caption-group" id="captions-cg-1" data-in="5.92" data-out="8.1"><span class="caption-line"><span class="word" data-word="voice:w3" data-word-start="6" data-word-end="6.3">Four</span> <span class="word" data-word="voice:w4" data-word-start="6.4" data-word-end="6.7">five</span> <span class="word" data-word="voice:w5" data-word-start="6.8" data-word-end="7.1">six</span> <span class="word" data-word="voice:w6" data-word-start="7.2" data-word-end="7.5">seven.</span></span></div>
+    <script>
+      // Written by HomeStudio from the voice's words (HomeStudio#106): edit the words or the overrides, not this file.
+      const TRANSCRIPT = [{"id":"voice:w0","text":"One","start":4,"end":4.3},{"id":"voice:w1","text":"two","start":4.4,"end":4.7},{"id":"voice:w2","text":"three.","start":4.8,"end":5.1},{"id":"voice:w3","text":"Four","start":6,"end":6.3},{"id":"voice:w4","text":"five","start":6.4,"end":6.7},{"id":"voice:w5","text":"six","start":6.8,"end":7.1},{"id":"voice:w6","text":"seven.","start":7.2,"end":7.5}];
+      (function () {
+        const groups = [{"id":"captions-cg-0","in":3.92,"out":5.7},{"id":"captions-cg-1","in":5.92,"out":8.1}];
+        const tl = window.gsap.timeline({ paused: true });
+        for (const g of groups) {
+          const el = document.getElementById(g.id);
+          if (!el) continue;
+          const fade = Math.min(0.2, (g.out - g.in) / 4);
+          tl.set(el, { visibility: "visible" }, g.in);
+          tl.fromTo(el, { opacity: 0 }, { opacity: 1, duration: fade, ease: "power1.out", immediateRender: false }, g.in);
+          tl.to(el, { opacity: 0, duration: fade, ease: "power1.in" }, g.out - fade);
+          tl.set(el, { visibility: "hidden" }, g.out);
+        }
+        window.__timelines["captions"] = tl;
+      })();
+    </script>
+  </div>
+</template>
+<template id="captions">
+  <div id="captions-root" data-composition-id="captions" data-start="0" data-duration="15" data-width="1080" data-height="1920">
+    <style>@import url("https://fonts.googleapis.com/css2?family=Lilita+One&display=swap");</style>
+    <style>
+      /* The rail (embedded-captions' rail.md): one group at a time, centred in the lower third, inside title-safe; two lines balanced, never one word left dangling. */
+      #captions-root { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; container-type: size; }
+      #captions-root .caption-group { position: absolute; left: 10%; right: 10%; bottom: 11%; display: flex; justify-content: center; visibility: hidden; opacity: 0; }
+      #captions-root .caption-line { max-width: 100%; padding: 0.16em 0.5em 0.2em; border-radius: 0.3em; background: rgba(0, 0, 0, 0.42); color: #fff; font: 600 4.5cqh/1.25 sans-serif; text-align: center; text-wrap: balance; text-shadow: 0 0.04em 0.18em rgba(0, 0, 0, 0.6); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+      /* A square frame: a little higher. */
+      @container (max-aspect-ratio: 5/4) { #captions-root .caption-group { bottom: 16%; } #captions-root .caption-line { font-size: min(4.5cqh, 5.5cqw); } }
+      /* A tall frame (9:16): about 600–700 px of 1920 up, clear of a platform's own buttons. */
+      @container (max-aspect-ratio: 3/4) { #captions-root .caption-group { bottom: 34%; } #captions-root .caption-line { font-size: min(4.5cqh, 6.4cqw); } }
+      #captions-root .caption-line { font-family: "Lilita One", sans-serif; font-weight: 400; letter-spacing: 0.01em; line-height: 1.12; color: #FFFFFF; background: none; padding: 0 0.1em; text-transform: uppercase; text-shadow: 0.06em 0.07em 0 #E9418C, 0 0 0.35em rgba(0, 0, 0, 0.35); font-size: 6.525cqh; }
+      @container (max-aspect-ratio: 5/4) { #captions-root .caption-line { font-size: min(6.525cqh, 7.975cqw); } }
+      @container (max-aspect-ratio: 3/4) { #captions-root .caption-line { font-size: min(6.525cqh, 9.28cqw); } }
+      #captions-root .word[data-lit="1"] { color: #FFE51A; }
+    </style>
+    <div class="caption-group" id="captions-cg-0" data-in="3.92" data-out="5.7"><span class="caption-line"><span class="word" data-word="voice:w0" data-word-start="4" data-word-end="4.3" data-lit="0">One</span> <span class="word" data-word="voice:w1" data-word-start="4.4" data-word-end="4.7" data-lit="0">two</span> <span class="word" data-word="voice:w2" data-word-start="4.8" data-word-end="5.1" data-lit="0">three.</span></span></div>
+    <div class="caption-group" id="captions-cg-1" data-in="5.92" data-out="8.1"><span class="caption-line"><span class="word" data-word="voice:w3" data-word-start="6" data-word-end="6.3" data-lit="0">Four</span> <span class="word" data-word="voice:w4" data-word-start="6.4" data-word-end="6.7" data-lit="0">five</span> <span class="word" data-word="voice:w5" data-word-start="6.8" data-word-end="7.1" data-lit="0">six</span> <span class="word" data-word="voice:w6" data-word-start="7.2" data-word-end="7.5" data-lit="0">seven.</span></span></div>
+    <script>
+      // Written by HomeStudio from the voice's words (HomeStudio#106): edit the words or the overrides, not this file.
+      const TRANSCRIPT = [{"id":"voice:w0","text":"One","start":4,"end":4.3},{"id":"voice:w1","text":"two","start":4.4,"end":4.7},{"id":"voice:w2","text":"three.","start":4.8,"end":5.1},{"id":"voice:w3","text":"Four","start":6,"end":6.3},{"id":"voice:w4","text":"five","start":6.4,"end":6.7},{"id":"voice:w5","text":"six","start":6.8,"end":7.1},{"id":"voice:w6","text":"seven.","start":7.2,"end":7.5}];
+      (function () {
+        const groups = [{"id":"captions-cg-0","in":3.92,"out":5.7},{"id":"captions-cg-1","in":5.92,"out":8.1}];
+        const tl = window.gsap.timeline({ paused: true });
+        for (const g of groups) {
+          const el = document.getElementById(g.id);
+          if (!el) continue;
+          const fade = Math.min(0.2, (g.out - g.in) / 4);
+          tl.set(el, { visibility: "visible" }, g.in);
+          tl.fromTo(el, { opacity: 0 }, { opacity: 1, duration: fade, ease: "power1.out", immediateRender: false }, g.in);
+          tl.to(el, { opacity: 0, duration: fade, ease: "power1.in" }, g.out - fade);
+          tl.set(el, { visibility: "hidden" }, g.out);
+          // Each word lit as it is said, and lit until its group goes (prep-recipes#178).
+          for (const w of el.querySelectorAll(".word")) tl.set(w, { attr: { "data-lit": "1" } }, Math.max(g.in, Number(w.getAttribute("data-word-start")) || 0));
+        }
+        window.__timelines["captions"] = tl;
+      })();
+    </script>
+  </div>
+</template>

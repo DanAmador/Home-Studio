@@ -1,0 +1,15 @@
+{
+  "id": "comedian",
+  "name": "Comedian",
+  "look": "comedy",
+  "projectKinds": ["recording", "stand-up"],
+  "store": "HomeStudio Comedian",
+  "sample": { "name": "sample-show", "title": "Sample show", "kind": "show" },
+  "forbiddenWords": ["hubspot", "sample-tutorial"],
+  "parts": {
+    "workflows": ["find-moments", "find-moments-in-a-gig", "sync-takes", "finish-shorts", "publish-approved-cuts", "translate-and-export", "check-a-clip", "comedian-set", "every-moment", "gig-to-shorts", "clips-to-every-moment"],
+    "steps": "all",
+    "presets": { "find-moments": ["stand-up", "every-moment", "comedy-show"], "find-moments-in-a-gig": ["stand-up", "every-moment"] },
+    "producers": ["command"]
+  }
+}

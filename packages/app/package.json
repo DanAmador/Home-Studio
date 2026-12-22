@@ -1,0 +1,27 @@
+{
+  "name": "@homestudio/app",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "HomeStudio itself: the engine with the adapters HomeStudio ships (browser, command), started as a server (`main.ts`) or asked from a terminal (`hs`). The first caller of createEngine, the way a shell is.",
+  "scripts": {
+    "dev": "tsx watch --clear-screen=false src/main.ts",
+    "start": "tsx src/main.ts",
+    "hs": "tsx src/cli.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@homestudio/adapter-browser": "workspace:*",
+    "@homestudio/adapter-command": "workspace:*",
+    "@homestudio/contract": "workspace:*",
+    "@homestudio/engine": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "22.13.9",
+    "tsx": "4.23.1",
+    "typescript": "5.9.3",
+    "vitest": "4.1.11"
+  }
+}

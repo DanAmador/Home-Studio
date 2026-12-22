@@ -1,0 +1,1073 @@
+{
+ "/api/projects-list": {
+  "projects": [
+   {
+    "name": "e2e-show",
+    "id": "e2e-show",
+    "kind": "show",
+    "kindGuessed": true,
+    "title": "E2e show",
+    "createdAt": "2026-12-22T08:35:57.201Z",
+    "compositions": [
+     "e2e-cut"
+    ],
+    "cuts": 1,
+    "folders": [
+     {
+      "name": "gig",
+      "recordings": 1
+     }
+    ],
+    "producers": [],
+    "from": [
+     "folder",
+     "meta"
+    ],
+    "lastRender": "2026-12-22T08:35:59.313Z",
+    "updatedAt": "2026-12-22T08:35:57.231Z",
+    "takes": [],
+    "picks": []
+   },
+   {
+    "name": "sample-show",
+    "id": "sample-show",
+    "kind": "show",
+    "title": "Sample show",
+    "createdAt": "2026-12-22T08:35:56.682Z",
+    "compositions": [],
+    "cuts": 0,
+    "folders": [],
+    "producers": [],
+    "from": [],
+    "lastRender": null,
+    "updatedAt": null,
+    "takes": [],
+    "picks": []
+   }
+  ]
+ },
+ "/api/library": {
+  "folders": [
+   {
+    "name": "gig",
+    "recordings": [
+     {
+      "path": "gig/clip.mp4",
+      "folder": "gig",
+      "file": "clip.mp4",
+      "kind": "video",
+      "seconds": 6,
+      "width": 320,
+      "height": 180,
+      "size": 83347,
+      "voice": true,
+      "transcript": {
+       "state": "done"
+      },
+      "prep": {
+       "recipe": "default",
+       "steps": [
+        {
+         "id": "probe",
+         "capability": "probe",
+         "module": "probe.ffprobe",
+         "why": "probe.ffprobe: the only one, and it runs here (darwin arm64, metal)",
+         "state": "done",
+         "progress": null,
+         "madeBy": {
+          "by": "engine",
+          "at": "2026-12-22T08:35:57.185Z"
+         }
+        },
+        {
+         "id": "audio",
+         "capability": "audio",
+         "module": "audio.ffmpeg",
+         "why": "audio.ffmpeg: the only one, and it runs here (darwin arm64, metal)",
+         "state": "done",
+         "progress": null,
+         "madeBy": {
+          "by": "engine",
+          "at": "2026-12-22T08:35:57.185Z"
+         }
+        },
+        {
+         "id": "peaks",
+         "capability": "peaks",
+         "module": "peaks.ffmpeg",
+         "why": "peaks.ffmpeg: the only one, and it runs here (darwin arm64, metal)",
+         "state": "done",
+         "progress": null,
+         "madeBy": {
+          "by": "engine",
+          "at": "2026-12-22T08:35:57.185Z"
+         }
+        },
+        {
+         "id": "words",
+         "capability": "words",
+         "module": "words.parakeet",
+         "why": "words.parakeet: the only one, and it runs here (darwin arm64, metal)",
+         "state": "done",
+         "progress": null,
+         "madeBy": {
+          "by": "engine",
+          "at": "2026-12-22T08:35:57.185Z"
+         }
+        }
+       ]
+      },
+      "linked": null,
+      "missing": false,
+      "ref": "refs/library/gig/clip.mp4",
+      "thumbnail": "/api/library/recordings/gig/clip.mp4/thumbnail",
+      "addedAt": "2026-12-22T08:35:57.173Z"
+     }
+    ],
+    "project": "e2e-show",
+    "madeBy": {
+     "by": "person",
+     "at": "2026-12-22T08:35:57.827Z"
+    }
+   }
+  ]
+ },
+ "/api/compositions": [
+  {
+   "name": "e2e-cut",
+   "title": "E2E cut",
+   "about": "",
+   "producers": [],
+   "project": "e2e-show",
+   "width": 320,
+   "height": 180,
+   "seconds": 6,
+   "shots": 1,
+   "updatedAt": "2026-12-22T08:35:57.231Z",
+   "role": "show",
+   "projectFrom": "meta"
+  }
+ ],
+ "/api/exports?limit=500": {
+  "exports": [
+   {
+    "of": {
+     "composition": "e2e-cut",
+     "cut": "rmxyg8pkuyfq"
+    },
+    "name": "opener",
+    "ships": false,
+    "id": "e2e-cut/16x9/20261222-093559-opener",
+    "composition": "e2e-cut",
+    "title": "E2E cut",
+    "format": "16x9",
+    "render": "20261222-093559-opener",
+    "label": "opener",
+    "state": "done",
+    "quality": "looks",
+    "range": {
+     "from": 1,
+     "to": 3
+    },
+    "batch": "d368675e-534e-4517-93fb-2d9ea60cc22b",
+    "run": null,
+    "cut": "rmxyg8pkuyfq",
+    "width": 320,
+    "height": 180,
+    "seconds": 2,
+    "bytes": 79468,
+    "file": "/api/renders/e2e-cut/16x9/20261222-093559-opener/render.mp4",
+    "progress": null,
+    "error": null,
+    "job": "76e9d587-79d2-4fb8-9a85-b481d4dffbd6",
+    "requestedBy": "ui",
+    "madeBy": {
+     "by": "person",
+     "at": "2026-12-22T08:35:59.307Z"
+    },
+    "enqueuedAt": "2026-12-22T08:35:59.307Z",
+    "startedAt": "2026-12-22T08:35:59.313Z",
+    "endedAt": "2026-12-22T08:36:13.663Z",
+    "renderSeconds": 14.3,
+    "hyperframes": "0.8.106",
+    "commits": {
+     "homestudio": null,
+     "edit": "e-mxyg8qye-4",
+     "producers": {
+      "": null
+     }
+    },
+    "shots": [
+     {
+      "slot": "clip",
+      "producer": "",
+      "shot": "",
+      "start": 0,
+      "seconds": 6,
+      "filmedAt": null
+     }
+    ]
+   }
+  ],
+  "total": 1
+ },
+ "/api/exports?state=done&limit=500": {
+  "exports": [
+   {
+    "of": {
+     "composition": "e2e-cut",
+     "cut": "rmxyg8pkuyfq"
+    },
+    "name": "opener",
+    "ships": false,
+    "id": "e2e-cut/16x9/20261222-093559-opener",
+    "composition": "e2e-cut",
+    "title": "E2E cut",
+    "format": "16x9",
+    "render": "20261222-093559-opener",
+    "label": "opener",
+    "state": "done",
+    "quality": "looks",
+    "range": {
+     "from": 1,
+     "to": 3
+    },
+    "batch": "d368675e-534e-4517-93fb-2d9ea60cc22b",
+    "run": null,
+    "cut": "rmxyg8pkuyfq",
+    "width": 320,
+    "height": 180,
+    "seconds": 2,
+    "bytes": 79468,
+    "file": "/api/renders/e2e-cut/16x9/20261222-093559-opener/render.mp4",
+    "progress": null,
+    "error": null,
+    "job": "76e9d587-79d2-4fb8-9a85-b481d4dffbd6",
+    "requestedBy": "ui",
+    "madeBy": {
+     "by": "person",
+     "at": "2026-12-22T08:35:59.307Z"
+    },
+    "enqueuedAt": "2026-12-22T08:35:59.307Z",
+    "startedAt": "2026-12-22T08:35:59.313Z",
+    "endedAt": "2026-12-22T08:36:13.663Z",
+    "renderSeconds": 14.3,
+    "hyperframes": "0.8.106",
+    "commits": {
+     "homestudio": null,
+     "edit": "e-mxyg8qye-4",
+     "producers": {
+      "": null
+     }
+    },
+    "shots": [
+     {
+      "slot": "clip",
+      "producer": "",
+      "shot": "",
+      "start": 0,
+      "seconds": 6,
+      "filmedAt": null
+     }
+    ]
+   }
+  ],
+  "total": 1
+ },
+ "/api/exports?limit=500&lineage=true": {
+  "exports": [
+   {
+    "of": {
+     "composition": "e2e-cut",
+     "cut": "rmxyg8pkuyfq"
+    },
+    "name": "opener",
+    "ships": false,
+    "id": "e2e-cut/16x9/20261222-093559-opener",
+    "composition": "e2e-cut",
+    "title": "E2E cut",
+    "format": "16x9",
+    "render": "20261222-093559-opener",
+    "label": "opener",
+    "state": "done",
+    "quality": "looks",
+    "range": {
+     "from": 1,
+     "to": 3
+    },
+    "batch": "d368675e-534e-4517-93fb-2d9ea60cc22b",
+    "run": null,
+    "cut": "rmxyg8pkuyfq",
+    "width": 320,
+    "height": 180,
+    "seconds": 2,
+    "bytes": 79468,
+    "file": "/api/renders/e2e-cut/16x9/20261222-093559-opener/render.mp4",
+    "progress": null,
+    "error": null,
+    "job": "76e9d587-79d2-4fb8-9a85-b481d4dffbd6",
+    "requestedBy": "ui",
+    "madeBy": {
+     "by": "person",
+     "at": "2026-12-22T08:35:59.307Z"
+    },
+    "enqueuedAt": "2026-12-22T08:35:59.307Z",
+    "startedAt": "2026-12-22T08:35:59.313Z",
+    "endedAt": "2026-12-22T08:36:13.663Z",
+    "renderSeconds": 14.3,
+    "hyperframes": "0.8.106",
+    "commits": {
+     "homestudio": null,
+     "edit": "e-mxyg8qye-4",
+     "producers": {
+      "": null
+     }
+    },
+    "shots": [
+     {
+      "slot": "clip",
+      "producer": "",
+      "shot": "",
+      "start": 0,
+      "seconds": 6,
+      "filmedAt": null,
+      "lineage": {
+       "found": false,
+       "recipe": null,
+       "recipeLabel": null,
+       "experiment": null,
+       "case": null,
+       "take": null,
+       "clip": null,
+       "parameters": null,
+       "values": null,
+       "commit": null,
+       "filmedAt": null
+      },
+      "footage": []
+     }
+    ],
+    "asRendered": true
+   }
+  ],
+  "total": 1
+ },
+ "/api/compositions/e2e-cut/cuts": {
+  "source": "e2e-cut",
+  "kind": "composition",
+  "seconds": 6,
+  "cuts": [],
+  "ranges": [
+   {
+    "id": "rmxyg8pkuyfq",
+    "name": "opener",
+    "state": "rendered",
+    "madeBy": {
+     "by": "person",
+     "at": "2026-12-22T08:35:57.438Z"
+    },
+    "edited": {
+     "by": "person",
+     "at": "2026-12-22T08:35:59.218Z"
+    },
+    "file": "gig/clip.mp4",
+    "from": 1,
+    "to": 3,
+    "fromPin": "w1",
+    "toPin": "w4",
+    "approved": true,
+    "seconds": 2,
+    "renders": [
+     {
+      "state": "done",
+      "render": "20261222-093559-opener",
+      "format": "16x9",
+      "from": 1,
+      "to": 3,
+      "file": "/api/renders/e2e-cut/16x9/20261222-093559-opener/render.mp4"
+     }
+    ]
+   }
+  ],
+  "dropped": []
+ },
+ "/api/compositions/e2e-cut/delivery": {
+  "title": "",
+  "description": "",
+  "tags": [],
+  "record": "",
+  "fields": [],
+  "destinations": [],
+  "ships": {},
+  "formats": {},
+  "madeForKids": false,
+  "categoryId": "28",
+  "sent": [],
+  "updatedAt": null
+ },
+ "/api/connections": {
+  "youtube": {
+   "state": "no-credentials"
+  }
+ },
+ "/api/configuration": {
+  "id": "comedian",
+  "name": "Comedian",
+  "look": "comedy",
+  "projectKinds": [
+   "recording",
+   "stand-up"
+  ],
+  "fixed": false,
+  "counts": {
+   "steps": 54,
+   "workflows": 11,
+   "producers": 1,
+   "destinations": 1,
+   "looks": 1
+  },
+  "available": [
+   {
+    "id": "comedian",
+    "name": "Comedian"
+   },
+   {
+    "id": "everything",
+    "name": "Everything"
+   }
+  ]
+ },
+ "/api/exports/e2e-cut/16x9/20261222-093559-opener": {
+  "of": {
+   "composition": "e2e-cut",
+   "cut": "rmxyg8pkuyfq"
+  },
+  "name": "opener",
+  "ships": false,
+  "id": "e2e-cut/16x9/20261222-093559-opener",
+  "composition": "e2e-cut",
+  "title": "E2E cut",
+  "format": "16x9",
+  "render": "20261222-093559-opener",
+  "label": "opener",
+  "state": "done",
+  "quality": "looks",
+  "range": {
+   "from": 1,
+   "to": 3
+  },
+  "batch": "d368675e-534e-4517-93fb-2d9ea60cc22b",
+  "run": null,
+  "cut": "rmxyg8pkuyfq",
+  "width": 320,
+  "height": 180,
+  "seconds": 2,
+  "bytes": 79468,
+  "file": "/api/renders/e2e-cut/16x9/20261222-093559-opener/render.mp4",
+  "progress": null,
+  "error": null,
+  "job": "76e9d587-79d2-4fb8-9a85-b481d4dffbd6",
+  "requestedBy": "ui",
+  "madeBy": {
+   "by": "person",
+   "at": "2026-12-22T08:35:59.307Z"
+  },
+  "enqueuedAt": "2026-12-22T08:35:59.307Z",
+  "startedAt": "2026-12-22T08:35:59.313Z",
+  "endedAt": "2026-12-22T08:36:13.663Z",
+  "renderSeconds": 14.3,
+  "hyperframes": "0.8.106",
+  "commits": {
+   "homestudio": null,
+   "edit": "e-mxyg8qye-4",
+   "producers": {
+    "": null
+   }
+  },
+  "shots": [
+   {
+    "slot": "clip",
+    "producer": "",
+    "shot": "",
+    "start": 0,
+    "seconds": 6,
+    "filmedAt": null,
+    "lineage": {
+     "found": false,
+     "recipe": null,
+     "recipeLabel": null,
+     "experiment": null,
+     "case": null,
+     "take": null,
+     "clip": null,
+     "parameters": null,
+     "values": null,
+     "commit": null,
+     "filmedAt": null
+    },
+    "footage": []
+   }
+  ],
+  "asRendered": true
+ },
+ "/api/workflows": [
+  {
+   "id": "find-moments",
+   "name": "Find clips",
+   "summary": "Find a recording's best moments and finish each as a short.",
+   "tag": "find-moments",
+   "about": "A recording in, its moments found, each read alone, marked as a cut (a range of its source, nothing copied) and finished by Finish shorts: a 9:16 shape, the owner's review of the cut, then its render and carousel. Pick a preset at Run. Stand-up: the Stand-up set recipe preps it for words, laughs and bits; Pick units picks up to 4 bits of 15 to 90 seconds per performer (the host left out) from the top half of the laugh scores, each one whole joke named by its premise, punchline and tags; each cut starts at its hook. Given `cast`, the prep spells each performer as the bill does. Talk (the default): the Podcast topics recipe; Pick units picks up to 3 topics of 20 to 90 seconds by how densely they are talked through; each cut starts at its hook. Every moment: the run's `recipe` (one whose sections step gives only moments that play alone, such as `improv-scenes` or `advice-panel`; left empty, the folder's own) finds them all, with no count and no pick; Name speakers names the voices by `cast` and, given `places` (who stands where, left to right), links each to the person standing there; Who said each word is found once, on the whole recording, so the camera follows the right person. Comedy show: Every moment's steps, given the composition the cuts are of (a fresh one with the recording on it), with the checks a live comedy show needs: once the speakers are named, Check the words fixes the mis-heard names and places in its captions (`city` and `show` tell Claude where and what); each moment read alone is then cut to a whole joke by Check the joke (from its premise to a breath after its last laugh), More clips proposes the laugh-backed jokes no moment holds, and Check who is on screen gives a line to the person the picture shows talking. Each cut is finished by Finish shorts, like every preset's, in a brand's look only when the run sets one (`look.brand`): 9:16, its shots planned again from this run's lines (never an older plan) and the camera following who talks, the clean sound and the better picture, then the owner's review and the render. Tutorial: reads the composition's step lines (or asks Claude to group its action lines into steps with a title each), marks one cut per step, dresses each in the brand kit, adds a 16:9 shape, writes one caption per step and one highlight per action with a recorded region, waits on review, and renders each approved step as a draft beside the whole composition. In every preset but Tutorial, who said each word is found once on the whole recording, and Check who is on screen then gives a line to the person the picture shows talking, before any clip is picked; Check reads alone and the picks read those speakers. In every preset, Check reads alone reads each moment as a viewer who starts there would and moves its start back to what it refers to and never says, or drops it. Given a stacked composition too (`composition`, from Sync takes) the cuts are ranges of that stack; else of the recording, wrapped whole into one composition once. A run again replaces the cuts its earlier runs marked that no one touched and keeps the rest. The old Comedian set, Recording → cuts and Every moment are these presets under their old ids.",
+   "inputs": {
+    "recording": "recording"
+   },
+   "nodes": [
+    {
+     "id": "prep",
+     "node": "prep",
+     "params": {
+      "recipe": "podcast"
+     }
+    },
+    {
+     "id": "pick",
+     "node": "pick-units",
+     "from": {
+      "tracks": "prep.tracks",
+      "segments": "prep.bits"
+     },
+     "params": {
+      "score": "topics-scored",
+      "count": 3,
+      "min_s": 20,
+      "max_s": 90
+     }
+    },
+    {
+     "id": "who-said",
+     "node": "who-said",
+     "from": {
+      "tracks": "prep.tracks"
+     }
+    },
+    {
+     "id": "on-screen",
+     "node": "check-on-screen",
+     "from": {
+      "composition": "who-said.composition",
+      "tracks": "who-said.tracks"
+     }
+    },
+    {
+     "id": "check",
+     "node": "check-reads-alone",
+     "from": {
+      "units": "pick.units",
+      "tracks": "on-screen.tracks",
+      "dropped": "pick.dropped"
+     }
+    },
+    {
+     "id": "cut",
+     "node": "cut-bits",
+     "from": {
+      "bit": "check.units"
+     }
+    },
+    {
+     "id": "hook",
+     "node": "hook-trim",
+     "from": {
+      "cut": "cut.cut"
+     }
+    },
+    {
+     "id": "finish",
+     "node": "workflow",
+     "params": {
+      "workflow": "finish-shorts"
+     },
+     "from": {
+      "cut": "hook.cut"
+     }
+    }
+   ],
+   "presets": [
+    {
+     "id": "stand-up",
+     "name": "Stand-up",
+     "summary": "A stand-up set: each performer's best jokes, whole.",
+     "inputs": {
+      "recording": "recording",
+      "composition": "composition",
+      "cast": "text"
+     },
+     "nodes": [
+      {
+       "id": "prep",
+       "node": "prep",
+       "from": {
+        "cast": "cast"
+       },
+       "params": {
+        "recipe": "standup-set"
+       }
+      },
+      {
+       "id": "pick",
+       "node": "pick-units",
+       "from": {
+        "tracks": "prep.tracks",
+        "segments": "prep.bits"
+       },
+       "params": {
+        "score": "bits-scored",
+        "curve": {
+         "handle": "laughs",
+         "mark": "laugh",
+         "query": {
+          "op": "mergeGaps",
+          "seconds": 0.5,
+          "of": {
+           "op": "above",
+           "on": 0.3,
+           "off": 0.2,
+           "of": {
+            "op": "max",
+            "of": [
+             {
+              "op": "channel",
+              "track": "audio-events",
+              "label": "laughter"
+             },
+             {
+              "op": "channel",
+              "track": "audio-events",
+              "label": "giggling"
+             },
+             {
+              "op": "channel",
+              "track": "audio-events",
+              "label": "snicker"
+             },
+             {
+              "op": "channel",
+              "track": "audio-events",
+              "label": "belly_laugh"
+             },
+             {
+              "op": "channel",
+              "track": "audio-events",
+              "label": "chuckle_chortle"
+             }
+            ]
+           }
+          }
+         }
+        },
+        "marks": [
+         {
+          "name": "premise",
+          "says": "the first word of the first line the joke needs: where its topic is set up AND where every person or thing its later lines refer to is introduced (\"my girlfriend\", \"my dad\", a name), even when that is before the bit's start (up to 60 seconds before it). A viewer who starts there knows who \"she\", \"he\", \"they\", \"it\" and \"that\" are."
+         },
+         {
+          "name": "punchline",
+          "says": "the first word of the line that gets the joke's laugh, inside the bit."
+         },
+         {
+          "name": "tag",
+          "says": "the first word of each later line that adds to the same joke and gets its own laugh, if any.",
+          "many": true
+         }
+        ],
+        "group_by": "performer",
+        "skip": [
+         "host"
+        ],
+        "per_group": 4,
+        "min_s": 15,
+        "max_s": 90,
+        "tail_s": 3,
+        "prompt": "You pick shorts from a stand-up set. Lines (each marked with the laugh after it; each word is written id:word, and a premise, punchline or tag is one of those ids):\n{lines}\nBits (id, title, start, end, stands alone, laugh score z{group_column}):\n{units}\nPick up to {count} bits{each} for 9:16 shorts, laugh score in the top half of {scope}. Each short is one whole joke of its bit, named by word ids:\n{marks}\nThe short runs from the premise's sentence to the laugh after the punchline (or the last tag) and a breath after it. Aim for {min_s} to {max_s} seconds; a whole joke may run up to {cap_s} seconds, and one that can't be told whole within that is not picked. Never start after the premise to make a short shorter.{long}\nSkip a bit whose joke needs an earlier bit the viewer has not seen.\nRank by how complete and funny the joke is on its own; use the laugh score as a floor and tie-break, not the judge.\nAnswer JSON only: {answer}, best first.\n{instructions}"
+       }
+      },
+      {
+       "id": "who-said",
+       "node": "who-said",
+       "from": {
+        "composition": "composition",
+        "tracks": "prep.tracks"
+       }
+      },
+      {
+       "id": "on-screen",
+       "node": "check-on-screen",
+       "from": {
+        "composition": "who-said.composition",
+        "tracks": "who-said.tracks"
+       }
+      },
+      {
+       "id": "check",
+       "node": "check-reads-alone",
+       "from": {
+        "units": "pick.units",
+        "tracks": "on-screen.tracks",
+        "dropped": "pick.dropped"
+       },
+       "params": {
+        "prompt": "Each unit below is a stand-up joke cut from a set, as a viewer who starts watching it sees it. For each one read ONLY its own words (\"Words\") and list each word or phrase a viewer needs to get the joke that refers to someone or something the short never makes clear: a pronoun (she, he, they, it, that, this), \"the thing\", a name or place said as if known, a callback to something said before. Not missing: what the short makes clear before or soon after (\"she always makes me cook\", then \"my wife\"), what any stranger knows (\"Germans\", \"the bar\"), and a word that is plainly a mis-transcription. Then say whether its punchline is fully set up by the short alone.\nFor each missing reference, find in \"Before\" (what was said just before the short, each word written id:word) the word where it is introduced, and give that word's id, or null when it isn't there.\n{units}\nAnswer JSON only: {\"units\": [{\"unit\": id, \"missing\": [{\"words\": \"she\", \"needs\": \"who she is\", \"introduced\": wordId or null}], \"setUp\": true or false}]}"
+       }
+      },
+      {
+       "id": "cut",
+       "node": "cut-bits",
+       "from": {
+        "bit": "check.units",
+        "composition": "composition"
+       }
+      },
+      {
+       "id": "hook",
+       "node": "hook-trim",
+       "from": {
+        "cut": "cut.cut"
+       }
+      },
+      {
+       "id": "finish",
+       "node": "workflow",
+       "params": {
+        "workflow": "finish-shorts"
+       },
+       "from": {
+        "cut": "hook.cut"
+       }
+      }
+     ],
+     "form": {
+      "recording": {
+       "label": "Recording",
+       "example": "the whole show or set"
+      },
+      "composition": {
+       "label": "Show to cut from",
+       "example": "leave empty to use the recording",
+       "help": "Optional. Left empty, the recording is the show, and a show made from it before is used again."
+      },
+      "cast": {
+       "label": "Who is on stage",
+       "example": "Ana, Ben, Carla"
+      }
+     }
+    },
+    {
+     "id": "every-moment",
+     "name": "Every moment",
+     "summary": "Every moment found, none picked, the camera following whoever speaks.",
+     "inputs": {
+      "recording": "recording",
+      "composition": "composition",
+      "cast": "text",
+      "places": "text",
+      "recipe": "text"
+     },
+     "nodes": [
+      {
+       "id": "prep",
+       "node": "prep",
+       "from": {
+        "composition": "composition",
+        "cast": "cast",
+        "recipe": "recipe"
+       }
+      },
+      {
+       "id": "name",
+       "node": "name-speakers",
+       "from": {
+        "tracks": "prep.tracks",
+        "cast": "cast",
+        "places": "places"
+       }
+      },
+      {
+       "id": "who-said",
+       "node": "who-said",
+       "from": {
+        "composition": "composition",
+        "tracks": "name.tracks"
+       }
+      },
+      {
+       "id": "on-screen",
+       "node": "check-on-screen",
+       "from": {
+        "composition": "who-said.composition",
+        "tracks": "who-said.tracks"
+       }
+      },
+      {
+       "id": "check",
+       "node": "check-reads-alone",
+       "from": {
+        "units": "prep.bits",
+        "tracks": "on-screen.tracks",
+        "composition": "composition",
+        "cast": "cast"
+       },
+       "params": {
+        "max_s": 300
+       }
+      },
+      {
+       "id": "cut",
+       "node": "cut-bits",
+       "from": {
+        "bit": "check.units",
+        "composition": "composition"
+       }
+      },
+      {
+       "id": "finish",
+       "node": "workflow",
+       "params": {
+        "workflow": "finish-shorts"
+       },
+       "from": {
+        "cut": "cut.cut"
+       }
+      }
+     ],
+     "form": {
+      "recording": {
+       "label": "Recording",
+       "example": "the whole show or set"
+      },
+      "composition": {
+       "label": "Show to cut from",
+       "example": "leave empty to use the recording",
+       "help": "Optional. Left empty, the recording is the show, and a show made from it before is used again."
+      },
+      "cast": {
+       "label": "Who is on stage",
+       "example": "Ana, Ben, Carla"
+      },
+      "places": {
+       "label": "Who stands where, left to right",
+       "example": "Ana, Ben, Carla"
+      },
+      "recipe": {
+       "label": "How to find the moments",
+       "example": "improv-scenes"
+      }
+     }
+    },
+    {
+     "id": "comedy-show",
+     "name": "Comedy show",
+     "summary": "A live comedy show: every joke, checked and finished with captions.",
+     "inputs": {
+      "recording": "recording",
+      "composition": "composition",
+      "cast": "text",
+      "places": "text",
+      "recipe": "text",
+      "city": "text",
+      "show": "text"
+     },
+     "nodes": [
+      {
+       "id": "prep",
+       "node": "prep",
+       "from": {
+        "composition": "composition",
+        "cast": "cast",
+        "recipe": "recipe"
+       }
+      },
+      {
+       "id": "name",
+       "node": "name-speakers",
+       "from": {
+        "tracks": "prep.tracks",
+        "cast": "cast",
+        "places": "places"
+       }
+      },
+      {
+       "id": "ready",
+       "node": "prepped",
+       "from": {
+        "composition": "composition",
+        "tracks": "name.tracks"
+       }
+      },
+      {
+       "id": "who-said",
+       "node": "who-said",
+       "from": {
+        "composition": "ready.composition",
+        "tracks": "name.tracks"
+       }
+      },
+      {
+       "id": "on-screen",
+       "node": "check-on-screen",
+       "from": {
+        "composition": "who-said.composition",
+        "tracks": "who-said.tracks"
+       }
+      },
+      {
+       "id": "check-words",
+       "node": "check-words",
+       "from": {
+        "composition": "on-screen.composition",
+        "cast": "cast",
+        "city": "city",
+        "show": "show"
+       }
+      },
+      {
+       "id": "check",
+       "node": "check-reads-alone",
+       "from": {
+        "units": "prep.bits",
+        "tracks": "on-screen.tracks",
+        "composition": "check-words.composition",
+        "cast": "cast"
+       },
+       "params": {
+        "max_s": 300
+       }
+      },
+      {
+       "id": "check-joke",
+       "node": "check-joke",
+       "from": {
+        "units": "check.units",
+        "tracks": "name.tracks",
+        "composition": "check-words.composition"
+       }
+      },
+      {
+       "id": "more-clips",
+       "node": "more-clips",
+       "from": {
+        "units": "check-joke.units",
+        "tracks": "name.tracks",
+        "composition": "check-words.composition",
+        "dropped": "check.dropped"
+       }
+      },
+      {
+       "id": "cut",
+       "node": "cut-bits",
+       "from": {
+        "bit": "more-clips.units",
+        "composition": "composition"
+       }
+      },
+      {
+       "id": "finish",
+       "node": "workflow",
+       "params": {
+        "workflow": "finish-shorts"
+       },
+       "from": {
+        "cut": "cut.cut"
+       }
+      }
+     ],
+     "form": {
+      "recording": {
+       "label": "Recording",
+       "example": "the whole show or set"
+      },
+      "composition": {
+       "label": "Show to cut from",
+       "example": "leave empty to use the recording",
+       "help": "Optional. Left empty, the recording is the show, and a show made from it before is used again."
+      },
+      "cast": {
+       "label": "Who is on stage",
+       "example": "Ana, Ben, Carla"
+      },
+      "places": {
+       "label": "Who stands where, left to right",
+       "example": "Ana, Ben, Carla"
+      },
+      "recipe": {
+       "label": "How to find the moments",
+       "example": "improv-scenes"
+      },
+      "city": {
+       "label": "City of the show",
+       "example": "Berlin"
+      },
+      "show": {
+       "label": "Name of the show",
+       "example": "Friday Night Laughs"
+      }
+     }
+    }
+   ],
+   "builtin": true,
+   "defaultPreset": "stand-up"
+  },
+  {
+   "id": "publish-approved-cuts",
+   "name": "Publish approved cuts",
+   "summary": "Send an approved cut to YouTube as a private video.",
+   "tag": "publish",
+   "about": "An approved cut, or a composition, in; a private video on the owner's YouTube channel out. A cut the owner approved already (in Finish shorts, or on the Cuts lane) goes straight on: its 9:16 render from Finish is reused where one was made, and delivery quality is rendered only when none was. A composition, or a cut nobody approved, waits on the owner's Review, the one yes before anything leaves the machine. Continue renders it in 9:16 at delivery quality and sends that render to YouTube with the title, description and tags of its delivery (its own title and about where the delivery says none), private unless the publish step says otherwise; a publish time schedules it. A take already sent is refused, and a restart never sends it twice. YouTube must be connected first (Destinations).",
+   "inputs": {
+    "composition": "composition",
+    "cut": "cut"
+   },
+   "nodes": [
+    {
+     "id": "format",
+     "node": "format",
+     "params": {
+      "format": "9x16"
+     }
+    },
+    {
+     "id": "review",
+     "node": "review",
+     "from": {
+      "composition": "format.composition",
+      "cut": "format.cut"
+     },
+     "params": {
+      "already_approved": "pass"
+     }
+    },
+    {
+     "id": "render",
+     "node": "render",
+     "from": {
+      "approved": "review.approved"
+     },
+     "params": {
+      "format": "9x16",
+      "quality": "delivery"
+     }
+    },
+    {
+     "id": "publish",
+     "node": "publish-youtube",
+     "from": {
+      "approved": "review.approved",
+      "render": "render.render"
+     },
+     "params": {
+      "privacy": "private"
+     }
+    }
+   ],
+   "builtin": true
+  }
+ ]
+}

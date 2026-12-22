@@ -1,0 +1,7 @@
+{
+  "compilerOptions": {
+    "baseUrl": ".",
+    "experimentalDecorators": true,
+    "paths": { "@cjs/limits": ["libs/limits/src/index.ts"] }
+  }
+}

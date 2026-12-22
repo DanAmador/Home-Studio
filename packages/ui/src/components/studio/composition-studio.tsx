@@ -1,0 +1,1184 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { CompositionDetail, Cue, CueElement, FilmJob, Mention, PlayerDocument, ProducerSummary, ScriptMoment, ShotSummary, StudioPublish, TimeRange } from "@homestudio/contract/api";
+import { ClipboardCopy, Film } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { findScene, placedLeaves, sceneOf } from "@homestudio/contract/scenes";
+import { TryAgainNotice } from "@/components/Notice";
+import { api, explain, retryReach } from "@/lib/api";
+import { compositionHref } from "@/lib/route";
+import { liveValue, useLiveAtRest } from "@/lib/live-value";
+import { ClaudeDrawer, useConversation, withMentions } from "../composition/ClaudeDrawer";
+import { changeTarget, flashOnTimeline } from "./claude-changes";
+import { framedIn, useFraming } from "../composition/FramingPanel";
+import { lostIn } from "../composition/framing";
+import { selectionOf, usePublishStudio } from "./studio-state";
+import { candidates, mentionsOfPicks, withRangeChip } from "./mentions";
+import { markIn, markOut, rangeWords, snapRange } from "./range";
+import { addCamera, keyframeOf } from "./camera-lane";
+import { type BriefTarget, briefFor, commentTarget, sceneTarget, scopeOf } from "./claude-brief";
+import { ElementPicksProvider, useElementEditing } from "./element-editing";
+import { useCommentsStudio } from "./comments-studio";
+import { ShortcutsSheet } from "../ShortcutsSheet";
+import { CommandPalette } from "./command-palette";
+import { entriesOf, groupEntries, type PaletteEntry } from "./palette-entries";
+import { useAddressParam } from "./address";
+import { cueWords, FPS, r3, sceneAt, titleOf, trimmedOut } from "./composition-helpers";
+import { readPath, writePath } from "./inside";
+import { nestOf, studioPath } from "./nested";
+import { useInside } from "./inside-rows";
+import { sceneCues, useStoredFlag } from "./lanes";
+import { Library } from "./library";
+import { PanelStateProvider, type PanelState } from "./panels/state";
+import { useBringIn } from "./recordings-tab";
+import { momentMention, scopeOf as scriptScopeOf, stepMoment } from "./script-lines";
+import { HfPlayer, patchTimes, type PlayerElement, type RenderSpans, shapeLabel, timingChanges } from "./project-panels";
+import { useSceneClips } from "./scene-clips";
+import { sceneAtTime, sceneLevel, subtreeLeaves } from "./scene-level";
+import { MissingFootageCard, MissingFootageStrip } from "./missing-footage";
+import { missingFootage } from "./scene-status";
+import { cueKey, itemOf, type Pick, readPick, slotOf, writePick } from "./selection";
+import { StudioShell, useFit } from "./shell";
+import { isSimpleShow, StudioProvider, type Studio, useStudio } from "./studio-context";
+import { useOwnerTools } from "@/lib/owner-tools";
+import { StudioInspector } from "./studio-inspector";
+import { MakeCutProvider, useCutsLane } from "./cuts-lane";
+import { StudioTimeline } from "./studio-timeline";
+import { layoutById, type LayoutId, pickLayout, rememberLayout, SHOW_LAYOUT, storedLayout } from "./layouts";
+import { ItemMenuHost } from "./studio-toolbar";
+import { WaitingBar } from "@/components/workflows/WaitingBar";
+import { StudioTopBar } from "./studio-top-bar";
+import { type DeleteTarget, deleteTarget, type GroupAction, groupActions } from "./toolbar";
+import { trackUndos, useTrackUndo } from "./track-undo";
+import type { TrackCue } from "./tracks";
+import { command, type KeyBinding, plain, useStudioKeys } from "./use-studio-keys";
+import { usePlayhead } from "./use-playhead";
+import { openLibrary } from "./library-events";
+import { useWordEditorState, WordEditorProvider } from "./word-editor";
+import { anchorWords, useVoiceWords, wordAtFrame, wordsInStretch } from "./words";
+
+/**
+ * A composition in the studio: its scenes end to end with their cues over them, played by HyperFrames'
+ * own player. Picking a cue edits its properties, whatever its kind; picking a scene shows what it was
+ * made from (its recipe and case, which film it again) and its framing; with nothing picked, the
+ * composition itself: its formats, footage and renders. This file holds the page's state and wires it
+ * to its parts: the top bar, the library, the monitor, the inspector and the timeline.
+ */
+
+/**
+ * The open composition, while the one edited is another that it holds (HomeStudio#115): it keeps playing
+ * in the player around the edited one, which starts at `offset` on its axis and plays `seconds` there.
+ */
+interface Outer {
+  name: string;
+  src: string;
+  width: number;
+  height: number;
+  offset: number;
+  seconds: number;
+  /** The way down, for `studio_state`: the open composition, then each scene down to the edited one. */
+  path: string[];
+  /** The compositions before the edited one in the top bar, the open one first, each going back out to it. */
+  crumbs: { label: string; go: () => void }[];
+  /** Back out of the edited composition, to the one holding it (Esc). */
+  goOut: () => void;
+}
+
+
+/**
+ * The studio on a composition. Going inside a scene that plays another composition (`in=`) makes that
+ * composition the one edited, while the open one keeps playing in the player (`nested.ts`).
+ */
+export function CompositionStudio({ producer, name }: { producer: ProducerSummary; name: string }) {
+  const [inParam, setIn] = useAddressParam("in");
+  const [, setSel] = useAddressParam("sel");
+  const path = useMemo(() => readPath(inParam), [inParam]);
+  // Each composition on the way down, read as the walk reaches it.
+  const [chainNames, setChainNames] = useState<string[]>([name]);
+  const details = useQueries({ queries: chainNames.map((n) => ({ queryKey: ["composition", n], queryFn: () => api.composition(n), retry: retryReach, refetchOnWindowFocus: false })) });
+  const byName = new Map(chainNames.map((n, i) => [n, details[i]?.data]));
+  const nest = nestOf(name, path, (n) => byName.get(n));
+  const names = nest.chain.map((c) => c.name);
+  useEffect(() => {
+    if (names.join("/") !== chainNames.join("/")) setChainNames(names);
+  }, [names, chainNames]);
+  const open = byName.get(name);
+  const goTo = (depth: number) => {
+    setSel(null);
+    setIn(writePath(nest.prefix.slice(0, depth)));
+  };
+  if (nest.pending && path.length > 0) return <p className="p-8 text-sm text-muted-foreground">Opening the composition…</p>;
+  if (nest.chain.length === 1 || !open)
+    return <StudioBody key={name} producer={producer} name={name} outer={null} path={nest.rest} setPath={(p) => setIn(writePath([...nest.prefix, ...p]))} />;
+  const outer: Outer = {
+    name,
+    src: open.src,
+    width: open.formats[0]?.width ?? open.width,
+    height: open.formats[0]?.height ?? open.height,
+    offset: nest.offset,
+    seconds: nest.seconds,
+    path: studioPath(nest) ?? [name],
+    crumbs: nest.chain.slice(0, -1).map((c, i) => ({ label: titleOf(byName.get(c.name), c.name), go: () => goTo(i) })),
+    goOut: () => goTo(nest.prefix.length - 1),
+  };
+  return <StudioBody key={nest.target} producer={producer} name={nest.target} outer={outer} path={nest.rest} setPath={(p) => setIn(writePath([...nest.prefix, ...p]))} />;
+}
+
+function StudioBody({ producer, name, outer, path, setPath }: { producer: ProducerSummary; name: string; outer: Outer | null; path: string[]; setPath: (path: string[]) => void }) {
+  const queryClient = useQueryClient();
+  // Read again when the engine says it changed (an edit answers with it, the engine's events invalidate it), not each time the window is focused.
+  const query = useQuery({ queryKey: ["composition", name], queryFn: () => api.composition(name), retry: retryReach, refetchOnWindowFocus: false });
+  const framing = useFraming(name);
+  // What Undo would take back, and what Redo would bring back (the change the last Undo took back, while nothing else has changed since): the detail says, as of its last change.
+  const history = query.data?.history;
+  // The composition's last change: what's read from what it's made of (its Script, its comments) is read again only when it moves.
+  const head = history ? history.head : query.data ? query.dataUpdatedAt : null;
+  // The Script (T3.1): its moments, read again whenever the composition changes; the last one read stays shown meanwhile.
+  const script = useQuery({ queryKey: ["composition", name, "script", head], queryFn: () => api.script(name), enabled: !!query.data, staleTime: Infinity, placeholderData: keepPreviousData, retry: retryReach });
+  const moments = script.data?.moments;
+  const conversation = useConversation(name);
+  /** Counts the player's reloads: each one loads the composition's document again into a second player, swapped in once it's painted. */
+  const [rev, setRev] = useState(0);
+  /** The player showing now: what the motion rows read the scene's live timeline from. */
+  const [player, setPlayer] = useState<PlayerElement | null>(null);
+  /** The range marked on the timeline (I and O, a drag on the ruler), seconds of the composition edited, as `time` is. */
+  const [marked, setMarked] = useState<TimeRange | null>(null);
+  // The timeline's zoom, held outside the page: a wheel step draws the timeline and not the whole page (StudioTimeline reads it).
+  const zoom$ = useMemo(() => liveValue(1), []);
+  const setZoom = zoom$.set;
+  const [error, setError] = useState<string | null>(null);
+  const [claude, setClaude] = useState(false);
+  const [safe, setSafe] = useState(false);
+  /** Counts Export presses: each one takes the Render panel into view. */
+  const [exportAsked, setExport] = useState(0);
+  /** Counts "Open project" presses in the palette: each one opens the Project sheet. */
+  const [projectAsked, setProject] = useState<{ n: number; at: string | null }>({ n: 0, at: null });
+  /** The ⌘K palette is open. */
+  const [palette, setPalette] = useState(false);
+  const [tips, setTips] = useState(false);
+  /** "Show animation": the motion rows on the timeline outside a scene; the timeline's button and the palette both set it. */
+  const [animation, setAnimation] = useStoredFlag("homestudio.studio.show-animation", false);
+  /** "Show sound" inside a scene: the audio tracks and captions there too (outside a scene they always show). */
+  const [sound, setSound] = useStoredFlag("homestudio.studio.inside-sound", false);
+  // The opening layout (610): this composition's own choice, else its project's last, else what its project's kind needs.
+  const projects = useQuery({ queryKey: ["projects"], queryFn: () => api.projects(), retry: retryReach, staleTime: 15_000 });
+  const projectName = query.data?.project ?? null;
+  const inProject = projects.data?.projects.find((p) => projectName !== null && p.name === projectName);
+  const kind = inProject?.kind;
+  const [chosen, setChosen] = useState<LayoutId | null>(null);
+  const simpleShow = isSimpleShow(useOwnerTools().simple, inProject);
+  const layout = simpleShow ? SHOW_LAYOUT : layoutById(chosen ?? (() => { const s = storedLayout(name, projectName); return pickLayout(s.own, s.ofProject, kind); })())!;
+  const setLayout = (id: LayoutId) => {
+    setChosen(id);
+    rememberLayout(name, projectName, id);
+  };
+  const [formatId, setFormatId] = useAddressParam("format");
+  // The language the picture plays (ADR 0008); the composition's own when unsaid.
+  const [languageId, setLanguageId] = useAddressParam("language");
+  /** The camera action picked on the Camera lane, by its place on the lane (HomeStudio#98). */
+  const [sel, setSel] = useAddressParam("sel");
+  const pick = readPick(sel);
+  const cameraPick = itemOf(pick, "camera") === null ? null : Number(itemOf(pick, "camera"));
+  /** More scenes or cues picked besides the one picked (⇧ or ⌘ click), which move with it (HomeStudio#102). */
+  const [scenePicks, setScenePicks] = useState<ReadonlySet<string>>(new Set());
+  const [cuePicks, setCuePicks] = useState<ReadonlySet<string>>(new Set());
+  const setPick = useCallback(
+    (p: Pick) => {
+      setScenePicks(new Set());
+      setCuePicks(new Set());
+      setSel(writePick(p));
+    },
+    [setSel],
+  );
+
+  /** What the next read of the composition follows: the inspector's own change (already on the live page), files changed some other way, or a reload asked for. */
+  const told = useRef<"inspector" | "files" | "reload" | null>(null);
+
+  // ---- films the page asked for, by footage name, to show their progress
+  const [waiting, setWaiting] = useState<Record<string, string>>({});
+  // Read once; the engine's job events keep it current after that (recordJob in useEngineEvents).
+  const films = useQuery({ queryKey: ["films"], queryFn: api.films, enabled: Object.keys(waiting).length > 0, staleTime: Infinity });
+  const jobOf = useCallback((shot: string): FilmJob | undefined => films.data?.find((j) => j.id === waiting[shot]), [films.data, waiting]);
+  const refilm = useCallback(
+    async (shots?: string[], overwrite = false, format?: string, outdated?: boolean) => {
+      const answer = await api.refilm(name, { shots, overwrite, ...(format ? { format } : {}), ...(outdated ? { outdated } : {}) });
+      // A pass's film is waited on apart from the shot's own: `<shot>@<format>`.
+      setWaiting((w) => ({ ...w, ...Object.fromEntries(answer.queued.map((q) => [format ? `${q.shot}@${format}` : q.shot, q.job])) }));
+      // Its footage was replaced in place: the player loads it again once the composition is read.
+      if (answer.copied.length > 0) told.current = "reload";
+      await queryClient.invalidateQueries({ queryKey: ["composition", name], exact: true });
+      return answer;
+    },
+    [name, queryClient],
+  );
+
+  // ---- what the player shows: the composition's document (`detail.player`), loaded again only when what it plays changed
+  /** The document the player shows now, loaded or patched; null until a read says it, and after a reload that loads whatever the files are then. */
+  const shown = useRef<PlayerDocument | null>(null);
+  /** The src of the player showing: a reload still loading leaves the old one there, which isn't the one to patch. */
+  const showing = useRef<string | null>(null);
+  const reload = useCallback(() => {
+    shown.current = null;
+    setRev((r) => r + 1);
+  }, []);
+
+  // Claude (or anyone) changed the project's files: the player follows them once the composition is read again (useEngineEvents invalidates it).
+  // The inspector's own change is on the live page already, unless it asked for a reload.
+  const takeReloadAsk = useRef<() => boolean>(() => false);
+  useEffect(() => {
+    const changed = (e: Event) => {
+      const said = (e as CustomEvent<{ name: string; by?: string }>).detail;
+      if (said.name !== name) return;
+      told.current = said.by === "inspector" && !takeReloadAsk.current() ? "inspector" : said.by === "inspector" ? "reload" : "files";
+    };
+    window.addEventListener("homestudio:composition-files", changed);
+    return () => window.removeEventListener("homestudio:composition-files", changed);
+  }, [name]);
+
+  /** Every edit answers with the composition as it is now; the player follows it (below). */
+  const edit = useMutation({
+    mutationFn: (work: () => Promise<CompositionDetail>) => work(),
+    onSuccess: (detail) => {
+      const before = queryClient.getQueryData<CompositionDetail>(["composition", name]);
+      // This answer is the change: whatever the inspector said before it doesn't speak for it (an Undo commits the inspector's pause first).
+      told.current = null;
+      queryClient.setQueryData(["composition", name], detail);
+      // What the framing reads is what the player plays.
+      if (!before?.player || before.player.version !== detail.player?.version) void queryClient.invalidateQueries({ queryKey: ["framing", name] });
+      // A word edit, or its undo, changes the words (HomeStudio#73).
+      void queryClient.invalidateQueries({ queryKey: ["transcript", name] });
+      // The open composition holding this one followed the change (HomeStudio#115): its scene may be longer now.
+      if (outer) void queryClient.invalidateQueries({ queryKey: ["composition", outer.name], exact: true });
+      setError(null);
+    },
+    onError: (e) => setError(explain(e).detail),
+  });
+  // Kept as it is across renders (the mutation's mutateAsync is), so what reads it from the studio's context isn't drawn again for nothing.
+  const { mutateAsync } = edit;
+  const run = useCallback((work: () => Promise<CompositionDetail>) => mutateAsync(work).catch(() => null), [mutateAsync]);
+
+  const detail = query.data;
+  // A cut opened on its own (`?cut=<id>&only=1`, 533): the show held to the cut's stretch, nothing copied. Its edges are the show's seconds, read as the Cuts lane reads them.
+  const [cutParam] = useAddressParam("cut");
+  const [onlyParam] = useAddressParam("only");
+  const holdsCut = !!cutParam && onlyParam === "1" && !outer;
+  const cutsRead = useQuery({ queryKey: ["cuts", name], queryFn: () => api.cuts(name), enabled: holdsCut && !!detail, retry: retryReach });
+  const heldCut = holdsCut ? (cutsRead.data?.ranges.find((r) => r.id === cutParam) ?? null) : null;
+  // A promoted cut is its own composition: that opens instead.
+  const promotedTo = heldCut?.promoted ?? null;
+  useEffect(() => {
+    if (promotedTo) window.location.replace(compositionHref(promotedTo, detail?.project));
+  }, [promotedTo, detail?.project]);
+  const crop = useMemo(() => (heldCut && !heldCut.promoted ? { from: Math.round(heldCut.from * FPS), to: Math.max(Math.round(heldCut.from * FPS) + 1, Math.round(heldCut.to * FPS)) } : null), [heldCut]);
+  const cropSeconds = useMemo(() => (crop ? { from: crop.from / FPS, to: crop.to / FPS } : null), [crop]);
+  // On frames and inside the composition as it is now: an edit or an Undo may have shortened it.
+  const range = useMemo(() => (detail && marked ? snapRange(marked.start, marked.end, detail.seconds, FPS) : null), [detail, marked]);
+  // What Render can render besides the whole cut: the scenes picked (from the first's start to the last's end) and the range marked.
+  const renderSpans = useMemo<RenderSpans>(() => {
+    const lead = readPick(sel);
+    const slots = [...(lead?.kind === "scene" ? [lead.slot] : []), ...scenePicks];
+    const scenes = detail ? slots.flatMap((slot) => sceneOf(detail.shotsInOrder, slot) ?? []).sort((a, b) => a.start - b.start) : [];
+    const first = scenes[0];
+    const last = scenes.at(-1);
+    const picked = first && last ? { start: first.start, end: Math.max(...scenes.map((s) => s.start + s.seconds)), label: first === last ? first.slot : `${first.slot} … ${last.slot}` } : null;
+    return { picked, marked: range };
+  }, [detail, sel, scenePicks, range]);
+  const format = detail ? (detail.formats.find((f) => f.id === formatId) ?? detail.formats[0]!) : null;
+  const own = detail?.formats[0] ?? null;
+  const other = format && own && format.id !== own.id ? format : null;
+  // The voice's words (HomeStudio#106): an edge let go on one holds to it.
+  const words = useVoiceWords(detail);
+  // The scenes gone into (double-click), outermost first, inside the composition edited: the timeline zooms to the innermost and the player loops it (`path`).
+  const levels = useInside(detail, path, detail?.player?.version ?? rev);
+  // The level of scenes gone into (the holding scenes the path follows): its scenes are the Scenes row's blocks, edited there.
+  const level = detail ? sceneLevel(detail, path) : null;
+  const inside = levels[levels.length - 1] ?? null;
+  const focus = useMemo(() => (inside ? { from: Math.round(inside.from * FPS), to: Math.round(inside.to * FPS) } : null), [inside]);
+  // What the Script lists: the level gone into (the scenes `path` follows, and the element's span inside a scene), the whole composition otherwise.
+  const insideFrom = inside?.from;
+  const insideTo = inside?.to;
+  const scriptScope = useMemo(
+    () => (detail ? scriptScopeOf(detail.shotsInOrder, path, insideFrom !== undefined && insideTo !== undefined ? { from: insideFrom, to: insideTo } : null) : null),
+    [detail, path, insideFrom, insideTo],
+  );
+  /** Back out to `depth` levels in (0: the composition itself, at its whole length). */
+  const goOut = useCallback(
+    (depth: number) => {
+      setPath(path.slice(0, depth));
+      if (depth === 0) setZoom(1);
+    },
+    [path, setPath],
+  );
+
+  // Inside a composition another holds (HomeStudio#115), the player plays the open one: its time is the edited one's, `shift` later.
+  // The playhead is a live value, not state: it moving renders only what shows it, not this page (`playhead.get()` where it's read when acting).
+  // What the player goes round: the range marked, or else the scene gone into.
+  const loop = useMemo(() => (range ? { from: range.start, to: range.end } : (inside ?? cropSeconds)), [range, inside, cropSeconds]);
+  const { playhead, seek, toggle: togglePlay, player: playerTime } = usePlayhead({ fps: FPS, shift: outer?.offset ?? 0, outerSeconds: outer?.seconds ?? null, loop });
+
+  /**
+   * Into a scene of the level the studio is at, as a double-click on it does: one that holds scenes shows them as the
+   * Scenes row's blocks, any other is zoomed to and looped; one playing another composition is gone into as that composition.
+   */
+  const levelPath = level?.path;
+  const enterScene = useCallback(
+    (slot: string) => {
+      const s = detail ? sceneOf(detail.shotsInOrder, slot) : undefined;
+      if (!s) return;
+      const into = [...(levelPath ?? []), slot];
+      if (s.composition) {
+        setSel(null);
+        return setPath(into);
+      }
+      setPath(into);
+      setPick({ kind: "scene", slot });
+      seek(Math.round(s.start * FPS));
+    },
+    [detail, levelPath, setPath, setPick, setSel, seek],
+  );
+
+  // Arriving on a picked scene or cue (a link, Back from its recipe), the playhead starts at it, not at 0.
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (arrived.current || !detail) return;
+    arrived.current = true;
+    const s = sceneOf(detail.shotsInOrder, slotOf(pick) ?? "");
+    if (!s) return;
+    const cue = pick?.kind === "cue" ? s.elements.find((e) => e.id === pick.id) : undefined;
+    seek(Math.round((s.start + (cue?.start ?? 0)) * FPS));
+  }, [detail, pick, seek]);
+
+  // ---- the timeline's rows
+  // The cues of the level gone into (T2.1): every scene's at the top level, a holding scene's own scenes' inside it.
+  const cues = useMemo<TrackCue[]>(
+    () => (detail && level ? sceneCues(subtreeLeaves(detail, level), FPS, (e) => (other && Object.keys(e.props).some((p) => p.endsWith(`-${other.id}`)) ? shapeLabel(other.id) : undefined)) : []),
+    [detail, level, other],
+  );
+  const framedSlots = useMemo(() => new Set((framing.data ?? []).filter((sc) => other && framedIn(sc, other.id)).map((sc) => sc.slot)), [framing.data, other]);
+  // The scenes where a crop of the wide film loses the action in that format, with how many places.
+  const lostSlots = useMemo(() => new Map((framing.data ?? []).flatMap((sc) => (other ? [[sc.slot, lostIn(sc, other.id).length] as const] : [])).filter(([, n]) => n > 0)), [framing.data, other]);
+  const clips = useSceneClips({ detail, level, fps: FPS, jobOf, other, framedSlots, lostSlots });
+  /** A drag let go with an edge on a word's edge: the word, else null. */
+  const onWord = (frame: number) => wordAtFrame(words, frame, FPS);
+
+  /** The scene under the playhead now: where a key adds what it adds. */
+  const sceneNow = () => (detail ? sceneAt(detail, playhead.get()) : undefined);
+  // The scene picked, at any depth (placed: its start from the composition's).
+  const picked = detail ? sceneOf(detail.shotsInOrder, slotOf(pick) ?? "") : undefined;
+  const pickedAudio = pick?.kind === "audio" ? detail?.audio.clips.find((c) => c.id === pick.id) : undefined;
+  const pickedTrack = pick?.kind === "track" ? detail?.audio.tracks.find((t) => t.n === pick.n) : undefined;
+  const pickedCue = pick?.kind === "cue" ? picked?.elements.find((e) => e.id === pick.id) : undefined;
+  // Comments pinned to the cut (HomeStudio#113): the lane, the button, the inspector and the boxes over the monitor.
+  const comments = useCommentsStudio({
+    name,
+    detail,
+    version: head,
+    playhead,
+    fps: FPS,
+    pickedId: pick?.kind === "comment" ? pick.id : null,
+    pickKey: sel,
+    pickComment: (id) => setPick(id ? { kind: "comment", id } : null),
+    scene: picked,
+    cue: pickedCue,
+    seek,
+    range,
+    setRange: setMarked,
+    menu: (c) => (detail ? [{ id: "brief", label: "Copy brief for Claude Code", icon: ClipboardCopy, run: () => copyBrief(commentTarget(detail, c)) }] : null),
+  });
+
+  const [said, setSaid] = useState<string | null>(null);
+  // HyperFrames Studio's inspector over the player (ADR 0006): an element picked on the picture or the timeline is edited there.
+  // The source's cuts as ranges of it (348): a lane under the scenes, the picked one in the inspector.
+  const cutsLane = useCutsLane({ name, detail, pick, setPick, marked: range, run, seek, say: setSaid, fps: FPS, words, player, keepCut: holdsCut });
+  // The cut opened on its own starts at its start, wherever the link's pick put the playhead.
+  const croppedAt = useRef<string | null>(null);
+  useEffect(() => {
+    if (!crop || !cutParam || croppedAt.current === cutParam) return;
+    croppedAt.current = cutParam;
+    seek(crop.from);
+  }, [crop, cutParam, seek]);
+  // Export opens on the cut picked (415), and opens by itself for a link that asks it (`export=1`, a run's Review clip).
+  const exportSpans = useMemo<RenderSpans>(() => ({ ...renderSpans, cut: cutsLane.picked }), [renderSpans, cutsLane.picked]);
+  const [exportParam, setExportParam] = useAddressParam("export");
+  useEffect(() => {
+    if (!detail || !exportParam) return;
+    setExportParam(null);
+    setExport((n) => n + 1);
+  }, [detail, exportParam, setExportParam]);
+  const elementEditing = useElementEditing({ name, detail, player, on: !outer, say: setSaid, run, pickCue: (cue) => setPick({ kind: "cue", ...cue }), now: () => playhead.get(), language: detail?.languages?.slice(1).includes(languageId ?? "") ? languageId : null, onEdited: reload });
+  // Something else picked on the timeline (a scene, a cue, a clip) lets go of the element picked.
+  const clearElement = useRef(elementEditing.clear);
+  useLayoutEffect(() => {
+    clearElement.current = elementEditing.clear;
+    takeReloadAsk.current = elementEditing.takeReloadAsk;
+  });
+
+  // Each read of the composition (an edit's answer, a read the engine's events asked for): the player follows what its
+  // document became. Times alone moved are patched into the player showing; anything else loads it again, double-buffered.
+  // Only another language of the composition is asked for; its own, or one it lost, plays as written.
+  const language = detail?.languages?.slice(1).includes(languageId ?? "") ? languageId : null;
+  const src = !detail || !format ? null : outer ? `${outer.src}?v=${rev}` : `${detail.src}?v=${rev}&format=${format.id}${language ? `&language=${encodeURIComponent(language)}` : ""}`;
+  const srcNow = useRef(src);
+  const livePlayer = useRef(player);
+  useLayoutEffect(() => {
+    srcNow.current = src;
+    livePlayer.current = player;
+  });
+  useEffect(() => {
+    const next = query.data?.player;
+    const why = told.current;
+    told.current = null;
+    if (!next) return;
+    const was = shown.current;
+    shown.current = next;
+    if (why === "reload") return reload();
+    // The first read, or the first after a reload: the player loads (or loaded) the files as they are.
+    if (!was) return;
+    // The same document: files it doesn't hash (a script, a stylesheet, footage replaced in place) may still have changed.
+    if (was.version === next.version) return why === "files" ? reload() : undefined;
+    if (why === "inspector") return;
+    const now = livePlayer.current;
+    const changes = outer ? null : timingChanges(was, next);
+    if (changes && now && showing.current === srcNow.current && patchTimes(now.iframeElement, changes, now.currentTime ?? 0)) return;
+    reload();
+    // Only a new read is followed; the rest it reads through refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query.dataUpdatedAt]);
+  // The newest click has the inspector: a comment started lets go of the element picked, as a pick does.
+  useEffect(() => {
+    if (sel || comments.drafting) clearElement.current();
+  }, [sel, comments.drafting]);
+  useEffect(() => {
+    if (!said) return;
+    const t = setTimeout(() => setSaid(null), 4000);
+    return () => clearTimeout(t);
+  }, [said]);
+
+  /** One of HomeStudio's own cues added at the playhead, or at `at` in the scene `slot` (the Script's "Zoom here"); picked once it's there. */
+  const addNative = (kind: Cue["kind"], atOrNow?: number, slot?: string) => {
+    const at = atOrNow ?? playhead.get();
+    const s = slot && detail ? sceneOf(detail.shotsInOrder, slot) : sceneNow();
+    if (!s || !detail) return;
+    const id = `${s.slot}-${kind}-${Date.now().toString(36)}`;
+    const made: Cue = { id, kind, start: r3(Math.max(0, Math.min(s.seconds, at - s.start))), duration: 2, text: kind === "caption" ? "New caption" : "", target: null, crop: { x: 0.3, y: 0.25, w: 0.4, h: 0.5 }, pad: 0.25, textAt: kind === "caption" ? "bottom" : "above", mark: null };
+    void run(() => api.setCue(name, s.slot, made)).then((d) => d && setPick({ kind: "cue", slot: s.slot, id }));
+  };
+  /** A copy of `e`, in its scene, at `start` (seconds of the scene); the copy is picked once it's there. */
+  const copyCue = useCallback(
+    (slot: string, e: CueElement, start: number) => {
+      const before = new Set((detail && sceneOf(detail.shotsInOrder, slot))?.elements.map((x) => x.id));
+      void run(() => api.copyElement(name, { slot, id: e.id, start })).then((d) => {
+        const made = (d && sceneOf(d.shotsInOrder, slot))?.elements.find((x) => !before.has(x.id));
+        if (made) setPick({ kind: "cue", slot, id: made.id });
+      });
+    },
+    [detail, run, name, setPick],
+  );
+  const removeCue = useCallback(
+    (slot: string, id: string) => {
+      setPick({ kind: "scene", slot });
+      void run(() => api.removeElement(name, slot, id));
+    },
+    [run, name, setPick],
+  );
+
+  /**
+   * The scene of the level at `at` (seconds of the composition) split there into two playing the same shot: a top-level
+   * scene becomes one holding its halves, one inside a holder splits beside itself, and one that holds scenes splits the
+   * scene under the cut. The cut has to be a frame or more from the ends of the scene playing footage there.
+   */
+  const splitAt = useCallback(
+    (at: number, missed: string) => {
+      if (!detail || detail.source || !level) return;
+      const s = sceneAtTime(level, at);
+      const leaf = placedLeaves(detail.shotsInOrder).find((x) => at > x.start + 1 / FPS - 1e-6 && at < x.start + x.seconds - 1 / FPS + 1e-6);
+      if (!s || !leaf) return setSaid(missed);
+      void run(() => api.splitScene(name, s.slot, r3(at - s.start)));
+    },
+    [detail, level, run, name, setSaid],
+  );
+  /** The scene under the playhead split there (S, ⌘B). */
+  const split = useCallback(() => splitAt(playhead.get(), "Put the playhead inside a scene, a frame or more from its ends, to split it there"), [splitAt, playhead]);
+  /** A scene dragged to `to` among the scenes of its level, the picked ones there with it, in their order; inside a holding scene, the order of its scenes. */
+  const reorder = useCallback(
+    (slot: string, to: number) => {
+      const found = detail ? findScene(detail.shotsInOrder, slot) : null;
+      if (!found) return;
+      const order = found.siblings.map((s) => s.slot);
+      const within = found.path.at(-1);
+      const picked = new Set([...scenePicks, ...(pick?.kind === "scene" ? [pick.slot] : [])]);
+      const block = picked.has(slot) && picked.size > 1 ? order.filter((x) => picked.has(x)) : [slot];
+      if (block.length === 1) return run(() => api.moveShot(name, slot, to));
+      const target = order[to];
+      if (!target || block.includes(target)) return;
+      const rest = order.filter((x) => !block.includes(x));
+      rest.splice(rest.indexOf(target) + (to > order.indexOf(slot) ? 1 : 0), 0, ...block);
+      return run(() => api.setOrder(name, rest, within));
+    },
+    [detail, scenePicks, pick, run, name],
+  );
+  /**
+   * Group (the picked neighbours of the level made one scene that holds them, picked once it's there) or Ungroup (a
+   * holding scene's scenes lifted into its place, the first of them picked; inside it, back out to where it was first).
+   */
+  const regroup = useCallback(
+    (a: GroupAction) => {
+      if (a.kind === "group")
+        return void run(() => api.groupScenes(name, a.slots)).then((d) => {
+          const made = d && findScene(d.shotsInOrder, a.slots[0]!)?.path.at(-1);
+          if (made) setPick({ kind: "scene", slot: made });
+        });
+      const at = path.indexOf(a.slot);
+      if (at >= 0) setPath(path.slice(0, at));
+      const first = detail && sceneOf(detail.shotsInOrder, a.slot)?.scenes?.[0]?.slot;
+      void run(() => api.ungroupScene(name, a.slot)).then((d) => d && first && setPick({ kind: "scene", slot: first }));
+    },
+    [run, name, setPick, path, setPath, detail],
+  );
+  const groupActs = detail && level ? groupActions(detail, level, pick, scenePicks) : NO_GROUP_ACTIONS;
+
+  /** A range taken out, picture and sound, everything after it closing up: one change, the playhead where it was. */
+  const cutSpan = useCallback((span: TimeRange) => {
+    if (!detail) return;
+    if (detail.source) return setSaid("A brought-in composition's scenes keep their lengths: a range of it can't be cut");
+    const cut = snapRange(span.start, span.end, detail.seconds, FPS);
+    if (!cut) return;
+    setMarked(null);
+    void run(() => api.cutRange(name, cut)).then((d) => {
+      // Not cut: the range stays marked, to try again.
+      if (!d) return setMarked(cut);
+      seek(Math.round(cut.start * FPS));
+      setSaid(`Cut ${rangeWords(cut)}`);
+    });
+  }, [detail, run, name, seek, setSaid]);
+  /** The range marked taken out (⌫). */
+  const cutRange = useCallback(() => range && !comments.holdsRange && cutSpan(range), [range, comments.holdsRange, cutSpan]);
+  // The word editor (HomeStudio#73): the voice's words picked and edited from the running text and the word band alike.
+  // Held to a cut, the Script tab and the words panel list only the words in its stretch; their edits are the show's (#534).
+  const cutWords = useMemo(() => (cropSeconds ? wordsInStretch(words, cropSeconds.from, cropSeconds.to) : words), [words, cropSeconds]);
+  const wordEd = useWordEditorState(detail, cutWords, run, setSaid, seek, FPS);
+  // Files dropped on the Scenes row come into the library and go on the end of the cut (HomeStudio#112).
+  const bringIn = useBringIn(name, run);
+  const { settle } = elementEditing;
+  // The owner's last change may be a track edit (a bit's edges, a speaker's name): Undo takes that back while the composition itself hasn't changed since.
+  const tracksUndone = useTrackUndo();
+  useEffect(() => {
+    trackUndos.clear();
+  }, [name, head]);
+  const trackUndoNext = tracksUndone.done.at(-1) ?? null;
+  const trackRedoNext = tracksUndone.undone.at(-1) ?? null;
+  const undoNext = trackUndoNext ?? history?.undo;
+  const redoNext = trackRedoNext ?? history?.redo;
+  /** A track edit taken back or brought again: the page's mirror of the engine's stacks says which, and a refusal is said and lets the mirror go. */
+  const trackStep = useCallback(
+    async (rec: string, way: "undo" | "redo") => {
+      try {
+        if (way === "undo") {
+          const answer = await api.undoTrackEdit(rec);
+          trackUndos.undid();
+          setSaid(`Undid ${answer.undid}`);
+        } else {
+          const answer = await api.redoTrackEdit(rec);
+          trackUndos.redid();
+          setSaid(`Redid ${answer.redid}`);
+        }
+      } catch (error) {
+        trackUndos.clear();
+        setError(explain(error).detail);
+      } finally {
+        await queryClient.invalidateQueries({ queryKey: ["tracks", rec] });
+      }
+    },
+    [queryClient, setSaid],
+  );
+  const undo = useCallback(() => {
+    if (trackUndoNext && tracksUndone.recording) return void trackStep(tracksUndone.recording, "undo");
+    if (!history?.undo) return;
+    void run(async () => {
+      // The inspector's writes still on their way are part of the change Undo takes back.
+      await settle();
+      const answer = await api.undo(name);
+      setSaid(`Undid ${answer.undid}`);
+      return answer.composition;
+    });
+  }, [trackUndoNext, tracksUndone.recording, trackStep, history?.undo, run, name, settle, setSaid]);
+  const redo = useCallback(() => {
+    if (trackRedoNext && tracksUndone.recording) return void trackStep(tracksUndone.recording, "redo");
+    if (!history?.redo) return;
+    void run(async () => {
+      await settle();
+      const answer = await api.redo(name);
+      setSaid(`Redid ${answer.redid}`);
+      return answer.composition;
+    });
+  }, [trackRedoNext, tracksUndone.recording, trackStep, history?.redo, run, name, settle, setSaid]);
+
+  /** What Delete would delete, given what's picked: the toolbar's Delete and its tooltip. */
+  const toDelete = detail ? deleteTarget(pick, detail) : null;
+  /** A cue, an audio clip or a scene taken away (the toolbar's Delete, a right-click's Delete): one change Undo takes back. */
+  const remove = useCallback(
+    (t: DeleteTarget) => {
+      if (t.kind === "cue") return removeCue(t.slot, t.id);
+      setPick(null);
+      if (t.kind === "audio") return void run(() => api.removeAudioClip(name, t.id));
+      // Inside the scene deleted: back out to the level it's in first.
+      if (path.includes(t.slot)) goOut(path.indexOf(t.slot));
+      void run(() => api.removeShot(name, t.slot));
+    },
+    [removeCue, setPick, run, name, path, goOut],
+  );
+
+  // ---- keys: the first binding that takes a press has it
+  const isDelete = (e: KeyboardEvent) => e.key === "Delete" || e.key === "Backspace";
+  const ownEnter = (e: KeyboardEvent) => {
+    const t = e.target instanceof Element ? e.target : null;
+    return !!t?.closest("button, a, [role=button], [role=menuitem], [role=option]") && !t.closest("[data-clip]");
+  };
+  // Space plays wherever the focus is (a button just clicked doesn't take it again), but an open menu or list keeps it.
+  const inMenu = (e: KeyboardEvent) => e.target instanceof Element && !!e.target.closest("[role=menu], [role=listbox], [role=dialog]");
+  const step = (e: KeyboardEvent) => e.code === "Comma" || e.code === "Period" || e.key === "ArrowLeft" || e.key === "ArrowRight";
+  const keys: KeyBinding[] = !detail
+    ? []
+    : [
+        // ⌘K opens the palette of every action; ? opens the Shortcuts and tips sheet.
+        { id: "palette", keys: "⌘K", takes: (e) => command(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k", run: () => setPalette(true) },
+        { id: "shortcuts", keys: "?", takes: (e) => !command(e) && !e.altKey && e.key === "?", run: () => setTips((o) => !o) },
+        { id: "play", keys: "Space", label: range ? "Play the range marked, again and again" : "Play or pause", group: "Playhead", takes: (e) => plain(e) && e.key === " " && !inMenu(e), run: togglePlay },
+        {
+          id: "escape",
+          keys: "Esc",
+          label: "Go back out, or let go of the range or what's picked",
+          group: "View",
+          can: () => !!range || path.length > 0 || !!outer || !!pick || !!wordEd.picked || elementEditing.picked,
+          keepDefault: true,
+          takes: (e) => e.key === "Escape",
+          run: () => {
+            // An element picked goes first: back to the scene's inspector.
+            if (elementEditing.picked) return elementEditing.clear();
+            // A range marked goes first.
+            if (range) return setMarked(null);
+            // Inside a scene, Escape goes back out a level before it lets go of what's picked; inside a composition another holds, back out to that one.
+            if (path.length > 0) return goOut(path.length - 1);
+            if (outer) return outer.goOut();
+            wordEd.clear();
+            setPick(null);
+          },
+        },
+        { id: "undo", keys: "⌘Z", label: "Undo", group: "Project", can: () => !!undoNext, takes: (e) => command(e) && !e.shiftKey && e.key.toLowerCase() === "z", run: undo },
+        { id: "redo", keys: "⇧⌘Z", label: "Redo", group: "Project", can: () => !!redoNext, takes: (e) => command(e) && e.shiftKey && e.key.toLowerCase() === "z", run: redo },
+        // ⌘G groups the scenes picked, ⇧⌘G ungroups the one picked (the palette lists them by what they'd do: groupEntries).
+        {
+          id: "group",
+          keys: "⌘G / ⇧⌘G",
+          takes: (e) => command(e) && e.key.toLowerCase() === "g" && groupActs.some((a) => a.kind === (e.shiftKey ? "ungroup" : "group")),
+          run: (e) => {
+            const a = groupActs.find((x) => x.kind === (e.shiftKey ? "ungroup" : "group"));
+            if (a) regroup(a);
+          },
+        },
+        // S or ⌘B splits the scene under the playhead there (HomeStudio#102).
+        { id: "split", keys: "S", label: "Split the scene at the playhead", group: "Scenes", can: () => !detail.source, takes: (e) => ((e.key === "s" || e.key === "S") && plain(e)) || (command(e) && e.key.toLowerCase() === "b"), run: split },
+        {
+          id: "format",
+          keys: "F",
+          label: "Next format",
+          group: "View",
+          can: () => detail.formats.length > 1,
+          keepDefault: true,
+          takes: (e) => (e.key === "f" || e.key === "F") && !command(e) && detail.formats.length > 1,
+          run: () => {
+            const at = Math.max(0, detail.formats.findIndex((f) => f.id === format?.id));
+            setFormatId(detail.formats[(at + 1) % detail.formats.length]!.id);
+          },
+        },
+        // I and O mark the range's in and out at the playhead; ⇧I and ⇧O go to them.
+        {
+          id: "mark",
+          keys: "I / O",
+          label: "Mark the range's in or out at the playhead (⇧ goes to it)",
+          group: "Range",
+          variants: [
+            { keys: "I", label: "Mark the range's in at the playhead", event: { key: "i" } },
+            { keys: "O", label: "Mark the range's out at the playhead", event: { key: "o" } },
+            { keys: "⇧I", label: "Go to the range's in", event: { key: "I", shiftKey: true }, can: () => !!range },
+            { keys: "⇧O", label: "Go to the range's out", event: { key: "O", shiftKey: true }, can: () => !!range },
+          ],
+          takes: (e) => plain(e) && (e.key.toLowerCase() === "i" || e.key.toLowerCase() === "o"),
+          run: (e) => {
+            const k = e.key.toLowerCase();
+            if (e.shiftKey) return void (range && seek(Math.round((k === "i" ? range.start : range.end) * FPS)));
+            setMarked((k === "i" ? markIn : markOut)(range, playhead.get(), detail.seconds, FPS));
+          },
+        },
+        // With a range marked, ⌫ cuts it, before any pick's ⌫: it's the most explicit thing on the page.
+        // The element picked on the picture or the timeline, with what animates it.
+        { id: "element-remove", keys: "⌫", label: "Delete the element picked", group: "Scenes", can: () => elementEditing.canDelete, takes: (e) => elementEditing.canDelete && plain(e) && isDelete(e), run: elementEditing.remove },
+        { id: "cut-range", keys: "⌫", label: "Cut the range", group: "Range", can: () => !!range && !comments.holdsRange, takes: (e) => !!range && !comments.holdsRange && plain(e) && isDelete(e), run: cutRange },
+        // Words picked in the running text or on a voice's band: ⌫ cuts them, H hides them from the captions, B breaks a caption there, Enter corrects.
+        { id: "words-cut", keys: "⌫", label: "Cut the words picked", group: "Words", can: () => !!wordEd.picked, takes: (e) => !!wordEd.picked && plain(e) && isDelete(e), run: () => wordEd.cut() },
+        { id: "words-hide", keys: "H", label: "Hide the words picked from the captions", group: "Words", can: () => !!wordEd.picked, takes: (e) => !!wordEd.picked && plain(e) && e.key.toLowerCase() === "h", run: () => wordEd.toggleHide() },
+        { id: "words-break", keys: "B", label: "Break the caption at the words picked", group: "Words", can: () => !!wordEd.picked, takes: (e) => !!wordEd.picked && plain(e) && e.key.toLowerCase() === "b", run: () => wordEd.toggleBreak() },
+        { id: "words-correct", keys: "Enter", label: "Correct the words picked", group: "Words", can: () => !!wordEd.picked, takes: (e) => !!wordEd.picked && plain(e) && e.key === "Enter", run: () => wordEd.startCorrecting() },
+        // Enter on a picked scene goes inside it, as a double-click does; a button or link that has the focus keeps its own Enter (but a scene's own clip doesn't).
+        {
+          id: "enter-scene",
+          keys: "Enter",
+          label: "Go inside the picked scene",
+          group: "Scenes",
+          can: () => pick?.kind === "scene" && !path.includes(pick.slot),
+          takes: (e) => pick?.kind === "scene" && !path.includes(pick.slot) && plain(e) && !e.shiftKey && e.key === "Enter" && !ownEnter(e),
+          run: () => pick?.kind === "scene" && enterScene(pick.slot),
+        },
+        {
+          id: "words-move",
+          keys: "← →",
+          label: "Pick the word before or after",
+          group: "Words",
+          can: () => !!wordEd.picked,
+          variants: [
+            { keys: "←", label: "Pick the word before", event: { key: "ArrowLeft" } },
+            { keys: "→", label: "Pick the word after", event: { key: "ArrowRight" } },
+          ],
+          takes: (e) => !!wordEd.picked && plain(e) && (e.key === "ArrowLeft" || e.key === "ArrowRight"), run: (e) => wordEd.move(e.key === "ArrowLeft" ? -1 : 1, e.shiftKey) },
+        // T, Z and H add HomeStudio's own cues at the playhead (H only with no words picked: then it hides them, above).
+        { id: "add-caption", keys: "T", label: "Add text and a caption at the playhead", group: "Cues", can: () => !detail.source && !!sceneNow(), takes: (e) => !detail.source && plain(e) && !e.shiftKey && e.key.toLowerCase() === "t", run: () => addNative("caption") },
+        { id: "add-zoom", keys: "Z", label: "Add a zoom at the playhead", group: "Cues", can: () => !detail.source && !!sceneNow(), takes: (e) => !detail.source && plain(e) && !e.shiftKey && e.key.toLowerCase() === "z", run: () => addNative("zoom") },
+        { id: "add-highlight", keys: "H", label: "Add a highlight at the playhead", group: "Cues", can: () => !detail.source && !!sceneNow() && !wordEd.picked, takes: (e) => !detail.source && !wordEd.picked && plain(e) && !e.shiftKey && e.key.toLowerCase() === "h", run: () => addNative("highlight") },
+        // , and . (and ← → with no words picked) step the playhead a frame back and on, ⇧ ten. By the key's place, so ⇧ on any layout.
+        {
+          id: "step",
+          keys: ", .",
+          label: "Step a frame back or on (⇧ ten)",
+          group: "Playhead",
+          variants: [
+            { keys: ",", label: "Step a frame back", event: { code: "Comma", key: "," } },
+            { keys: ".", label: "Step a frame on", event: { code: "Period", key: "." } },
+            { keys: "⇧,", label: "Step ten frames back", event: { code: "Comma", key: "<", shiftKey: true } },
+            { keys: "⇧.", label: "Step ten frames on", event: { code: "Period", key: ">", shiftKey: true } },
+          ],
+          takes: (e) => plain(e) && step(e),
+          run: (e) => {
+            const by = (e.code === "Comma" || e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 10 : 1);
+            seek(Math.min(Math.round(detail.seconds * FPS), Math.max(0, Math.round(playhead.get() * FPS) + by)));
+          },
+        },
+        // ] and [ go to the Script's next moment and the one before (T3.2).
+        {
+          id: "moment-step",
+          keys: "[ ]",
+          label: "Go to the next or the previous moment",
+          group: "Playhead",
+          can: () => !!moments?.length,
+          variants: [
+            { keys: "]", label: "Go to the next moment", event: { key: "]", code: "BracketRight" } },
+            { keys: "[", label: "Go to the previous moment", event: { key: "[", code: "BracketLeft" } },
+          ],
+          // By the character, ⌥ allowed: a German Mac types [ and ] with ⌥5 and ⌥6.
+          takes: (e) => !!moments?.length && !command(e) && (e.key === "]" || e.key === "["),
+          run: (e) => {
+            const at = stepMoment(moments ?? [], playhead.get(), e.key === "]" ? 1 : -1, FPS);
+            if (at === null) return setSaid(e.key === "]" ? "No moment after the playhead" : "No moment before the playhead");
+            seek(Math.round(at * FPS));
+          },
+        },
+        {
+          id: "audio-remove",
+          keys: "⌫",
+          label: "Remove the audio clip",
+          group: "Audio",
+          can: () => pick?.kind === "audio" && !detail.source,
+          takes: (e) => pick?.kind === "audio" && !detail.source && isDelete(e),
+          run: () => {
+            if (pick?.kind !== "audio") return;
+            setPick(null);
+            void run(() => api.removeAudioClip(name, pick.id));
+          },
+        },
+        { id: "cue-remove", keys: "⌫", label: "Delete the cue", group: "Cues", can: () => pick?.kind === "cue" && !!picked && !!pickedCue, takes: (e) => pick?.kind === "cue" && !!picked && !!pickedCue && isDelete(e), run: () => picked && pickedCue && removeCue(picked.slot, pickedCue.id) },
+        {
+          id: "cue-copy",
+          keys: "⌘D",
+          label: "Duplicate the cue at the playhead",
+          group: "Cues",
+          can: () => pick?.kind === "cue" && !!picked && !!pickedCue,
+          takes: (e) => pick?.kind === "cue" && !!picked && !!pickedCue && command(e) && e.key.toLowerCase() === "d",
+          run: () => picked && pickedCue && copyCue(picked.slot, pickedCue, r3(Math.max(0, Math.min(picked.seconds, playhead.get() - picked.start)))),
+        },
+      ];
+  useStudioKeys(keys, !!detail);
+  /** The palette's entries: the keymap's, and the actions that have no key of their own. */
+  // The pick stays: the Export group can export the scenes picked.
+  const exportNow = () => setExport((n) => n + 1);
+  const entries: PaletteEntry[] = [
+    ...entriesOf(keys),
+    ...groupEntries(groupActs, regroup),
+    { id: "project", group: "Project", label: "Open the project", run: () => setProject((p) => ({ n: p.n + 1, at: null })) },
+    { id: "export", group: "Project", label: "Export", run: exportNow },
+    { id: "claude", group: "Project", label: claude ? "Close Claude" : "Talk to Claude", run: () => setClaude((c) => !c) },
+    { id: "comment", group: "View", label: range ? "Comment on the range marked" : "Comment here", keys: "C", run: comments.start },
+    { id: "comment-mode", group: "View", label: comments.mode.on ? "Hide the comments" : "Show the comments", keys: "⇧C", run: comments.mode.toggle },
+    { id: "sound", group: "View", label: sound ? "Hide the sound inside the scene" : "Show the sound inside the scene", can: () => path.length > 0, run: () => setSound(!sound) },
+    { id: "animation", group: "View", label: animation ? "Hide animation" : "Show animation", can: () => path.length === 0 && !simpleShow, run: () => setAnimation(!animation) },
+    // The camera moves Add ▾ offered, now that it is gone: frame a region or go wide at the playhead.
+    { id: "camera-frame", group: "Cues", label: "Frame the camera at the playhead", can: () => !simpleShow && !!detail && !detail.source, run: () => detail && addCamera(detail, run, playhead.get(), "frame", regionsOf) },
+    { id: "camera-wide", group: "Cues", label: "Go wide at the playhead", can: () => !simpleShow && !!detail && !detail.source, run: () => detail && addCamera(detail, run, playhead.get(), "wide", regionsOf) },
+    { id: "zoom-fit", group: "View", label: "Zoom to fit", can: () => zoom$.get() !== 1, run: () => setZoom(1) },
+  ];
+
+  // What the page shows, told to the engine once it settles, for an agent's `studio_state` (HomeStudio#107).
+  const cameraKey = useMemo(() => {
+    if (!detail || cameraPick === null) return null;
+    const lane = placedLeaves(detail.shotsInOrder).flatMap((s) => s.camera.map((a) => s.start + a.t)).sort((p, q) => p - q);
+    const key = lane[cameraPick] !== undefined ? keyframeOf(detail, Math.round(lane[cameraPick]! * 1000) / 1000) : null;
+    return key ? { slot: key.slot, id: key.element.id } : null;
+  }, [detail, cameraPick]);
+  const pickedWords = wordEd.picked ? cutWords.slice(wordEd.picked.from, wordEd.picked.to + 1).map((w) => w.word) : [];
+  // Mentions (HomeStudio#114): the chips of the message being written to Claude, what is picked and what `@` offers. The page keeps the chips so a box drawn on the monitor can add one.
+  // The strip over the picture the picked thing's bar is drawn into.
+  const [barHost, setBarHost] = useState<HTMLElement | null>(null);
+  const [chips, setChips] = useState<Mention[]>([]);
+  const [mentionDrawing, setMentionDrawing] = useState(false);
+  /** "Ask Claude about this" on a right-click: the drawer opens with the scene or cue mentioned in the message being written. */
+  const askClaude = (p: Pick) => {
+    if (!detail) return;
+    const made = mentionsOfPicks({ pick: p, scenePicks: new Set(), cuePicks: new Set(), camera: null, words: [], range: null }, { detail, words, comments: comments.comments });
+    setChips((c) => withMentions(c, made));
+    setClaude(true);
+  };
+
+  /** "Copy brief for Claude Code" on a scene's or a comment's right-click: a prompt for a session outside the studio, held to that clip (claude-brief.ts). */
+  const copyBrief = (target: BriefTarget) => {
+    if (!detail) return;
+    const text = briefFor({ detail, target, engine: import.meta.env.HOMESTUDIO_ENGINE });
+    const copied = navigator.clipboard?.writeText(text);
+    if (!copied) return setSaid("No clipboard here to copy the brief to");
+    void copied.then(
+      () => setSaid(`Brief copied, held to ${scopeOf(name, target)}: paste it into Claude Code`),
+      () => setSaid("The clipboard refused the brief"),
+    );
+  };
+
+  /** "Ask Claude about this" on a line of the Script: the drawer opens with the moment mentioned. */
+  const askMoment = (m: ScriptMoment) => {
+    setChips((c) => withMentions(c, [momentMention(m)]));
+    setClaude(true);
+  };
+
+  // The element picked on the picture (loose-ends/226): in studio_state's selection, and among what's picked to mention.
+  const pickedElements = elementEditing.elementPick ? [elementEditing.elementPick] : [];
+  const mentionable = (() => {
+    if (!claude || !detail) return { picked: [] as Mention[], candidates: [] as Mention[] };
+    const source = { detail, words, comments: comments.comments };
+    return { picked: mentionsOfPicks({ pick, scenePicks, cuePicks, camera: cameraKey, words: pickedWords, range, elements: pickedElements }, source), candidates: candidates(source) };
+  })();
+  // The range marked is a chip of the message being written while the drawer is open, following it as it's marked, moved, let go or cut.
+  const rangeKey = range ? `${range.start}-${range.end}` : "";
+  useEffect(() => {
+    if (claude) setChips((c) => withRangeChip(c, range));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [claude, rangeKey]);
+  const published: Omit<StudioPublish, "time"> | null =
+    detail && format ? { composition: outer?.name ?? name, ...(outer ? { target: name, path: outer.path } : {}), format: format.id, selection: selectionOf({ pick, scenePicks, cuePicks, camera: cameraKey, words: pickedWords, range, elements: pickedElements }) } : null;
+
+  // A read that failed (an engine restarting as the page opened) says so with Try again; one already read stays.
+
+  // What the panels and lanes read (useStudio), kept as it is while only the playhead moves: none of them is drawn again for it.
+  const busy = edit.isPending;
+  const studio = useMemo<Studio | null>(() => (detail ? { name, detail, run, busy, fps: FPS, playhead, seek, say: setSaid, simpleShow } : null), [name, detail, run, busy, playhead, seek, setSaid, simpleShow]);
+
+  // What the side panels read beyond the studio (panels/state.tsx): they render themselves, the page passes no panel content.
+  const panelState: PanelState = {
+    moments,
+    scriptFailed: script.isError,
+    comments: comments.mode.on,
+    scriptScope,
+    pick,
+    setMarked,
+    cutSpan,
+    reorder,
+    askAbout: askMoment,
+    pickComment: (id) => setPick({ kind: "comment", id }),
+    addNative,
+    copyCue: (slot, e, start) => copyCue(slot, e, start),
+    fromSource: !!detail?.source,
+    language: language ?? "",
+    setLanguage: setLanguageId,
+    reload,
+    refilm: () => void refilm(),
+    picked: picked ? { slot: picked.slot, authored: !!picked.authored } : null,
+    simpleShow,
+    translated: (detail?.languages?.length ?? 0) > 1,
+  };
+
+  if (query.isError && !query.data) return <TryAgainNotice error={query.error} onRetry={() => void query.refetch()} />;
+  if (!detail || !format || !own) return <p className="p-8 text-sm text-muted-foreground">Opening the composition…</p>;
+  const regionsOf = (slot: string) => [...new Set((framing.data ?? []).filter((sc) => sc.slot === slot).flatMap((sc) => sc.elements.flatMap((el) => el.regions)))];
+  const missingInfo = missingFootage(detail.footage, placedLeaves(detail.shotsInOrder).length);
+  const allMissingFilming =
+    missingInfo !== null &&
+    detail.footage
+      .filter((f) => !f.present)
+      .every((f) => {
+        const job = jobOf(f.shot);
+        return !!job && !["done", "failed", "cancelled"].includes(job.state);
+      });
+  const showMissingCard = !outer && detail.shotsInOrder.length > 0 && missingInfo !== null && !allMissingFilming;
+  const openFootageList = () => setProject((p) => ({ n: p.n + 1, at: "footage" }));
+
+  return (
+    <StudioProvider value={studio!}>
+    <PanelStateProvider value={panelState}>
+    <WordEditorProvider value={wordEd}>
+    <MakeCutProvider value={detail.source ? undefined : cutsLane.addSpan}>
+    <ElementPicksProvider value={elementEditing.picks}>
+    <ItemMenuHost>
+      <PublishStudio state={published} />
+      <StudioShell
+        idle={!(elementEditing.panel || comments.inspector || cutsLane.inspector || pickedAudio || pickedTrack || cameraPick !== null || pickedCue || picked)}
+        top={
+          <>
+          <StudioTopBar
+            producer={producer}
+            crumbs={outer?.crumbs ?? []}
+            heldCut={heldCut && crop ? { id: heldCut.id, name: heldCut.name } : null}
+            path={path}
+            levels={levels}
+            goOut={goOut}
+            format={format}
+            own={own}
+            setFormatId={setFormatId}
+            languages={detail.languages ?? []}
+            language={language ?? detail.languages?.[0] ?? ""}
+            setLanguage={(tag) => setLanguageId(tag === detail.languages?.[0] ? null : tag)}
+            error={error}
+            said={said}
+            undoNext={undoNext}
+            undo={undo}
+            redoNext={redoNext}
+            redo={redo}
+            safe={safe}
+            onSafe={() => setSafe(!safe)}
+            claude={claude}
+            claudeWorking={!!conversation.data?.running}
+            onClaude={() => setClaude((c) => !c)}
+            onExport={exportNow}
+            onSettings={(at) => setProject((p) => ({ n: p.n + 1, at: at ?? null }))}
+          />
+          <WaitingBar composition={name} />
+          </>
+        }
+        drawer={
+          claude ? (
+            <ClaudeDrawer
+              name={detail.name}
+              view={{ get: () => ({ time: playhead.get(), picked: pick?.kind === "cue" ? pick : pick?.kind === "scene" ? { kind: "shot", slot: pick.slot } : null }), subscribe: playhead.subscribe }}
+              onClose={() => setClaude(false)}
+              mention={{ chips, setChips, ...mentionable, drawing: mentionDrawing, setDrawing: setMentionDrawing }}
+              onShowChange={(change) => {
+                // A change chip: the playhead to it, its scene or cue picked, its block flashed on the timeline (T4.2).
+                const at = changeTarget(change, detail, FPS);
+                if (at.frame !== null) seek(at.frame);
+                if (at.pick) setPick(at.pick);
+                flashOnTimeline(at.block);
+              }}
+            />
+          ) : undefined
+        }
+        library={
+          <Library
+            key={layout.id}
+            initialTab={layout.tab ?? undefined}
+            producer={producer}
+            open={{ composition: name }}
+            onAddComposition={detail.source ? undefined : (inner) => void run(() => api.addComposition(name, inner, level?.holder?.slot))}
+            onAddTake={detail.source ? undefined : (shot: ShotSummary) => void run(() => api.addShots(name, [{ producer: shot.producer, shot: shot.id }], undefined, level?.holder?.slot))}
+            onAddRecipe={
+              detail.source
+                ? undefined
+                : (recipe, from) =>
+                    void run(async () => {
+                      const made = await api.addScene(name, { producer: from, recipe: recipe.name });
+                      setWaiting((w) => ({ ...w, [made.slot]: made.job.id }));
+                      setPick({ kind: "scene", slot: made.slot });
+                      return made.composition;
+                    })
+            }
+          />
+        }
+        monitor={
+          <Fitted aspect={outer ? outer.width / outer.height : format.width / format.height}>
+            {(size) => (
+              <div className="relative">
+                {/* The bar for what's picked floats here, over the top of the picture (context-bar.tsx). */}
+                <div ref={setBarHost} className="pointer-events-none absolute inset-x-2 top-2 z-30 flex justify-center" />
+                {showMissingCard ? (
+                  <div style={{ width: size.w, height: size.h }} className="rounded-lg bg-zinc-950" />
+                ) : (
+                  <HfPlayer
+                    src={src!}
+                    width={outer?.width ?? format.width}
+                    height={outer?.height ?? format.height}
+                    size={size}
+                    onTime={playerTime.onTime}
+                    startAt={playerTime.startAt}
+                    safe={safe}
+                    onPlayer={(el) => {
+                      showing.current = el.getAttribute("src");
+                      playerTime.onPlayer(el);
+                      setPlayer(el);
+                    }}
+                  />
+                )}
+                {elementEditing.overlay}
+                {showMissingCard && (
+                  <MissingFootageCard
+                    detail={detail}
+                    onRefilm={refilm}
+                    onShowFootage={openFootageList}
+                    style={{ height: size.h }}
+                  />
+                )}
+                {/* An empty cut: what to do, over the picture, not a black frame. */}
+                {!outer && detail.shotsInOrder.length === 0 && (
+                  <div className="absolute inset-x-0 top-0 z-10 grid place-items-center rounded-lg bg-black/70 text-center" style={{ height: size.h }}>
+                    <div className="space-y-2 px-6">
+                      <Film className="mx-auto size-6 text-muted-foreground" />
+                      <p className="text-sm text-foreground">Nothing on the cut yet</p>
+                      <Button size="sm" variant="outline" onClick={() => openLibrary("media")}>
+                        Add footage
+                      </Button>
+                    </div>
+                  </div>
+                )}
+                {comments.overlay(size, {
+                  drawing: mentionDrawing,
+                  setDrawing: setMentionDrawing,
+                  onDrawn: (box) => {
+                    const time = playhead.get();
+                    setChips((c) => withMentions(c, [{ kind: "box", ...box, time: r3(time), label: `@box at ${Math.round(time * 10) / 10} s` }]));
+                  },
+                })}
+              </div>
+            )}
+          </Fitted>
+        }
+        inspector={
+          <StudioInspector
+            elementPanel={elementEditing.panel}
+            laneInspector={cutsLane.inspector}
+            commentInspector={comments.inspector}
+            pickedAudio={pickedAudio}
+            pickedTrack={pickedTrack}
+            cameraPick={cameraPick}
+            pickedCue={pickedCue}
+            picked={picked}
+            setPick={setPick}
+            copyCue={copyCue}
+            removeCue={removeCue}
+            words={words}
+            moments={moments ?? []}
+            regionsOf={regionsOf}
+            format={format}
+            own={own}
+            other={other}
+            setFormatId={setFormatId}
+            jobOf={jobOf}
+            refilm={refilm}
+            player={player}
+            onFramingChanged={reload}
+            language={language ?? ""}
+            safe={safe}
+            onSafe={() => setSafe(!safe)}
+            exportAsked={exportAsked}
+            projectAsked={projectAsked}
+            renderSpans={exportSpans}
+          />
+        }
+        timeline={
+          <>
+          {showMissingCard && (
+            <MissingFootageStrip detail={detail} onRefilm={refilm} onShowFootage={openFootageList} />
+          )}
+          <StudioTimeline
+            layout={layout}
+            setLayout={setLayout}
+            clips={clips}
+            cues={cues}
+            focus={focus}
+            crop={crop}
+            range={range}
+            setMarked={setMarked}
+            zoom={zoom$}
+            setZoom={setZoom}
+            pick={pick}
+            setPick={setPick}
+            setSel={setSel}
+            scenePicks={scenePicks}
+            setScenePicks={setScenePicks}
+            cuePicks={cuePicks}
+            setCuePicks={setCuePicks}
+            path={path}
+            setPath={setPath}
+            goOut={goOut}
+            levels={levels}
+            enterScene={enterScene}
+            level={level!}
+            groupActs={groupActs}
+            regroup={regroup}
+            sound={sound}
+            setSound={setSound}
+            picked={picked}
+            player={player}
+            words={words}
+            onWord={onWord}
+            bringIn={bringIn}
+            commentTool={simpleShow && comments.comments.length === 0 && !comments.mode.on ? null : comments.tool}
+            barHost={barHost}
+            commentLane={comments.lane}
+            cutsLane={cutsLane}
+            split={split}
+            splitAt={(at) => splitAt(at, "Split a scene a frame or more from its ends")}
+            toDelete={toDelete}
+            remove={remove}
+            askClaude={askClaude}
+            copyBrief={(slot) => detail && copyBrief(sceneTarget(detail, slot, comments.comments))}
+            cutRange={cutRange}
+            rangeIsComment={comments.holdsRange}
+            copyCue={copyCue}
+            regionsOf={regionsOf}
+            reorder={reorder}
+            animation={animation}
+            setAnimation={setAnimation}
+          />
+          </>
+        }
+      />
+      <CommandPalette open={palette} onOpenChange={setPalette} entries={entries} />
+      <ShortcutsSheet open={tips} onOpenChange={setTips} />
+    </ItemMenuHost>
+    </ElementPicksProvider>
+    </MakeCutProvider>
+    </WordEditorProvider>
+    </PanelStateProvider>
+    </StudioProvider>
+  );
+}
+
+const NO_GROUP_ACTIONS: GroupAction[] = [];
+
+/** What the page shows, told to the engine once it settles (usePublishStudio), with the playhead where it came to rest: a playing one draws it never. */
+function PublishStudio({ state }: { state: Omit<StudioPublish, "time"> | null }) {
+  const time = useLiveAtRest(useStudio().playhead);
+  usePublishStudio(state ? { ...state, time: r3(time) } : null);
+  return null;
+}
+
+/** The monitor's picture, as big as the stage allows in the format's shape, under the player's own controls. */
+function Fitted({ aspect, children }: { aspect: number; children: (size: { w: number; h: number }) => React.ReactNode }) {
+  const { ref, size } = useFit(aspect, 44);
+  return (
+    <div ref={ref} className="absolute inset-0 grid place-items-center">
+      {size && <div className="overflow-hidden rounded-lg shadow-[0_24px_60px_-20px_rgb(0_0_0/0.8)] ring-1 ring-white/10">{children(size)}</div>}
+    </div>
+  );
+}

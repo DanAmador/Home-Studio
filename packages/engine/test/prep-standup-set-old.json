@@ -1,0 +1,237 @@
+{
+  "id": "standup-set",
+  "name": "Stand-up set",
+  "about": "A stand-up set split into its bits. The words, how laughter sounds (Apple's sound classifier), the laughs as a saved query with its bar to drag, and one Claude pass that names each bit, ends it on the laugh that follows its closer, and says whether it stands alone. A bit's laugh score is read at any time from the bits-scored query, which counts the laughs-scored query's laughs with a bar of its own: it is never stored, so moving that bar ranks the bits again and runs nothing, and the laughs bar the bits are cut on stays where they were cut. Who speaks (speakers) and who is on stage (people) are added so the 9:16 crop can follow whoever talks.",
+  "steps": [
+    {
+      "id": "probe",
+      "capability": "probe"
+    },
+    {
+      "id": "audio",
+      "capability": "audio"
+    },
+    {
+      "id": "peaks",
+      "capability": "peaks"
+    },
+    {
+      "id": "words",
+      "capability": "words"
+    },
+    {
+      "id": "laughter",
+      "capability": "audio-events"
+    },
+    {
+      "id": "speakers",
+      "capability": "speakers"
+    },
+    {
+      "id": "people",
+      "capability": "people"
+    },
+    {
+      "id": "bits",
+      "capability": "sections",
+      "from": {
+        "spans": "query:laughs"
+      },
+      "outputs": {
+        "sections": "bits"
+      },
+      "params": {
+        "label": "bit",
+        "prompt": "one self-contained routine of a stand-up set: a premise, the lines that build on it, and the closer that pays it off. A bit starts where the comedian turns to a new subject and ends on its closer (the line the biggest laugh of it follows). Crowd work, an exchange with a heckler or the host, and the host's intro and outro are bits of their own. A callback to an earlier bit is not a new bit: it belongs to the stretch it is said in, and callbackTo names the bit it refers to. A laugh that hangs on a bit's last line belongs to that bit.",
+        "kinds": [
+          "premise",
+          "story",
+          "one-liners",
+          "crowd work",
+          "callback",
+          "act-out",
+          "intro",
+          "outro",
+          "other"
+        ],
+        "snapToSpanEnd": true,
+        "minSeconds": 10,
+        "maxSeconds": 300
+      }
+    }
+  ],
+  "queries": [
+    {
+      "id": "laugh-curve",
+      "handle": "laugh-curve",
+      "label": "Laugh curve",
+      "returns": "curve",
+      "query": {
+        "op": "median",
+        "seconds": 1,
+        "of": {
+          "op": "max",
+          "of": [
+            {
+              "op": "channel",
+              "track": "audio-events",
+              "label": "laughter"
+            },
+            {
+              "op": "channel",
+              "track": "audio-events",
+              "label": "giggling"
+            },
+            {
+              "op": "channel",
+              "track": "audio-events",
+              "label": "snicker"
+            },
+            {
+              "op": "channel",
+              "track": "audio-events",
+              "label": "belly_laugh"
+            },
+            {
+              "op": "channel",
+              "track": "audio-events",
+              "label": "chuckle_chortle"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "laughs",
+      "handle": "laughs",
+      "label": "Laughs",
+      "returns": "spans",
+      "params": {
+        "bar": {
+          "value": 0.6,
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "bar": {
+            "op": "ref",
+            "handle": "laugh-curve"
+          }
+        },
+        "off": {
+          "value": 0.35,
+          "min": 0,
+          "max": 1,
+          "step": 0.01
+        }
+      },
+      "query": {
+        "op": "minLength",
+        "seconds": 1,
+        "of": {
+          "op": "mergeGaps",
+          "seconds": 0.5,
+          "of": {
+            "op": "above",
+            "of": {
+              "op": "ref",
+              "handle": "laugh-curve"
+            },
+            "on": {
+              "param": "bar"
+            },
+            "off": {
+              "param": "off"
+            }
+          }
+        }
+      },
+      "show": {
+        "lane": true
+      }
+    },
+    {
+      "id": "laughs-scored",
+      "handle": "laughs-scored",
+      "label": "Laughs, for scoring",
+      "returns": "spans",
+      "params": {
+        "bar": {
+          "value": 0.6,
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "bar": {
+            "op": "ref",
+            "handle": "laugh-curve"
+          }
+        },
+        "off": {
+          "value": 0.35,
+          "min": 0,
+          "max": 1,
+          "step": 0.01
+        }
+      },
+      "query": {
+        "op": "minLength",
+        "seconds": 1,
+        "of": {
+          "op": "mergeGaps",
+          "seconds": 0.5,
+          "of": {
+            "op": "above",
+            "of": {
+              "op": "ref",
+              "handle": "laugh-curve"
+            },
+            "on": {
+              "param": "bar"
+            },
+            "off": {
+              "param": "off"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "bits-scored",
+      "handle": "bits-scored",
+      "label": "Bits, scored",
+      "returns": "spans",
+      "query": {
+        "op": "score",
+        "of": {
+          "op": "spans",
+          "track": "bits"
+        },
+        "measures": {
+          "laughsPerMinute": {
+            "count": {
+              "op": "ref",
+              "handle": "laughs-scored"
+            },
+            "perMinute": true
+          },
+          "longestLaugh": {
+            "longest": {
+              "op": "ref",
+              "handle": "laughs-scored"
+            }
+          },
+          "loudestLaugh": {
+            "peak": {
+              "op": "ref",
+              "handle": "laugh-curve"
+            }
+          }
+        },
+        "rank": {
+          "laughsPerMinute": 1,
+          "longestLaugh": 0.5,
+          "loudestLaugh": 0.5
+        }
+      }
+    }
+  ]
+}

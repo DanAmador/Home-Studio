@@ -1,0 +1,348 @@
+import { existsSync } from "node:fs";
+import { copyFile, cp, mkdir, readFile, rm } from "node:fs/promises";
+import path from "node:path";
+import { createRequire } from "node:module";
+import type { CaseRef, ClipCopyEdit, CompositionDetail, Mark, NewComposition, SceneVariables } from "@homestudio/contract/api";
+import { findScene, isHolding, slotsOf } from "@homestudio/contract/scenes";
+import { openComposition } from "@hyperframes/sdk";
+import { runtimeScript } from "@homestudio/runtime/bundle";
+import { SHOT_SEGMENT, slug } from "../experiments";
+import { shotRef } from "../refs";
+import { shotFile } from "../shots";
+import { aboutOf, whyNotAbout, withAbout } from "./about";
+import { cuesOf, cursorHtml, pointerIsOverlay } from "./cues";
+import { dataRef, dataScript, HYPER, indexHtml, slotHtml, STYLESHEET } from "./project";
+import { CompositionError, type CompositionFolders, type CompositionRecord, hashOf, r3, type ShotRecord } from "./record";
+import { holderFile, hostIn, plan, sceneFile, sceneRel, syncHosts } from "./root";
+import { cueHtmlOf, declareOn, SCENE_FILE, type SceneRoot, sceneRootOf, sceneSlotHtml, sceneVariables } from "./scene-shots";
+import { levelIn, prune, resum, takenSlots } from "./tree";
+import { LOG } from "./edits";
+import { writeVariables } from "./variables";
+import { moveFile } from "../replace-file";
+import { programFile } from "../program-root";
+
+/**
+ * A HomeStudio composition's scenes, as its record keeps them: made from shots or from cases, added,
+ * moved and taken out, each a slot with its footage copied in and its file under `compositions/`; and
+ * a whole composition made, copied at another size, or given HomeStudio's current runtime.
+ */
+
+const require = createRequire(import.meta.url);
+
+/** Makes a composition from shots, in the order given. */
+export async function create(io: CompositionFolders, request: NewComposition): Promise<CompositionDetail> {
+  const { name } = request;
+  if (!SHOT_SEGMENT.test(name)) throw new CompositionError(400, `"${name}" can't name a composition: use lowercase letters, digits and single dashes.`);
+  // An empty one needs its size said: its scenes come next, from recipes (POST …/scenes).
+  if (request.shots.length === 0 && !(request.width && request.height)) throw new CompositionError(400, "A composition needs a shot, or its width and height to start empty and take its scenes from recipes.");
+  const told = { title: request.title, about: request.about, language: request.language, ...(request.meta ? { meta: request.meta } : {}) };
+  const why = whyNotAbout(told);
+  if (why) throw new CompositionError(400, why);
+  if (request.producer !== undefined && !io.producerOf(request.producer)) throw new CompositionError(400, `No producer "${request.producer}" to make it under.`);
+  await io.store.ensure();
+  await io.ignoreCopies();
+  return io.claim(name, () => io.one(name, async () => {
+    // Every slot takes the composition's size: the one asked for, else the first shot's.
+    const records: ShotRecord[] = [];
+    let width = request.width;
+    let height = request.height;
+    for (const s of request.shots) {
+      const record = await copyShot(io, name, s.producer, s.shot, records, request.spans, width, height);
+      width ??= record.width;
+      height ??= record.height;
+      records.push(record);
+    }
+    const html = indexHtml(name, width!, height!, plan(records));
+    const made = aboutOf(html, name);
+    // "What is this video for?", asked when it's made, is its about; its title and language as said.
+    // One made with no footage keeps the producer it was made under, so it lists there until its scenes say (HomeStudio#93).
+    const meta = { ...made.meta, ...request.meta, ...(records.length === 0 && request.producer ? { producer: request.producer } : {}) };
+    await io.store.writeText(io.rel(name, "index.html"), withAbout(html, { ...made, title: told.title?.trim() || made.title, about: told.about?.trim() ?? "", language: told.language ?? made.language, meta }, told.language !== undefined));
+    await copyHyper(io, name);
+    await io.store.writeJson(io.rel(name, "composition.json"), { version: 1, name, createdAt: new Date().toISOString(), shots: records, ...(request.role ? { role: request.role } : {}) } satisfies CompositionRecord);
+    return io.editRead(name, records.length ? `Composition: ${name}, ${records.length} ${records.length === 1 ? "shot" : "shots"}` : `Composition: ${name}, empty, ${width}×${height}`);
+ }));
+}
+
+/** Appends shots, each with its marks as cues: at the end of the top level, or of the scenes inside `within`. */
+export function addShots(io: CompositionFolders, name: string, shots: { producer: string; shot: string }[], spans?: NewComposition["spans"], within?: string): Promise<CompositionDetail> {
+  return io.one(name, async () => {
+    const record = await io.writable(name);
+    const level = levelIn(record, within, name);
+    const index = await io.openIndex(name);
+    const width = Number(index.getRootElements()[0]?.attributes["data-width"] ?? 1920);
+    const height = Number(index.getRootElements()[0]?.attributes["data-height"] ?? 1080);
+    // A new slot is none at any depth.
+    for (const s of shots) level.push(await copyShot(io, name, s.producer, s.shot, everyScene(record.shots), spans, width, height));
+    resum(record);
+    await io.writeRecord(name, record);
+    await syncHosts(io, name, record);
+    return io.editRead(name, `Composition: ${name}, ${shots.length} more${within === undefined ? "" : ` in ${within}`}`);
+  });
+}
+
+/** Every scene of a tree, holders and the scenes inside them, depth-first. */
+const everyScene = (level: ShotRecord[]): ShotRecord[] => level.flatMap((s) => [s, ...(isHolding(s) ? everyScene(s.scenes) : [])]);
+
+/** A free slot name in the composition, made from `base`: what a new scene is called (and its case). */
+export async function freeSlotFor(io: CompositionFolders, name: string, base: string): Promise<string> {
+  const record = await io.writable(name);
+  return freeSlot(slug(base), takenSlots(record, await io.around(name)));
+}
+
+/**
+ * A scene made from a case before it's filmed (ADR 0002): its record names the case and no shot yet,
+ * and its scene plays `shots/<slot>/` once the film lands there (`putFootage`). Until then its
+ * footage is missing, as any missing footage is, and the timeline holds its place for `seconds`.
+ */
+export function addCaseScene(io: CompositionFolders, name: string, scene: { slot: string; producer: string; recipe: string; case: CaseRef; seconds: number; variables?: Omit<SceneVariables, "slot"> }): Promise<CompositionDetail> {
+  return io.one(name, async () => {
+    const record = await io.writable(name);
+    if (findScene(record.shots, scene.slot)) throw new CompositionError(409, `"${name}" has a scene "${scene.slot}" already.`);
+    if (!SHOT_SEGMENT.test(scene.slot)) throw new CompositionError(400, `"${scene.slot}" can't name a scene.`);
+    const own = await io.ownSize(name);
+    const seconds = r3(Math.max(0.5, scene.seconds));
+    record.shots.push({ slot: scene.slot, producer: scene.producer, shot: "", recipe: scene.recipe, seconds, fps: 30, width: own.width, height: own.height, filmedAt: null, marksHash: hashOf([]), case: scene.case });
+    await io.store.writeText(io.rel(name, sceneFile(scene.slot, undefined)), slotHtml(scene.slot, own.width, own.height, seconds, [], undefined, dataRef(name, scene.slot)));
+    await io.writeRecord(name, record);
+    await syncHosts(io, name, record);
+    // Its case's values as its variables from the start (spec Goal 16), in the same change.
+    if (scene.variables) await writeVariables(io, name, { slot: scene.slot, ...scene.variables });
+    return io.editRead(name, `Composition: ${name}, ${scene.slot} from case ${scene.case.case} of ${scene.case.experiment}, to film`);
+  });
+}
+
+/**
+ * A scene's own copy of its clip (title, what it shows) over its shot's: `data-clip-title` and
+ * `data-clip-about` on its host, in `index.html` or the file of the scene it's inside. Null or empty goes
+ * back to the shot's; left out stays.
+ */
+export function setClipCopy(io: CompositionFolders, name: string, slot: string, edit: ClipCopyEdit): Promise<CompositionDetail> {
+  return io.one(name, async () => {
+    const record = await io.writable(name);
+    if (!findScene(record.shots, slot)) throw new CompositionError(404, `"${name}" has no scene "${slot}".`);
+    for (const v of [edit.title, edit.about]) if (v !== undefined && v !== null && (typeof v !== "string" || v.length > 2000)) throw new CompositionError(400, "A clip's title and what it shows are text of at most 2000 characters.");
+    const host = await hostIn(io, name, slot);
+    if (!host) throw new CompositionError(404, `"${name}" has no host for "${slot}".`);
+    for (const [key, v] of [["data-clip-title", edit.title], ["data-clip-about", edit.about]] as const) {
+      if (v !== undefined) host.doc.setAttribute(host.id, key, v === null || v.trim() === "" ? null : v.trim());
+    }
+    await io.store.writeText(host.rel, host.doc.serialize());
+    return io.editRead(name, `Composition: ${name}, ${slot}'s clip copy`);
+  });
+}
+
+export function removeShot(io: CompositionFolders, name: string, slot: string): Promise<CompositionDetail> {
+  return io.one(name, async () => {
+    await removeIn(io, name, slot);
+    return io.editRead(name, `Composition: ${name}, without ${slot}`);
+  });
+}
+
+/**
+ * `removeShot`'s change made, inside a change already queued (`io.one`) and left for it to commit: the
+ * scene goes from its level with everything inside it, a holder left with no scenes goes too, and the
+ * files of all of them. A composition keeps at least one scene at the top level.
+ */
+export async function removeIn(io: CompositionFolders, name: string, slot: string): Promise<void> {
+  const record = await io.writable(name);
+  const found = findScene(record.shots, slot);
+  if (!found) throw new CompositionError(404, `"${name}" has no shot "${slot}".`);
+  const rels = await Promise.all(slotsOf([found.scene]).map((s) => sceneRel(io, name, s)));
+  found.siblings.splice(found.index, 1);
+  const emptied = prune(record);
+  if (record.shots.length === 0) throw new CompositionError(409, "A composition keeps at least one shot.");
+  resum(record);
+  await io.writeRecord(name, record);
+  await syncHosts(io, name, record);
+  for (const rel of [...rels, ...emptied.map((s) => io.rel(name, holderFile(s)))]) await rm(io.store.path(rel), { force: true });
+}
+
+/** Moves a scene to `to` in the order of its level, everything inside it with it; the rest keep theirs. */
+export function moveShot(io: CompositionFolders, name: string, slot: string, to: number): Promise<CompositionDetail> {
+  return io.one(name, async () => {
+    const record = await io.writable(name);
+    const found = findScene(record.shots, slot);
+    if (!found) throw new CompositionError(404, `"${name}" has no shot "${slot}".`);
+    const [moved] = found.siblings.splice(found.index, 1);
+    found.siblings.splice(Math.max(0, Math.min(to, found.siblings.length)), 0, moved!);
+    await io.writeRecord(name, record);
+    await syncHosts(io, name, record);
+    return io.editRead(name, `Composition: ${name}, ${slot} moved`);
+  });
+}
+
+/**
+ * Writes a shot's sub-composition with its marks as cues, playing the producer's clip where it is kept
+ * (ADR 0005: referred to, never copied), and returns what's noted of it. Only its data track is written
+ * into the composition, as a script keyed by the slot, which the cue runtime reads without fetching anything.
+ */
+export async function copyShot(
+  io: CompositionFolders,
+  name: string,
+  producerId: string,
+  shot: string,
+  taken: ShotRecord[],
+  spans: NewComposition["spans"] | undefined,
+  width?: number,
+  height?: number,
+): Promise<ShotRecord> {
+  const producer = io.producerOf(producerId);
+  if (!producer) throw new CompositionError(404, `No producer "${producerId}".`);
+  const [clip, scene, data, manifestFile] = await Promise.all([shotFile(producer, shot, "clip"), shotFile(producer, shot, "scene"), shotFile(producer, shot, "data"), shotFile(producer, shot, "manifest")]);
+  if (!(clip || scene) || !manifestFile) throw new CompositionError(404, `${producerId} has no filmed shot "${shot}" (a clip or a scene, and a manifest).`);
+  const manifest = JSON.parse(await readFile(manifestFile, "utf8")) as Record<string, unknown>;
+  const fps = Number(manifest.fps) || 30;
+  const frames = Number(manifest.frames) || 0;
+  const w = Number(manifest.width) || 1920;
+  const h = Number(manifest.height) || 1080;
+  const seconds = r3(frames / fps);
+  const around = await io.around(name);
+  if (!clip && scene) {
+    // A scene recipe's shot: played by reference through a wrapper (`scene-shots.ts`), named apart from the scene it holds.
+    const root = sceneRootOf(await readFile(scene, "utf8"));
+    if (!root) throw new CompositionError(409, `${producerId}'s shot "${shot}" is a scene with no root (an element with data-composition-id).`);
+    const ids = [...taken.flatMap((t) => [t.slot, t.scene ?? ""]), ...around];
+    if (ids.includes(root.id)) {
+      throw new CompositionError(409, `The scene of ${producerId}'s shot "${shot}" (${root.id}) plays in "${name}" already, and HyperFrames keys a scene's variables by its id: film its case again for a second use (a scene films in a moment).`);
+    }
+    const slot = freeSlot(slug(shot.split("/").pop() ?? shot), [...ids, root.id]);
+    await wrapScene(io, name, slot, producerId, shot, seconds || root.seconds || 4, { width: width ?? w, height: height ?? h });
+    return { slot, producer: producerId, shot, recipe: typeof manifest.recipe === "string" ? manifest.recipe : null, seconds: seconds || root.seconds || 4, fps, width: w, height: h, filmedAt: typeof manifest.filmedAt === "string" ? manifest.filmedAt : null, marksHash: hashOf([]), scene: root.id };
+  }
+  if (!clip) throw new CompositionError(404, `${producerId} has no filmed shot "${shot}" (a clip and a manifest).`);
+  const slot = freeSlot(slug(shot.split("/").pop() ?? shot), [...taken.map((t) => t.slot), ...around]);
+  const rows = data ? (JSON.parse(await readFile(data, "utf8")) as unknown[]) : [];
+  await io.store.writeText(io.rel(name, `shots/${slot}/data.js`), dataScript(slot, fps, w, h, rows));
+  const marks = await io.files.marks(producerId, shot).catch(() => [] as Mark[]);
+  const cues = [...cuesOf(marks, slot, fps, spans?.[`${producerId}/${shot}`]), ...(pointerIsOverlay(manifest) ? [cursorHtml(slot, seconds)] : [])];
+  await io.store.writeText(io.rel(name, sceneFile(slot, undefined)), slotHtml(slot, width ?? w, height ?? h, seconds, cues, shotRef(producerId, shot, "clip.mp4"), dataRef(name, slot)));
+  return {
+    slot,
+    producer: producerId,
+    shot,
+    recipe: typeof manifest.recipe === "string" ? manifest.recipe : null,
+    seconds,
+    fps,
+    width: w,
+    height: h,
+    filmedAt: typeof manifest.filmedAt === "string" ? manifest.filmedAt : null,
+    marksHash: hashOf(marks),
+  };
+}
+
+/**
+ * Writes a scene's file as the wrapper that plays a producer's scene-shot where the shot keeps it
+ * (`scene-shots.ts`, ADR 0005): its cues kept from what the file held, the scene's variables declared
+ * on it, and an empty data track. Answers the scene's root.
+ */
+export async function wrapScene(io: CompositionFolders, name: string, slot: string, producerId: string, shot: string, seconds: number, size: { width: number; height: number }): Promise<SceneRoot> {
+  const producer = io.producerOf(producerId);
+  const file = producer ? await shotFile(producer, shot, "scene") : null;
+  if (!file) throw new CompositionError(404, `${producerId} has no scene shot "${shot}".`);
+  const html = await readFile(file, "utf8");
+  const root = sceneRootOf(html);
+  if (!root) throw new CompositionError(409, `${producerId}'s shot "${shot}" is a scene with no root (an element with data-composition-id).`);
+  const rel = await sceneRel(io, name, slot);
+  const before = (await io.store.readText(rel)) ?? "";
+  const wrapper = sceneSlotHtml(slot, size.width, size.height, seconds, { ref: shotRef(producerId, shot, SCENE_FILE), root }, cueHtmlOf(before), dataRef(name, slot));
+  await io.store.writeText(rel, await declareOn(wrapper, await sceneVariables(html)));
+  await io.store.writeText(io.rel(name, `shots/${slot}/data.js`), dataScript(slot, 30, root.width, root.height, []));
+  return root;
+}
+
+/** GSAP, the cue runtime and the stylesheet into `.hyper/`. */
+export async function copyHyper(io: CompositionFolders, name: string): Promise<void> {
+  await mkdir(io.store.path(io.rel(name, ".hyper")), { recursive: true });
+  await copyFile(require.resolve("gsap/dist/gsap.min.js"), io.store.path(io.rel(name, HYPER.gsap)));
+  await io.store.writeText(io.rel(name, HYPER.cues), await runtimeScript(programFile("cues")));
+  await io.store.writeText(io.rel(name, HYPER.css), STYLESHEET);
+}
+
+/** `copyHyper` for what isn't there yet: a project HomeStudio adopts keeps its own GSAP and scripts. */
+export async function copyHyperMissing(io: CompositionFolders, name: string): Promise<void> {
+  await mkdir(io.store.path(io.rel(name, ".hyper")), { recursive: true });
+  if ((await io.store.readText(io.rel(name, HYPER.gsap))) === null) await copyFile(require.resolve("gsap/dist/gsap.min.js"), io.store.path(io.rel(name, HYPER.gsap)));
+  if ((await io.store.readText(io.rel(name, HYPER.cues))) === null) await io.store.writeText(io.rel(name, HYPER.cues), await runtimeScript(programFile("cues")));
+  if ((await io.store.readText(io.rel(name, HYPER.css))) === null) await io.store.writeText(io.rel(name, HYPER.css), STYLESHEET);
+}
+
+/** Brings a composition's runtime up to HomeStudio's current one. */
+export async function refreshRuntime(io: CompositionFolders, name: string): Promise<void> {
+  await io.writable(name);
+  await copyHyper(io, name);
+}
+
+/** A composition copied under a new name at another size (the 9:16 copy). Its cues follow regions, so they re-frame. */
+export async function copy(io: CompositionFolders, name: string, to: string, width: number, height: number): Promise<CompositionDetail> {
+  if (!SHOT_SEGMENT.test(to)) throw new CompositionError(400, `"${to}" can't name a composition: use lowercase letters, digits and single dashes.`);
+  return io.claim(to, async () => {
+    // The source is read and copied in its own queue, so none of its edits lands halfway through.
+    const record = await io.one(name, async () => {
+      const source = await io.writable(name);
+      // The links a run has in `refs/` right now are not part of it.
+      const refs = io.store.path(io.rel(name, "refs"));
+      // Nor is its edit log: the copy's history starts with it.
+      const log = io.store.path(io.rel(name, LOG));
+      await cp(io.store.path(io.dir(name)), io.store.path(io.dir(to)), { recursive: true, filter: (from) => from !== refs && from !== log });
+      return source;
+    });
+    return io.one(to, async () => {
+      const index = io.rel(to, "index.html");
+      for (const rel of [index, ...(await Promise.all(slotsOf(record.shots).map((slot) => sceneRel(io, to, slot))))]) {
+        const doc = await openComposition((await io.store.readText(rel)) ?? "");
+        const root = doc.getRootElements()[0];
+        if (!root) continue;
+        doc.dispatch({ type: "setCompositionMetadata", width, height });
+        // What a scene names of its own composition by reference (its data) is the copy's own.
+        let html = doc.serialize().replaceAll(`refs/composition/${name}/`, `refs/composition/${to}/`);
+        if (rel === index) {
+          html = html
+            .replace(`data-composition-id="${name}"`, `data-composition-id="${to}"`)
+            .replace(/<meta name="viewport" content="[^"]*"/, `<meta name="viewport" content="width=${width}, height=${height}"`)
+            .replace(`window.__timelines["${name}"]`, `window.__timelines["${to}"]`);
+          // Titled apart from its source, so the two never read as one on the list.
+          const about = aboutOf(html, name);
+          html = withAbout(html, { ...about, title: `${about.title} (copy)` });
+        }
+        await io.store.writeText(rel, html);
+      }
+      await io.writeRecord(to, { ...record, name: to, createdAt: new Date().toISOString() });
+      await io.settle(to);
+      await io.edits.created(to, `a ${width}×${height} copy of ${name}`);
+      await io.afterEdit(to);
+      return io.read(to);
+    });
+  });
+}
+
+/**
+ * A composition taken off the list: its folder moved to the store's `.trash/compositions/<name>-<when>`,
+ * never deleted, since the store keeps no history; putting the folder back brings it back.
+ */
+export function remove(io: CompositionFolders, name: string, keepRenders = false): Promise<void> {
+  if (!SHOT_SEGMENT.test(name)) return Promise.reject(new CompositionError(400, `"${name}" can't name a composition.`));
+  return io.one(name, async () => {
+    await io.record(name);
+    const when = new Date().toISOString().replace(/[:.]/g, "-");
+    const trash = io.store.path(".trash/compositions");
+    await mkdir(trash, { recursive: true });
+    await moveFile(io.store.path(io.dir(name)), path.join(trash, `${name}-${when}`));
+    // Its renders go with it, to `.trash/renders/<name>-<when>`: a render of a composition that is gone is an export nobody can find.
+    const renders = io.store.path(`renders/${name}`);
+    // Kept when a fold-back (350) made them its range's: they stay where they are, listed as the range's.
+    if (!keepRenders && existsSync(renders)) {
+      await mkdir(io.store.path(".trash/renders"), { recursive: true });
+      await moveFile(renders, io.store.path(`.trash/renders/${name}-${when}`));
+    }
+    // Nothing to log: the folder, its edit log with it, is gone.
+  }, { outside: false });
+}
+
+export function freeSlot(base: string, taken: string[]): string {
+  const name = base || "shot";
+  // The caption track's id (HomeStudio#106) is never a scene's.
+  const used = [...taken, "captions"];
+  if (!used.includes(name)) return name;
+  for (let n = 2; ; n++) if (!used.includes(`${name}-${n}`)) return `${name}-${n}`;
+}

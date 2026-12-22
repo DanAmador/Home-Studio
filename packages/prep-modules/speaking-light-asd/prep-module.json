@@ -1,0 +1,35 @@
+{
+  "id": "speaking.light-asd",
+  "version": "1.0.0",
+  "name": "Light-ASD",
+  "about": "Who is speaking, seen in the picture: each person of the people track has their face found in the top of their box (Apple's Vision, on this Mac), and Light-ASD (Liao et al., CVPR 2023, MIT licence), which watches a face's mouth with the sound, scores each face a frame of 25 fps against the recording's own sound. A person speaks where their score, averaged over 0.3 s, is over the threshold or leads everyone else there by the margin; written as a segments track, one segment a stretch, labelled with the person, with the mean score, the lead over the next best and the share of frames a face was found in. Light-ASD's code and weights are not in the repository: modelDir holds its checkout (repo/, with weight/) and a Python with torch, numpy, scipy and python_speech_features (venv/). No built-in prep recipe uses it.",
+  "capability": "speaking",
+  "priority": 50,
+  "takes": [
+    { "name": "recording", "kind": "recording", "media": ["video"], "sound": true },
+    { "name": "regions", "kind": "regions" },
+    { "name": "audio", "kind": "artifact", "format": "pcm-16k-mono" }
+  ],
+  "makes": [{ "name": "speaking", "kind": "segments", "labels": ["P1", "P2"] }],
+  "params": {
+    "type": "object",
+    "properties": {
+      "start": { "type": "number", "minimum": 0, "default": 0, "description": "Where in the recording to begin, in seconds." },
+      "seconds": { "type": "number", "minimum": 0, "default": 0, "description": "How much of the recording to look at from start, in seconds. 0 is to the end." },
+      "sampleFps": { "type": "number", "minimum": 1, "maximum": 30, "default": 10, "description": "How many times a second the faces are looked for; a face is placed between two sightings a second or less apart, else where it sits in its person's box." },
+      "grow": { "type": "number", "minimum": 0.5, "maximum": 3, "default": 1.4, "description": "How much bigger than Apple's face box Light-ASD's crop is made (Light-ASD was trained on a wider face detector's boxes). 1.4 measured best on one dark stage (1, 1.2, 1.6 and 1.8 tried)." },
+      "level": { "type": "boolean", "default": true, "description": "Bring each face to the brightness and contrast Light-ASD expects, one gain a minute: a dark stage's faces score better." },
+      "threshold": { "type": "number", "default": 0, "description": "A person speaks where their score (Light-ASD's logit, averaged over smooth) is over this." },
+      "margin": { "type": "number", "minimum": 0, "default": 0.3, "description": "...or where it leads everyone else there by this much: a phone's sound in a loud room scores everyone lower, and the one talking still leads." },
+      "smooth": { "type": "number", "minimum": 0, "default": 0.3, "description": "Seconds the scores are averaged over." },
+      "minSeconds": { "type": "number", "minimum": 0, "default": 0.3, "description": "A shorter stretch of speaking is left out." },
+      "modelDir": { "type": "string", "default": "", "description": "The folder holding Light-ASD's checkout (repo/) and the Python that runs it (venv/). Empty is light-asd in the store's models folder." },
+      "weights": { "type": "string", "default": "pretrain_AVA_CVPR.model", "description": "The weights file in the checkout's weight/ folder. The TalkSet fine-tune scored a dark stage worse." },
+      "threads": { "type": "integer", "minimum": 1, "default": 4, "description": "CPU threads for the model." }
+    },
+    "additionalProperties": false
+  },
+  "requires": { "os": ["darwin"], "binaries": ["swift", "node"] },
+  "run": { "command": ["node", "run.mjs"], "setup": ["sh", "build.sh"] },
+  "timeout": { "base": 300, "perMinute": 90 }
+}

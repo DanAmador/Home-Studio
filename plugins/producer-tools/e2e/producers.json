@@ -1,0 +1,10 @@
+[
+  {
+    "id": "e2e-producer",
+    "name": "E2E producer",
+    "adapter": "command",
+    "path": ".",
+    "shotsDir": "shots",
+    "command": ["node", "producer.mjs"]
+  }
+]

@@ -1,0 +1,17 @@
+{
+  "id": "acme",
+  "name": "Acme",
+  "look": "acme",
+  "projectKinds": ["recording", "talk", "tutorial"],
+  "store": "HomeStudio Acme",
+  "sample": { "name": "sample-tutorial", "title": "Sample tutorial", "kind": "tutorial" },
+  "forbiddenWords": ["stand-up", "comedian", "comedy", "laugh", "laughs", "joke", "punchline", "crowd work", "gig-to-shorts", "arcade"],
+  "parts": {
+    "workflows": ["find-moments", "sync-takes", "finish-shorts", "publish-approved-cuts", "translate-and-export", "check-a-clip", "recording-to-cuts"],
+    "steps": ["better-picture", "cameras", "caption-lines", "carousel", "check-on-screen", "check-reads-alone", "check-words", "clean-sound", "clips", "compile", "composition", "cut-bits", "mark-cuts", "cuts-from-lines", "film", "follow-speakers", "format", "hook-trim", "look", "name-speakers", "pick-units", "plan-shots", "prep", "promote", "publish-youtube", "reference-recording", "render", "review", "review-sync", "stack", "sync", "translate", "who-said", "words", "workflow", "wrap"],
+    "presets": { "find-moments": ["talk", "every-moment", "tutorial"] },
+    "defaultPresets": { "find-moments": "talk" },
+    "producers": ["browser", "command"],
+    "looks": ["acme"]
+  }
+}

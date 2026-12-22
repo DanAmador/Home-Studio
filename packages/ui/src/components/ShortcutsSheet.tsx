@@ -1,0 +1,131 @@
+import { useEffect, useState } from "react";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Kbd } from "@/components/ui/kbd";
+
+/** What a button's tooltip used to spell out: a button keeps a few words, the how-to lives here, opened with ?. */
+export const TIPS: { area: string; tips: { name: string; text: string }[] }[] = [
+  {
+    area: "Cuts",
+    tips: [
+      { name: "Undo the reject", text: "The cut is proposed again, and its run waits on you for it." },
+      { name: "Export from the source", text: "Exports from the source, in the source's shape (9:16 when it has it), named after it. Exports shows it going." },
+      { name: "Remove the cut", text: "Its exports stay in Exports; Undo brings it back." },
+      { name: "Cut this as a kept cut", text: "Makes a new proposed cut you can play and approve." },
+      { name: "Approve all proposed", text: "A run's cut goes on with its run; a restored one exports at 9:16." },
+      { name: "Approve / Reject", text: "A approves the picked cut, R rejects it. In a run, a rejected cut is dropped by the run; otherwise it stays on the lane, struck through." },
+      { name: "Add marked range", text: "Mark a range with I and O, or ⇧ drag on the ruler, then add it as a cut." },
+      { name: "Run Recording → cuts", text: "Marks the recording's best moments as cuts (Comedian set for a stand-up set) and opens the Clips tab." },
+    ],
+  },
+  {
+    area: "Timeline and the studio",
+    tips: [
+      { name: "Moments", text: "Click to go to one, ⇧ click to pick more, drag to move, ⌥ drag to copy." },
+      { name: "Scene clips", text: "Drag to move a scene among the others (the picked ones with it), ⇧ click to pick more, drag its left edge to trim its head and its right edge its end. ⌥ drag moves where it starts: the scene before it ends there." },
+      { name: "Audio clips", text: "Drag to move (onto another track too); drag the edges to trim, the top corners' dots to fade, the line to set its gain." },
+      { name: "Cues", text: "⇧ click to pick more; drag to move (the picked ones with it), ⌥ drag to copy; drag an end to change its length." },
+      { name: "Comments on the lane", text: "Drag to move a comment; drag its edges to trim it." },
+      { name: "Scene elements", text: "Drag to move one and its edges to say when it starts and how long it plays; double-click to go inside." },
+      { name: "Motion keys", text: "Drag to retime; double-click or ⌥-click removes; when picked, , and . move it and Delete removes it." },
+      { name: "Marked range", text: "⌫ cuts it, Esc lets it go, ⇧I and ⇧O go to its edges. In and Out move by a frame with ← →, ten with ⇧." },
+      { name: "Moment palette", text: "Drag onto the Moments row, or click for the playhead." },
+      { name: "Add a key", text: "Adds a key where the playhead is." },
+      { name: "Anchors", text: "Hold a cue to a word and it moves when the word does; hold it to a moment and it follows the moment when its scene is trimmed or retimed." },
+    ],
+  },
+  {
+    area: "Footage and cases",
+    tips: [
+      { name: "Write settings and film again", text: "Writes the settings into the case and films it again; the new film goes in when it lands, and the one it plays now stays a choice." },
+      { name: "Its schedule from the scene's timeline", text: "Each GSAP label named do:who (jump:swole, jump:all#2, jump:tall/0.8) is an action at that second, made by hand or in a loop. Then Film again." },
+      { name: "Try its recipe, keep nothing", text: "Shows whether each action of its schedule is reached, and the page where it stops if it fails. Nothing is saved and the footage stays as it is." },
+      { name: "Film it as a recipe", text: "Writes it as a recipe of the store's scenes producer, films it (a moment) and plays that here by reference." },
+      { name: "Play / Add a film", text: "Play keeps the scene's length, head, speed and cues; Add keeps the film beside the others, and the one playing now stays a choice." },
+      { name: "Newest film, swap", text: "Plays the newest film of the case, keeping what plays now as a choice; swap changes to another shot of its recipe, kept in sync on its moment." },
+    ],
+  },
+  {
+    area: "Recordings and prep",
+    tips: [
+      { name: "Stop this prep", text: "What finished is kept; the step it was in is lost." },
+      { name: "Run this step again", text: "The steps after it run only if what it makes changes." },
+      { name: "The engine's own prep", text: "It can't be changed: change a copy and bind folders to it." },
+      { name: "Let go of edits prep lost", text: "Edits a re-run of its prep couldn't find again; click to let them go." },
+      { name: "Its prep, its tracks", text: "The prep shows each step, the module that runs it and how far it is; the tracks show what the prep made, over the recording's whole length." },
+      { name: "Needs a refresh", text: "Steps read or were asked something that changed since they ran; the prep shows each step." },
+      { name: "Make a composition of this bit", text: "Makes a composition of the bit with the recording's voice under it, and the studio opens it." },
+    ],
+  },
+  {
+    area: "Words and captions",
+    tips: [
+      { name: "Correct what was heard", text: "Its times and what holds to it stay (Enter)." },
+      { name: "Hide from captions", text: "Hidden from the captions, still heard (H)." },
+      { name: "Show other text", text: "Shows other text in the captions for these words (“15%” for “fifteen percent”)." },
+      { name: "Cut these words", text: "Cuts at the quiets either side and what follows moves up; with the picture, the scene splits there (⌫)." },
+    ],
+  },
+  {
+    area: "Elsewhere",
+    tips: [
+      { name: "Export again", text: "Exports the same composition, format and cut again, as a new export." },
+      { name: "Export next", text: "Exports this one as soon as the running one ends." },
+      { name: "Prep and folders (Library)", text: "What the library learns of each recording that comes in, and which folder runs which." },
+      { name: "Play a performance", text: "Plays in a window of its own; Done keeps it and writes a recipe from it." },
+      { name: "Framing", text: "The whole film cropped to a format's shape, or a pass filmed for it from the same case; Start from the whole film moves and zooms it by hand." },
+      { name: "Film shown", text: "Showing a film puts its values on the page in place of your edits since." },
+    ],
+  },
+];
+
+/** Whether a keystroke is ? typed outside a field, with nothing else held. */
+export function isHelpKey(e: KeyboardEvent): boolean {
+  if (e.key !== "?" || e.metaKey || e.ctrlKey || e.altKey) return false;
+  const t = e.target instanceof Element ? e.target : null;
+  return !t?.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']");
+}
+
+export function ShortcutsSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
+        <SheetHeader>
+          <SheetTitle>Shortcuts and tips</SheetTitle>
+          <SheetDescription>
+            Press <Kbd>?</Kbd> anywhere to open this. In the studio, <Kbd>⌘K</Kbd> lists every action with its shortcut.
+          </SheetDescription>
+        </SheetHeader>
+        <div className="space-y-5 px-4 pb-6">
+          {TIPS.map((g) => (
+            <section key={g.area} aria-label={g.area}>
+              <h3 className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">{g.area}</h3>
+              <dl className="space-y-2">
+                {g.tips.map((t) => (
+                  <div key={t.name}>
+                    <dt className="text-sm font-medium">{t.name}</dt>
+                    <dd className="text-sm text-muted-foreground">{t.text}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ))}
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+/** The sheet and the ? that opens it, for a page to mount once. */
+export function ShortcutsHost() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (!isHelpKey(e)) return;
+      e.preventDefault();
+      setOpen((o) => !o);
+    };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, []);
+  return <ShortcutsSheet open={open} onOpenChange={setOpen} />;
+}

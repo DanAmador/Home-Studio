@@ -1,0 +1,24 @@
+{
+  "name": "@homestudio/adapter-command",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "description": "HomeStudio's command adapter: a project that films itself through its own command line answers the producer contract as JSON lines on stdin and stdout (a native app with a command of its own, say). The engine never imports it; an app registers it.",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@homestudio/contract": "workspace:*",
+    "@homestudio/engine": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "22.13.9",
+    "typescript": "5.9.3",
+    "vitest": "4.1.11"
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "video": "tour",
+  "about": "An item's details, from its list.",
+  "app": "shop",
+  "start": "shop.list",
+  "data": { "sample": "kettle" },
+  "viewport": { "width": 1280, "height": 720 },
+  "recordedAt": "2026-10-07T09:00:00.000Z",
+  "recordedBy": "owner@example.com",
+  "events": [
+    { "type": "clip", "t": 2000, "name": "item-details" },
+    { "type": "move", "t": 2500, "x": 600, "y": 500 },
+    {
+      "type": "down", "t": 4000, "x": 640, "y": 520, "button": "left",
+      "mods": { "ctrl": false, "meta": false, "alt": false, "shift": false },
+      "target": { "kind": "testid", "args": { "attr": "data-testid", "value": "details", "nth": null }, "box": [600, 500, 80, 40], "at": [0.5, 0.5] }
+    },
+    { "type": "up", "t": 4080, "x": 640, "y": 520 },
+    {
+      "type": "down", "t": 6200, "x": 300, "y": 240, "button": "left",
+      "mods": { "ctrl": false, "meta": false, "alt": false, "shift": false },
+      "target": { "kind": "testid", "args": { "attr": "data-testid", "value": "history-tab", "nth": null }, "box": [260, 220, 80, 40], "at": [0.5, 0.5] }
+    },
+    { "type": "up", "t": 6210, "x": 300, "y": 240 },
+    { "type": "moment", "t": 7800, "name": "history" }
+  ]
+}

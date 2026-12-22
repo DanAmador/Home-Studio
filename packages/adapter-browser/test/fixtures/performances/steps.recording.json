@@ -1,0 +1,192 @@
+{
+ "version": 1,
+ "video": "steps",
+ "about": "",
+ "app": "shop",
+ "start": "shop.product",
+ "data": {
+  "seed": 7
+ },
+ "viewport": {
+  "width": 1280,
+  "height": 720
+ },
+ "recordedAt": "2026-10-07T09:30:00.000Z",
+ "recordedBy": "owner@example.com",
+ "events": [
+  {
+   "type": "view",
+   "t": 1500,
+   "view": {
+    "position": [
+     0,
+     0.2,
+     -0.3
+    ],
+    "rotation": [
+     0,
+     0.9,
+     0,
+     -0.3
+    ],
+    "zoom": 3,
+    "distance": 0.3
+   }
+  },
+  {
+   "type": "down",
+   "t": 3000,
+   "x": 1100,
+   "y": 330,
+   "button": "left",
+   "mods": {
+    "ctrl": false,
+    "meta": false,
+    "alt": false,
+    "shift": false
+   },
+   "target": {
+    "kind": "step",
+    "args": {
+     "n": 2
+    },
+    "box": [
+     1000,
+     314,
+     240,
+     32
+    ],
+    "at": [
+     0.5,
+     0.5
+    ]
+   }
+  },
+  {
+   "type": "up",
+   "t": 3001,
+   "x": 1100,
+   "y": 330
+  },
+  {
+   "type": "clip",
+   "t": 4000,
+   "name": "play-two"
+  },
+  {
+   "type": "down",
+   "t": 4800,
+   "x": 630,
+   "y": 640,
+   "button": "left",
+   "mods": {
+    "ctrl": false,
+    "meta": false,
+    "alt": false,
+    "shift": false
+   },
+   "target": {
+    "kind": "play",
+    "args": {},
+    "box": [
+     616,
+     626,
+     28,
+     28
+    ],
+    "at": [
+     0.5,
+     0.5
+    ]
+   }
+  },
+  {
+   "type": "up",
+   "t": 4806,
+   "x": 630,
+   "y": 640
+  },
+  {
+   "type": "stop",
+   "t": 6500,
+   "title": "Play the second step"
+  },
+  {
+   "type": "down",
+   "t": 7000,
+   "x": 1100,
+   "y": 260,
+   "button": "left",
+   "mods": {
+    "ctrl": false,
+    "meta": false,
+    "alt": false,
+    "shift": false
+   },
+   "target": {
+    "kind": "step",
+    "args": {
+     "n": 4
+    },
+    "box": [
+     1000,
+     244,
+     240,
+     32
+    ],
+    "at": [
+     0.5,
+     0.5
+    ]
+   }
+  },
+  {
+   "type": "up",
+   "t": 7000,
+   "x": 1100,
+   "y": 260
+  },
+  {
+   "type": "clip",
+   "t": 8000,
+   "name": "play-four"
+  },
+  {
+   "type": "down",
+   "t": 8700,
+   "x": 630,
+   "y": 640,
+   "button": "left",
+   "mods": {
+    "ctrl": false,
+    "meta": false,
+    "alt": false,
+    "shift": false
+   },
+   "target": {
+    "kind": "play",
+    "args": {},
+    "box": [
+     616,
+     626,
+     28,
+     28
+    ],
+    "at": [
+     0.5,
+     0.5
+    ]
+   }
+  },
+  {
+   "type": "up",
+   "t": 8701,
+   "x": 630,
+   "y": 640
+  },
+  {
+   "type": "stop",
+   "t": 10000
+  }
+ ]
+}

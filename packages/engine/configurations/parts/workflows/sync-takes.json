@@ -1,0 +1,13 @@
+{
+  "id": "sync-takes",
+  "name": "Sync takes",
+  "summary": "Line up a gig's cameras and lapels, one take each.",
+  "tag": "line-up",
+  "about": "A gig's clips (room recorders, cameras and lapels) in, one stacked composition per take out: Sync makes a take of each room recorder and finds where each camera and lapel starts on the recorder it overlaps best; Review sync parks a take only when a clip is unsure; Stack lays the take's cameras on the recorder's time, its lapels audible over the recorder's sound and the cameras' own muted, and names what it trims or leaves out.",
+  "inputs": { "clips": "recording" },
+  "nodes": [
+    { "id": "sync", "node": "sync", "from": { "clips": "clips" } },
+    { "id": "check", "node": "review-sync", "from": { "offsets": "sync.offsets" } },
+    { "id": "stack", "node": "stack", "from": { "offsets": "check.offsets" } }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "id": "probe.ffprobe",
+  "version": "1.0.0",
+  "name": "ffprobe",
+  "about": "What a recording is: its kind, length, picture size and frame rate, and whether it has sound. The library asks it before it takes a file in, and refuses what has no picture or no sound for its kind.",
+  "capability": "probe",
+  "priority": 50,
+  "takes": [{ "name": "recording", "kind": "recording" }],
+  "makes": [{ "name": "info", "kind": "artifact", "format": "info" }],
+  "params": { "type": "object", "properties": {}, "additionalProperties": false },
+  "requires": {},
+  "run": { "builtin": "probe" }
+}

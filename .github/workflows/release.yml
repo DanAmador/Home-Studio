@@ -1,0 +1,91 @@
+name: release
+
+# A tag `v<version>` (or `v<version>-rc.1` and the like) builds both downloads, starts each one on its own system
+# (`scripts/smoke.mjs`) and drafts a GitHub Release with the zips and their checksums. A person publishes the draft.
+# Run by hand, it builds and tests the same way and makes no Release: the zips are kept with the run.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build (${{ matrix.platform }})
+    strategy:
+      # A red Windows build must not hide the Mac one.
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, platform: win32-x64, name: win-x64 }
+          - { os: macos-latest, platform: darwin-arm64, name: mac-arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      # The zips are named after package.json's version, so a tag saying another one would put the wrong name on the Release.
+      - name: The tag says the version in package.json
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          case "$GITHUB_REF_NAME" in
+            "v$version" | "v$version"-*) ;;
+            *) echo "::error::tag $GITHUB_REF_NAME, but package.json says $version"; exit 1 ;;
+          esac
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm package --platform ${{ matrix.platform }}
+      - run: node scripts/smoke.mjs dist/HomeStudio-*-${{ matrix.name }}.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: dist/HomeStudio-*-${{ matrix.name }}.zip
+          if-no-files-found: error
+          # A zip already.
+          compression-level: 0
+
+  release:
+    name: draft the Release
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        working-directory: dist
+        run: |
+          sha256sum HomeStudio-*-win-x64.zip HomeStudio-*-mac-arm64.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Draft the Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          # The notes are this version's section of the changelog.
+          awk -v head="## $version" '$0 == head { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
+          files=(dist/HomeStudio-*.zip dist/SHA256SUMS.txt)
+          pre=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then pre=(--prerelease); fi
+          # A second run for the same tag replaces a draft's files; what is already published stays as it is.
+          if draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>/dev/null); then
+            if [[ "$draft" != true ]]; then echo "::error::the Release $GITHUB_REF_NAME is already published"; exit 1; fi
+            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "${files[@]}" --draft --verify-tag "${pre[@]}" --title "HomeStudio $GITHUB_REF_NAME" --notes-file notes.md
+          fi

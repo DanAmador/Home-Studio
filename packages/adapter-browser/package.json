@@ -1,0 +1,29 @@
+{
+  "name": "@homestudio/adapter-browser",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./performance": "./src/performance.ts"
+  },
+  "description": "HomeStudio's browser adapter: it makes a web producer (an app already running at a URL, and its recipe modules) answer the producer contract, filming through Playwright's Chromium with a frame-locked camera. HomeStudio ships Playwright and gets Chromium itself; a web producer installs nothing. The engine never imports it; an app registers it.",
+  "scripts": {
+    "postinstall": "playwright-core install --only-shell chromium || echo \"HomeStudio: Chromium wasn't fetched now; the browser adapter fetches it on its first film.\"",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@homestudio/contract": "workspace:*",
+    "@homestudio/engine": "workspace:*",
+    "playwright-core": "1.62.1",
+    "tsx": "4.23.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.62.1",
+    "@types/node": "22.13.9",
+    "typescript": "5.9.3",
+    "vitest": "4.1.11"
+  }
+}

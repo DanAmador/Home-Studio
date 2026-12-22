@@ -1,0 +1,5 @@
+{
+  "start": { "place": "form" },
+  "fixture": { "user": "Grace" },
+  "schedule": [{ "t": 0.1, "who": "page", "do": "save-name", "name": "Grace" }]
+}

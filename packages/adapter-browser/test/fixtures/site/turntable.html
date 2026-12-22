@@ -1,0 +1,32 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Turntable</title>
+    <style>
+      body { margin: 0; font: 16px sans-serif; background: #f4f1ea; }
+      #stage { position: absolute; left: 100px; top: 100px; width: 500px; height: 500px; display: grid; place-items: center; overflow: hidden; background: #ddd; }
+      #model { width: 160px; height: 160px; background: #c33; }
+      #list { position: absolute; left: 800px; top: 100px; width: 300px; height: 400px; overflow-y: scroll; }
+      #list div { height: 60px; border-bottom: 1px solid #999; }
+    </style>
+  </head>
+  <body>
+    <!-- A stand-in for a 3D view: its pose is an angle and a zoom, set only through window.setView, as a test hook would. -->
+    <div id="stage" data-presses="0"><div id="model"></div></div>
+    <div id="list"></div>
+    <script>
+      const list = document.getElementById("list");
+      for (let i = 1; i <= 30; i++) list.insertAdjacentHTML("beforeend", `<div>Row ${i}</div>`);
+      const stage = document.getElementById("stage");
+      // Pressing the stage would turn it by hand: the film never should, its pose comes from the camera track.
+      stage.addEventListener("pointerdown", () => (stage.dataset.presses = String(Number(stage.dataset.presses) + 1)));
+      window.view = { angle: 0, zoom: 1 };
+      window.setView = (v) => {
+        window.view = v;
+        document.getElementById("model").style.transform = `rotate(${v.angle}deg) scale(${v.zoom})`;
+      };
+      document.body.dataset.ready = "yes";
+    </script>
+  </body>
+</html>

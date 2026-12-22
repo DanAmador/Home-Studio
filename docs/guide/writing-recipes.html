@@ -1,0 +1,29 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Writing a producer's recipes · HomeStudio guide</title>
+<style>body{font:16px/1.55 system-ui,sans-serif;max-width:700px;margin:40px auto;padding:0 16px;color:#222}h1{font-size:1.6em}h2{margin-top:1.8em}pre,code{background:#f0f0f0;border-radius:4px}pre{padding:10px 12px;overflow:auto}code{padding:1px 4px}pre code{padding:0}nav{font-size:.9em;margin-bottom:1.5em}li{margin:6px 0}</style>
+<nav><a href="index.html">Guide</a> · <a href="install.html">Install</a> · <a href="first-run.html">First run</a> · <a href="troubleshooting.html">Troubleshooting</a> · <a href="send-a-log.html">Send a log</a> · <a href="update.html">Update</a></nav>
+<h1>Writing a producer's recipes</h1>
+<p>A <b>producer</b> is a web app or a game that HomeStudio films. A <b>recipe</b> is one thing it can film, with parameters (a form is built from them). This page covers a web app; the words are defined in <code>CONTEXT.md</code>.</p>
+<h2>Register the producer</h2>
+<p>Add an entry to <code>producers</code> in <code>homestudio.config.json</code>. Each producer names its adapter, one of HomeStudio's two or one a plug-in brings:</p>
+<ul>
+<li><b><code>browser</code> (Web app)</b>: films a running web app at <code>"url"</code> through Playwright recipes in <code>"path"</code> (leave <code>path</code> out to keep recipes and shots under <code>sites/&lt;id&gt;</code> in the store):
+<pre><code>{ "id": "my-app", "name": "My app", "adapter": "browser", "path": "C:/work/my-app", "url": "http://localhost:4200" }</code></pre></li>
+<li><b>A plug-in's own</b>: a plug-in can bring an adapter under a key of its own, such as <code>unity</code> for a game filmed at <code>"path"</code> through its live Editor:
+<pre><code>{ "id": "my-game", "name": "My game", "adapter": "unity", "path": "C:/work/my-game" }</code></pre></li>
+<li><b><code>command</code> (Command)</b>: films through any program run in <code>"path"</code> via <code>"command"</code>:
+<pre><code>{ "id": "my-tool", "name": "My tool", "adapter": "command", "path": "C:/work/my-tool", "command": ["node", "homestudio/producer.mjs"] }</code></pre></li>
+</ul>
+<p>Restart HomeStudio after editing the file. A bad entry stops the start and the message names the entry. In Settings → Producers, click <b>Check this producer</b> to verify the folder on disk, the worker, and a dry recipe check in plain words.</p>
+<h2>A recipe is a file</h2>
+<p>Put <code>name.recipe.ts</code> in the app's <code>homestudio</code> folder (the name is lowercase letters, digits and dashes). Its default export has:</p>
+<ul>
+<li><code>about</code>: one sentence for people.</li>
+<li><code>parameters</code>: what the form asks, each typed (number, text, choice, values…). Values reach the recipe already checked.</li>
+<li><code>check(params)</code>: rules across parameters, in words, answered without opening a browser.</li>
+<li><code>stage(page, context)</code>: opens the page and waits until it is ready.</li>
+<li><code>film(camera, context)</code>: what happens on camera (move, click, scroll, hold). The shot is every frame filmed until it ends.</li>
+<li><code>read()</code> and <code>regions()</code>: optional, what to record per frame as data.</li>
+</ul>
+<p>A working example is <code>packages/adapter-browser/examples/graph-example/homestudio/graph-scene.recipe.ts</code>. Its types are <code>WebRecipe</code> in <code>@homestudio/contract/browser</code>.</p>
+<h2>Try it</h2>
+<p>Open the producer's recipes page: the form lists your parameters. <b>Check</b> answers without filming; <b>Film</b> turns on after a check passes, and the shot appears in the producer's shots as it lands. The same five operations are on the command line: <code>pnpm --filter @homestudio/app hs check --recipe name --params '{}'</code>.</p>

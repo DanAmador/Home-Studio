@@ -1,0 +1,33 @@
+{
+  "about": "Who said each line of a two-person test clip, and the shots planned from it. The times are measured; the words are made up. P1 is Nathan (left), P2 is Kira (right).",
+  "people": { "P1": "Nathan", "P2": "Kira" },
+  "seconds": 49.3,
+  "lines": [
+    { "at": 0.0, "who": "P2", "words": "My neighbour bought a parrot last spring and he says it only talks about the." },
+    { "at": 5.3, "who": "P1", "words": "Weather which is." },
+    { "at": 9.2, "who": "P2", "words": "Fine until you plan a picnic." },
+    { "at": 14.5, "who": "P2", "words": "And the bird says rain so." },
+    { "at": 15.5, "who": "P2", "words": "Now nobody on our street trusts the forecast any." },
+    { "at": 21.1, "who": "P2", "words": "More they ring." },
+    { "at": 23.2, "who": "P1", "words": "His doorbell at seven to ask the parrot who charges them two." },
+    { "at": 26.8, "who": "P2", "words": "Crackers each and a." },
+    { "at": 27.9, "who": "P2", "words": "Slice of apple for the long." },
+    { "at": 29.4, "who": "P2", "words": "Range outlook on weekends and public." },
+    { "at": 31.9, "who": "P2", "words": "Holidays I went over once and it looked me up and down and." },
+    { "at": 35.4, "who": "P2", "words": "Said." },
+    { "at": 36.1, "who": "P2", "words": "Bring a coat then." },
+    { "at": 37.5, "who": "P2", "words": "It closed its eyes like a doctor." },
+    { "at": 39.8, "who": "P1", "words": "With bad news and asked for the next." },
+    { "at": 43.4, "who": "P1", "words": "Patient please." },
+    { "at": 45.3, "who": "P2", "words": "Thank you so I bought the coat and wore it all of july." }
+  ],
+  "shots": [
+    { "from": 0, "to": 5.08, "who": "P2" },
+    { "from": 5.08, "to": 9.03, "who": "P1" },
+    { "from": 9.03, "to": 23.02, "who": "P2" },
+    { "from": 23.02, "to": 26.78, "who": "P1" },
+    { "from": 26.78, "to": 39.6, "who": "P2" },
+    { "from": 39.6, "to": 45.24, "who": "P1" },
+    { "from": 45.24, "to": 49.3, "who": "P2" }
+  ]
+}

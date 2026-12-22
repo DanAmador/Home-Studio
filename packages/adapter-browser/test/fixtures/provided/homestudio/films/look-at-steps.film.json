@@ -1,0 +1,5 @@
+{
+  "about": "Looks at the steps.",
+  "start": { "place": "steps" },
+  "schedule": [{ "t": 0.5, "who": "page", "do": "moment", "text": "steps" }]
+}

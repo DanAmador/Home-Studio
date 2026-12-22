@@ -1,0 +1,186 @@
+import { describe, expect, it } from "vitest";
+import type { Workflow } from "@homestudio/contract/api";
+import { emptyLine, footageCount, notYetIn, pickName, projectNext, projectRecordingInputs, projectWorkflowOf } from "./ProjectView";
+import { clipNamesOf, formatClipList, runClipsHref } from "@/components/workflows/RunPanel";
+
+const madeBy = { by: "person" as const, at: "2026-11-08T13:00:00Z" };
+
+describe("the project page's footage", () => {
+  it("counts folders and picks the way the tab says them", () => {
+    expect(footageCount({ folders: [{ name: "mic", recordings: 8 }], picks: [{ kind: "recording", recording: "a/x.mp4", madeBy }, { kind: "shot", producer: "arcade", shot: "cover", madeBy }] })).toBe("1 folder · 2 picked");
+    expect(footageCount({ folders: [{ name: "a", recordings: 1 }, { name: "b", recordings: 2 }], picks: [] })).toBe("2 folders");
+    expect(footageCount({ folders: [], picks: [] })).toBe("0");
+  });
+
+  it("names a recording by its path and a shot by its producer and id", () => {
+    expect(pickName({ kind: "recording", recording: "mic/set.mp4" })).toBe("mic/set.mp4");
+    expect(pickName({ kind: "shot", producer: "arcade", shot: "exp/case" })).toBe("arcade/exp/case");
+  });
+
+  it("offers only what is not in the project yet: not its folders' recordings, not its picks", () => {
+    const p = { folders: [{ name: "held", recordings: 1 }], picks: [{ kind: "recording" as const, recording: "loose/a.mp4", madeBy }, { kind: "shot" as const, producer: "arcade", shot: "cover", madeBy }] };
+    const folders = [
+      { name: "held", recordings: [{ path: "held/h.mp4" }] },
+      { name: "loose", recordings: [{ path: "loose/a.mp4" }, { path: "loose/b.mp4" }] },
+    ] as never;
+    const shots = [{ producer: "arcade", id: "cover" }, { producer: "arcade", id: "jump" }];
+    expect(notYetIn(p, folders, shots).map(pickName)).toEqual(["loose/b.mp4", "arcade/jump"]);
+  });
+});
+
+describe("projectNext", () => {
+  const base = { recordings: 2, preparing: 0, unprepared: 0, proposed: 0, approved: 0, exports: 0, runId: "run-1" };
+
+  it("asks to add footage when the project has no recordings", () => {
+    expect(projectNext({ ...base, recordings: 0 }, "panel")).toEqual({
+      key: "footage",
+      word: "Add footage",
+      href: "#/:compositions?project=panel&tab=footage",
+    });
+  });
+
+  it("says how many recordings are still being prepared or need a refresh", () => {
+    expect(projectNext({ ...base, preparing: 2 }, "panel")).toEqual({
+      key: "preparing",
+      word: "Preparing 2 recordings",
+      href: "#/:compositions?project=panel&tab=footage",
+    });
+    expect(projectNext({ ...base, unprepared: 1 }, "panel")).toEqual({
+      key: "preparing",
+      word: "Preparing 1 recording",
+      href: "#/:compositions?project=panel&tab=footage",
+    });
+  });
+
+  it("offers Find clips once footage is ready and no cuts exist yet", () => {
+    expect(projectNext(base, "panel")).toEqual({
+      key: "find",
+      word: "Find clips",
+      href: "#/:compositions?project=panel&tab=footage",
+    });
+  });
+
+  it("opens the Clips tab when proposed clips wait for review", () => {
+    expect(projectNext({ ...base, proposed: 12 }, "panel")).toEqual({
+      key: "review",
+      word: "Review 12 clips",
+      href: "#/:compositions?project=panel&tab=cuts",
+    });
+    expect(projectNext({ ...base, proposed: 1, runId: null }, "panel")).toEqual({
+      key: "review",
+      word: "Review 1 clip",
+      href: "#/:compositions?project=panel&tab=cuts",
+    });
+  });
+
+  it("prompts to export approved clips in the Clips tab when none remain proposed", () => {
+    expect(projectNext({ ...base, approved: 4 }, "panel")).toEqual({
+      key: "export",
+      word: "Export 4 approved",
+      href: "#/:compositions?project=panel&tab=cuts",
+    });
+    expect(projectNext({ ...base, approved: 4, runId: null }, "panel")).toEqual({
+      key: "export",
+      word: "Export 4 approved",
+      href: "#/:compositions?project=panel&tab=cuts",
+    });
+  });
+
+  it("opens exports when cuts are exported and none wait for review or export", () => {
+    expect(projectNext({ ...base, exports: 3 }, "panel")).toEqual({
+      key: "done",
+      word: "Open 3 exports",
+      href: "#/:compositions?project=panel&tab=exports",
+    });
+    expect(projectNext({ ...base, exports: 1 }, "panel")).toEqual({
+      key: "done",
+      word: "Open 1 export",
+      href: "#/:compositions?project=panel&tab=exports",
+    });
+  });
+});
+
+describe("an empty project tab names its next step", () => {
+  it("says what to do on each tab", () => {
+    expect(emptyLine("footage", "Set")).toMatch(/Add from Library/);
+    expect(emptyLine("runs", "Set")).toBe("No runs yet: Find clips at the top of Set starts one.");
+    expect(emptyLine("exports", "Set")).toMatch(/approve cuts.*Export/i);
+    expect(emptyLine("cuts", "Set")).toMatch(/Find clips/);
+    expect(emptyLine("compositions", "Set")).toMatch(/New composition/);
+  });
+});
+
+describe("projectWorkflowOf and projectRecordingInputs (580)", () => {
+  const wf = (id: string, name: string, defaultPreset?: string): Workflow => ({ id, name, nodes: [], ...(defaultPreset ? { defaultPreset } : {}) });
+  const workflows = [wf("custom-1", "My clip flow"), wf("find-moments", "Find clips", "stand-up")];
+
+  it("falls back to id find-moments and its default preset when the project has no workflow", () => {
+    expect(projectWorkflowOf(workflows, undefined)).toEqual({ workflow: workflows[1], preset: "stand-up" });
+    expect(projectWorkflowOf(workflows, { id: "deleted-wf" })).toEqual({ workflow: workflows[1], preset: "stand-up" });
+  });
+
+  it("uses the project's chosen workflow and preset when present", () => {
+    expect(projectWorkflowOf(workflows, { id: "custom-1" })).toEqual({ workflow: workflows[0], preset: undefined });
+    expect(projectWorkflowOf(workflows, { id: "find-moments", preset: "talk" })).toEqual({ workflow: workflows[1], preset: "talk" });
+  });
+
+  it("pre-fills recording inputs across all project folders and picks", () => {
+    expect(projectRecordingInputs({ recording: "recording" }, [])).toBeUndefined();
+    expect(projectRecordingInputs({ recording: "recording", cast: "text" }, ["gig/a.mp4"])).toEqual({
+      recording: { kind: "recording", id: "gig/a.mp4" },
+    });
+    expect(projectRecordingInputs({ recording: "recording" }, ["gig/a.mp4", "picks/b.mp4"])).toEqual({
+      recording: [
+        { kind: "recording", id: "gig/a.mp4" },
+        { kind: "recording", id: "picks/b.mp4" },
+      ],
+    });
+  });
+});
+
+describe("projectNext by kind", () => {
+  const t = { recordings: 0, preparing: 0, unprepared: 0, proposed: 0, approved: 0, exports: 0, runId: null, shots: 0, unfilmed: 0, producer: "devlogs", compositions: 0, posted: null };
+
+  it("a show with no cuts still says Find clips; Panel's clips say Review and open the Clips tab", () => {
+    expect(projectNext({ ...t, recordings: 2 }, "panel", "show").key).toBe("find");
+    expect(projectNext({ ...t, recordings: 2, proposed: 3, runId: "r" }, "panel", "show")).toEqual({
+      key: "review",
+      word: "Review 3 clips",
+      href: "#/:compositions?project=panel&tab=cuts",
+    });
+  });
+
+  it("everything exported and nothing posted says Upload; once posted it opens the exports", () => {
+    const done = { ...t, recordings: 2, exports: 2, posted: 0 };
+    expect(projectNext(done, "panel", "show")).toEqual({ key: "post", word: "Upload 2 clips", href: "#/:compositions?project=panel&tab=exports" });
+    expect(projectNext({ ...done, posted: 1 }, "panel", "show").key).toBe("done");
+    expect(projectNext({ ...t, compositions: 1, exports: 1, posted: 0 }, "mw", "trailer").key).toBe("post");
+  });
+
+  it("trailer starts from a cut", () => {
+    expect(projectNext(t, "mw", "trailer").word).toBe("Make the first cut");
+    expect(projectNext({ ...t, compositions: 1 }, "mw", "trailer").word).toBe("Edit the timeline");
+  });
+});
+
+describe("RunPanel Continue clip naming and Clips tab link (760)", () => {
+  it("names the clips a parked review approves", () => {
+    const items = [
+      { inputs: { cut: { kind: "cut" as const, id: "cut-1", data: { source: "show-a", name: "Opening joke" } } } },
+      { inputs: { cut: { kind: "cut" as const, id: "cut-2", data: { source: "show-a", name: "Crowd work" } } } },
+    ];
+    expect(clipNamesOf(items)).toEqual(["Opening joke", "Crowd work"]);
+    expect(formatClipList(["A", "B", "C"])).toBe("A, B, C");
+    expect(formatClipList(["A", "B", "C", "D", "E"])).toBe("A, B, C +2 more");
+  });
+
+  it("links a run's Continue to the project's Clips tab", () => {
+    expect(runClipsHref({ id: "r1", project: "Panel" }, [], { cut: "cut-1" })).toBe("#/:compositions?project=Panel&tab=cuts&cut=cut-1&run=r1");
+    expect(
+      runClipsHref(
+        { id: "r1", items: [{ inputs: { cut: { kind: "cut", id: "c1", data: { source: "show-a" } } }, outputs: {} }] },
+        [{ name: "show-a", project: "Panel" } as never],
+      ),
+    ).toBe("#/:compositions?project=Panel&tab=cuts&run=r1");
+  });
+});

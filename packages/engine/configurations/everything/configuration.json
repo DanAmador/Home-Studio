@@ -1,0 +1,12 @@
+{
+  "id": "everything",
+  "name": "Everything",
+  "look": "studio",
+  "projectKinds": ["recording", "stand-up", "talk", "tutorial", "game"],
+  "parts": {
+    "workflows": "all",
+    "steps": "all",
+    "presets": "all",
+    "producers": "all"
+  }
+}

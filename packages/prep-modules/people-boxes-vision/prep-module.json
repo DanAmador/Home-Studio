@@ -1,0 +1,25 @@
+{
+  "id": "people-boxes.vision",
+  "version": "1.0.0",
+  "name": "Apple Vision",
+  "about": "Where the people are in a recording's picture, a few times a second: Apple's built-in human detector (Vision, full body, on this Mac with no download) looks at every sample of the recording and writes the boxes it found, the audience's heads and the stage's people alike, one line per sample. The people module follows them into a few named people.",
+  "capability": "people-boxes",
+  "priority": 50,
+  "takes": [{ "name": "recording", "kind": "recording", "media": ["video"] }],
+  "makes": [{ "name": "detections", "kind": "artifact", "format": "detections", "ext": "jsonl" }],
+  "params": {
+    "type": "object",
+    "properties": {
+      "sampleFps": { "type": "number", "minimum": 0.1, "maximum": 30, "default": 5, "description": "How many samples a second are looked at. A walking comedian needs 5; the recording is read in order and the frames between samples are dropped." },
+      "start": { "type": "number", "minimum": 0, "default": 0, "description": "Where in the recording to begin, in seconds." },
+      "seconds": { "type": "number", "minimum": 0, "default": 0, "description": "How much of the recording to look at from start, in seconds. 0 is to the end." }
+    },
+    "additionalProperties": false
+  },
+  "requires": { "os": ["darwin"], "binaries": ["swift", "node"] },
+  "run": {
+    "command": ["node", "run.mjs"],
+    "setup": ["sh", "build.sh"]
+  },
+  "timeout": { "base": 300, "perMinute": 20 }
+}

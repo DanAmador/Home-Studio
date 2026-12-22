@@ -1,0 +1,19 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "types": ["vite/client", "node"],
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./src/*"],
+      "@homestudio/contract": ["../contract/src/index.ts"],
+      "@homestudio/contract/schema": ["../contract/schema/homestudio.schema.json"],
+      "@homestudio/contract/*": ["../contract/src/*.ts"],
+      "@homestudio/runtime": ["../runtime/src/index.ts"],
+      "@homestudio/runtime/*": ["../runtime/src/*.ts"],
+      "*": ["./node_modules/@types/*", "./node_modules/*"]
+    }
+  },
+  "include": ["src", "../../plugins/*/ui", "../../plugins/*/e2e", "e2e", "vite.config.ts", "vitest.e2e.config.ts", "hf-studio-css.ts", "plugin-imports.ts"]
+}

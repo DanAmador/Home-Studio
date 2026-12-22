@@ -1,0 +1,12 @@
+{"type":"thread.started","thread_id":"01a29038-f5bc-7ac1-8385-2deba7a095db"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"error","message":"Falling back from WebSockets to HTTPS transport. workspace routing discovery timed out"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"I’ll locate the scene and its captions."}}
+{"type":"item.started","item":{"id":"item_2","type":"mcp_tool_call","server":"homestudio","tool":"composition","arguments":{"name":"set"},"result":null,"error":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_2","type":"mcp_tool_call","server":"homestudio","tool":"composition","arguments":{"name":"set"},"result":{"content":[{"type":"text","text":"{\"title\":\"The set\"}"}],"structured_content":null},"error":null,"status":"completed"}}
+{"type":"item.started","item":{"id":"item_3","type":"command_execution","command":"/bin/zsh -lc 'ls scenes'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_3","type":"command_execution","command":"/bin/zsh -lc 'ls scenes'","aggregated_output":"ls: scenes: No such file or directory\n","exit_code":1,"status":"failed"}}
+{"type":"item.started","item":{"id":"item_4","type":"file_change","changes":[{"path":"/work/index.html","kind":"update"}],"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_4","type":"file_change","changes":[{"path":"/work/index.html","kind":"update"}],"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_5","type":"agent_message","text":"The caption is in."}}
+{"type":"turn.completed","usage":{"input_tokens":694371,"cached_input_tokens":622568,"cache_write_input_tokens":0,"output_tokens":4361,"reasoning_output_tokens":730}}

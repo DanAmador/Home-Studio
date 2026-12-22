@@ -1,0 +1,81 @@
+{
+  "id": "every-moment",
+  "name": "Every moment",
+  "summary": "Find every moment of a recording, with no count and no pick, and finish each as a short.",
+  "tag": "find-moments",
+  "about": "A recording in, every moment its prep recipe finds marked as a cut, each reviewed and rendered: no count and no pick. The run's `recipe` names the prep recipe, one whose sections step gives only the moments that play alone (the presets `improv-scenes` and `advice-panel`, installed from the preset when the store hasn't it); left empty, the folder's own. Name speakers names the voices from the words by the cast and, given `places` (who stands where, left to right: \"Ben, Ana, Cleo\"), links each to the person standing there, so the camera follows whoever talks. Check reads alone reads each moment alone and moves its start back to what it refers to and never says, or drops it. Each is marked as a cut, a range of its source named by the section's title (with its kind in front, and a flag when long, where the recipe says so); Who said each line finds who said each of its words, so the camera follows the right person; and it is finished by Finish shorts: a 9:16 shape on the source, the owner's review of the cut, then its render and carousel. Given a stacked composition too (`composition`, from Sync takes) the cuts are ranges of that stack, and the laughter its room recorders heard (each prepped for it, placed by its sync offset) ends each moment with the reference's own, and who said each word is found before Check reads alone moves an answer back across someone else's turn; else of the recording, wrapped whole into one composition once. A run again replaces the cuts its earlier runs marked that no one touched and keeps the rest. Left open, `cast` (who is in it, \"host: Ana; advisors: Ben, Cleo\") is asked at Run so the titles spell each name; a run may leave it out.",
+  "inputs": {
+    "recording": "recording",
+    "composition": "composition",
+    "cast": "text",
+    "places": "text",
+    "recipe": "text"
+  },
+  "nodes": [
+    {
+      "id": "prep",
+      "node": "prep",
+      "from": {
+        "composition": "composition",
+        "cast": "cast",
+        "recipe": "recipe"
+      }
+    },
+    {
+      "id": "name",
+      "node": "name-speakers",
+      "from": {
+        "tracks": "prep.tracks",
+        "cast": "cast",
+        "places": "places"
+      }
+    },
+    {
+      "id": "who-said",
+      "node": "who-said",
+      "from": {
+        "composition": "composition",
+        "tracks": "name.tracks"
+      }
+    },
+    {
+      "id": "on-screen",
+      "node": "check-on-screen",
+      "from": {
+        "composition": "who-said.composition",
+        "tracks": "who-said.tracks"
+      }
+    },
+    {
+      "id": "check",
+      "node": "check-reads-alone",
+      "from": {
+        "units": "prep.bits",
+        "tracks": "on-screen.tracks",
+        "composition": "composition",
+        "cast": "cast"
+      },
+      "params": {
+        "max_s": 300
+      }
+    },
+    {
+      "id": "cut",
+      "node": "cut-bits",
+      "from": {
+        "bit": "check.units",
+        "composition": "composition"
+      }
+    },
+    {
+      "id": "finish",
+      "node": "workflow",
+      "params": {
+        "workflow": "finish-shorts"
+      },
+      "from": {
+        "cut": "cut.cut"
+      }
+    }
+  ]
+}

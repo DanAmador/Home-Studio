@@ -1,0 +1,19 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "paths": {
+      "@fixture/*": ["./test/fixtures/producer/lib/*"],
+      "@cjs/limits": ["./test/fixtures/cjs-producer/libs/limits/src/index.ts"],
+      "@homestudio/contract": ["../contract/src/index.ts"],
+      "@homestudio/contract/schema": ["../contract/schema/homestudio.schema.json"],
+      "@homestudio/contract/*": ["../contract/src/*.ts"],
+      "@homestudio/engine": ["../engine/src/index.ts"],
+      "@homestudio/engine/media": ["../engine/src/media/index.ts"],
+      "@homestudio/runtime": ["../runtime/src/index.ts"],
+      "@homestudio/runtime/*": ["../runtime/src/*.ts"]
+    }
+  },
+  "include": ["src", "test", "examples"]
+}

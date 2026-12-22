@@ -1,0 +1,10 @@
+#!/bin/sh
+# The homestudio command line for workflow runs. Finds the repo from where this file really is (the skill may be reached by a symlink), so it works from any folder.
+here="$0"
+while [ -h "$here" ]; do
+  dir=$(cd "$(dirname "$here")" && pwd)
+  here=$(readlink "$here")
+  case "$here" in /*) ;; *) here="$dir/$here" ;; esac
+done
+repo=$(cd "$(dirname "$here")/../../.." && pwd)
+exec "$repo/packages/app/node_modules/.bin/tsx" "$repo/packages/app/src/cli/runs.ts" "$@"

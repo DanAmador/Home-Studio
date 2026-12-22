@@ -1,0 +1,17 @@
+{
+  "name": "@homestudio/prep-modules",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "The built-in prep modules, each a folder with its prep-module.json, run as commands by the engine's prep runner. Their packages are installed here, so a module finds them from its own file on any machine.",
+  "dependencies": {
+    "onnxruntime-node": "1.30.0",
+    "sherpa-onnx-node": "1.13.8"
+  },
+  "exports": {
+    "./package.json": "./package.json",
+    "./wav.mjs": "./wav.mjs",
+    "./*": "./*"
+  }
+}

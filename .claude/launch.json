@@ -1,0 +1,18 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "homestudio",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["dev"],
+      "port": 4711
+    },
+    {
+      "name": "engine",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@homestudio/app", "dev"],
+      "port": 4710,
+      "autoPort": false
+    }
+  ]
+}

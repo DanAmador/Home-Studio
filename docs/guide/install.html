@@ -1,0 +1,38 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Install on Windows and Mac · HomeStudio guide</title>
+<style>body{font:16px/1.55 system-ui,sans-serif;max-width:700px;margin:40px auto;padding:0 16px;color:#222}h1{font-size:1.6em}h2{margin-top:1.8em}pre,code{background:#f0f0f0;border-radius:4px}pre{padding:10px 12px;overflow:auto}code{padding:1px 4px}pre code{padding:0}nav{font-size:.9em;margin-bottom:1.5em}li{margin:6px 0}</style>
+<nav><a href="index.html">Guide</a> · <a href="install.html">Install</a> · <a href="first-run.html">First run</a> · <a href="troubleshooting.html">Troubleshooting</a> · <a href="send-a-log.html">Send a log</a> · <a href="update.html">Update</a></nav>
+<h1>Install on Windows and Mac</h1>
+<p>Download the zip for your computer from the <a href="https://github.com/DanAmador/Home-Studio/releases/latest">HomeStudio Releases page</a>. Everything HomeStudio needs to run (Node, ffmpeg, and a headless browser for rendering) is bundled inside the zip — there is nothing else to install.</p>
+<ul>
+<li><b>Windows (64-bit):</b> <code>HomeStudio-&lt;version&gt;-win-x64.zip</code></li>
+<li><b>Mac (Apple Silicon):</b> <code>HomeStudio-&lt;version&gt;-mac-arm64.zip</code></li>
+</ul>
+<h2>Windows</h2>
+<ol>
+<li>Right-click the downloaded zip and choose <b>Extract All…</b>. Put the extracted folder somewhere you will keep it (for example, <code>C:\Users\you\Apps\HomeStudio</code>) rather than running from inside the zip preview.</li>
+<li>Open the extracted folder and double-click <b><code>HomeStudio.cmd</code></b>.</li>
+<li>Because the zip is not code-signed yet, Windows SmartScreen will show <i>Windows protected your PC</i>. Click <b>More info</b>, then <b>Run anyway</b>.</li>
+<li>A command window opens and launches HomeStudio in your browser. Leave that window open while you work; closing it stops HomeStudio.</li>
+</ol>
+<h2>Mac (Apple Silicon)</h2>
+<ol>
+<li>Double-click the downloaded zip to unpack it, and move the folder where you want to keep it (for example, your home folder or <code>Applications</code>).</li>
+<li>Because the zip is not notarized yet, macOS quarantines downloaded files. Open <b>Terminal</b> and clear the quarantine flag on the unpacked folder (adjust the path if you moved it):
+<pre><code>xattr -dr com.apple.quarantine ~/Downloads/HomeStudio-*-mac-arm64</code></pre>
+</li>
+<li>Double-click <b><code>HomeStudio.command</code></b>. If macOS still asks for confirmation, open <b>System Settings → Privacy &amp; Security</b> and click <b>Open Anyway</b>.</li>
+<li>A Terminal window opens and launches HomeStudio in your browser. Leave that window open while you work; closing it stops HomeStudio.</li>
+</ol>
+<h2>Optional: an AI agent</h2>
+<p>Importing footage, transcribing, reviewing, editing captions, and exporting all work offline without an AI agent. The steps that use an AI agent (<b>Find clips</b>, translating, splitting a set into bits) send your transcript — plus cropped still images of the people on stage so it can check who is speaking — to an AI agent already installed and signed in on your computer:</p>
+<ul>
+<li><b>Claude Code</b> (<a href="https://claude.com/claude-code">claude.com/claude-code</a>)</li>
+<li><b>Codex</b> (<a href="https://developers.openai.com/codex">developers.openai.com/codex</a>)</li>
+</ul>
+<p>Once one is installed, press <b>Sign in</b> beside it on the Setup page or in <b>Settings → AI agent</b>. Antigravity is supported too, though HomeStudio never picks it automatically because it can edit files and run commands without prompting. You can pick or change your agent at any time on the Setup page or in <b>Settings → AI agent</b>.</p>
+<h2>What gets made</h2>
+<ul>
+<li><code>homestudio.config.json</code> (and any <code>.env</code> keys) in your user config folder — <code>~/Library/Application Support/HomeStudio</code> on Mac, <code>%APPDATA%\HomeStudio</code> on Windows. It is created automatically on your first start and stays intact when you replace the program folder with a newer zip.</li>
+<li>A <b>store</b> folder at <code>~/Documents/HomeStudio Comedian</code> on Mac (<code>C:\Users\you\Documents\HomeStudio Comedian</code> on Windows). It holds your projects, edits, exports, and logs. Because it lives outside the program folder, replacing the program folder with a newer zip keeps all of your work. To move it, change <code>"store"</code> in <code>homestudio.config.json</code>.</li>
+</ul>
+<p>Next: <a href="first-run.html">First run</a>.</p>

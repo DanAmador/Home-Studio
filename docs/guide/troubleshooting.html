@@ -1,0 +1,25 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Troubleshooting · HomeStudio guide</title>
+<style>body{font:16px/1.55 system-ui,sans-serif;max-width:700px;margin:40px auto;padding:0 16px;color:#222}h1{font-size:1.6em}h2{margin-top:1.8em}pre,code{background:#f0f0f0;border-radius:4px}pre{padding:10px 12px;overflow:auto}code{padding:1px 4px}pre code{padding:0}nav{font-size:.9em;margin-bottom:1.5em}li{margin:6px 0}</style>
+<nav><a href="index.html">Guide</a> · <a href="install.html">Install</a> · <a href="first-run.html">First run</a> · <a href="troubleshooting.html">Troubleshooting</a> · <a href="send-a-log.html">Send a log</a> · <a href="update.html">Update</a></nav>
+<h1>Troubleshooting</h1>
+<p>Each problem below is worded as HomeStudio words it.</p>
+<h2>It will not start</h2>
+<ul>
+<li><b>"port 4710 is already in use"</b>: another HomeStudio is still open. Close its terminal window. Or set another <code>"port"</code> in <code>homestudio.config.json</code>.</li>
+<li><b>"Another HomeStudio engine … runs the queue"</b>: same cause. Stop that one, or start this one on another store with the <code>HOMESTUDIO_STORE</code> setting.</li>
+<li><b>"homestudio.config.json is not valid JSON"</b>: the settings file has a typo, usually a missing comma or quote, and the message says where. Fix it, or delete the file: the next start writes a fresh one and shows Setup again. Your store is not affected.</li>
+<li><b>The page is blank or says it cannot be reached</b>: look at the terminal window for a message. It must still be open.</li>
+</ul>
+<h2>Setup or a run says Missing</h2>
+<ul>
+<li><b>ffmpeg</b>: install it (<code>winget install ffmpeg</code> on Windows, <code>brew install ffmpeg</code> on Mac), then close the terminal and run <code>pnpm start</code> again.</li>
+<li><b>AI agent, none found</b>: install Claude Code or Codex, then open HomeStudio again. <b>Not signed in</b>: press <b>Sign in</b> beside it, on the Setup page or in <b>Settings → AI agent</b>.</li>
+<li><b>A run fails with &ldquo;OAuth session expired&rdquo;</b>: Claude's sign-in ran out, even if Setup said signed in. Sign in again from Setup, or run <code>claude auth login</code> in a terminal, then run it again. If you sign in to Claude with a second account folder (<code>CLAUDE_CONFIG_DIR</code>), HomeStudio does not see your terminal's setting: put it in <code>homestudio.config.json</code> as <code>"agent": { "env": { "CLAUDE_CONFIG_DIR": "~/.claude-other" } }</code> and restart.</li>
+<li><b>A download failed</b>: press Retry; it continues from what arrived. "You are offline" means there is no internet.</li>
+</ul>
+<h2>A step or a render failed</h2>
+<p>A run's page names the step that failed and says why. A run that cannot work on this computer, or asks an AI agent when none is set up, is refused at the start with the reason. Fix what it names and run again. Renders have a time limit; <b>Cancel</b> stops one at once.</p>
+<h2>It stopped by itself</h2>
+<p>HomeStudio writes a note to <code>logs/last-crash.txt</code> in the store folder. Start it again, and <a href="send-a-log.html">send a log</a> if it happens twice.</p>
+<h2>Start over</h2>
+<p>Closing the terminal window stops HomeStudio and loses nothing: projects and renders are in the store folder. Your recordings are never moved or changed.</p>

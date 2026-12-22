@@ -1,0 +1,13 @@
+{
+  "id": "peaks.ffmpeg",
+  "version": "1.0.0",
+  "name": "ffmpeg",
+  "about": "A recording's waveform: its loudest sample in each hundredth of a second, for the page to draw.",
+  "capability": "peaks",
+  "priority": 50,
+  "takes": [{ "name": "recording", "kind": "recording", "media": ["video", "audio"], "sound": true }],
+  "makes": [{ "name": "peaks", "kind": "artifact", "format": "peaks" }],
+  "params": { "type": "object", "properties": {}, "additionalProperties": false },
+  "requires": {},
+  "run": { "builtin": "peaks" }
+}

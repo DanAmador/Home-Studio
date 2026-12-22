@@ -1,0 +1,15 @@
+{
+  "name": "Comedy Club",
+  "tagline": "Live stand-up",
+  "colours": {
+    "background": "#18181B",
+    "backgroundTo": "#27272A",
+    "title": "#FACC15",
+    "shadow": "#09090B",
+    "text": "#FAFAFA"
+  },
+  "fonts": {
+    "display": "Bebas Neue",
+    "text": "Inter"
+  }
+}

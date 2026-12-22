@@ -1,0 +1,660 @@
+{
+ "/api/producers": [
+  {
+   "id": "e2e-producer",
+   "name": "E2E producer",
+   "path": "/store-of-the-end-to-end-suite/plugins/producer-tools",
+   "adapter": "command",
+   "adapterLabel": "Command",
+   "worker": "command line",
+   "shotsDir": "/store-of-the-end-to-end-suite/plugins/producer-tools/shots",
+   "shotsDirExists": false,
+   "module": null,
+   "theme": null,
+   "record": false,
+   "brand": null
+  }
+ ],
+ "/api/configuration": {
+  "id": "comedian",
+  "name": "Comedian",
+  "look": "comedy",
+  "projectKinds": [
+   "recording",
+   "stand-up"
+  ],
+  "fixed": false,
+  "counts": {
+   "steps": 54,
+   "workflows": 11,
+   "producers": 1,
+   "destinations": 1,
+   "looks": 1
+  },
+  "available": [
+   {
+    "id": "comedian",
+    "name": "Comedian"
+   },
+   {
+    "id": "everything",
+    "name": "Everything"
+   }
+  ]
+ },
+ "/api/compositions/e2e-cut/comments": {
+  "comment": null,
+  "comments": []
+ },
+ "/api/comment-passes": {
+  "passes": []
+ },
+ "/api/compositions/e2e-cut/framing": [
+  {
+   "src": "compositions/clip.html",
+   "slot": "clip",
+   "start": 0,
+   "seconds": 6,
+   "elements": [
+    {
+     "index": 0,
+     "kind": "footage",
+     "label": "#clip-footage",
+     "shot": null,
+     "element": "clip-footage",
+     "ref": null,
+     "shared": {
+      "target": null,
+      "pad": null
+     },
+     "formats": {},
+     "film": null,
+     "regions": [],
+     "regionLabels": [],
+     "losesAction": {},
+     "passes": {},
+     "media": "clip",
+     "needsPass": {},
+     "pass": {}
+    }
+   ]
+  }
+ ],
+ "/api/compositions/e2e-cut": {
+  "name": "e2e-cut",
+  "title": "E2E cut",
+  "about": "",
+  "language": "en",
+  "meta": {
+   "project": "e2e-show"
+  },
+  "producers": [],
+  "project": "e2e-show",
+  "width": 320,
+  "height": 180,
+  "seconds": 6,
+  "shots": 1,
+  "updatedAt": "2026-12-22T03:25:12.892Z",
+  "role": "show",
+  "shotsInOrder": [
+   {
+    "slot": "clip",
+    "producer": "",
+    "shot": "",
+    "recording": "gig/clip.mp4",
+    "recipe": null,
+    "start": 0,
+    "seconds": 6,
+    "head": 0,
+    "rate": 1,
+    "width": 320,
+    "height": 180,
+    "filmedAt": null,
+    "cues": [],
+    "elements": [],
+    "variables": [],
+    "values": {},
+    "marksChanged": false,
+    "camera": [],
+    "copy": {
+     "title": null,
+     "about": null
+    },
+    "copyOf": {
+     "shot": {
+      "title": null,
+      "about": null
+     },
+     "scene": {
+      "title": null,
+      "about": null
+     }
+    }
+   }
+  ],
+  "src": "/api/compositions/e2e-cut/files/index.html",
+  "folder": "/store-of-the-end-to-end-suite/store/compositions/e2e-cut",
+  "source": null,
+  "footage": [],
+  "formats": [
+   {
+    "id": "16x9",
+    "width": 320,
+    "height": 180
+   }
+  ],
+  "audio": {
+   "tracks": [
+    {
+     "n": 1,
+     "id": "track-a1",
+     "label": "Voice",
+     "volume": 1,
+     "muted": false,
+     "solo": false,
+     "hidden": false,
+     "voice": true,
+     "duck": false
+    }
+   ],
+   "clips": [
+    {
+     "id": "clip-2",
+     "track": 1,
+     "file": "clip.m4a",
+     "src": "audio/clip.m4a",
+     "start": 0,
+     "duration": 6.014,
+     "mediaStart": 0,
+     "volume": 1,
+     "fadeIn": 0,
+     "fadeOut": 0,
+     "ducked": false,
+     "wordsOf": "clip-2",
+     "recording": "gig/clip.mp4"
+    }
+   ],
+   "files": [
+    {
+     "file": "clip.m4a",
+     "src": "audio/clip.m4a",
+     "seconds": 6.014,
+     "transcript": {
+      "state": "done"
+     }
+    }
+   ]
+  },
+  "captions": {
+   "src": "compositions/captions.html",
+   "hidden": false,
+   "groups": [
+    {
+     "id": "cg-0",
+     "start": 0.32,
+     "end": 2.67,
+     "words": [
+      "clip-2:w0",
+      "clip-2:w1",
+      "clip-2:w2",
+      "clip-2:w3"
+     ],
+     "text": "Hello everyone welcome to"
+    },
+    {
+     "id": "cg-1",
+     "start": 2.72,
+     "end": 4.45,
+     "words": [
+      "clip-2:w4",
+      "clip-2:w5"
+     ],
+     "text": "the show"
+    }
+   ],
+   "hide": [],
+   "text": {},
+   "breaks": []
+  },
+  "player": {
+   "version": "f796170f33256f33",
+   "shape": "a69e185075f206f0",
+   "times": [
+    {
+     "scope": "",
+     "id": "root",
+     "attrs": {
+      "data-start": "0",
+      "data-duration": "6"
+     }
+    },
+    {
+     "scope": "",
+     "id": "clip",
+     "attrs": {
+      "data-start": "0",
+      "data-duration": "6"
+     }
+    },
+    {
+     "scope": "",
+     "id": "clip-2",
+     "attrs": {
+      "data-start": "0",
+      "data-duration": "6.014"
+     }
+    },
+    {
+     "scope": "",
+     "id": "captions",
+     "attrs": {
+      "data-start": "0",
+      "data-duration": "6"
+     }
+    },
+    {
+     "scope": "clip",
+     "id": "clip-footage",
+     "attrs": {
+      "data-start": "0",
+      "data-media-start": "0"
+     }
+    }
+   ]
+  },
+  "history": {
+   "head": "e-mxy5544z-3",
+   "undo": "cut \"opener\" added, 1\u20133 s",
+   "redo": null
+  },
+  "madeBy": {
+   "by": "person",
+   "at": "2026-12-22T03:25:12.940Z"
+  }
+ },
+ "/api/compositions/e2e-cut/conversation": {
+  "composition": "e2e-cut",
+  "sessionId": null,
+  "model": "sonnet",
+  "running": false,
+  "mcp": {
+   "url": "http://127.0.0.1:51184/mcp/compose",
+   "status": null,
+   "tools": []
+  },
+  "skills": [],
+  "resume": null,
+  "startedAt": null,
+  "updatedAt": null,
+  "entries": []
+ },
+ "/api/projects-list": {
+  "projects": [
+   {
+    "name": "e2e-show",
+    "id": "e2e-show",
+    "kind": "show",
+    "kindGuessed": true,
+    "title": "E2e show",
+    "createdAt": "2026-12-22T03:25:12.753Z",
+    "compositions": [
+     "e2e-cut"
+    ],
+    "cuts": 1,
+    "folders": [],
+    "producers": [],
+    "from": [
+     "meta"
+    ],
+    "lastRender": null,
+    "updatedAt": "2026-12-22T03:25:12.892Z",
+    "takes": [],
+    "picks": []
+   },
+   {
+    "name": "gig",
+    "id": "gig",
+    "kind": "blank",
+    "kindGuessed": true,
+    "title": "Gig",
+    "createdAt": null,
+    "compositions": [],
+    "cuts": 0,
+    "folders": [
+     {
+      "name": "gig",
+      "recordings": 1
+     }
+    ],
+    "producers": [],
+    "from": [
+     "folder"
+    ],
+    "lastRender": null,
+    "updatedAt": null,
+    "takes": [],
+    "picks": []
+   },
+   {
+    "name": "sample-show",
+    "id": "sample-show",
+    "kind": "show",
+    "title": "Sample show",
+    "createdAt": "2026-12-22T03:25:11.584Z",
+    "compositions": [],
+    "cuts": 0,
+    "folders": [],
+    "producers": [],
+    "from": [],
+    "lastRender": null,
+    "updatedAt": null,
+    "takes": [],
+    "picks": []
+   }
+  ]
+ },
+ "/api/workers": [
+  {
+   "id": "e2e-producer/live-editor",
+   "kind": "live-editor",
+   "producer": "e2e-producer",
+   "hold": null,
+   "job": null,
+   "state": "free",
+   "detail": null
+  },
+  {
+   "id": "renderer",
+   "kind": "renderer",
+   "producer": null,
+   "hold": null,
+   "job": null,
+   "state": "free",
+   "detail": null
+  },
+  {
+   "id": "analyser",
+   "kind": "analyser",
+   "producer": null,
+   "hold": null,
+   "job": null,
+   "state": "free",
+   "detail": null
+  }
+ ],
+ "/api/films": [],
+ "/api/compositions": [
+  {
+   "name": "e2e-cut",
+   "title": "E2E cut",
+   "about": "",
+   "producers": [],
+   "project": "e2e-show",
+   "width": 320,
+   "height": 180,
+   "seconds": 6,
+   "shots": 1,
+   "updatedAt": "2026-12-22T03:25:12.892Z",
+   "role": "show",
+   "projectFrom": "meta"
+  }
+ ],
+ "/api/exports?limit=30": {
+  "exports": [],
+  "total": 0
+ },
+ "/api/compositions/e2e-cut/audio/files/clip.m4a/transcript": {
+  "file": "clip.m4a",
+  "engine": "parakeet",
+  "model": "seed",
+  "seconds": 6,
+  "words": [
+   {
+    "id": "w0",
+    "text": "Hello",
+    "start": 0.4,
+    "end": 0.85,
+    "confidence": null
+   },
+   {
+    "id": "w1",
+    "text": "everyone",
+    "start": 1,
+    "end": 1.45,
+    "confidence": null
+   },
+   {
+    "id": "w2",
+    "text": "welcome",
+    "start": 1.6,
+    "end": 2.05,
+    "confidence": null
+   },
+   {
+    "id": "w3",
+    "text": "to",
+    "start": 2.2,
+    "end": 2.65,
+    "confidence": null
+   },
+   {
+    "id": "w4",
+    "text": "the",
+    "start": 2.8,
+    "end": 3.25,
+    "confidence": null
+   },
+   {
+    "id": "w5",
+    "text": "show",
+    "start": 3.4,
+    "end": 3.85,
+    "confidence": null
+   }
+  ],
+  "silences": [],
+  "quiets": [],
+  "madeAt": "2026-12-22T03:25:12.702Z"
+ },
+ "/api/compositions/e2e-cut/audio/files/clip.m4a/peaks": {
+  "file": "clip.m4a",
+  "seconds": 6.014,
+  "perSecond": 100,
+  "peaks": [0.129, 0.189, 0.126, 0.126, 0.126, 0.128, 0.123, 0.122, 0.124, 0.127, 0.125, 0.128, 0.126, 0.129, 0.128, 0.129, 0.126, 0.126, 0.128, 0.128, 0.124, 0.124, 0.126, 0.129, 0.127, 0.126, 0.125, 0.123, 0.123, 0.128, 0.124, 0.127, 0.125, 0.127, 0.127, 0.127, 0.124, 0.124, 0.122, 0.121, 0.121, 0.124, 0.124, 0.124, 0.125, 0.125, 0.126, 0.126, 0.126, 0.121, 0.124, 0.123, 0.125, 0.124, 0.123, 0.128, 0.13, 0.127, 0.126, 0.124, 0.124, 0.124, 0.124, 0.124, 0.125, 0.124, 0.127, 0.127, 0.123, 0.124, 0.126, 0.126, 0.127, 0.124, 0.126, 0.126, 0.125, 0.126, 0.126, 0.125, 0.127, 0.126, 0.125, 0.126, 0.124, 0.121, 0.123, 0.122, 0.122, 0.122, 0.124, 0.125, 0.125, 0.127, 0.127, 0.126, 0.125, 0.127, 0.127, 0.123, 0.126, 0.126, 0.123, 0.125, 0.127, 0.125, 0.127, 0.128, 0.129, 0.129, 0.124, 0.123, 0.125, 0.125, 0.123, 0.125, 0.125, 0.125, 0.125, 0.126, 0.122, 0.128, 0.127, 0.124, 0.127, 0.126, 0.127, 0.124, 0.124, 0.125, 0.124, 0.125, 0.125, 0.125, 0.126, 0.128, 0.127, 0.126, 0.128, 0.128, 0.126, 0.123, 0.124, 0.124, 0.124, 0.122, 0.124, 0.125, 0.124, 0.125, 0.127, 0.124, 0.123, 0.124, 0.126, 0.128, 0.127, 0.127, 0.125, 0.126, 0.125, 0.125, 0.126, 0.128, 0.126, 0.125, 0.125, 0.125, 0.126, 0.127, 0.125, 0.128, 0.126, 0.125, 0.127, 0.125, 0.126, 0.125, 0.123, 0.126, 0.124, 0.123, 0.124, 0.124, 0.123, 0.124, 0.125, 0.127, 0.127, 0.128, 0.127, 0.125, 0.123, 0.124, 0.124, 0.123, 0.125, 0.125, 0.123, 0.124, 0.125, 0.125, 0.125, 0.126, 0.124, 0.125, 0.126, 0.125, 0.124, 0.125, 0.124, 0.126, 0.127, 0.127, 0.127, 0.123, 0.125, 0.125, 0.126, 0.124, 0.125, 0.125, 0.126, 0.127, 0.124, 0.126, 0.126, 0.126, 0.124, 0.124, 0.126, 0.126, 0.126, 0.128, 0.126, 0.125, 0.125, 0.125, 0.125, 0.126, 0.123, 0.126, 0.126, 0.127, 0.127, 0.126, 0.124, 0.128, 0.125, 0.125, 0.125, 0.124, 0.124, 0.124, 0.123, 0.125, 0.126, 0.126, 0.123, 0.125, 0.123, 0.124, 0.125, 0.127, 0.127, 0.127, 0.125, 0.125, 0.125, 0.125, 0.124, 0.125, 0.125, 0.125, 0.124, 0.123, 0.123, 0.128, 0.127, 0.125, 0.127, 0.126, 0.127, 0.125, 0.126, 0.126, 0.124, 0.126, 0.126, 0.128, 0.127, 0.126, 0.126, 0.126, 0.126, 0.126, 0.123, 0.126, 0.127, 0.127, 0.126, 0.124, 0.125, 0.125, 0.126, 0.126, 0.124, 0.123, 0.124, 0.123, 0.125, 0.126, 0.124, 0.126, 0.128, 0.126, 0.126, 0.128, 0.125, 0.125, 0.125, 0.125, 0.124, 0.124, 0.125, 0.125, 0.125, 0.125, 0.124, 0.126, 0.125, 0.127, 0.127, 0.126, 0.127, 0.122, 0.123, 0.124, 0.124, 0.124, 0.124, 0.125, 0.126, 0.127, 0.124, 0.128, 0.126, 0.126, 0.124, 0.124, 0.123, 0.127, 0.126, 0.126, 0.124, 0.126, 0.125, 0.125, 0.125, 0.124, 0.123, 0.127, 0.126, 0.124, 0.123, 0.123, 0.127, 0.127, 0.123, 0.126, 0.125, 0.126, 0.127, 0.125, 0.123, 0.124, 0.124, 0.124, 0.124, 0.125, 0.124, 0.123, 0.123, 0.123, 0.126, 0.124, 0.127, 0.128, 0.124, 0.124, 0.123, 0.124, 0.124, 0.124, 0.124, 0.125, 0.126, 0.126, 0.126, 0.126, 0.123, 0.125, 0.125, 0.127, 0.128, 0.124, 0.124, 0.124, 0.125, 0.127, 0.125, 0.124, 0.127, 0.127, 0.125, 0.125, 0.126, 0.123, 0.124, 0.126, 0.127, 0.126, 0.127, 0.126, 0.123, 0.123, 0.126, 0.126, 0.125, 0.125, 0.126, 0.126, 0.125, 0.124, 0.126, 0.125, 0.127, 0.127, 0.125, 0.128, 0.122, 0.123, 0.124, 0.125, 0.124, 0.124, 0.123, 0.124, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.124, 0.126, 0.125, 0.122, 0.122, 0.125, 0.124, 0.124, 0.124, 0.123, 0.124, 0.124, 0.126, 0.125, 0.127, 0.127, 0.127, 0.127, 0.126, 0.127, 0.124, 0.124, 0.126, 0.125, 0.125, 0.128, 0.125, 0.124, 0.126, 0.126, 0.124, 0.125, 0.126, 0.126, 0.124, 0.125, 0.125, 0.126, 0.126, 0.125, 0.126, 0.128, 0.125, 0.124, 0.125, 0.125, 0.125, 0.127, 0.127, 0.127, 0.126, 0.122, 0.124, 0.127, 0.127, 0.124, 0.124, 0.123, 0.124, 0.124, 0.124, 0.124, 0.123, 0.126, 0.126, 0.127, 0.128, 0.128, 0.127, 0.126, 0.125, 0.125, 0.126, 0.125, 0.125, 0.125, 0.124, 0.124, 0.124, 0.124, 0.125, 0.125, 0.125, 0.125, 0.125, 0.124, 0.125, 0.126, 0.128, 0.128, 0.125, 0.123, 0.125, 0.126, 0.126, 0.127, 0.125, 0.125, 0.125, 0.124, 0.126, 0.126, 0.125, 0.125, 0.126, 0.127, 0.126, 0.125, 0.125, 0.124, 0.123, 0.124, 0.124, 0.125, 0.125, 0.125, 0.127, 0.125, 0.124, 0.125, 0.125, 0.127, 0.126, 0.126, 0.124, 0.124, 0.125, 0.125, 0.124, 0.124, 0.125, 0.125, 0.125, 0.125, 0.124, 0.124, 0.123, 0.125, 0.125, 0.125, 0.125, 0.123, 0.126, 0.125, 0.127, 0.13, 0.007, 0.018]
+ },
+ "/api/workflows": [],
+ "/api/workflow-runs": [],
+ "/api/workflow-runs?composition=e2e-cut": [],
+ "/api/compositions/e2e-cut/script/lines?kinds=step%2Caction%2Csound": {
+  "lines": []
+ },
+ "/api/compositions/e2e-cut/outdated": [],
+ "/api/compositions/e2e-cut/scenes/clip/data?slim=1": {
+  "slot": "clip",
+  "shot": "",
+  "fps": 30,
+  "clipOffset": 0,
+  "rate": 1,
+  "footageSeconds": 6,
+  "recipe": null,
+  "parameters": null,
+  "rowCount": 0,
+  "columns": [],
+  "regions": []
+ },
+ "/api/compositions/e2e-cut/script": {
+  "composition": "e2e-cut",
+  "seconds": 6,
+  "moments": [
+   {
+    "id": "clip-2:w0",
+    "at": 0.4,
+    "end": 3.85,
+    "kind": "sentence",
+    "slot": "clip",
+    "path": [
+     "clip"
+    ],
+    "source": {
+     "kind": "audio",
+     "track": "track-a1",
+     "clip": "clip-2"
+    },
+    "text": "Hello everyone welcome to the show",
+    "ref": {
+     "words": [
+      "clip-2:w0",
+      "clip-2:w5"
+     ]
+    }
+   }
+  ]
+ },
+ "/api/compositions/e2e-cut/cuts": {
+  "source": "e2e-cut",
+  "kind": "composition",
+  "seconds": 6,
+  "cuts": [],
+  "ranges": [
+   {
+    "id": "rmxy55446zre",
+    "name": "opener",
+    "state": "proposed",
+    "madeBy": {
+     "by": "person",
+     "at": "2026-12-22T03:25:13.878Z"
+    },
+    "file": "gig/clip.mp4",
+    "from": 1,
+    "to": 3,
+    "fromPin": "w1",
+    "toPin": "w4",
+    "seconds": 2,
+    "renders": []
+   }
+  ],
+  "dropped": []
+ },
+ "/api/library": {
+  "folders": [
+   {
+    "name": "gig",
+    "recordings": [
+     {
+      "path": "gig/clip.mp4",
+      "folder": "gig",
+      "file": "clip.mp4",
+      "kind": "video",
+      "seconds": 6,
+      "width": 320,
+      "height": 180,
+      "size": 83347,
+      "voice": true,
+      "transcript": {
+       "state": "done"
+      },
+      "prep": {
+       "recipe": "default",
+       "steps": [
+        {
+         "id": "probe",
+         "capability": "probe",
+         "module": "probe.ffprobe",
+         "why": "probe.ffprobe: the only one, and it runs here (darwin arm64, metal)",
+         "state": "done",
+         "progress": null,
+         "madeBy": {
+          "by": "engine",
+          "at": "2026-12-22T03:25:12.675Z"
+         }
+        },
+        {
+         "id": "audio",
+         "capability": "audio",
+         "module": "audio.ffmpeg",
+         "why": "audio.ffmpeg: the only one, and it runs here (darwin arm64, metal)",
+         "state": "done",
+         "progress": null,
+         "madeBy": {
+          "by": "engine",
+          "at": "2026-12-22T03:25:12.675Z"
+         }
+        },
+        {
+         "id": "peaks",
+         "capability": "peaks",
+         "module": "peaks.ffmpeg",
+         "why": "peaks.ffmpeg: the only one, and it runs here (darwin arm64, metal)",
+         "state": "done",
+         "progress": null,
+         "madeBy": {
+          "by": "engine",
+          "at": "2026-12-22T03:25:12.675Z"
+         }
+        },
+        {
+         "id": "words",
+         "capability": "words",
+         "module": "words.parakeet",
+         "why": "words.parakeet: the only one, and it runs here (darwin arm64, metal)",
+         "state": "done",
+         "progress": null,
+         "madeBy": {
+          "by": "engine",
+          "at": "2026-12-22T03:25:12.675Z"
+         }
+        }
+       ]
+      },
+      "linked": null,
+      "missing": false,
+      "ref": "refs/library/gig/clip.mp4",
+      "thumbnail": "/api/library/recordings/gig/clip.mp4/thumbnail",
+      "addedAt": "2026-12-22T03:25:12.645Z"
+     }
+    ],
+    "project": null
+   }
+  ]
+ },
+ "/api/library/recordings/gig/clip.mp4/tracks": {
+  "recording": "gig/clip.mp4",
+  "seconds": 6,
+  "tracks": [
+   {
+    "id": "transcript",
+    "kind": "words",
+    "recording": "gig/clip.mp4",
+    "file": "clip.mp4.transcript.json",
+    "labels": [],
+    "made": {
+     "capability": "words",
+     "module": "words.parakeet",
+     "implementation": "Parakeet",
+     "version": "1.0.0",
+     "params": {},
+     "inputs": [],
+     "hash": "c753f713e9be6ca6057e7dc9ef85a96ddfc6fd89646edbe52ec5daf31019eeb2",
+     "madeAt": "2026-12-22T03:25:12.874Z"
+    },
+    "names": [],
+    "count": 6
+   }
+  ],
+  "queries": [],
+  "params": {},
+  "lost": [],
+  "problems": [],
+  "read": {
+   "transcript": "90c7c1731e4543649d79c78968029d80f58de522a7ab543dba2848bb8abf279e",
+   "edits": "2edfa7d6ad42add9000a8e18da17bb0922403c4e285c693a15b069b9b7460d89"
+  }
+ },
+ "/api/projects/e2e-cut/gsap-animations/index.html": {
+  "animations": [],
+  "timelineVar": "window.__timelines[\"e2e-cut\"]",
+  "preamble": "\n      // HyperFrames' runtime makes the registry before this runs when it renders; the page's player\n      // loads its runtime later, so the root makes it if it isn't there yet.\n      window.__timelines = window.__timelines || {};\n      window.__timelines[\"e2e-cut\"] = gsap.timeline({ paused: true });",
+  "postamble": ""
+ },
+ "/api/compositions/e2e-cut/files/caption-overrides.json": []
+}

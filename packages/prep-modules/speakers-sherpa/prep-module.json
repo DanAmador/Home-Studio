@@ -1,0 +1,34 @@
+{
+  "id": "speakers.sherpa",
+  "version": "1.0.0",
+  "name": "Speakers by sherpa-onnx",
+  "about": "Splits the sound into anonymous speakers (S1, S2) by voice alone, where Name speakers then gives them names and Who said decides each word by face. Who spoke when: the recording's sound is split into anonymous speakers by sherpa-onnx's offline diarization (a pyannote segmentation model and a speaker-embedding model, on this machine's CPU; both fetched once into the store's models folder), and written as a segments track labelled S1, S2 and on by how long each talks. Words much quieter than the rest (not on the mic) go to a room label instead. The words are never rewritten: the reader gives each one the speaker it overlaps most.",
+  "capability": "speakers",
+  "priority": 50,
+  "takes": [
+    { "name": "audio", "kind": "artifact", "format": "pcm-16k-mono" },
+    { "name": "words", "kind": "words" }
+  ],
+  "makes": [{ "name": "speakers", "kind": "segments", "labels": ["S1", "S2", "room"] }],
+  "params": {
+    "type": "object",
+    "properties": {
+      "count": { "type": "integer", "minimum": 1, "description": "How many people speak, when it is known. Left out, the number is found from the voices and the threshold." },
+      "threshold": { "type": "number", "exclusiveMinimum": 0, "default": 1, "description": "How different two voices must sound to be two people when count is not set: lower finds more speakers, higher fewer. sherpa-onnx's own 0.5 split a 21-minute stand-up set into 113 voices (crowd laughter and applause become speakers) and 1 into 22. Measured on one recording only." },
+      "minSpeech": { "type": "number", "minimum": 0, "default": 0.3, "description": "A stretch of one voice shorter than this many seconds is not kept as a turn." },
+      "minShare": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.02, "description": "A voice with less than this share of all the talk is not a person, a laugh or a clap the clustering made one of: its turns are dropped, and the words in them read as room. The voice that talks most is never dropped. 0 keeps every voice." },
+      "minSilence": { "type": "number", "minimum": 0, "default": 0.5, "description": "Two turns of one voice closer than this many seconds are joined, and so are two off-mic words." },
+      "offMicDb": { "type": "number", "minimum": 0, "default": 15, "description": "A word more than this many dB under the median word's level is on no mic and goes to the room label, carved out of the speakers' turns. 0 turns it off. Unverified: 15 dB is a guess for a set with one close mic and a loud room, not measured on a recording." },
+      "threads": { "type": "integer", "minimum": 1, "default": 4, "description": "CPU threads for the models." },
+      "sherpaDir": { "type": "string", "default": "", "description": "Where sherpa-onnx-node is: its folder, or a folder with node_modules/sherpa-onnx-node in it. Empty uses the one installed for the prep modules." },
+      "segmentationModel": { "type": "string", "format": "path", "default": "", "description": "A pyannote segmentation .onnx to use instead of the one in the store's models folder." },
+      "embeddingModel": { "type": "string", "format": "path", "default": "", "description": "A speaker-embedding .onnx to use instead of the one in the store's models folder (NeMo TitaNet small, English)." }
+    },
+    "additionalProperties": false
+  },
+  "requires": { "binaries": ["node"] },
+  "run": {
+    "command": ["node", "run.mjs"]
+  },
+  "timeout": { "base": 300, "perMinute": 15 }
+}

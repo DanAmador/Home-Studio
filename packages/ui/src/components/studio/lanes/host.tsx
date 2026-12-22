@@ -1,0 +1,70 @@
+import { createContext, useContext, type ReactNode } from "react";
+import type { LiveValue } from "@/lib/live-value";
+import type { CompositionShot, CueElement } from "@homestudio/contract/api";
+import type { Run } from "../composition-helpers";
+import type { PlayerElement } from "../project-panels";
+import type { VoiceWord } from "../words";
+import type { CutsLane } from "../cuts-lane";
+import type { Pick } from "../selection";
+import type { MenuItem } from "../studio-toolbar";
+import type { TrackClip } from "../tracks";
+import type { SceneLevel } from "../scene-level";
+import type { Level } from "../inside";
+import type { useBringIn } from "../recordings-tab";
+import type { DeleteTarget } from "../toolbar";
+
+/**
+ * What the studio page owns and individual lanes read: selections, menus,
+ * shared lane instances (cuts, comments), playback elements, and callbacks.
+ */
+export interface LaneHost {
+  pick: Pick;
+  setPick: (p: Pick) => void;
+  setSel: (sel: string | null) => void;
+  scenePicks: ReadonlySet<string>;
+  setScenePicks: (picks: ReadonlySet<string>) => void;
+  cuePicks: ReadonlySet<string>;
+  setCuePicks: (picks: ReadonlySet<string>) => void;
+  cutsLane: CutsLane;
+  commentLane: ReactNode;
+  words: VoiceWord[];
+  player: PlayerElement | null;
+  picked: CompositionShot | undefined;
+  path: string[];
+  setPath: (path: string[]) => void;
+  sceneMenu: (c: TrackClip, frame: number) => MenuItem[];
+  cueMenu: (key: string) => MenuItem[] | null;
+  clips?: TrackClip[];
+  level?: SceneLevel;
+  levels?: Level[];
+  enterScene?: (slot: string) => void;
+  bringIn?: ReturnType<typeof useBringIn>;
+  reorder?: (slot: string, to: number) => void;
+  onWord?: (frame: number) => { word: string; edge: "start" | "end" } | null;
+  copyCue?: (slot: string, e: CueElement, start: number) => void;
+  regionsOf?: (slot: string) => string[];
+  remove?: (t: DeleteTarget) => void;
+  pickCue?: (key: string, from: number, more: boolean) => void;
+  retrimClipHead?: (c: TrackClip, from: number) => Promise<unknown> | void;
+  say?: (msg: string) => void;
+  playhead?: LiveValue<number>;
+  run?: Run;
+}
+
+const LaneHostContext = createContext<LaneHost | null>(null);
+
+export function LaneHostProvider({ value, children }: { value: LaneHost; children: ReactNode }) {
+  return <LaneHostContext.Provider value={value}>{children}</LaneHostContext.Provider>;
+}
+
+export function useLaneHost(): LaneHost {
+  const host = useContext(LaneHostContext);
+  if (!host) {
+    throw new Error("useLaneHost must be used within a LaneHostProvider");
+  }
+  return host;
+}
+
+export function useOptionalLaneHost(): LaneHost | null {
+  return useContext(LaneHostContext);
+}

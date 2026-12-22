@@ -1,0 +1,52 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { frameTeller } from "./use-playhead";
+
+describe("frameTeller", () => {
+  let frames: (() => void)[] = [];
+  beforeEach(() => {
+    frames = [];
+    vi.useFakeTimers();
+    vi.stubGlobal("requestAnimationFrame", (f: () => void) => frames.push(f));
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+  const frame = () => frames.splice(0).forEach((f) => f());
+
+  it("tells the player the first seek at once and the latest of the rest when the frame comes", () => {
+    const told: number[] = [];
+    const teller = frameTeller(() => ({ seek: (t) => told.push(t) }));
+    teller.tell(1);
+    teller.tell(2);
+    teller.tell(3);
+    expect(told).toEqual([1]);
+    frame();
+    expect(told).toEqual([1, 3]);
+    // A frame with nothing waiting tells nothing, and the next seek goes at once again.
+    frame();
+    teller.tell(4);
+    expect(told).toEqual([1, 3, 4]);
+  });
+
+  it("tells the waiting seek after a moment when no frame comes (a page in the background)", () => {
+    const told: number[] = [];
+    const teller = frameTeller(() => ({ seek: (t) => told.push(t) }));
+    teller.tell(1);
+    teller.tell(2);
+    vi.advanceTimersByTime(50);
+    expect(told).toEqual([1, 2]);
+  });
+
+  it("tells whichever player is showing when it tells, and none before there is one", () => {
+    const a: number[] = [];
+    let player: { seek: (t: number) => void } | null = null;
+    const teller = frameTeller(() => player);
+    teller.tell(1);
+    player = { seek: (t) => a.push(t) };
+    frame();
+    teller.tell(2);
+    expect(a).toEqual([2]);
+  });
+});

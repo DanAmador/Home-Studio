@@ -1,0 +1,13 @@
+{
+  "id": "words.parakeet",
+  "version": "1.0.0",
+  "name": "Parakeet",
+  "about": "The words spoken in a recording, each with its start and end, heard by Parakeet TDT 0.6B v3 through sherpa-onnx (its model fetched once into the store's models folder) and fitted to the waveform's own pauses. Sound of any length is heard in one go, in windows of about a minute cut at the quietest moment near each boundary. English is heard by Whisper large-v3 too (whisper.cpp, 2-minute pieces, each word timed from the sound) where it is installed: Whisper's words are kept, and where the two models disagree the span is kept as a dispute for Check the words, with Parakeet's words put in where Whisper heard none. German is heard by Whisper alone.",
+  "capability": "words",
+  "priority": 50,
+  "takes": [{ "name": "audio", "kind": "artifact", "format": "pcm-16k-mono" }],
+  "makes": [{ "name": "transcript", "kind": "words" }],
+  "params": { "type": "object", "properties": {}, "additionalProperties": false },
+  "requires": {},
+  "run": { "builtin": "words" }
+}

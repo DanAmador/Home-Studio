@@ -1,0 +1,46 @@
+{
+  "name": "@homestudio/contract",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "The producer contract: JSON schemas and the TypeScript types generated from them, and the web recipe a web producer writes. Types and schemas, and one pure function both sides run: the data track's events read by a recipe's rules (`./events`).",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./browser": "./src/browser.ts",
+    "./schema": "./schema/homestudio.schema.json",
+    "./module": "./src/module.ts",
+    "./events": "./src/events.ts",
+    "./scenes": "./src/scenes.ts",
+    "./variables": "./src/variables.ts",
+    "./catalog": "./src/catalog.ts",
+    "./formulas": "./src/formulas.ts",
+    "./cam-keys": "./src/cam-keys.ts",
+    "./styled": "./src/styled.ts",
+    "./prep": "./src/prep.ts",
+    "./tracks": "./src/tracks.ts",
+    "./carousel": "./src/carousel.ts"
+  },
+  "scripts": {
+    "generate": "node scripts/generate.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "22.13.9",
+    "ajv": "^8.17.1",
+    "json-schema-to-typescript": "^15.0.4",
+    "playwright-core": "1.62.1",
+    "typescript": "5.9.3",
+    "vitest": "4.1.11"
+  },
+  "peerDependencies": {
+    "playwright-core": "^1.62.0"
+  },
+  "peerDependenciesMeta": {
+    "playwright-core": {
+      "optional": true
+    }
+  }
+}

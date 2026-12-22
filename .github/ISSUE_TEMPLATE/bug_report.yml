@@ -1,0 +1,46 @@
+name: Bug report
+description: Report a crash, broken screen, or unexpected behavior in HomeStudio
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe what went wrong and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: How can we reproduce the problem?
+      placeholder: |
+        1. Open HomeStudio and create a project
+        2. Add a folder with ...
+        3. Click ...
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Operating system
+      options:
+        - Windows (x64 zip)
+        - macOS (Apple Silicon zip)
+        - Built from source (Windows)
+        - Built from source (macOS)
+        - Built from source (Linux)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: HomeStudio version
+      description: Shown in Settings → Version (or the first line of Copy diagnostics).
+      placeholder: "0.1.0"
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics / logs
+      description: Paste output from Settings → Copy diagnostics, or attach logs (see docs/guide/send-a-log.html).
+      render: text

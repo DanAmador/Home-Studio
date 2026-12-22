@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Troubleshooting Guide
+    url: https://github.com/DanAmador/Home-Studio/blob/main/docs/guide/troubleshooting.html
+    about: Check common setup and export fixes before opening an issue.
+  - name: Security Policy
+    url: https://github.com/DanAmador/Home-Studio/security/advisories/new
+    about: Report security vulnerabilities privately instead of opening a public issue.

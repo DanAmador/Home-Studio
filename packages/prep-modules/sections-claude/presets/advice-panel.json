@@ -1,0 +1,149 @@
+{
+  "id": "advice-panel",
+  "name": "Advice panel",
+  "about": "An advice panel show split into every moment that plays alone as a clip, of two kinds: each round whole (the problem, every advisor's answer, the verdict) and each single answer that stands alone with the problem it answers, which lies inside its round. The words, how laughter sounds (Apple's sound classifier), who speaks when and who is on stage where (so the camera can follow whoever talks), the laughs as a saved query, and one Claude pass that gives only the moments that stand alone, with no most: each one titled in the transcript's language with its kind in front (\"round · …\", \"answer · …\") and ended on the laugh after it. The cast a run gives (\"host: Omar Calder; advisors: Kira, Nathan\") spells the names.",
+  "captions": { "reveal": "words" },
+  "steps": [
+    {
+      "id": "probe",
+      "capability": "probe"
+    },
+    {
+      "id": "audio",
+      "capability": "audio"
+    },
+    {
+      "id": "peaks",
+      "capability": "peaks"
+    },
+    {
+      "id": "words",
+      "capability": "words"
+    },
+    {
+      "id": "laughter",
+      "capability": "audio-events"
+    },
+    {
+      "id": "speakers",
+      "capability": "speakers"
+    },
+    {
+      "id": "people",
+      "capability": "people"
+    },
+    {
+      "id": "bits",
+      "capability": "sections",
+      "from": {
+        "spans": "query:laughs"
+      },
+      "outputs": {
+        "sections": "moments"
+      },
+      "params": {
+        "label": "moment",
+        "prompt": "one moment of a live comedy advice show that plays on its own as a clip. The host brings a problem (read out, or told by someone in the audience), the advisors on the panel each give their advice in turn, and the host gives a verdict (whose advice wins). A moment is one of two kinds, and a round can give both. A round is one whole round: from the line where its problem is first asked or read out, through every advisor's answer, to the verdict and the laugh after it. An answer is one advisor's answer that stands alone together with the problem it answers: it starts on the line where the problem is asked, or where the host hands over to this advisor and the problem is said again, and it ends on the laugh after the answer's payoff. A clip is one unbroken stretch of the recording, so an answer that comes after another advisor's is an answer moment only when its own lines say the problem again or make it clear; otherwise only its round holds it. An answer lies inside its round: give both. Every moment stands alone: someone who hears only its lines knows the problem, who is answering, and who and what each later line refers to, and hears its whole setup and its payoff, then the laugh after it. Give every round and every answer that is good enough to post, complete and with a real laugh: there is no most. Leave out what is not one: the host's intro and links, the rules of the show, and a stretch that never pays off. The title says the problem in a few words, and for an answer who gives it.",
+        "kinds": [
+          "round",
+          "answer"
+        ],
+        "kindInTitle": true,
+        "nested": true,
+        "snapToSpanEnd": true,
+        "minSeconds": 10,
+        "maxSeconds": 300
+      }
+    }
+  ],
+  "queries": [
+    {
+      "id": "laugh-curve",
+      "handle": "laugh-curve",
+      "label": "Laugh curve",
+      "returns": "curve",
+      "query": {
+        "op": "median",
+        "seconds": 1,
+        "of": {
+          "op": "max",
+          "of": [
+            {
+              "op": "channel",
+              "track": "audio-events",
+              "label": "laughter"
+            },
+            {
+              "op": "channel",
+              "track": "audio-events",
+              "label": "giggling"
+            },
+            {
+              "op": "channel",
+              "track": "audio-events",
+              "label": "snicker"
+            },
+            {
+              "op": "channel",
+              "track": "audio-events",
+              "label": "belly_laugh"
+            },
+            {
+              "op": "channel",
+              "track": "audio-events",
+              "label": "chuckle_chortle"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "laughs",
+      "handle": "laughs",
+      "label": "Laughs",
+      "returns": "spans",
+      "params": {
+        "bar": {
+          "value": 0.3,
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "bar": {
+            "op": "ref",
+            "handle": "laugh-curve"
+          }
+        },
+        "off": {
+          "value": 0.2,
+          "min": 0,
+          "max": 1,
+          "step": 0.01
+        }
+      },
+      "query": {
+        "op": "minLength",
+        "seconds": 1,
+        "of": {
+          "op": "mergeGaps",
+          "seconds": 0.5,
+          "of": {
+            "op": "above",
+            "of": {
+              "op": "ref",
+              "handle": "laugh-curve"
+            },
+            "on": {
+              "param": "bar"
+            },
+            "off": {
+              "param": "off"
+            }
+          }
+        }
+      },
+      "show": {
+        "lane": true
+      }
+    }
+  ]
+}

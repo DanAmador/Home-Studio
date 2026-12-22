@@ -1,0 +1,71 @@
+{
+  "id": "clips-to-every-moment",
+  "name": "Clips → every moment",
+  "summary": "Line up a gig's cameras, then find and finish every moment of each take.",
+  "tag": "find-moments",
+  "about": "A show's clips in, every moment out, take by take: Sync takes stacks each room recorder's cameras and lapels; for each take, each camera is prepped for who speaks and who stands where (`speakers-and-people`), and Prepped waits for those preps, so the camera can follow whoever talks; Reference recording names that recorder's recording, and Every moment preps it by the run's `recipe` (`improv-scenes`, `advice-panel`, or any recipe with a sections step), reads each moment alone and marks each as a cut, a range of the take's stack (nothing copied), finds who said each of its words, then Finish shorts. The run's `recipe`, `cast` and `places`, when given, go to every take.",
+  "inputs": {
+    "clips": "recording",
+    "cast": "text",
+    "places": "text",
+    "recipe": "text"
+  },
+  "nodes": [
+    {
+      "id": "sync",
+      "node": "workflow",
+      "params": {
+        "workflow": "sync-takes"
+      },
+      "from": {
+        "clips": "clips"
+      }
+    },
+    {
+      "id": "cameras",
+      "node": "cameras",
+      "from": {
+        "composition": "sync.composition"
+      }
+    },
+    {
+      "id": "camera-prep",
+      "node": "prep",
+      "from": {
+        "recording": "cameras.recordings"
+      },
+      "params": {
+        "recipe": "speakers-and-people"
+      }
+    },
+    {
+      "id": "prepped",
+      "node": "prepped",
+      "from": {
+        "composition": "sync.composition",
+        "tracks": "camera-prep.tracks"
+      }
+    },
+    {
+      "id": "reference",
+      "node": "reference-recording",
+      "from": {
+        "composition": "sync.composition"
+      }
+    },
+    {
+      "id": "moments",
+      "node": "workflow",
+      "params": {
+        "workflow": "every-moment"
+      },
+      "from": {
+        "recording": "reference.recording",
+        "composition": "prepped.composition",
+        "cast": "cast",
+        "places": "places",
+        "recipe": "recipe"
+      }
+    }
+  ]
+}

@@ -1,0 +1,81 @@
+{
+  "id": "recording-to-cuts",
+  "name": "Recording → cuts",
+  "summary": "Find the best topics of a talk or podcast and finish each as a short.",
+  "tag": "find-moments",
+  "about": "A recording in, its best moments cut, reviewed and rendered: a talk, a tutorial or a podcast. It is prepped by the Podcast topics recipe (its words and the topics they go through; installed from its preset when the store hasn't it); Pick units picks up to 3 topics by the topics-scored query (how densely they are talked through), each a whole unit from its setup to its payoff's sentence; Check reads alone reads each one alone, moves its start back to what it refers to and never says, or drops it. Each is marked as a cut, a range of the recording wrapped whole into one composition (made once, found again on every run), started at its setup, and finished by Finish shorts: a 9:16 shape on that composition, the owner's review of the cut, then its render and carousel. Move a cut's edges on its Cuts lane; make it a composition of its own only to edit it deeply. A run again replaces the cuts its earlier runs marked that no one touched.",
+  "inputs": {
+    "recording": "recording"
+  },
+  "nodes": [
+    {
+      "id": "prep",
+      "node": "prep",
+      "params": {
+        "recipe": "podcast"
+      }
+    },
+    {
+      "id": "pick",
+      "node": "pick-units",
+      "from": {
+        "tracks": "prep.tracks",
+        "segments": "prep.bits"
+      },
+      "params": {
+        "score": "topics-scored",
+        "count": 3,
+        "min_s": 20,
+        "max_s": 90
+      }
+    },
+    {
+      "id": "who-said",
+      "node": "who-said",
+      "from": {
+        "tracks": "prep.tracks"
+      }
+    },
+    {
+      "id": "on-screen",
+      "node": "check-on-screen",
+      "from": {
+        "composition": "who-said.composition",
+        "tracks": "who-said.tracks"
+      }
+    },
+    {
+      "id": "check",
+      "node": "check-reads-alone",
+      "from": {
+        "units": "pick.units",
+        "tracks": "on-screen.tracks",
+        "dropped": "pick.dropped"
+      }
+    },
+    {
+      "id": "cut",
+      "node": "cut-bits",
+      "from": {
+        "bit": "check.units"
+      }
+    },
+    {
+      "id": "hook",
+      "node": "hook-trim",
+      "from": {
+        "cut": "cut.cut"
+      }
+    },
+    {
+      "id": "finish",
+      "node": "workflow",
+      "params": {
+        "workflow": "finish-shorts"
+      },
+      "from": {
+        "cut": "hook.cut"
+      }
+    }
+  ]
+}

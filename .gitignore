@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.homestudio/
+homestudio.config.json
+.env
+*.log
+.DS_Store
+.scratch/
+.claude/worktrees/
+graphify-out/
+.codegraph/
+.cursor/
+.superpowers/
+plugins/private/

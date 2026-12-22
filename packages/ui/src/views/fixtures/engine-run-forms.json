@@ -1,0 +1,1252 @@
+{
+  "none": {
+    "/api/agents": {
+      "agents": []
+    },
+    "/api/workflows/find-moments/form?preset=stand-up": {
+      "questions": [
+        {
+          "id": "recording",
+          "step": "prep",
+          "label": "Recording",
+          "example": "the whole show or set",
+          "help": "A library recording, `<folder>/<file>`.",
+          "kind": "recording",
+          "required": true
+        },
+        {
+          "id": "cast",
+          "step": "prep",
+          "label": "Who is on stage",
+          "example": "Ana, Ben, Carla",
+          "help": "Who is in the recording, by role, as \"moderator: Ana; speakers: Ben, Cleo\": the recipe's `bits` step spells each name as it says. Left open, it is asked at Run; a run may leave it out.",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "id": "composition",
+          "step": "who-said",
+          "label": "Show to cut from",
+          "example": "leave empty to use the recording",
+          "help": "Optional. Left empty, the recording is the show, and a show made from it before is used again.",
+          "kind": "composition",
+          "required": false
+        }
+      ],
+      "presets": [
+        {
+          "id": "stand-up",
+          "name": "Stand-up",
+          "summary": "A stand-up set: each performer's best jokes, whole.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "talk",
+          "name": "Talk",
+          "summary": "A talk or podcast: its best topics, each whole.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "every-moment",
+          "name": "Every moment",
+          "summary": "Every moment found, none picked, the camera following whoever speaks.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "comedy-show",
+          "name": "Comedy show",
+          "summary": "A live comedy show: every joke, checked and finished with captions.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "tutorial",
+          "name": "Tutorial",
+          "summary": "A filmed tutorial or screen recording: one captioned step per cut.",
+          "answers": {},
+          "by": "built-in"
+        }
+      ],
+      "preset": "stand-up",
+      "agent": "Find clips needs an AI agent: install Claude Code, Codex or Antigravity"
+    },
+    "/api/workflows/find-moments-in-a-gig/form?preset=stand-up": {
+      "questions": [
+        {
+          "id": "clips",
+          "step": "sync",
+          "label": "Recordings of the gig",
+          "example": "every camera and mic of the night",
+          "help": "The input \"clips\" of \"sync-takes\".",
+          "kind": "recording",
+          "required": true
+        },
+        {
+          "id": "cast",
+          "step": "set",
+          "label": "Who is on stage",
+          "example": "Ana, Ben, Carla",
+          "help": "The input \"cast\" of \"find-moments\".",
+          "kind": "text",
+          "required": false
+        }
+      ],
+      "presets": [
+        {
+          "id": "stand-up",
+          "name": "Stand-up",
+          "summary": "A stand-up gig: each performer's best jokes, take by take.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "talk",
+          "name": "Talk",
+          "summary": "A talk or panel on several cameras: each take's best topics.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "every-moment",
+          "name": "Every moment",
+          "summary": "Every moment of each take, the camera following whoever speaks.",
+          "answers": {},
+          "by": "built-in"
+        }
+      ],
+      "preset": "stand-up",
+      "agent": "Find moments in a gig needs an AI agent: install Claude Code, Codex or Antigravity"
+    },
+    "/api/workflows/check-a-clip/form": {
+      "questions": [
+        {
+          "id": "cut",
+          "step": "words",
+          "label": "cut",
+          "help": "Or a cut (a range of its source) to read the words of.",
+          "kind": "cut",
+          "required": false
+        }
+      ],
+      "presets": [],
+      "preset": null,
+      "agent": null
+    },
+    "/api/workflows/prep-a-recording/form": {
+      "questions": [
+        {
+          "id": "recording",
+          "step": "prep",
+          "label": "recording",
+          "help": "A library recording, `<folder>/<file>`.",
+          "kind": "recording",
+          "required": true
+        }
+      ],
+      "presets": [
+        {
+          "id": "just-the-words",
+          "name": "Just the words",
+          "summary": "What every recording gets: what it is, its sound, its waveform and its words.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "who-talks",
+          "name": "Who talks",
+          "summary": "The words, who speaks when and who stands where, so a camera can follow whoever talks.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "standup-set",
+          "name": "Stand-up set",
+          "summary": "The words and where the laughs are, split into bits.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "improv-scenes",
+          "name": "Improv scenes",
+          "summary": "The words, the laughs and who talks, split into scenes.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "advice-panel",
+          "name": "Advice panel",
+          "summary": "The words, the laughs and who talks, split into the questions and their answers.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "podcast-topics",
+          "name": "Podcast topics",
+          "summary": "The words, split into the topics talked about.",
+          "answers": {},
+          "by": "built-in"
+        }
+      ],
+      "preset": "just-the-words",
+      "agent": null
+    },
+    "/api/workflows/prep-a-recording/form?preset=standup-set": {
+      "questions": [
+        {
+          "id": "recording",
+          "step": "prep",
+          "label": "recording",
+          "help": "A library recording, `<folder>/<file>`.",
+          "kind": "recording",
+          "required": true
+        }
+      ],
+      "presets": [
+        {
+          "id": "just-the-words",
+          "name": "Just the words",
+          "summary": "What every recording gets: what it is, its sound, its waveform and its words.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "who-talks",
+          "name": "Who talks",
+          "summary": "The words, who speaks when and who stands where, so a camera can follow whoever talks.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "standup-set",
+          "name": "Stand-up set",
+          "summary": "The words and where the laughs are, split into bits.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "improv-scenes",
+          "name": "Improv scenes",
+          "summary": "The words, the laughs and who talks, split into scenes.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "advice-panel",
+          "name": "Advice panel",
+          "summary": "The words, the laughs and who talks, split into the questions and their answers.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "podcast-topics",
+          "name": "Podcast topics",
+          "summary": "The words, split into the topics talked about.",
+          "answers": {},
+          "by": "built-in"
+        }
+      ],
+      "preset": "standup-set",
+      "agent": "Prep a recording needs an AI agent: install Claude Code, Codex or Antigravity"
+    },
+    "/api/workflows/prep-a-recording/form?preset=just-the-words": {
+      "questions": [
+        {
+          "id": "recording",
+          "step": "prep",
+          "label": "recording",
+          "help": "A library recording, `<folder>/<file>`.",
+          "kind": "recording",
+          "required": true
+        }
+      ],
+      "presets": [
+        {
+          "id": "just-the-words",
+          "name": "Just the words",
+          "summary": "What every recording gets: what it is, its sound, its waveform and its words.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "who-talks",
+          "name": "Who talks",
+          "summary": "The words, who speaks when and who stands where, so a camera can follow whoever talks.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "standup-set",
+          "name": "Stand-up set",
+          "summary": "The words and where the laughs are, split into bits.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "improv-scenes",
+          "name": "Improv scenes",
+          "summary": "The words, the laughs and who talks, split into scenes.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "advice-panel",
+          "name": "Advice panel",
+          "summary": "The words, the laughs and who talks, split into the questions and their answers.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "podcast-topics",
+          "name": "Podcast topics",
+          "summary": "The words, split into the topics talked about.",
+          "answers": {},
+          "by": "built-in"
+        }
+      ],
+      "preset": "just-the-words",
+      "agent": null
+    }
+  },
+  "prep": {
+    "id": "prep-a-recording",
+    "name": "Prep a recording",
+    "summary": "Reads a recording's file, its sound and its words, then what you pick: who talks, where the laughs are, what to split it into.",
+    "about": "One prep with variations. Every recording is read for what it is, its sound and its words; a variation switches on the steps it needs (who talks, the laughs, the bits or topics) and names what to split the recording into. The steps a variation does not use are greyed.",
+    "tag": "prep",
+    "nodes": [
+      {
+        "id": "probe",
+        "node": "probe.ffprobe",
+        "from": {
+          "recording": "recording"
+        }
+      },
+      {
+        "id": "audio",
+        "node": "audio.ffmpeg",
+        "from": {
+          "recording": "recording"
+        }
+      },
+      {
+        "id": "peaks",
+        "node": "peaks.ffmpeg",
+        "from": {
+          "recording": "recording"
+        }
+      },
+      {
+        "id": "words",
+        "node": "words.parakeet",
+        "from": {
+          "audio": "audio.pcm-16k-mono"
+        }
+      },
+      {
+        "id": "laughter",
+        "node": "audio-events.soundanalysis",
+        "from": {
+          "recording": "recording"
+        }
+      },
+      {
+        "id": "speakers",
+        "node": "speakers.sherpa",
+        "from": {
+          "audio": "audio.pcm-16k-mono",
+          "words": "words.transcript"
+        }
+      },
+      {
+        "id": "people-boxes",
+        "node": "people-boxes.vision",
+        "from": {
+          "recording": "recording"
+        }
+      },
+      {
+        "id": "people",
+        "node": "people.bytetrack",
+        "from": {
+          "detections": "people-boxes.detections"
+        }
+      },
+      {
+        "id": "bits",
+        "node": "sections.claude",
+        "from": {
+          "words": "words.transcript",
+          "spans": "laughter.audio-events",
+          "segments": "speakers.speakers"
+        },
+        "params": {
+          "label": "moment",
+          "prompt": "one moment of a live comedy show that plays on its own as a clip. The show mixes improvised scenes, which the host plays with several performers, and stand-up sets. A moment is one of two kinds. A scene is one whole improvised scene: it starts on the line where its suggestion is asked for or given, or where its premise is set (who they are, where they are, what is going on), never in the middle of the scene, and it ends on the laugh that ends it, before the host or the performers move on. Several people speak in a scene: read the exchange, not one voice. A game the host sets up for several rounds is one scene for each round that has its own suggestion and payoff and plays alone, else one scene. A bit is one routine of a stand-up set: its premise, the lines that build on it, and the closer its laugh follows. Every moment stands alone: someone who hears only its lines knows who and what each later line refers to (every person, place and running joke it needs is set up inside it), and hears its whole premise, its setup and its payoff, then the laugh after it. Give every moment that is good enough to post, complete and with a real laugh: there is no most. Leave out what is not one: the host's links and warm-up, applause, the rules of a game unless the scene needs them, a scene or bit that needs something said outside it, and a stretch that never pays off. A moment is never cut short to fit: a scene runs as long as it runs, and one that can't be told whole in the time allowed is left out. The title says what the scene or bit is about.",
+          "kinds": [
+            "scene",
+            "bit"
+          ],
+          "kindInTitle": true,
+          "snapToSpanEnd": true,
+          "minSeconds": 10,
+          "maxSeconds": 180,
+          "flagSeconds": 90
+        }
+      },
+      {
+        "id": "topics",
+        "node": "sections.claude",
+        "from": {
+          "words": "words.transcript"
+        },
+        "params": {
+          "label": "topic",
+          "prompt": "one subject the speakers spend a stretch on: it starts where the conversation turns to it and ends where it moves to the next. A tangent that comes back to the subject stays inside it; an ad read, an intro or a sign-off is a topic of its own. The title says what was discussed, as someone scanning a list would want it.",
+          "kinds": [
+            "topic",
+            "intro",
+            "ad",
+            "outro"
+          ],
+          "minSeconds": 60
+        }
+      }
+    ],
+    "inputs": {
+      "recording": "recording"
+    },
+    "builtin": true,
+    "defaultPreset": "just-the-words",
+    "presets": [
+      {
+        "id": "just-the-words",
+        "name": "Just the words",
+        "summary": "What every recording gets: what it is, its sound, its waveform and its words.",
+        "nodes": [
+          {
+            "id": "prep",
+            "node": "prep",
+            "params": {
+              "recipe": "default"
+            }
+          }
+        ]
+      },
+      {
+        "id": "who-talks",
+        "name": "Who talks",
+        "summary": "The words, who speaks when and who stands where, so a camera can follow whoever talks.",
+        "nodes": [
+          {
+            "id": "prep",
+            "node": "prep",
+            "params": {
+              "recipe": "speakers-and-people"
+            }
+          }
+        ]
+      },
+      {
+        "id": "standup-set",
+        "name": "Stand-up set",
+        "summary": "The words and where the laughs are, split into bits.",
+        "nodes": [
+          {
+            "id": "prep",
+            "node": "prep",
+            "params": {
+              "recipe": "standup-set"
+            }
+          }
+        ]
+      },
+      {
+        "id": "improv-scenes",
+        "name": "Improv scenes",
+        "summary": "The words, the laughs and who talks, split into scenes.",
+        "nodes": [
+          {
+            "id": "prep",
+            "node": "prep",
+            "params": {
+              "recipe": "improv-scenes"
+            }
+          }
+        ]
+      },
+      {
+        "id": "advice-panel",
+        "name": "Advice panel",
+        "summary": "The words, the laughs and who talks, split into the questions and their answers.",
+        "nodes": [
+          {
+            "id": "prep",
+            "node": "prep",
+            "params": {
+              "recipe": "advice-panel"
+            }
+          }
+        ]
+      },
+      {
+        "id": "podcast-topics",
+        "name": "Podcast topics",
+        "summary": "The words, split into the topics talked about.",
+        "nodes": [
+          {
+            "id": "prep",
+            "node": "prep",
+            "params": {
+              "recipe": "podcast"
+            }
+          }
+        ]
+      }
+    ],
+    "prep": {
+      "recipe": "default",
+      "implicit": [],
+      "errors": [],
+      "variations": [
+        {
+          "id": "just-the-words",
+          "name": "Just the words",
+          "recipe": "default",
+          "steps": [
+            "probe",
+            "audio",
+            "peaks",
+            "words"
+          ]
+        },
+        {
+          "id": "who-talks",
+          "name": "Who talks",
+          "recipe": "speakers-and-people",
+          "steps": [
+            "probe",
+            "audio",
+            "words",
+            "speakers",
+            "people-boxes",
+            "people"
+          ]
+        },
+        {
+          "id": "standup-set",
+          "name": "Stand-up set",
+          "recipe": "standup-set",
+          "steps": [
+            "probe",
+            "audio",
+            "peaks",
+            "words",
+            "laughter",
+            "bits"
+          ]
+        },
+        {
+          "id": "improv-scenes",
+          "name": "Improv scenes",
+          "recipe": "improv-scenes",
+          "steps": [
+            "probe",
+            "audio",
+            "peaks",
+            "words",
+            "laughter",
+            "speakers",
+            "people-boxes",
+            "people",
+            "bits"
+          ]
+        },
+        {
+          "id": "advice-panel",
+          "name": "Advice panel",
+          "recipe": "advice-panel",
+          "steps": [
+            "probe",
+            "audio",
+            "peaks",
+            "words",
+            "laughter",
+            "speakers",
+            "people-boxes",
+            "people",
+            "bits"
+          ]
+        },
+        {
+          "id": "podcast-topics",
+          "name": "Podcast topics",
+          "recipe": "podcast",
+          "steps": [
+            "probe",
+            "audio",
+            "peaks",
+            "words",
+            "topics"
+          ]
+        }
+      ]
+    }
+  },
+  "antigravity": {
+    "/api/agents": {
+      "agents": [
+        {
+          "id": "agy",
+          "kind": "agy",
+          "name": "Antigravity",
+          "command": "/usr/local/bin/agy",
+          "signedIn": null,
+          "models": {
+            "haiku": "gemini-4-hydrogen-medium",
+            "sonnet": "gemini-4-neon-medium",
+            "opus": "claude-opus-5-5-high"
+          },
+          "note": "Antigravity runs without asking permission: it can change files and run commands on this computer by itself, and HomeStudio adds itself to its settings.",
+          "chosen": false,
+          "running": false
+        }
+      ]
+    },
+    "/api/workflows/find-moments/form?preset=stand-up": {
+      "questions": [
+        {
+          "id": "recording",
+          "step": "prep",
+          "label": "Recording",
+          "example": "the whole show or set",
+          "help": "A library recording, `<folder>/<file>`.",
+          "kind": "recording",
+          "required": true
+        },
+        {
+          "id": "cast",
+          "step": "prep",
+          "label": "Who is on stage",
+          "example": "Ana, Ben, Carla",
+          "help": "Who is in the recording, by role, as \"moderator: Ana; speakers: Ben, Cleo\": the recipe's `bits` step spells each name as it says. Left open, it is asked at Run; a run may leave it out.",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "id": "composition",
+          "step": "who-said",
+          "label": "Show to cut from",
+          "example": "leave empty to use the recording",
+          "help": "Optional. Left empty, the recording is the show, and a show made from it before is used again.",
+          "kind": "composition",
+          "required": false
+        }
+      ],
+      "presets": [
+        {
+          "id": "stand-up",
+          "name": "Stand-up",
+          "summary": "A stand-up set: each performer's best jokes, whole.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "talk",
+          "name": "Talk",
+          "summary": "A talk or podcast: its best topics, each whole.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "every-moment",
+          "name": "Every moment",
+          "summary": "Every moment found, none picked, the camera following whoever speaks.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "comedy-show",
+          "name": "Comedy show",
+          "summary": "A live comedy show: every joke, checked and finished with captions.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "tutorial",
+          "name": "Tutorial",
+          "summary": "A filmed tutorial or screen recording: one captioned step per cut.",
+          "answers": {},
+          "by": "built-in"
+        }
+      ],
+      "preset": "stand-up",
+      "agent": "Find clips needs an AI agent: pick Antigravity in Settings"
+    },
+    "/api/workflows/find-moments-in-a-gig/form?preset=stand-up": {
+      "questions": [
+        {
+          "id": "clips",
+          "step": "sync",
+          "label": "Recordings of the gig",
+          "example": "every camera and mic of the night",
+          "help": "The input \"clips\" of \"sync-takes\".",
+          "kind": "recording",
+          "required": true
+        },
+        {
+          "id": "cast",
+          "step": "set",
+          "label": "Who is on stage",
+          "example": "Ana, Ben, Carla",
+          "help": "The input \"cast\" of \"find-moments\".",
+          "kind": "text",
+          "required": false
+        }
+      ],
+      "presets": [
+        {
+          "id": "stand-up",
+          "name": "Stand-up",
+          "summary": "A stand-up gig: each performer's best jokes, take by take.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "talk",
+          "name": "Talk",
+          "summary": "A talk or panel on several cameras: each take's best topics.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "every-moment",
+          "name": "Every moment",
+          "summary": "Every moment of each take, the camera following whoever speaks.",
+          "answers": {},
+          "by": "built-in"
+        }
+      ],
+      "preset": "stand-up",
+      "agent": "Find moments in a gig needs an AI agent: pick Antigravity in Settings"
+    },
+    "/api/workflows/check-a-clip/form": {
+      "questions": [
+        {
+          "id": "cut",
+          "step": "words",
+          "label": "cut",
+          "help": "Or a cut (a range of its source) to read the words of.",
+          "kind": "cut",
+          "required": false
+        }
+      ],
+      "presets": [],
+      "preset": null,
+      "agent": null
+    },
+    "/api/workflows/prep-a-recording/form": {
+      "questions": [
+        {
+          "id": "recording",
+          "step": "prep",
+          "label": "recording",
+          "help": "A library recording, `<folder>/<file>`.",
+          "kind": "recording",
+          "required": true
+        }
+      ],
+      "presets": [
+        {
+          "id": "just-the-words",
+          "name": "Just the words",
+          "summary": "What every recording gets: what it is, its sound, its waveform and its words.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "who-talks",
+          "name": "Who talks",
+          "summary": "The words, who speaks when and who stands where, so a camera can follow whoever talks.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "standup-set",
+          "name": "Stand-up set",
+          "summary": "The words and where the laughs are, split into bits.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "improv-scenes",
+          "name": "Improv scenes",
+          "summary": "The words, the laughs and who talks, split into scenes.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "advice-panel",
+          "name": "Advice panel",
+          "summary": "The words, the laughs and who talks, split into the questions and their answers.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "podcast-topics",
+          "name": "Podcast topics",
+          "summary": "The words, split into the topics talked about.",
+          "answers": {},
+          "by": "built-in"
+        }
+      ],
+      "preset": "just-the-words",
+      "agent": null
+    },
+    "/api/workflows/prep-a-recording/form?preset=standup-set": {
+      "questions": [
+        {
+          "id": "recording",
+          "step": "prep",
+          "label": "recording",
+          "help": "A library recording, `<folder>/<file>`.",
+          "kind": "recording",
+          "required": true
+        }
+      ],
+      "presets": [
+        {
+          "id": "just-the-words",
+          "name": "Just the words",
+          "summary": "What every recording gets: what it is, its sound, its waveform and its words.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "who-talks",
+          "name": "Who talks",
+          "summary": "The words, who speaks when and who stands where, so a camera can follow whoever talks.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "standup-set",
+          "name": "Stand-up set",
+          "summary": "The words and where the laughs are, split into bits.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "improv-scenes",
+          "name": "Improv scenes",
+          "summary": "The words, the laughs and who talks, split into scenes.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "advice-panel",
+          "name": "Advice panel",
+          "summary": "The words, the laughs and who talks, split into the questions and their answers.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "podcast-topics",
+          "name": "Podcast topics",
+          "summary": "The words, split into the topics talked about.",
+          "answers": {},
+          "by": "built-in"
+        }
+      ],
+      "preset": "standup-set",
+      "agent": "Prep a recording needs an AI agent: pick Antigravity in Settings"
+    },
+    "/api/workflows/prep-a-recording/form?preset=just-the-words": {
+      "questions": [
+        {
+          "id": "recording",
+          "step": "prep",
+          "label": "recording",
+          "help": "A library recording, `<folder>/<file>`.",
+          "kind": "recording",
+          "required": true
+        }
+      ],
+      "presets": [
+        {
+          "id": "just-the-words",
+          "name": "Just the words",
+          "summary": "What every recording gets: what it is, its sound, its waveform and its words.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "who-talks",
+          "name": "Who talks",
+          "summary": "The words, who speaks when and who stands where, so a camera can follow whoever talks.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "standup-set",
+          "name": "Stand-up set",
+          "summary": "The words and where the laughs are, split into bits.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "improv-scenes",
+          "name": "Improv scenes",
+          "summary": "The words, the laughs and who talks, split into scenes.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "advice-panel",
+          "name": "Advice panel",
+          "summary": "The words, the laughs and who talks, split into the questions and their answers.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "podcast-topics",
+          "name": "Podcast topics",
+          "summary": "The words, split into the topics talked about.",
+          "answers": {},
+          "by": "built-in"
+        }
+      ],
+      "preset": "just-the-words",
+      "agent": null
+    }
+  },
+  "signedOut": {
+    "/api/agents": {
+      "agents": [
+        {
+          "id": "claude",
+          "kind": "claude",
+          "name": "Claude Code",
+          "command": "/usr/local/bin/claude",
+          "signedIn": false,
+          "models": {
+            "haiku": "haiku",
+            "sonnet": "sonnet",
+            "opus": "opus"
+          },
+          "note": "Not signed in.",
+          "chosen": true,
+          "running": true
+        }
+      ]
+    },
+    "/api/workflows/find-moments/form?preset=stand-up": {
+      "questions": [
+        {
+          "id": "recording",
+          "step": "prep",
+          "label": "Recording",
+          "example": "the whole show or set",
+          "help": "A library recording, `<folder>/<file>`.",
+          "kind": "recording",
+          "required": true
+        },
+        {
+          "id": "cast",
+          "step": "prep",
+          "label": "Who is on stage",
+          "example": "Ana, Ben, Carla",
+          "help": "Who is in the recording, by role, as \"moderator: Ana; speakers: Ben, Cleo\": the recipe's `bits` step spells each name as it says. Left open, it is asked at Run; a run may leave it out.",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "id": "composition",
+          "step": "who-said",
+          "label": "Show to cut from",
+          "example": "leave empty to use the recording",
+          "help": "Optional. Left empty, the recording is the show, and a show made from it before is used again.",
+          "kind": "composition",
+          "required": false
+        }
+      ],
+      "presets": [
+        {
+          "id": "stand-up",
+          "name": "Stand-up",
+          "summary": "A stand-up set: each performer's best jokes, whole.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "talk",
+          "name": "Talk",
+          "summary": "A talk or podcast: its best topics, each whole.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "every-moment",
+          "name": "Every moment",
+          "summary": "Every moment found, none picked, the camera following whoever speaks.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "comedy-show",
+          "name": "Comedy show",
+          "summary": "A live comedy show: every joke, checked and finished with captions.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "tutorial",
+          "name": "Tutorial",
+          "summary": "A filmed tutorial or screen recording: one captioned step per cut.",
+          "answers": {},
+          "by": "built-in"
+        }
+      ],
+      "preset": "stand-up",
+      "agent": "Claude Code is not signed in. Sign in to it in Settings."
+    },
+    "/api/workflows/find-moments-in-a-gig/form?preset=stand-up": {
+      "questions": [
+        {
+          "id": "clips",
+          "step": "sync",
+          "label": "Recordings of the gig",
+          "example": "every camera and mic of the night",
+          "help": "The input \"clips\" of \"sync-takes\".",
+          "kind": "recording",
+          "required": true
+        },
+        {
+          "id": "cast",
+          "step": "set",
+          "label": "Who is on stage",
+          "example": "Ana, Ben, Carla",
+          "help": "The input \"cast\" of \"find-moments\".",
+          "kind": "text",
+          "required": false
+        }
+      ],
+      "presets": [
+        {
+          "id": "stand-up",
+          "name": "Stand-up",
+          "summary": "A stand-up gig: each performer's best jokes, take by take.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "talk",
+          "name": "Talk",
+          "summary": "A talk or panel on several cameras: each take's best topics.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "every-moment",
+          "name": "Every moment",
+          "summary": "Every moment of each take, the camera following whoever speaks.",
+          "answers": {},
+          "by": "built-in"
+        }
+      ],
+      "preset": "stand-up",
+      "agent": "Claude Code is not signed in. Sign in to it in Settings."
+    },
+    "/api/workflows/check-a-clip/form": {
+      "questions": [
+        {
+          "id": "cut",
+          "step": "words",
+          "label": "cut",
+          "help": "Or a cut (a range of its source) to read the words of.",
+          "kind": "cut",
+          "required": false
+        }
+      ],
+      "presets": [],
+      "preset": null,
+      "agent": null
+    },
+    "/api/workflows/prep-a-recording/form": {
+      "questions": [
+        {
+          "id": "recording",
+          "step": "prep",
+          "label": "recording",
+          "help": "A library recording, `<folder>/<file>`.",
+          "kind": "recording",
+          "required": true
+        }
+      ],
+      "presets": [
+        {
+          "id": "just-the-words",
+          "name": "Just the words",
+          "summary": "What every recording gets: what it is, its sound, its waveform and its words.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "who-talks",
+          "name": "Who talks",
+          "summary": "The words, who speaks when and who stands where, so a camera can follow whoever talks.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "standup-set",
+          "name": "Stand-up set",
+          "summary": "The words and where the laughs are, split into bits.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "improv-scenes",
+          "name": "Improv scenes",
+          "summary": "The words, the laughs and who talks, split into scenes.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "advice-panel",
+          "name": "Advice panel",
+          "summary": "The words, the laughs and who talks, split into the questions and their answers.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "podcast-topics",
+          "name": "Podcast topics",
+          "summary": "The words, split into the topics talked about.",
+          "answers": {},
+          "by": "built-in"
+        }
+      ],
+      "preset": "just-the-words",
+      "agent": null
+    },
+    "/api/workflows/prep-a-recording/form?preset=standup-set": {
+      "questions": [
+        {
+          "id": "recording",
+          "step": "prep",
+          "label": "recording",
+          "help": "A library recording, `<folder>/<file>`.",
+          "kind": "recording",
+          "required": true
+        }
+      ],
+      "presets": [
+        {
+          "id": "just-the-words",
+          "name": "Just the words",
+          "summary": "What every recording gets: what it is, its sound, its waveform and its words.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "who-talks",
+          "name": "Who talks",
+          "summary": "The words, who speaks when and who stands where, so a camera can follow whoever talks.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "standup-set",
+          "name": "Stand-up set",
+          "summary": "The words and where the laughs are, split into bits.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "improv-scenes",
+          "name": "Improv scenes",
+          "summary": "The words, the laughs and who talks, split into scenes.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "advice-panel",
+          "name": "Advice panel",
+          "summary": "The words, the laughs and who talks, split into the questions and their answers.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "podcast-topics",
+          "name": "Podcast topics",
+          "summary": "The words, split into the topics talked about.",
+          "answers": {},
+          "by": "built-in"
+        }
+      ],
+      "preset": "standup-set",
+      "agent": "Claude Code is not signed in. Sign in to it in Settings."
+    },
+    "/api/workflows/prep-a-recording/form?preset=just-the-words": {
+      "questions": [
+        {
+          "id": "recording",
+          "step": "prep",
+          "label": "recording",
+          "help": "A library recording, `<folder>/<file>`.",
+          "kind": "recording",
+          "required": true
+        }
+      ],
+      "presets": [
+        {
+          "id": "just-the-words",
+          "name": "Just the words",
+          "summary": "What every recording gets: what it is, its sound, its waveform and its words.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "who-talks",
+          "name": "Who talks",
+          "summary": "The words, who speaks when and who stands where, so a camera can follow whoever talks.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "standup-set",
+          "name": "Stand-up set",
+          "summary": "The words and where the laughs are, split into bits.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "improv-scenes",
+          "name": "Improv scenes",
+          "summary": "The words, the laughs and who talks, split into scenes.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "advice-panel",
+          "name": "Advice panel",
+          "summary": "The words, the laughs and who talks, split into the questions and their answers.",
+          "answers": {},
+          "by": "built-in"
+        },
+        {
+          "id": "podcast-topics",
+          "name": "Podcast topics",
+          "summary": "The words, split into the topics talked about.",
+          "answers": {},
+          "by": "built-in"
+        }
+      ],
+      "preset": "just-the-words",
+      "agent": null
+    }
+  }
+}

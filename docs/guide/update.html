@@ -1,0 +1,24 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Update · HomeStudio guide</title>
+<style>body{font:16px/1.55 system-ui,sans-serif;max-width:700px;margin:40px auto;padding:0 16px;color:#222}h1{font-size:1.6em}h2{margin-top:1.8em}pre,code{background:#f0f0f0;border-radius:4px}pre{padding:10px 12px;overflow:auto}code{padding:1px 4px}pre code{padding:0}nav{font-size:.9em;margin-bottom:1.5em}li{margin:6px 0}</style>
+<nav><a href="index.html">Guide</a> · <a href="install.html">Install</a> · <a href="first-run.html">First run</a> · <a href="troubleshooting.html">Troubleshooting</a> · <a href="send-a-log.html">Send a log</a> · <a href="update.html">Update</a></nav>
+<h1>Update HomeStudio</h1>
+<p>The version you run is in <b>Settings → Version</b>, and on the first line of <b>Copy diagnostics</b>. There is one version for the whole program.</p>
+<h2>Move to a newer version</h2>
+<ol>
+<li>Close HomeStudio.</li>
+<li><b>Downloaded app (zip):</b> unpack the newer HomeStudio zip and open it. You can delete the old program folder whenever you like. Your settings (<code>homestudio.config.json</code>) and any keys (<code>.env</code>) live in your user config folder — <code>~/Library/Application Support/HomeStudio</code> on Mac, <code>%APPDATA%\HomeStudio</code> on Windows — so the new program folder finds them automatically and skips Setup.</li>
+<li><b>Running from source:</b> in the HomeStudio folder run <code>git pull</code> then <code>pnpm install</code>. Your <code>homestudio.config.json</code> and <code>.env</code> are not tracked by git, so they stay where they are.</li>
+<li>Open HomeStudio and check the version in Settings.</li>
+</ol>
+<p>Your projects, edits, renders and logs live in the <b>store</b> folder (<code>Documents/HomeStudio Comedian</code> by default for a downloaded copy, or where <code>"store"</code> in the config points), outside the program folder, so replacing the program folder does not touch them. The newer version upgrades the store by itself when it opens it; before it changes any file it copies that file to <code>.upgrade-backups</code> inside the store.</p>
+<h2>Going back</h2>
+<p>A store opened by a newer version is refused by an older one, with a message and no change made. Keep the old program folder until the new one works; to go back, restore from <code>.upgrade-backups</code> in the store.</p>
+<h2>Being told about a new version</h2>
+<p>Setup asks once (ticked by default) whether to show a notice when a newer version is available, and you can change it any time in Settings → Version. It checks GitHub's public releases page and sends nothing about you. The notice only links to the release — nothing is downloaded or installed automatically.</p>
+<h2>Changelog</h2>
+<p>The same list is in <code>CHANGELOG.md</code> in the program folder.</p>
+<h3>0.1.0</h3>
+<ul>
+<li>First numbered version. Settings shows the version and the store version; Copy diagnostics starts with them.</li>
+<li>The store carries its own version and upgrades itself when a newer app opens it.</li>
+</ul>

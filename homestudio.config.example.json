@@ -1,0 +1,36 @@
+{
+  "port": 4710,
+  "store": "~/HomeStudio",
+  "configuration": "everything",
+  "producers": [
+    {
+      "id": "my-game",
+      "name": "My game",
+      "path": "/absolute/path/to/the/producer/project",
+      "adapter": "unity",
+      "shotsDir": "video/shots",
+      "module": "video/homestudio/index.ts"
+    },
+    {
+      "id": "web-app",
+      "name": "A web app",
+      "path": "/absolute/path/to/the/web/project",
+      "adapter": "browser",
+      "url": "http://localhost:4200",
+      "provider": "homestudio/provider.ts",
+      "films": "homestudio/films/*.film.json"
+    },
+    {
+      "id": "scenes",
+      "name": "Scenes",
+      "adapter": "command",
+      "command": ["node", "producer.mjs"]
+    }
+  ],
+  "agent": {
+    "env": {
+      "CLAUDE_CONFIG_DIR": "~/.claude"
+    },
+    "model": "sonnet"
+  }
+}

@@ -1,0 +1,337 @@
+{
+ "version": 1,
+ "video": "steps",
+ "about": "Picks a step, notes it, and plays it.",
+ "app": "fixture",
+ "data": {
+  "seed": 3
+ },
+ "viewport": {
+  "width": 1280,
+  "height": 720
+ },
+ "recordedAt": "2026-10-07T10:00:00.000Z",
+ "recordedBy": "owner@example.com",
+ "events": [
+  {
+   "type": "down",
+   "t": 1000,
+   "x": 1050,
+   "y": 170,
+   "button": "left",
+   "mods": {
+    "ctrl": false,
+    "meta": false,
+    "alt": false,
+    "shift": false
+   },
+   "target": {
+    "kind": "step",
+    "args": {
+     "n": 2
+    },
+    "box": [
+     900,
+     150,
+     300,
+     40
+    ],
+    "at": [
+     0.5,
+     0.5
+    ]
+   }
+  },
+  {
+   "type": "up",
+   "t": 1010,
+   "x": 1050,
+   "y": 170
+  },
+  {
+   "type": "clip",
+   "t": 2000,
+   "name": "pick-and-play"
+  },
+  {
+   "type": "down",
+   "t": 2900,
+   "x": 180,
+   "y": 105,
+   "button": "left",
+   "mods": {
+    "ctrl": false,
+    "meta": false,
+    "alt": false,
+    "shift": false
+   },
+   "target": {
+    "kind": "field",
+    "args": {
+     "name": "note"
+    },
+    "box": [
+     80,
+     90,
+     200,
+     30
+    ],
+    "at": [
+     0.5,
+     0.5
+    ]
+   }
+  },
+  {
+   "type": "up",
+   "t": 2950,
+   "x": 180,
+   "y": 105
+  },
+  {
+   "type": "key",
+   "t": 3310,
+   "key": "h",
+   "mods": {
+    "ctrl": false,
+    "meta": false,
+    "alt": false,
+    "shift": false
+   },
+   "editable": true
+  },
+  {
+   "type": "key",
+   "t": 3400,
+   "key": "i",
+   "mods": {
+    "ctrl": false,
+    "meta": false,
+    "alt": false,
+    "shift": false
+   },
+   "editable": true
+  },
+  {
+   "type": "key",
+   "t": 3700,
+   "key": "Enter",
+   "mods": {
+    "ctrl": false,
+    "meta": false,
+    "alt": false,
+    "shift": false
+   },
+   "editable": true
+  },
+  {
+   "type": "down",
+   "t": 4600,
+   "x": 1050,
+   "y": 220,
+   "button": "left",
+   "mods": {
+    "ctrl": false,
+    "meta": false,
+    "alt": false,
+    "shift": false
+   },
+   "target": {
+    "kind": "step",
+    "args": {
+     "n": 3
+    },
+    "box": [
+     900,
+     200,
+     300,
+     40
+    ],
+    "at": [
+     0.5,
+     0.5
+    ]
+   }
+  },
+  {
+   "type": "up",
+   "t": 4610,
+   "x": 1050,
+   "y": 220
+  },
+  {
+   "type": "down",
+   "t": 5600,
+   "x": 900,
+   "y": 500,
+   "button": "left",
+   "mods": {
+    "ctrl": false,
+    "meta": false,
+    "alt": false,
+    "shift": false
+   },
+   "target": {
+    "kind": "point",
+    "args": {
+     "x": 0.703,
+     "y": 0.694
+    },
+    "box": [
+     0,
+     0,
+     1280,
+     720
+    ],
+    "at": [
+     0.5,
+     0.5
+    ]
+   }
+  },
+  {
+   "type": "move",
+   "t": 5700,
+   "x": 950,
+   "y": 505
+  },
+  {
+   "type": "move",
+   "t": 5800,
+   "x": 1000,
+   "y": 520
+  },
+  {
+   "type": "move",
+   "t": 5900,
+   "x": 1100,
+   "y": 560
+  },
+  {
+   "type": "up",
+   "t": 6000,
+   "x": 1100,
+   "y": 560
+  },
+  {
+   "type": "down",
+   "t": 6900,
+   "x": 630,
+   "y": 640,
+   "button": "left",
+   "mods": {
+    "ctrl": false,
+    "meta": false,
+    "alt": false,
+    "shift": false
+   },
+   "target": {
+    "kind": "play",
+    "args": {},
+    "box": [
+     616,
+     626,
+     28,
+     28
+    ],
+    "at": [
+     0.5,
+     0.5
+    ]
+   }
+  },
+  {
+   "type": "up",
+   "t": 6910,
+   "x": 630,
+   "y": 640
+  },
+  {
+   "type": "moment",
+   "t": 7500,
+   "name": "playing"
+  },
+  {
+   "type": "stop",
+   "t": 8000,
+   "title": "Pick and play"
+  },
+  {
+   "type": "down",
+   "t": 8500,
+   "x": 1050,
+   "y": 120,
+   "button": "left",
+   "mods": {
+    "ctrl": false,
+    "meta": false,
+    "alt": false,
+    "shift": false
+   },
+   "target": {
+    "kind": "step",
+    "args": {
+     "n": 1
+    },
+    "box": [
+     900,
+     100,
+     300,
+     40
+    ],
+    "at": [
+     0.5,
+     0.5
+    ]
+   }
+  },
+  {
+   "type": "up",
+   "t": 8510,
+   "x": 1050,
+   "y": 120
+  },
+  {
+   "type": "clip",
+   "t": 9000,
+   "name": "again"
+  },
+  {
+   "type": "down",
+   "t": 9800,
+   "x": 630,
+   "y": 640,
+   "button": "left",
+   "mods": {
+    "ctrl": false,
+    "meta": false,
+    "alt": false,
+    "shift": false
+   },
+   "target": {
+    "kind": "play",
+    "args": {},
+    "box": [
+     616,
+     626,
+     28,
+     28
+    ],
+    "at": [
+     0.5,
+     0.5
+    ]
+   }
+  },
+  {
+   "type": "up",
+   "t": 9810,
+   "x": 630,
+   "y": 640
+  },
+  {
+   "type": "stop",
+   "t": 10500
+  }
+ ]
+}

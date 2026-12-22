@@ -1,0 +1,28 @@
+{
+  "id": "clean-sound.dpdfnet",
+  "version": "1.1.0",
+  "name": "Clean sound by DPDFNet",
+  "about": "A recording's sound cleaned for the clips, made once and kept beside it: the voice split out by DPDFNet (48 kHz, through sherpa-onnx, its model fetched once into the store's models folder) and made clearer, and the room (the recording less the voice, in its own stereo, no low end) riding the laugh curve: quiet under the talk, up with each laugh, eased in and out like a hand on a fader. The voice keeps the room under it as it speaks. Stereo, at the recording's own loudness: a render brings it to −14 LUFS. Clean sound points a cut's render at it.",
+  "capability": "clean-sound",
+  "priority": 50,
+  "takes": [
+    { "name": "recording", "kind": "recording", "media": ["video", "audio"], "sound": true },
+    { "name": "events", "kind": "curve" }
+  ],
+  "makes": [{ "name": "clean-sound", "kind": "artifact", "format": "clean-sound", "ext": "m4a" }],
+  "params": {
+    "type": "object",
+    "properties": {
+      "laughs": { "anyOf": [{ "type": "number", "minimum": -30, "maximum": 24 }, { "const": "off" }], "default": 10, "description": "The room's level at a full laugh, in dB (it rises with the laugh's strength from `room`); off holds the room at `room` all through." },
+      "room": { "type": "number", "minimum": -60, "maximum": 0, "default": -12, "description": "The room's level with no laugh, in dB." },
+      "piece": { "type": "number", "minimum": 30, "default": 180, "description": "Seconds of sound DPDFNet hears at once: the whole of a 40-minute show takes about 4 GB." },
+      "threads": { "type": "integer", "minimum": 1, "default": 1, "description": "CPU threads for the model: more don't make it faster (measured 1, 4 and 8 on an M4 Pro)." },
+      "sherpaDir": { "type": "string", "default": "", "description": "Where sherpa-onnx-node is; empty uses the one installed for the prep modules." },
+      "model": { "type": "string", "format": "path", "default": "", "description": "A DPDFNet 48 kHz .onnx to use instead of the one in the store's models folder." }
+    },
+    "additionalProperties": false
+  },
+  "requires": { "binaries": ["node"] },
+  "run": { "command": ["node", "run.mjs"] },
+  "timeout": { "base": 300, "perMinute": 30 }
+}

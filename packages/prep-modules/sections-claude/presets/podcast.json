@@ -1,0 +1,39 @@
+{
+  "id": "podcast",
+  "name": "Podcast topics",
+  "about": "A talk or a podcast split into the topics it goes through: the words, and one Claude pass that names each topic. It is the same module as the stand-up set's bits, asked something else: nothing in it knows what a bit is. A topic's score is read from the topics-scored query: how densely it is talked through (words per minute, long pauses against it).",
+  "steps": [
+    { "id": "probe", "capability": "probe" },
+    { "id": "audio", "capability": "audio" },
+    { "id": "peaks", "capability": "peaks" },
+    { "id": "words", "capability": "words" },
+    {
+      "id": "topics",
+      "capability": "sections",
+      "outputs": { "sections": "topics" },
+      "params": {
+        "label": "topic",
+        "prompt": "one subject the speakers spend a stretch on: it starts where the conversation turns to it and ends where it moves to the next. A tangent that comes back to the subject stays inside it; an ad read, an intro or a sign-off is a topic of its own. The title says what was discussed, as someone scanning a list would want it.",
+        "kinds": ["topic", "intro", "ad", "outro"],
+        "minSeconds": 60
+      }
+    }
+  ],
+  "queries": [
+    {
+      "id": "topics-scored",
+      "handle": "topics-scored",
+      "label": "Topics, scored",
+      "returns": "spans",
+      "query": {
+        "op": "score",
+        "of": { "op": "spans", "track": "topics" },
+        "measures": {
+          "wordsPerMinute": { "count": { "op": "words", "track": "transcript" }, "perMinute": true },
+          "pauses": { "share": { "op": "silences", "track": "transcript", "min": 1 } }
+        },
+        "rank": { "wordsPerMinute": 1, "pauses": -0.5 }
+      }
+    }
+  ]
+}

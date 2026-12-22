@@ -1,0 +1,63 @@
+import type { Shows } from "./shows";
+import { stretchOf, type Workflow, type WorkflowRun, type WorkflowRunListing } from "@homestudio/contract/api";
+import { formatDateTime } from "@/lib/format";
+import { runCutsHref, workflowsHref } from "@/lib/route";
+
+/** A run in a line for a list: when it started, then what it is doing or waits on (`2026-10-31 22:55 · 15 waiting on you`). */
+export function runWords(run: Pick<WorkflowRunListing, "startedAt" | "state" | "parked">): string {
+  return `${formatDateTime(run.startedAt)} · ${run.parked > 0 ? `${run.parked} waiting on you` : run.state}`;
+}
+
+/** The run (and its item) that has a Review waiting on the composition, for the studio's bar: the first one listed, which is the newest of those waiting. */
+export function waitingOn(runs: readonly WorkflowRunListing[], composition: string): { run: WorkflowRunListing; item: string } | null {
+  for (const run of runs) {
+    // A cut's Review waits on its source too (349), one per cut: it is answered on the source's Cuts lane, not by one Continue here.
+    const found = run.waiting.find((w) => w.composition === composition && !w.cut);
+    if (found) return { run, item: found.item };
+  }
+  return null;
+}
+
+/** Whether a run makes cuts: one of its steps (a held workflow's too, flattened into the run) says it makes cuts, which writes a cut's source. */
+export const makesCuts = (run: Pick<WorkflowRun, "nodes">, shows: Shows): boolean => run.nodes.some((n) => shows(n) === "cuts");
+
+/** Where Run lands (gig-stress-test 340): a run that makes cuts on its Cuts board, any other on its steps in the workflow's page; a try (581) on its steps too, its cuts being on no board. */
+export const landingHref = (workflow: string, run: Pick<WorkflowRun, "id" | "nodes"> & Partial<Pick<WorkflowRun, "input">>, shows: Shows): string => (makesCuts(run, shows) && !stretchOf(run.input) ? runCutsHref(run.id) : workflowsHref(workflow, run.id));
+
+/** A run's state in plain words: one waiting on a Review says so. */
+export function runState(run: Pick<WorkflowRunListing, "state" | "parked">): string {
+  return run.state === "parked" || run.parked > 0 ? "waiting on you" : run.state;
+}
+
+/** How far a run is: the items finished (done or cached) of all it has, skipped ones left out. */
+export function runProgress(counts: WorkflowRunListing["counts"]): { done: number; total: number } {
+  const n = (s: keyof typeof counts) => counts[s] ?? 0;
+  const done = n("done") + n("cached");
+  return { done, total: done + n("planned") + n("queued") + n("running") + n("parked") + n("failed") };
+}
+
+/** Runs newest first (the engine lists those waiting on the owner first; the Runs page keeps time order and marks them). */
+export const newestFirst = (runs: readonly WorkflowRunListing[]): WorkflowRunListing[] => [...runs].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+
+/** A run's workflow by name, and the preset it ran as (495): "Find moments · Stand-up". Its id where the workflow isn't listed. */
+export function runName(workflows: readonly Pick<Workflow, "id" | "name" | "presets">[] | undefined, run: Pick<WorkflowRunListing, "workflow" | "preset">): string {
+  const w = workflows?.find((x) => x.id === run.workflow);
+  const preset = run.preset ? (w?.presets?.find((p) => p.id === run.preset)?.name ?? run.preset) : null;
+  return `${w?.name ?? run.workflow}${preset ? ` · ${preset}` : ""}`;
+}
+
+/** One sentence for a run row: what waits on the owner, how far along it is, or how it ended. */
+export function runSentence(run: Pick<WorkflowRunListing, "state" | "parked" | "waiting" | "counts">, workflowName?: string): string {
+  if (run.parked > 0 || run.state === "parked") {
+    const n = run.waiting.filter((w) => w.cut).length || run.parked || 1;
+    return n === 1 ? "1 cut waits for your review" : `${n} cuts wait for your review`;
+  }
+  if (run.state === "failed") {
+    const n = run.counts.failed ?? 0;
+    return `Failed: ${n} ${n === 1 ? "item" : "items"}`;
+  }
+  if (run.state === "done") return "Done";
+  if (run.state === "cancelled") return "Cancelled";
+  const { done, total } = runProgress(run.counts);
+  return `${workflowName || "Finding clips"}: ${done} of ${total} done`;
+}

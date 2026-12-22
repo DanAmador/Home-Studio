@@ -1,0 +1,14 @@
+{
+  "id": "publish-approved-cuts",
+  "name": "Publish approved cuts",
+  "summary": "Send an approved cut to YouTube as a private video.",
+  "tag": "publish",
+  "about": "An approved cut, or a composition, in; a private video on the owner's YouTube channel out. A cut the owner approved already (in Finish shorts, or on the Cuts lane) goes straight on: its 9:16 render from Finish is reused where one was made, and delivery quality is rendered only when none was. A composition, or a cut nobody approved, waits on the owner's Review, the one yes before anything leaves the machine. Continue renders it in 9:16 at delivery quality and sends that render to YouTube with the title, description and tags of its delivery (its own title and about where the delivery says none), private unless the publish step says otherwise; a publish time schedules it. A take already sent is refused, and a restart never sends it twice. YouTube must be connected first (Destinations).",
+  "inputs": { "composition": "composition", "cut": "cut" },
+  "nodes": [
+    { "id": "format", "node": "format", "params": { "format": "9x16" } },
+    { "id": "review", "node": "review", "from": { "composition": "format.composition", "cut": "format.cut" }, "params": { "already_approved": "pass" } },
+    { "id": "render", "node": "render", "from": { "approved": "review.approved" }, "params": { "format": "9x16", "quality": "delivery" } },
+    { "id": "publish", "node": "publish-youtube", "from": { "approved": "review.approved", "render": "render.render" }, "params": { "privacy": "private" } }
+  ]
+}

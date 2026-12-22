@@ -1,0 +1,687 @@
+import { existsSync } from "node:fs";
+import { writeAtomic } from "./atomic";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import type { AudioClip, AudioClipEdit, AudioFile, AudioPeaks, AudioTrack, AudioTrackEdit, CompositionAudio, CompositionDetail, NewAudioClip, Transcript } from "@homestudio/contract/api";
+import { analyseCarveBands, analyseCarveDuck, analyseCarveDynamics, carveBandsToChain, carveProfile, mixCarveSources } from "@hyperframes/core/audio-carve";
+import { defaultAudioFxParams, mintAudioFxNodeId, parseAudioFxChain, serializeAudioFxChain, type HfAudioFxChain, type HfAudioFxNode } from "@hyperframes/core/audio-fx";
+import { openComposition } from "@hyperframes/sdk";
+import { slug } from "../experiments";
+import { MediaError, sound } from "../media";
+import { CompositionError, type CompositionFolders, r3 } from "./record";
+import { readTranscript, stateOf } from "./transcript";
+
+/**
+ * A composition's sound on its timeline (HomeStudio#103), HyperFrames' own all through: HomeStudio
+ * has no audio engine, it writes the elements HyperFrames mixes in preview and render.
+ *
+ * - A **clip** is an `<audio>` in the root (`index.html`), so every format plays it: `data-start`,
+ *   `data-duration` and `data-media-start` in seconds of the composition, `data-volume` its gain, and
+ *   `data-fade-in`/`data-fade-out` its fades.
+ * - A **track** A1…An is an `<hf-audio-group id="track-a<n>">` bus its clips name in
+ *   `data-audio-group`: the track's fader (`data-volume`), and its mute as `data-hidden`, which drops
+ *   the bus from the mix. HomeStudio keeps the owner's own mute and solo beside it (`data-hs-muted`,
+ *   `data-hs-solo`) and writes `data-hidden` from them, so a solo never loses a mute.
+ * - A **voice** track (`data-hs-voice`) is what music ducks under; a **duck** track (`data-hs-duck`)
+ *   has each of its clips carved by HyperFrames' voiceover carve against the voice tracks' buses, the
+ *   same analysis its `carve.mjs` and Studio run (`@hyperframes/core/audio-carve`), written again after
+ *   every change to the sound.
+ * - A **file** dropped in is copied into `audio/` (kept out of the store's history, as footage is),
+ *   with its waveform's peaks beside it (`<file>.peaks.json`), read once.
+ */
+
+export const AUDIO_DIR = "audio";
+const KINDS: Record<string, string> = { ".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".ogg": "audio/ogg" };
+export const AUDIO_TYPES = KINDS;
+const PEAKS_PER_SECOND = 100;
+const CARVE_RATE = 48000;
+const STRENGTH = 0.8;
+const MAX_GAIN = 3.98;
+
+const trackId = (n: number) => `track-a${n}`;
+const trackOf = (id: string | undefined) => {
+  const m = /^track-a(\d+)$/.exec(id ?? "");
+  return m ? Number(m[1]) : null;
+};
+const num = (v: string | undefined, d: number) => (v !== undefined && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : d);
+const has = (a: Readonly<Record<string, string>>, k: string) => a[k] !== undefined;
+
+type Element = { tag: string; attributes: Readonly<Record<string, string>> };
+
+/** The sound a root says: its tracks (buses) and clips, with the files in its folder. */
+export function audioOf(elements: readonly Element[], files: AudioFile[]): CompositionAudio {
+  const tracks = new Map<number, AudioTrack>();
+  for (const e of elements) {
+    const n = e.tag === "hf-audio-group" ? trackOf(e.attributes.id) : null;
+    if (n === null) continue;
+    const a = e.attributes;
+    tracks.set(n, { n, id: trackId(n), label: a["data-label"] || `A${n}`, volume: num(a["data-volume"], 1), muted: has(a, "data-hs-muted"), solo: has(a, "data-hs-solo"), hidden: has(a, "data-hidden"), voice: has(a, "data-hs-voice"), duck: has(a, "data-hs-duck") });
+  }
+  const clips: AudioClip[] = [];
+  for (const e of elements) {
+    const a = e.attributes;
+    if (e.tag !== "audio" || !a.id || a["data-start"] === undefined) continue;
+    const n = trackOf(a["data-audio-group"]) ?? Math.max(1, num(a["data-track-index"], 10) - 9);
+    if (!tracks.has(n)) tracks.set(n, { n, id: trackId(n), label: `A${n}`, volume: 1, muted: false, solo: false, hidden: false, voice: false, duck: false });
+    const src = a.src ?? "";
+    clips.push({
+      id: a.id,
+      track: n,
+      file: src.startsWith(`${AUDIO_DIR}/`) ? src.slice(AUDIO_DIR.length + 1) : src,
+      src,
+      start: num(a["data-start"], 0),
+      duration: num(a["data-duration"], 0),
+      mediaStart: num(a["data-media-start"], 0),
+      volume: num(a["data-volume"], 1),
+      fadeIn: num(a["data-fade-in"], 0),
+      fadeOut: num(a["data-fade-out"], 0),
+      ducked: has(a, "data-fx-carve"),
+      wordsOf: a["data-hs-words-of"] || a.id,
+      recording: a["data-hs-recording"] || null,
+      ...(num(a["data-hs-file-from"], 0) > 0 ? { fileFrom: num(a["data-hs-file-from"], 0) } : {}),
+    });
+  }
+  return { tracks: [...tracks.values()].sort((p, q) => p.n - q.n), clips: clips.sort((p, q) => p.track - q.track || p.start - q.start), files };
+}
+
+/** The sound files in a composition's `audio/`, each with its length once its peaks are read. */
+export async function filesOf(io: CompositionFolders, name: string): Promise<AudioFile[]> {
+  const dir = io.store.path(io.rel(name, AUDIO_DIR));
+  const names = await readdir(dir).catch(() => [] as string[]);
+  const out: AudioFile[] = [];
+  for (const file of names.filter((f) => KINDS[path.extname(f).toLowerCase()]).sort()) {
+    const peaks = await readFile(path.join(dir, `${file}.peaks.json`), "utf8").then((t) => JSON.parse(t) as AudioPeaks, () => null);
+    out.push({ file, src: `${AUDIO_DIR}/${file}`, seconds: peaks?.seconds ?? null, transcript: stateOf(io, name, file, path.join(dir, file)) });
+  }
+  return out;
+}
+
+/** The media module's `sound` (media/index.ts), its failures said as a 400 the studio shows. */
+export async function decode(ffmpeg: string, file: string, rate: number, from = 0, length?: number, timeoutMs?: number): Promise<Float32Array> {
+  try {
+    return await sound(ffmpeg, file, rate, from, length, timeoutMs);
+  } catch (error) {
+    if (error instanceof MediaError) throw new CompositionError(400, error.message);
+    throw error;
+  }
+}
+
+/** A file's waveform: its loudest sample in each hundredth of a second, read once and kept beside it. */
+export async function peaksOf(io: CompositionFolders, name: string, file: string): Promise<AudioPeaks> {
+  await io.record(name);
+  const at = fileIn(io, name, file);
+  if (!existsSync(at)) throw new CompositionError(404, `"${name}" has no sound file "${file}".`);
+  const cache = `${at}.peaks.json`;
+  const kept = await readFile(cache, "utf8").then((t) => JSON.parse(t) as AudioPeaks, () => null);
+  if (kept) return kept;
+  const rate = 8000;
+  const made = peaksFrom(file, await decode(io.ffmpeg, at, rate), rate, PEAKS_PER_SECOND);
+  await writeAtomic(cache, JSON.stringify(made));
+  return made;
+}
+
+/** A waveform from decoded samples at `rate`: the loudest sample in each `1 / perSecond` of a second. */
+export function peaksFrom(file: string, samples: Float32Array, rate: number, perSecond: number): AudioPeaks {
+  const per = rate / perSecond;
+  const peaks: number[] = [];
+  for (let i = 0; i < samples.length; i += per) {
+    let max = 0;
+    for (let j = i; j < Math.min(samples.length, i + per); j++) max = Math.max(max, Math.abs(samples[j]!));
+    peaks.push(Math.round(Math.min(1, max) * 1000) / 1000);
+  }
+  return { file, seconds: r3(samples.length / rate), perSecond, peaks };
+}
+
+/** A file's path in the composition's `audio/`, refusing a name that isn't one of its files. */
+export function fileIn(io: CompositionFolders, name: string, file: string): string {
+  if (file !== path.basename(file) || file.startsWith(".") || !KINDS[path.extname(file).toLowerCase()]) throw new CompositionError(400, `"${file}" isn't a sound file's name: an .mp3, .wav, .m4a or .ogg in the composition's audio folder.`);
+  return io.store.path(io.rel(name, `${AUDIO_DIR}/${file}`));
+}
+
+/**
+ * A sound file dropped in, copied into the composition's `audio/` under a name of its own (the same
+ * bytes again reuse their file), its peaks read; with `place`, put on a track at a moment as well.
+ */
+export function addFile(io: CompositionFolders, name: string, given: string, bytes: Buffer, place?: { track: number; start: number }): Promise<CompositionDetail> {
+  return io.one(name, async () => {
+    const { dir, file } = await keepFile(io, name, given, bytes);
+    const peaks = await peaksOf(io, name, file).catch(async (error: unknown) => {
+      // Not sound after all: it goes again.
+      await rm(path.join(dir, file), { force: true });
+      throw error;
+    });
+    if (!place) return io.read(name);
+    return edit(io, name, `${file} on A${place.track} at ${r3(place.start)} s`, (root) => {
+      placeClip(root, { file, track: place.track, start: place.start }, peaks.seconds);
+    });
+  });
+}
+
+/** A sound file's bytes kept in the composition's `audio/` under a name of their own (the same bytes again reuse their file). */
+async function keepFile(io: CompositionFolders, name: string, given: string, bytes: Buffer): Promise<{ dir: string; file: string }> {
+  await io.extendable(name);
+  const ext = path.extname(given).toLowerCase();
+  if (given !== path.basename(given) || given.includes("..") || !KINDS[ext]) throw new CompositionError(400, `"${given}" can't be added: drop an .mp3, .wav, .m4a or .ogg.`);
+  if (bytes.length === 0) throw new CompositionError(400, `"${given}" is empty.`);
+  await io.store.ignore(`compositions/*/${AUDIO_DIR}/`);
+  const dir = io.store.path(io.rel(name, AUDIO_DIR));
+  await mkdir(dir, { recursive: true });
+  const stem = slug(path.basename(given, path.extname(given)));
+  let file = `${stem}${ext}`;
+  for (let n = 2; ; n++) {
+    const at = path.join(dir, file);
+    if (!existsSync(at)) {
+      await writeAtomic(at, bytes);
+      break;
+    }
+    if ((await readFile(at)).equals(bytes)) break;
+    file = `${stem}-${n}${ext}`;
+  }
+  return { dir, file };
+}
+
+/**
+ * A recording's voice put on a voice track at `start` (HomeStudio#112), inside the composition's queue so
+ * it is one change with whatever the caller wrote before it: the voice kept as a sound file (cut once from
+ * the recording, mono), its words beside it when the library has heard them already, and a clip of it on
+ * the first voice track, or on a new one made a voice. `what` is the change's name in the history.
+ *
+ * With `from`, the clip names the recording it is the voice of (`data-hs-recording`, which is what a word
+ * cut finds the scene by, prep-recipes#168) and plays only a slice of it: from `mediaStart` for `duration`
+ * seconds of the file, which are the recording's own seconds. `bytes` null puts a clip on the voice file
+ * `given` the composition keeps already (a set cut into many bits has one file, never one per bit).
+ */
+export async function placeVoice(
+  io: CompositionFolders,
+  name: string,
+  given: string,
+  bytes: Buffer | null,
+  start: number,
+  words: Transcript | null,
+  what: string,
+  from?: { recording: string; mediaStart?: number; duration?: number; fileFrom?: number },
+): Promise<{ detail: CompositionDetail; file: string }> {
+  let file = given;
+  if (bytes) file = (await keepFile(io, name, given, bytes)).file;
+  else if (!existsSync(fileIn(io, name, given))) throw new CompositionError(404, `"${name}" has no sound file "${given}" to put a voice on.`);
+  const at = fileIn(io, name, file);
+  if (words && !existsSync(`${at}.transcript.json`)) await writeAtomic(`${at}.transcript.json`, JSON.stringify({ ...words, file }, null, 1));
+  const peaks = await peaksOf(io, name, file);
+  const detail = await edit(io, name, what, (root) => {
+    const groups = root.doc.getElements().filter((e) => e.tag === "hf-audio-group" && trackOf(e.attributes.id) !== null);
+    const voice = groups.find((g) => has(g.attributes, "data-hs-voice"));
+    const n = voice ? trackOf(voice.attributes.id)! : Math.max(0, ...groups.map((g) => trackOf(g.attributes.id)!)) + 1;
+    ensureTrack(root, n);
+    if (!voice) {
+      const g = groupOf(root.doc, n)!;
+      root.doc.setAttribute(g.id, "data-hs-voice", "");
+      root.doc.setAttribute(g.id, "data-label", "Voice");
+    }
+    placeClip(root, { file, track: n, start, ...(from?.mediaStart !== undefined ? { mediaStart: from.mediaStart } : {}), ...(from?.duration !== undefined ? { duration: from.duration } : {}) }, peaks.seconds, from?.recording, true, from?.fileFrom);
+  });
+  return { detail, file };
+}
+
+/**
+ * The voice file the composition keeps of a recording that covers `need` (seconds of the recording), when a clip names the recording it is the voice of:
+ * so another slice of it reuses the file. `base` is the recording's second the file's own 0 is (`data-hs-file-from`; 0 for a whole voice).
+ */
+export async function voiceFileOf(io: CompositionFolders, name: string, recording: string, need: { from: number; to: number }): Promise<{ file: string; base: number } | null> {
+  for (const e of (await io.openIndex(name)).getElements()) {
+    const src = e.attributes.src ?? "";
+    if (e.tag !== "audio" || e.attributes["data-hs-recording"] !== recording || !src.startsWith(`${AUDIO_DIR}/`)) continue;
+    const file = src.slice(AUDIO_DIR.length + 1);
+    const base = num(e.attributes["data-hs-file-from"], 0);
+    if (need.from >= base - 0.001 && need.to <= base + (await peaksOf(io, name, file)).seconds + 0.05) return { file, base };
+  }
+  return null;
+}
+
+type Doc = Awaited<ReturnType<typeof openComposition>>;
+interface Root {
+  doc: Doc;
+  rootId: string | null;
+}
+
+/** The root opened, changed by `change`, mixed again (mutes, solos, carves), written and committed: one change. */
+async function edit(io: CompositionFolders, name: string, what: string, change: (root: Root) => void | Promise<void>): Promise<CompositionDetail> {
+  await editIn(io, name, change);
+  return io.editRead(name, `Composition: ${name}, ${what}`);
+}
+
+/** `edit`'s change made and written, left for the change it is part of to commit. */
+async function editIn(io: CompositionFolders, name: string, change: (root: Root) => void | Promise<void>): Promise<void> {
+  // A brought-in composition takes sound in its store copy too (HomeStudio#106).
+  await io.extendable(name);
+  const rel = io.rel(name, "index.html");
+  const doc = await openComposition((await io.store.readText(rel)) ?? "");
+  const root: Root = { doc, rootId: doc.getRootElements()[0]?.id ?? null };
+  await change(root);
+  await mix(io, name, root);
+  await io.store.writeText(rel, doc.serialize());
+}
+
+const groupOf = (doc: Doc, n: number) => doc.getElements().find((e) => e.tag === "hf-audio-group" && e.attributes.id === trackId(n));
+const clipOf = (doc: Doc, id: string) => doc.getElements().find((e) => e.tag === "audio" && e.attributes.id === id);
+
+/** Track `n`'s bus, made if it's new. */
+function ensureTrack(root: Root, n: number): void {
+  if (!Number.isInteger(n) || n < 1 || n > 99) throw new CompositionError(400, "A track is A1 to A99.");
+  if (!groupOf(root.doc, n)) root.doc.addElement(root.rootId, 999, `<hf-audio-group id="${trackId(n)}" data-label="A${n}"></hf-audio-group>`);
+}
+
+/**
+ * The clip on track `n` that one playing from `start` for `duration` seconds would overlap, `self` aside: HyperFrames'
+ * lint warns of two sounds overlapping on one track, so the owner's clips go down and move only where theirs is free.
+ * Butted is free.
+ */
+function inTheWay(doc: Doc, n: number, start: number, duration: number, self?: string) {
+  return doc.getElements().find((e) => {
+    if (e.tag !== "audio" || e.attributes.id === self || e.attributes["data-audio-group"] !== trackId(n)) return false;
+    const s = span(e.attributes);
+    return start < s.start + s.duration - 0.001 && s.start < start + duration - 0.001;
+  });
+}
+
+function mustBeFree(doc: Doc, n: number, start: number, duration: number, self?: string): void {
+  const other = inTheWay(doc, n, start, duration, self);
+  if (!other) return;
+  const s = span(other.attributes);
+  throw new CompositionError(409, `A${n} already plays ${other.attributes.id} from ${r3(s.start)} s to ${r3(s.start + s.duration)} s. Put this clip before or after it, or on another track.`);
+}
+
+/**
+ * A file put on a track as a clip under a free id; `recording` names the library recording it is the voice of. A clip
+ * that would overlap another on its track is refused unless `overlap` (a recording's voice, which follows its scene).
+ */
+function placeClip(root: Root, clip: NewAudioClip, seconds: number, recording?: string, overlap = false, fileFrom = 0): string {
+  ensureTrack(root, clip.track);
+  const taken = new Set(root.doc.getElements().map((e) => e.attributes.id).filter(Boolean));
+  const base = slug(clip.file.replace(/\.[^.]+$/, ""));
+  let id = base;
+  for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
+  const from = Math.max(0, Math.min(clip.mediaStart ?? 0, seconds - 0.01));
+  const duration = r3(Math.max(0.01, Math.min(clip.duration ?? seconds - from, seconds - from)));
+  if (!(clip.start >= 0)) throw new CompositionError(400, "A clip starts at 0 s or later.");
+  if (!overlap) mustBeFree(root.doc, clip.track, r3(clip.start), duration);
+  root.doc.addElement(
+    root.rootId,
+    999,
+    `<audio id="${id}" src="${AUDIO_DIR}/${clip.file}" data-start="${r3(clip.start)}" data-duration="${duration}"${from > 0 ? ` data-media-start="${r3(from)}"` : ""} data-track-index="${9 + clip.track}" data-audio-group="${trackId(clip.track)}"${recording ? ` data-hs-recording="${escapeAttr(recording)}"` : ""}${fileFrom > 0 ? ` data-hs-file-from="${r3(fileFrom)}"` : ""}></audio>`,
+  );
+  return id;
+}
+
+/** A file placed on a track (made if it's new) at a moment. */
+export function addClip(io: CompositionFolders, name: string, clip: NewAudioClip): Promise<CompositionDetail> {
+  return io.one(name, async () => {
+    const peaks = await peaksOf(io, name, clip.file);
+    return edit(io, name, `${clip.file} on A${clip.track} at ${r3(clip.start)} s`, (root) => void placeClip(root, clip, peaks.seconds));
+  });
+}
+
+/** A clip moved, trimmed at either end, faded, given a gain, or put on another track; never onto another clip of its track. */
+export function editClip(io: CompositionFolders, name: string, id: string, change: AudioClipEdit): Promise<CompositionDetail> {
+  return io.one(name, async () => {
+    const index = await io.openIndex(name);
+    const el = clipOf(index, id);
+    if (!el) throw new CompositionError(404, `"${name}" has no audio clip "${id}".`);
+    const src = el.attributes.src ?? "";
+    const seconds = src.startsWith(`${AUDIO_DIR}/`) ? (await peaksOf(io, name, src.slice(AUDIO_DIR.length + 1))).seconds : Infinity;
+    for (const [k, v] of Object.entries(change)) if (v !== undefined && (typeof v !== "number" || !Number.isFinite(v) || v < 0)) throw new CompositionError(400, `A clip's ${k} is a number, 0 or more.`);
+    if (change.volume !== undefined && change.volume > MAX_GAIN) throw new CompositionError(400, `A clip's gain is 0 to ${MAX_GAIN} (+12 dB).`);
+    return edit(io, name, `audio ${id}`, (root) => {
+      const now = clipOf(root.doc, id)!;
+      const a = now.attributes;
+      const set = (k: string, v: string | null) => root.doc.setAttribute(now.id, k, v);
+      const from = Math.min(change.mediaStart ?? num(a["data-media-start"], 0), Math.max(0, seconds - 0.01));
+      const duration = Math.max(0.01, Math.min(change.duration ?? num(a["data-duration"], seconds - from), seconds - from));
+      // Only a clip that moves or changes length can land on another; one already overlapping still takes a gain or a fade.
+      if (change.start !== undefined || change.duration !== undefined || change.mediaStart !== undefined || change.track !== undefined) {
+        mustBeFree(root.doc, change.track ?? trackOf(a["data-audio-group"]) ?? 0, r3(change.start ?? num(a["data-start"], 0)), r3(duration), a.id);
+      }
+      if (change.track !== undefined) {
+        ensureTrack(root, change.track);
+        set("data-audio-group", trackId(change.track));
+      }
+      // Timing is the SDK's own to set.
+      root.doc.setTiming(now.id, { ...(change.start !== undefined ? { start: r3(change.start) } : {}), ...(change.track !== undefined ? { trackIndex: 9 + change.track } : {}) });
+      set("data-media-start", from > 0 ? String(r3(from)) : null);
+      set("data-duration", String(r3(duration)));
+      if (change.volume !== undefined) set("data-volume", change.volume === 1 ? null : String(Math.round(change.volume * 1e6) / 1e6));
+      for (const [k, v] of [["data-fade-in", change.fadeIn], ["data-fade-out", change.fadeOut]] as const) if (v !== undefined) set(k, v > 0 ? String(r3(Math.min(v, duration))) : null);
+    });
+  });
+}
+
+/** A clip taken off the timeline; its file stays in the library. */
+export function removeClip(io: CompositionFolders, name: string, id: string): Promise<CompositionDetail> {
+  return io.one(name, async () => {
+    if (!clipOf(await io.openIndex(name), id)) throw new CompositionError(404, `"${name}" has no audio clip "${id}".`);
+    return edit(io, name, `audio ${id} removed`, (root) => root.doc.removeElement(clipOf(root.doc, id)!.id));
+  });
+}
+
+const escapeAttr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+
+/**
+ * Where a cut between two words falls (HomeStudio#104, #73), seconds of the file: the middle of the
+ * longest quiet between them (`a` the word before's end, `b` the word after's start), else halfway
+ * between them, else where they meet. Pure.
+ */
+export function quietMiddle(a: number, b: number, quiets: readonly { start: number; end: number }[]): number {
+  if (b - a < 0.001) return b;
+  let best: { start: number; end: number } | null = null;
+  for (const q of quiets) {
+    const start = Math.max(q.start, a);
+    const end = Math.min(q.end, b);
+    if (end - start > 0.005 && (!best || end - start > best.end - best.start)) best = { start, end };
+  }
+  return best ? (best.start + best.end) / 2 : (a + b) / 2;
+}
+
+/** A piece of a voice clip, which words cut into pieces of one file: where it plays, and from where in its file. */
+export interface VoicePiece {
+  id: string;
+  start: number;
+  duration: number;
+  from: number;
+  /** The recording's second its file's own 0 is, when the file is a slice of it (`data-hs-file-from`); 0 when it is the whole voice. */
+  base?: number;
+}
+
+/** A voice clip as a word cut reads it: its file, the one family of pieces its words are named by, and the recording it is the voice of, if it says so. */
+export interface VoiceOf {
+  file: string;
+  family: string;
+  recording: string | null;
+  /** The pieces of the family, in order of where they play. */
+  pieces: VoicePiece[];
+}
+
+export async function voiceOf(io: CompositionFolders, name: string, id: string): Promise<VoiceOf> {
+  const index = await io.openIndex(name);
+  const named = clipOf(index, id);
+  if (!named) throw new CompositionError(404, `"${name}" has no audio clip "${id}".`);
+  const src = named.attributes.src ?? "";
+  const family = named.attributes["data-hs-words-of"] || id;
+  const pieces = index
+    .getElements()
+    .filter((e) => e.tag === "audio" && e.attributes.src === src && (e.attributes["data-hs-words-of"] || e.attributes.id) === family)
+    .map((e) => ({ id: e.attributes.id!, ...span(e.attributes), base: num(e.attributes["data-hs-file-from"], 0) }))
+    .sort((p, q) => p.start - q.start);
+  return { file: src.startsWith(`${AUDIO_DIR}/`) ? src.slice(AUDIO_DIR.length + 1) : src, family, recording: named.attributes["data-hs-recording"] || null, pieces };
+}
+
+/** Pieces of a voice told they are the voice of a recording (`data-hs-recording`): a clip put on before the recording was written on it, adopted once a cut finds it in step with the recording's scene. */
+export async function tagVoice(io: CompositionFolders, name: string, ids: readonly string[], recording: string): Promise<void> {
+  await editIn(io, name, (root) => {
+    for (const id of ids) {
+      const el = clipOf(root.doc, id);
+      if (el) root.doc.setAttribute(el.id, "data-hs-recording", recording);
+    }
+  });
+}
+
+/**
+ * Words cut out of a voice clip's sound alone (HomeStudio#104, #106, #73), non-destructively: the piece of
+ * the clip that plays them is split around them, its file never rewritten, from the middle of the quiet
+ * before the first word to the middle of the quiet after the last, so what's left of the two pauses makes
+ * one (a cut at the piece's own edge takes it from there). The second piece is a new `<audio>` named for
+ * the clip its words are named by (`data-hs-words-of`), so anchors and caption overrides on its words
+ * hold. The two meet with a 10 ms fade either side (butted, not overlapped: HyperFrames' lint warns of
+ * two sounds overlapping on one track), and the voice clips after the cut move up by what was cut.
+ * Anchors on later words follow as the change settles; anchors on a cut word sit at the join.
+ *
+ * Made inside a change already queued (`io.one`) and left for it to commit (`word-cut.ts` is the change):
+ * `first` to `last` are places in the transcript's words. What was said, for the change's name.
+ */
+export async function voiceCutIn(io: CompositionFolders, name: string, id: string, first: number, last: number): Promise<string> {
+  const index = await io.openIndex(name);
+  const named = clipOf(index, id);
+  if (!named) throw new CompositionError(404, `"${name}" has no audio clip "${id}".`);
+  const src = named.attributes.src ?? "";
+  const file = src.startsWith(`${AUDIO_DIR}/`) ? src.slice(AUDIO_DIR.length + 1) : src;
+  const transcript = await readTranscript(io, name, file);
+  if (!transcript) throw new CompositionError(409, `${id}'s file has no words yet to cut.`);
+  const mid = (transcript.words[first]!.start + transcript.words[first]!.end) / 2;
+  const family = named.attributes["data-hs-words-of"] || id;
+  const piece = index
+    .getElements()
+    .filter((e) => e.tag === "audio" && e.attributes.src === src && (e.attributes.id === family || (e.attributes["data-hs-words-of"] || e.attributes.id) === family))
+    .find((e) => {
+      const s = span(e.attributes);
+      return mid >= s.from && mid < s.from + s.duration;
+    });
+  if (!piece) throw new CompositionError(409, `"${transcript.words[first]!.text}" doesn't play: it's cut already, or trimmed off.`);
+  const p = span(piece.attributes);
+  const plays = (w: { start: number; end: number } | undefined) => !!w && (w.start + w.end) / 2 >= p.from && (w.start + w.end) / 2 < p.from + p.duration;
+  const before = transcript.words[first - 1];
+  const after = transcript.words[last + 1];
+  const from = plays(before) ? quietMiddle(before!.end, transcript.words[first]!.start, transcript.quiets) : p.from;
+  const end = plays(after) ? quietMiddle(transcript.words[last]!.end, after!.start, transcript.quiets) : p.from + p.duration;
+  if (end - from < 0.01) throw new CompositionError(400, "There's nothing to cut there.");
+  const removed = end - from;
+  const at = p.start + (from - p.from);
+  await (await import("./ranges")).markCutAway(io, name, { start: at, end: at + removed });
+  const words = transcript.words.slice(first, last + 1).map((w) => w.text).join(" ");
+  await editIn(io, name, (root) => {
+    const now = clipOf(root.doc, piece.attributes.id!)!;
+    const voices = new Set(root.doc.getElements().filter((g) => g.tag === "hf-audio-group" && has(g.attributes, "data-hs-voice")).map((g) => g.attributes.id));
+    // The voice clips after the cut move up.
+    for (const c of root.doc.getElements()) {
+      if (c.tag !== "audio" || c.id === now.id || !voices.has(c.attributes["data-audio-group"]) || c.attributes["data-start"] === undefined) continue;
+      const start = num(c.attributes["data-start"], 0);
+      if (start >= at + removed - 1e-6) root.doc.setTiming(c.id, { start: r3(start - removed) });
+    }
+    const head = from - p.from;
+    const tail = p.from + p.duration - end;
+    const set = (k: string, v: string | null) => root.doc.setAttribute(now.id, k, v);
+    if (head < 0.01) {
+      // Cut from its first word: it starts later in its file, where it was.
+      set("data-media-start", String(r3(end)));
+      set("data-duration", String(r3(tail)));
+      return;
+    }
+    set("data-duration", String(r3(head)));
+    if (tail < 0.01) return;
+    set("data-fade-out", "0.01");
+    const taken = new Set(root.doc.getElements().map((e) => e.attributes.id).filter(Boolean));
+    let next = `${family}-2`;
+    for (let n = 3; taken.has(next); n++) next = `${family}-${n}`;
+    const kept = Object.entries(piece.attributes).filter(([k]) => !["id", "data-hf-id", "data-start", "data-duration", "data-media-start", "data-fade-in", "data-fade-out", "data-hs-words-of"].includes(k));
+    const attrs: [string, string][] = [["id", next], ...kept, ["data-start", String(r3(at))], ["data-duration", String(r3(tail))], ["data-media-start", String(r3(end))], ["data-fade-in", "0.01"], ...(has(piece.attributes, "data-fade-out") ? [["data-fade-out", piece.attributes["data-fade-out"]!] as [string, string]] : []), ["data-hs-words-of", family]];
+    root.doc.addElement(root.rootId, 999, `<audio ${attrs.map(([k, v]) => `${k}="${escapeAttr(v)}"`).join(" ")}></audio>`);
+  });
+  return words;
+}
+
+/**
+ * A range of the timeline (`start` to `end`, seconds of the composition) taken out of the sound on every
+ * track, as `cut_range` takes it out of the picture: a clip inside it goes, one it cuts into is trimmed
+ * (starting later in its file when cut at its head), one it cuts through is split around it as words
+ * are (the second piece named for the first's words, the two meeting with a 10 ms fade), and every clip
+ * after it moves up by its length. Made inside a change already queued, left for it to commit; how many
+ * clips it touched.
+ */
+export async function cutRangeIn(io: CompositionFolders, name: string, start: number, end: number, own = false): Promise<number> {
+  const index = await io.openIndex(name);
+  if (!index.getElements().some((e) => e.tag === "audio" && (!own || e.attributes["data-hs-recording"] !== undefined) && num(e.attributes["data-start"], 0) + num(e.attributes["data-duration"], 0) > start + 1e-6)) return 0;
+  let touched = 0;
+  await editIn(io, name, (root) => {
+    const length = end - start;
+    const taken = new Set(root.doc.getElements().map((e) => e.attributes.id).filter(Boolean));
+    for (const c of root.doc.getElements()) {
+      if (c.tag !== "audio" || c.attributes["data-start"] === undefined) continue;
+      if (own && c.attributes["data-hs-recording"] === undefined) continue;
+      // As it was, before any of this change is set on it.
+      const a = { ...c.attributes };
+      const p = span(a);
+      const until = p.start + p.duration;
+      const set = (k: string, v: string | null) => root.doc.setAttribute(c.id, k, v);
+      if (until <= start + 1e-6) continue;
+      touched++;
+      if (p.start >= end - 1e-6) root.doc.setTiming(c.id, { start: r3(p.start - length) });
+      else if (p.start >= start - 1e-6 && until <= end + 1e-6) root.doc.removeElement(c.id);
+      else if (p.start >= start - 1e-6) {
+        // Cut at its head: it plays on from the range's end, where the range began.
+        root.doc.setTiming(c.id, { start: r3(start) });
+        set("data-media-start", String(r3(p.from + (end - p.start))));
+        set("data-duration", String(r3(until - end)));
+      } else if (until <= end + 1e-6) set("data-duration", String(r3(start - p.start)));
+      else {
+        // Cut through: the piece before the range, and a new one for the piece after it.
+        set("data-duration", String(r3(start - p.start)));
+        set("data-fade-out", "0.01");
+        const family = a["data-hs-words-of"] || a.id || "clip";
+        let next = `${family}-2`;
+        for (let n = 3; taken.has(next); n++) next = `${family}-${n}`;
+        taken.add(next);
+        const kept = Object.entries(a).filter(([k]) => !["id", "data-hf-id", "data-start", "data-duration", "data-media-start", "data-fade-in", "data-fade-out", "data-hs-words-of"].includes(k));
+        const attrs: [string, string][] = [["id", next], ...kept, ["data-start", String(r3(start))], ["data-duration", String(r3(until - end))], ["data-media-start", String(r3(p.from + (end - p.start)))], ["data-fade-in", "0.01"], ...(has(a, "data-fade-out") ? [["data-fade-out", a["data-fade-out"]!] as [string, string]] : []), ["data-hs-words-of", family]];
+        root.doc.addElement(root.rootId, 999, `<audio ${attrs.map(([k, v]) => `${k}="${escapeAttr(v)}"`).join(" ")}></audio>`);
+      }
+    }
+  });
+  return touched;
+}
+
+/**
+ * Lets audio clips at or after `at` out earlier by `add` seconds when a scene's head is trimmed earlier:
+ * a clip starting at `at` with room before its `data-media-start` extends its head by up to `add`, and any
+ * clip after `at` (or the remainder a clip couldn't let out) shifts later by `add` so sound stays in step.
+ */
+export async function extendHeadIn(io: CompositionFolders, name: string, at: number, add: number, own = false): Promise<number> {
+  if (add <= 1e-6) return 0;
+  const index = await io.openIndex(name);
+  if (!index.getElements().some((e) => e.tag === "audio" && e.attributes["data-start"] !== undefined && (!own || e.attributes["data-hs-recording"] !== undefined) && num(e.attributes["data-start"], 0) >= at - 1e-6)) return 0;
+  let touched = 0;
+  await editIn(io, name, (root) => {
+    for (const c of root.doc.getElements()) {
+      if (c.tag !== "audio" || c.attributes["data-start"] === undefined) continue;
+      if (own && c.attributes["data-hs-recording"] === undefined) continue;
+      const p = span(c.attributes);
+      if (p.start < at - 1e-6) continue;
+      touched++;
+      if (Math.abs(p.start - at) <= 0.05 && p.from > 1e-6) {
+        const letOut = Math.min(add, p.from);
+        root.doc.setAttribute(c.id, "data-media-start", String(r3(p.from - letOut)));
+        root.doc.setAttribute(c.id, "data-duration", String(r3(p.duration + letOut)));
+        if (add - letOut > 1e-6) root.doc.setTiming(c.id, { start: r3(p.start + (add - letOut)) });
+      } else {
+        root.doc.setTiming(c.id, { start: r3(p.start + add) });
+      }
+    }
+  });
+  return touched;
+}
+
+/** A track's name, fader, mute, solo, and whether it's a voice or ducks under one. */
+export function editTrack(io: CompositionFolders, name: string, n: number, change: AudioTrackEdit): Promise<CompositionDetail> {
+  return io.one(name, async () => {
+    if (change.volume !== undefined && !(change.volume >= 0 && change.volume <= MAX_GAIN)) throw new CompositionError(400, `A track's gain is 0 to ${MAX_GAIN} (+12 dB).`);
+    if (change.label !== undefined && (typeof change.label !== "string" || change.label.length > 60)) throw new CompositionError(400, "A track's name is at most 60 characters.");
+    return edit(io, name, `track A${n}`, (root) => {
+      ensureTrack(root, n);
+      const g = groupOf(root.doc, n)!;
+      const set = (k: string, on: boolean | undefined) => on !== undefined && root.doc.setAttribute(g.id, k, on ? "" : null);
+      if (change.volume !== undefined) root.doc.setAttribute(g.id, "data-volume", change.volume === 1 ? null : String(Math.round(change.volume * 1e6) / 1e6));
+      set("data-hs-muted", change.muted);
+      set("data-hs-solo", change.solo);
+      set("data-hs-voice", change.voice);
+      // A voice track doesn't duck under itself.
+      set("data-hs-duck", change.voice ? false : change.duck);
+      const label = change.label?.trim() || g.attributes["data-label"] || `A${n}`;
+      // A track named for what it is: a voice track is "Voice" until it's named otherwise.
+      const named = change.voice === true && label === `A${n}` ? "Voice" : change.voice === false && label === "Voice" ? `A${n}` : label;
+      root.doc.setAttribute(g.id, "data-label", named);
+    });
+  });
+}
+
+/** Mutes and solos into each bus's `data-hidden`, and every ducked track's clips carved again against the voices. */
+async function mix(io: CompositionFolders, name: string, root: Root): Promise<void> {
+  const groups = root.doc.getElements().filter((e) => e.tag === "hf-audio-group" && trackOf(e.attributes.id) !== null);
+  const soloing = groups.some((g) => has(g.attributes, "data-hs-solo"));
+  for (const g of groups) {
+    const out = has(g.attributes, "data-hs-muted") || (soloing && !has(g.attributes, "data-hs-solo"));
+    if (out !== has(g.attributes, "data-hidden")) root.doc.setAttribute(g.id, "data-hidden", out ? "" : null);
+  }
+  const voices = new Set(groups.filter((g) => has(g.attributes, "data-hs-voice")).map((g) => g.attributes.id!));
+  const ducks = new Set(groups.filter((g) => has(g.attributes, "data-hs-duck")).map((g) => g.attributes.id!));
+  const clips = root.doc.getElements().filter((e) => e.tag === "audio" && e.attributes.id && e.attributes["data-start"] !== undefined);
+  for (const bed of clips) {
+    if (ducks.has(bed.attributes["data-audio-group"] ?? "")) await carve(io, name, root, bed.id, clips.filter((c) => voices.has(c.attributes["data-audio-group"] ?? "")), [...voices]);
+    else if (has(bed.attributes, "data-fx-carve")) uncarve(root, bed.id);
+  }
+}
+
+const span = (a: Readonly<Record<string, string>>) => ({ start: num(a["data-start"], 0), duration: num(a["data-duration"], 0), from: num(a["data-media-start"], 0) });
+
+/** The carve's nodes and lanes taken off a clip; anything built by hand on it stays. */
+function uncarve(root: Root, id: string): void {
+  const el = root.doc.getElements().find((e) => e.id === id)!;
+  const { chain, lanes } = withoutCarve(el.attributes);
+  root.doc.setAttribute(id, "data-fx-carve", null);
+  root.doc.setAttribute(id, "data-fx-chain", chain.nodes.length ? serializeAudioFxChain(chain) : null);
+  root.doc.setAttribute(id, "data-automation", lanes.length ? JSON.stringify({ version: 1, lanes }) : null);
+}
+
+function withoutCarve(a: Readonly<Record<string, string>>): { chain: HfAudioFxChain; lanes: { target: string }[] } {
+  const nodes = a["data-fx-chain"] ? parseAudioFxChain(a["data-fx-chain"]).nodes : [];
+  const stale = nodes.filter((n) => n.fromCarve && n.id).map((n) => `fx.${n.id}.`);
+  let lanes: { target: string }[] = [];
+  try {
+    lanes = a["data-automation"] ? ((JSON.parse(a["data-automation"]) as { lanes?: { target: string }[] }).lanes ?? []) : [];
+  } catch {
+    lanes = [];
+  }
+  return { chain: { version: 1, nodes: nodes.filter((n) => !n.fromCarve) }, lanes: lanes.filter((l) => !stale.some((p) => String(l.target).startsWith(p))) };
+}
+
+/**
+ * One bed clip carved against the voices playing over it, as HyperFrames' `carve.mjs` does: the voices
+ * summed onto the bed's clock, dips where they speak and a level match under them, each an envelope
+ * that follows the speech, written as the bed's `data-fx-carve`, `data-fx-chain` and `data-automation`.
+ * A bed no voice plays over has its carve taken off.
+ */
+async function carve(io: CompositionFolders, name: string, root: Root, id: string, voices: Element[], sources: string[]): Promise<void> {
+  const bedEl = root.doc.getElements().find((e) => e.id === id)!;
+  const bed = span(bedEl.attributes);
+  const over = voices.filter((v) => {
+    const s = span(v.attributes);
+    return s.start < bed.start + bed.duration && s.start + s.duration > bed.start;
+  });
+  const file = (src: string | undefined) => io.store.path(io.rel(name, src ?? ""));
+  if (over.length === 0) return uncarve(root, id);
+  const parts = await Promise.all(over.map(async (v) => ({ samples: await decode(io.ffmpeg, file(v.attributes.src), CARVE_RATE, span(v.attributes).from, span(v.attributes).duration), offsetSeconds: span(v.attributes).start - bed.start })));
+  const voice = mixCarveSources(parts, CARVE_RATE);
+  if (voice.length === 0) return uncarve(root, id);
+  const profile = carveProfile(STRENGTH);
+  const bands = analyseCarveBands(voice, CARVE_RATE, profile);
+  const bedSamples = profile.duckDb > 0 ? await decode(io.ffmpeg, file(bedEl.attributes.src), CARVE_RATE, bed.from, bed.duration) : null;
+  const duck = bedSamples ? analyseCarveDuck(voice, bedSamples, CARVE_RATE, profile, 0) : [];
+  const kept = withoutCarve(bedEl.attributes);
+  let claimed: HfAudioFxChain = { version: 1, nodes: kept.chain.nodes };
+  const mint = (node: HfAudioFxNode): HfAudioFxNode => {
+    const made = { ...node, id: mintAudioFxNodeId(claimed), fromCarve: true };
+    claimed = { version: 1, nodes: [...claimed.nodes, made] };
+    return made;
+  };
+  const bandNodes = bands.map((b) => mint(carveBandsToChain([b]).nodes[0]!));
+  const duckNode = duck.length > 0 ? mint({ type: "gain", enabled: true, params: { ...defaultAudioFxParams("gain"), gain: 0 } } as HfAudioFxNode) : null;
+  const chain: HfAudioFxChain = { version: 1, nodes: [...bandNodes, ...(duckNode ? [duckNode] : []), ...kept.chain.nodes] };
+  const laneFor = (nodeId: string, points: { t: number; v: number }[]) => {
+    const timed = points.map((p) => ({ t: Number(p.t.toFixed(3)), v: p.v })).filter((p) => p.t >= 0);
+    if ((timed[0]?.t ?? 0) > 0) timed.unshift({ t: 0, v: 0 });
+    return timed.length > 1 ? [{ target: `fx.${nodeId}.gain`, points: timed }] : [];
+  };
+  const lanes = [
+    ...kept.lanes,
+    ...analyseCarveDynamics(voice, CARVE_RATE, bands).flatMap((d, i) => (bandNodes[i]?.id ? laneFor(bandNodes[i]!.id!, d.points) : [])),
+    ...(duckNode?.id ? laneFor(duckNode.id, duck) : []),
+  ];
+  root.doc.setAttribute(id, "data-fx-carve", JSON.stringify({ enabled: true, sources, strength: STRENGTH }));
+  root.doc.setAttribute(id, "data-fx-chain", serializeAudioFxChain(chain));
+  root.doc.setAttribute(id, "data-automation", lanes.length ? JSON.stringify({ version: 1, lanes }) : null);
+}

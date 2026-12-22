@@ -1,0 +1,18 @@
+{
+  "id": "check-a-clip",
+  "name": "Check a clip",
+  "summary": "Check a cut step by step to see what went wrong.",
+  "tag": "check",
+  "about": "One cut in, each step of making it shown on its own so you can see which went wrong: the words as transcribed, the same words with each line's first word where its voice is heard, who said each word, the shots planned, the camera following who talks, and a draft render to watch. Nothing waits on a review: the draft is only for looking, and the final render stays behind one.",
+  "inputs": {
+    "cut": "cut"
+  },
+  "nodes": [
+    { "id": "words", "node": "words", "from": { "cut": "cut" } },
+    { "id": "first-word-times", "node": "words", "from": { "cut": "words.cut" }, "params": { "heard": true } },
+    { "id": "who-said", "node": "who-said", "from": { "cut": "first-word-times.cut" } },
+    { "id": "plan-shots", "node": "plan-shots", "from": { "cut": "who-said.cut" } },
+    { "id": "follow-speakers", "node": "follow-speakers", "from": { "cut": "plan-shots.cut" } },
+    { "id": "draft", "node": "render", "from": { "cut": "follow-speakers.cut" }, "params": { "quality": "draft" } }
+  ]
+}

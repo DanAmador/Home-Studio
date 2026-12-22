@@ -1,0 +1,22 @@
+{
+  "id": "clean-picture.ffmpeg",
+  "version": "1.1.0",
+  "name": "Clean picture by ffmpeg",
+  "about": "A recording's picture with less noise in its shadows and a light lift for a dim room, made once and kept beside it: ffmpeg's hqdn3d denoise, then HyperFrames' night-lift grade (at 0.6, a touch cooler) baked in as a LUT, encoded HEVC on the Mac's VideoToolbox (libx265 where ffmpeg has none) (about 55 s a minute of 4K, about a fifth of a phone's bitrate). Upright, at the recording's own frames and size, no sound. Better picture points a cut's render at it, so the grade costs a render nothing.",
+  "capability": "clean-picture",
+  "priority": 50,
+  "takes": [{ "name": "recording", "kind": "recording", "media": ["video"] }],
+  "makes": [{ "name": "clean-picture", "kind": "artifact", "format": "clean-picture", "ext": "mp4" }],
+  "params": {
+    "type": "object",
+    "properties": {
+      "denoise": { "type": "string", "pattern": "^\\d+(\\.\\d+)?(:\\d+(\\.\\d+)?){0,3}$", "default": "3:2:6:4", "description": "hqdn3d's strengths: luma and chroma in the frame, then luma and chroma over time." },
+      "grade": { "type": "boolean", "default": true, "description": "The night-lift LUT (night-lift.cube) over the denoised picture; false keeps its colours as recorded." },
+      "quality": { "type": "integer", "minimum": 1, "maximum": 100, "default": 65, "description": "VideoToolbox's quality, 1–100: 65 is about 8 Mb/s for 4K." }
+    },
+    "additionalProperties": false
+  },
+  "requires": { "binaries": ["node"] },
+  "run": { "command": ["node", "run.mjs"] },
+  "timeout": { "base": 300, "perMinute": 120 }
+}

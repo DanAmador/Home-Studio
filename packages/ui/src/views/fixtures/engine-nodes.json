@@ -1,0 +1,457 @@
+{
+ "nodes": [
+  {
+   "id": "audio-events.onnx",
+   "name": "CED-mini by onnxruntime",
+   "summary": "What a recording sounds like, a curve per label, on any machine: CED-mini (an AudioSet sound tagger, Apache-2.0 weights, an 11 MB ONNX file fetched once into the store's models folder) hears each 2 s window every 0.5 s (Apple's step) of the 16 kHz sound through onnxruntime-node and writes the same curve (a frame a window, the labels as 0...255), so the laughs query reads it unchanged. It runs on the GPU where there is one, in this order: DirectML on Windows, CoreML on a Mac, CUDA on Linux, then the CPU; the step's note says which one ran. Its scores are scaled by a gain to sit on Apple's scale, and its laughs run about half a second wider each side than Apple's.",
+   "stage": "read",
+   "version": "1.0.0",
+   "about": "What a recording sounds like, a curve per label, on any machine: CED-mini (an AudioSet sound tagger, Apache-2.0 weights, an 11 MB ONNX file fetched once into the store's models folder) hears each 2 s window every 0.5 s (Apple's step) of the 16 kHz sound through onnxruntime-node and writes the same curve (a frame a window, the labels as 0...255), so the laughs query reads it unchanged. It runs on the GPU where there is one, in this order: DirectML on Windows, CoreML on a Mac, CUDA on Linux, then the CPU; the step's note says which one ran. Its scores are scaled by a gain to sit on Apple's scale, and its laughs run about half a second wider each side than Apple's.",
+   "takes": [
+    {
+     "name": "audio",
+     "kind": "tracks",
+     "description": "artifact, pcm-16k-mono"
+    }
+   ],
+   "makes": [
+    {
+     "name": "audio-events",
+     "kind": "tracks",
+     "description": "curve"
+    }
+   ],
+   "params": {
+    "type": "object",
+    "properties": {
+     "labels": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "minItems": 1,
+      "uniqueItems": true,
+      "default": [
+       "laughter",
+       "giggling",
+       "snicker",
+       "belly_laugh",
+       "chuckle_chortle",
+       "applause",
+       "cheering",
+       "clapping",
+       "crowd",
+       "speech",
+       "music"
+      ],
+      "description": "The names of the curve's channels, in this order: laughter, giggling, snicker, belly_laugh, chuckle_chortle, applause, cheering, clapping, crowd, speech, music (the same names Apple's classifier has, each the AudioSet class of that name)."
+     },
+     "windowSeconds": {
+      "type": "number",
+      "minimum": 0.1,
+      "default": 2,
+      "description": "How much sound the model hears at once. 2 s, not Apple's 1 s: CED-mini is a clip tagger trained on 10 s, and on a second of a crowd's laugh it scores low (measured on the three real sets, 1 s windows found 6 to 53 % of Apple's laughs at any bar; 2 s found 80 to 90 %)."
+     },
+     "overlap": {
+      "type": "number",
+      "minimum": 0,
+      "exclusiveMaximum": 1,
+      "default": 0.75,
+      "description": "How much of a window the next one hears again: windows start every windowSeconds \u00d7 (1 \u2212 overlap), 0.5 s by default, Apple's step."
+     },
+     "hop": {
+      "type": "number",
+      "minimum": 0.005,
+      "description": "A frame length in seconds of your own, to hold the windows onto (each frame takes the window centred nearest it). Left out, the curve has the windows' own hop, windowSeconds \u00d7 (1 \u2212 overlap)."
+     },
+     "providers": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "dml",
+        "coreml",
+        "cuda",
+        "cpu"
+       ]
+      },
+      "description": "onnxruntime's providers, the first that makes a session and runs wins. Left out: dml then cpu on Windows, coreml then cpu on a Mac, cuda then cpu on Linux."
+     },
+     "batch": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 32,
+      "description": "How many windows go through the model in one run."
+     },
+     "model": {
+      "type": "string",
+      "format": "path",
+      "default": "",
+      "description": "A CED ONNX file (input waveform, output the 527 AudioSet logits) to use instead of the one in the store's models folder."
+     },
+     "gain": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "default": 3,
+      "description": "The model's 0...1 scores times this, cut at 1, so the laughs query's bars (on 0.6, off 0.35), set on Apple's scale, find what Apple's finds: CED's laugh scores run about a third of Apple's. 3 is from the three real sets, where it found 80 to 91 % of Apple's laughs. 1 writes the model's own scores."
+     }
+    },
+    "additionalProperties": false
+   },
+   "lane": "analyser",
+   "tool": null,
+   "cache": true,
+   "needs": {
+    "programs": [
+     "node"
+    ]
+   },
+   "family": "analyse",
+   "hidden": true,
+   "prepPart": true,
+   "kind": "native",
+   "runs": {
+    "ok": true
+   }
+  },
+  {
+   "id": "audio-events.soundanalysis",
+   "name": "Sound events",
+   "summary": "Finds laughter, applause, speech and music in the sound.",
+   "stage": "read",
+   "version": "1.2.0",
+   "about": "What a recording sounds like, a curve per label: how sure Apple's built-in sound classifier (SoundAnalysis, 300 sound classes, on this Mac with no download) is of each label in every window of the recording. The curve (a frame a window of the classifier, 0.5 s) is read at a bar to find the moments, so the labels are data in the params.",
+   "takes": [
+    {
+     "name": "recording",
+     "kind": "recording",
+     "description": "recording"
+    }
+   ],
+   "makes": [
+    {
+     "name": "audio-events",
+     "kind": "tracks",
+     "description": "curve"
+    }
+   ],
+   "params": {
+    "type": "object",
+    "properties": {
+     "labels": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "minItems": 1,
+      "uniqueItems": true,
+      "default": [
+       "laughter",
+       "giggling",
+       "snicker",
+       "belly_laugh",
+       "chuckle_chortle",
+       "applause",
+       "cheering",
+       "clapping",
+       "crowd",
+       "speech",
+       "music"
+      ],
+      "description": "The classifier's own names, one curve channel each, in this order. The built analyzer prints them all: `audio-events list`."
+     },
+     "windowSeconds": {
+      "type": "number",
+      "minimum": 0.1,
+      "default": 1,
+      "description": "How much sound the classifier hears at once (the model takes 1 s, or what its constraint lists)."
+     },
+     "overlap": {
+      "type": "number",
+      "minimum": 0,
+      "exclusiveMaximum": 1,
+      "default": 0.5,
+      "description": "How much of a window the next one hears again: windows start every windowSeconds \u00d7 (1 \u2212 overlap)."
+     },
+     "hop": {
+      "type": "number",
+      "minimum": 0.005,
+      "description": "A frame length in seconds of your own, to hold the classifier's windows onto (each frame takes the window centred nearest it). Left out, the curve has the classifier's own hop, windowSeconds \u00d7 (1 \u2212 overlap), a frame a window (0.5 s by default), and says it in its index head."
+     }
+    },
+    "additionalProperties": false
+   },
+   "lane": "analyser",
+   "tool": null,
+   "cache": true,
+   "needs": {
+    "os": [
+     "darwin"
+    ],
+    "programs": [
+     "swift",
+     "node"
+    ]
+   },
+   "family": "analyse",
+   "hidden": true,
+   "prepPart": true,
+   "kind": "native",
+   "runs": {
+    "ok": true
+   }
+  },
+  {
+   "id": "audio.ffmpeg",
+   "name": "Sound",
+   "summary": "Extracts the recording's sound for analysis.",
+   "stage": "read",
+   "version": "1.0.1",
+   "about": "A recording's sound as 16 kHz mono, which the models that listen read. It is kept in the engine's cache and made again only when a step after it has to run. The cut plays the recording's own sound, never this.",
+   "takes": [
+    {
+     "name": "recording",
+     "kind": "recording",
+     "description": "recording"
+    }
+   ],
+   "makes": [
+    {
+     "name": "pcm-16k-mono",
+     "kind": "tracks",
+     "description": "artifact, pcm-16k-mono"
+    }
+   ],
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   },
+   "lane": "analyser",
+   "tool": null,
+   "cache": true,
+   "family": "analyse",
+   "hidden": true,
+   "prepPart": true,
+   "kind": "native",
+   "runs": {
+    "ok": true
+   }
+  },
+  {
+   "id": "clips",
+   "name": "Pinned recording",
+   "summary": "Reads the library recording this workflow is pinned to.",
+   "stage": "bring-in",
+   "version": "1.0.0",
+   "hidden": true,
+   "about": "Reads the library recording this workflow is pinned to. A library recording the workflow is pinned to: a clip it always works on. Leave a clip out (an open input) and Run asks for one, or several, each its own branch.",
+   "takes": [],
+   "makes": [
+    {
+     "name": "recording",
+     "kind": "recording",
+     "description": "The pinned library recording, `<folder>/<file>`."
+    }
+   ],
+   "params": {
+    "type": "object",
+    "properties": {
+     "recording": {
+      "type": "string",
+      "pattern": "^[^/]+/.+$",
+      "description": "The library path, `<folder>/<file>`, from `library`."
+     }
+    },
+    "required": [
+     "recording"
+    ],
+    "additionalProperties": false
+   },
+   "lane": "none",
+   "tool": null,
+   "cache": false,
+   "family": "source",
+   "kind": "native",
+   "runs": {
+    "ok": true
+   }
+  },
+  {
+   "id": "wrap",
+   "name": "Wrap recording",
+   "summary": "Wraps a recording into a composition that plays it whole.",
+   "stage": "bring-in",
+   "version": "1.1.0",
+   "hidden": true,
+   "about": "Wraps a recording into a composition that plays it whole. Finds the composition that already plays the recording whole, else makes one named after it: what a recording sent to a composition input becomes. Added by the run, never by hand.",
+   "takes": [
+    {
+     "name": "recording",
+     "kind": "recording",
+     "description": "A library recording, `<folder>/<file>`."
+    }
+   ],
+   "makes": [
+    {
+     "name": "composition",
+     "kind": "composition",
+     "description": "The new composition; `data.recording` is the recording."
+    }
+   ],
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   },
+   "lane": "instant",
+   "tool": "add_recording",
+   "cache": false,
+   "family": "make",
+   "kind": "native",
+   "runs": {
+    "ok": true
+   }
+  },
+  {
+   "id": "prep",
+   "name": "Analyse footage",
+   "summary": "Learns a recording's words, sounds, speakers and picture.",
+   "stage": "read",
+   "shows": "tracks",
+   "version": "1.5.0",
+   "about": "Learns a recording's words, sounds, speakers and picture. Learns what is in a recording: its words, sounds, speakers, picture and bits, by the folder's prep recipe. Cached by what each step read. Given the stack the recording is the reference of, each room recorder on it (a sound quieter than the reference) is prepped for the audience's sounds too, and what it heard, placed on the reference by its sync offset, ends each section with what the reference heard.",
+   "takes": [
+    {
+     "name": "recording",
+     "kind": "recording",
+     "description": "A library recording, `<folder>/<file>`."
+    },
+    {
+     "name": "composition",
+     "kind": "composition",
+     "description": "The stack from Stack the recording is the reference of: what its room recorders heard of the audience ends the sections too. Left out, what the recording heard alone.",
+     "optional": true
+    }
+   ],
+   "makes": [
+    {
+     "name": "tracks",
+     "kind": "tracks",
+     "description": "What the prep learned of it."
+    },
+    {
+     "name": "bits",
+     "kind": "bit",
+     "description": "Every bit of the recording, in time order.",
+     "list": true
+    }
+   ],
+   "params": {
+    "type": "object",
+    "properties": {
+     "recipe": {
+      "type": "string",
+      "description": "A prep's id, from the library's folder; the folder's own when left out."
+     },
+     "cast": {
+      "type": "string",
+      "description": "Who is in the recording, by role, as \"moderator: Ana; speakers: Ben, Cleo\": the recipe's `bits` step spells each name as it says. Left open, it is asked at Run; a run may leave it out."
+     }
+    },
+    "additionalProperties": false
+   },
+   "lane": "analyser",
+   "tool": "prep",
+   "cache": true,
+   "family": "analyse",
+   "kind": "native",
+   "runs": {
+    "ok": true
+   }
+  },
+  {
+   "id": "sync",
+   "name": "Sync by sound",
+   "summary": "Lines up a take's clips by sound against a reference.",
+   "stage": "bring-in",
+   "version": "2.2.0",
+   "about": "Lines up a take's clips by sound against a reference. Finds where each clip starts on a reference's sound, how fast its clock drifts from the reference's, and how sure that is, over the whole length of every clip: a clip may cover only a slice of the reference, or start before it. The reference is the one pinned, or the longest clip with no picture (a recorder); a clip with no picture that overlaps none becomes the next reference, so a gig of two halves makes two offsets values, one per recorder. A clip that matches no reference is `unplaced`, with how nearly it did.",
+   "takes": [
+    {
+     "name": "clips",
+     "kind": "recording",
+     "list": true,
+     "description": "The clips to sync, library recordings `<folder>/<file>`: video or sound."
+    }
+   ],
+   "makes": [
+    {
+     "name": "offsets",
+     "kind": "offsets",
+     "list": true,
+     "description": "One value per reference (a list when there are several): `data.reference` the reference recording; `data.clips` each clip's `recording`, `offset_s` (the reference's time at the clip's first frame, negative when it starts before the reference), `drift_ppm` (how much faster its clock runs than the reference's: the reference's time at clip second t is offset_s + t \u00d7 (1 + drift_ppm / 10\u2076)), `residual_ms` (the distance from that line half the points it was read at lie within), `level_db` (how loud it is against the reference over the seconds they share: a room recorder under a stage mic reads a few dB under 0), for a clip with no picture `levels_db` (the same over each 300 s of the reference from its 0 s, null where they share no sound) and `confidence` (0\u20131); `data.unplaced` the clips that fit no reference, each with its best peak `ratio`."
+    }
+   ],
+   "params": {
+    "type": "object",
+    "properties": {
+     "reference": {
+      "type": "string",
+      "pattern": "^[^/]+/.+$",
+      "description": "The clip the others are synced to, one of `clips`; left out, the longest clip with no picture, and others for what it doesn't overlap."
+     },
+     "window_s": {
+      "type": "number",
+      "minimum": 1,
+      "description": "How far apart, in seconds either way, a clip may start from its reference; no limit when left out."
+     }
+    },
+    "additionalProperties": false
+   },
+   "lane": "analyser",
+   "tool": null,
+   "cache": true,
+   "family": "analyse",
+   "kind": "native",
+   "runs": {
+    "ok": true
+   }
+  },
+  {
+   "id": "stack",
+   "name": "Stack synced footage",
+   "summary": "Builds one composition from a take's cameras and microphones.",
+   "stage": "bring-in",
+   "version": "1.3.0",
+   "about": "Builds one composition from a take's cameras and microphones. Makes one new composition of synced clips, named after the take (the reference): a scene per camera clip on the reference's time, each playing until the next one starts, the reference's sound and each lapel (a clip with no picture) audible at its offset on a track of its own (one quieter than the reference, a room recorder, 8 dB under it, by Sync's level_db, as a clip per 300 s at its own gain where Sync read levels_db), and the cameras' own sound muted. What lies outside the reference is cut and named. A reference with a picture, a gap between the cameras, or a camera with no length is refused.",
+   "takes": [
+    {
+     "name": "offsets",
+     "kind": "offsets",
+     "description": "Where each clip starts on the reference, from Sync."
+    }
+   ],
+   "makes": [
+    {
+     "name": "composition",
+     "kind": "composition",
+     "description": "The new composition; `data.recording` is the reference recording; `data.clips` each clip's `recording`, `offset_s` and `drift_ppm` from Sync, by which a cut of it places each clip; `data.skipped` lists `{ recording, why }` for each clip left out (a camera outside the reference, a lapel outside the composition), `data.trimmed` the same for each clip cut at an end."
+    }
+   ],
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   },
+   "lane": "instant",
+   "tool": "add_recording",
+   "cache": false,
+   "family": "make",
+   "kind": "native",
+   "runs": {
+    "ok": true
+   }
+  }
+ ]
+}

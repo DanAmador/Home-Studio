@@ -1,0 +1,49 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Form</title>
+    <style>
+      body { margin: 0; font: 16px sans-serif; background: #f4f1ee; }
+      label { position: absolute; left: 80px; top: 60px; }
+      #name { position: absolute; left: 80px; top: 90px; width: 240px; height: 30px; box-sizing: border-box; }
+      #save { position: absolute; left: 340px; top: 90px; width: 100px; height: 30px; }
+      #status { position: absolute; left: 80px; top: 140px; }
+      #agree { position: absolute; left: 80px; top: 200px; }
+      #pad { position: absolute; left: 700px; top: 300px; width: 400px; height: 200px; background: #ddd; }
+      #hint { position: absolute; left: 700px; top: 520px; }
+    </style>
+  </head>
+  <body>
+    <label for="name">Name</label>
+    <input id="name" />
+    <button id="save">Save</button>
+    <p id="status" role="status"></p>
+    <label style="top: 200px; left: 110px" for="agree">Agree</label>
+    <input id="agree" type="checkbox" />
+    <div id="pad"></div>
+    <p id="hint" hidden>dragging</p>
+    <script>
+      const status = document.getElementById("status");
+      document.getElementById("save").addEventListener("click", async () => {
+        status.textContent = "Saving…";
+        const res = await fetch("/api/save", { method: "POST", body: document.getElementById("name").value });
+        const { saved } = await res.json();
+        // The app takes a moment of its own, on page time, before it says so.
+        setTimeout(() => (status.textContent = "Saved " + saved), 300);
+      });
+      const pad = document.getElementById("pad");
+      const hint = document.getElementById("hint");
+      // The hint shows a few frames after the press, on page time, so a helper's expect has to wait for it.
+      pad.addEventListener("pointerdown", (e) => {
+        pad.dataset.from = Math.round(e.clientX) + "," + Math.round(e.clientY);
+        setTimeout(() => (hint.hidden = false), 100);
+      });
+      window.addEventListener("pointerup", (e) => {
+        if (hint.hidden) return;
+        pad.dataset.to = Math.round(e.clientX) + "," + Math.round(e.clientY);
+        hint.hidden = true;
+      });
+    </script>
+  </body>
+</html>

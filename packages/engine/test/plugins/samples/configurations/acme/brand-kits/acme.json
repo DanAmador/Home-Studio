@@ -1,0 +1,15 @@
+{
+  "name": "Acme",
+  "tagline": "How it fits together",
+  "colours": {
+    "background": "#101418",
+    "backgroundTo": "#20262C",
+    "title": "#F2B84B",
+    "shadow": "#101418",
+    "text": "#FFFFFF"
+  },
+  "fonts": {
+    "display": "Space Grotesk",
+    "text": "DM Sans"
+  }
+}

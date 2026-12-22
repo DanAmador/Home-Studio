@@ -1,0 +1,246 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/hanken-grotesk";
+@import "@fontsource-variable/martian-mono";
+/* A plug-in's screens, when its folder is there (vite.config.ts): their classes are generated too. */
+@source "../../../plugins";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * A grading suite at night: warm graphite, one tally-light amber, timecode in mono.
+ * HomeStudio is dark on purpose; footage is judged against a dark surround.
+ *
+ * Every look is a variable on :root, shadcn's tokens plus a few of HomeStudio's own (the fonts, the
+ * display face's style, the glow and grain behind the page), so a producer's theme (HomeStudio#94),
+ * a CSS file of its own loaded after this one while it's open, changes the look by setting them.
+ */
+@theme inline {
+  --font-sans: var(--font-sans);
+  --font-heading: var(--font-sans);
+  --font-mono: var(--font-mono);
+  --font-display: var(--font-display);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-ok: var(--ok);
+  --color-rec: var(--rec);
+  --color-well: var(--well);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root,
+.dark {
+  --background: oklch(0.158 0.006 70);
+  --foreground: oklch(0.935 0.012 85);
+  --card: oklch(0.2 0.007 70);
+  --card-foreground: oklch(0.935 0.012 85);
+  --popover: oklch(0.215 0.008 70);
+  --popover-foreground: oklch(0.935 0.012 85);
+  --primary: oklch(0.8 0.165 75);
+  --primary-foreground: oklch(0.2 0.02 70);
+  --secondary: oklch(0.255 0.008 70);
+  --secondary-foreground: oklch(0.935 0.012 85);
+  --muted: oklch(0.235 0.008 70);
+  --muted-foreground: oklch(0.7 0.014 80);
+  --accent: oklch(0.285 0.01 70);
+  --accent-foreground: oklch(0.96 0.012 85);
+  --destructive: oklch(0.68 0.2 27);
+  --border: oklch(1 0.02 80 / 9%);
+  --input: oklch(1 0.02 80 / 13%);
+  --ring: oklch(0.8 0.165 75 / 70%);
+  --ok: oklch(0.8 0.17 152);
+  --rec: oklch(0.66 0.22 27);
+  --well: oklch(0.125 0.005 70);
+  /* Lanes of the data track: eight hues at one lightness, so no lane shouts. */
+  --chart-1: oklch(0.8 0.165 75);
+  --chart-2: oklch(0.78 0.12 205);
+  --chart-3: oklch(0.76 0.16 345);
+  --chart-4: oklch(0.8 0.16 130);
+  --chart-5: oklch(0.74 0.15 290);
+  --lane-6: oklch(0.76 0.16 45);
+  --lane-7: oklch(0.78 0.11 175);
+  --lane-8: oklch(0.78 0.1 250);
+  --radius: 0.5rem;
+  --font-sans: "Hanken Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Martian Mono Variable", ui-monospace, "SF Mono", monospace;
+  /* Page titles and names: a serif in italic, as a slate is chalked. */
+  --font-display: "Hanken Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --display-style: normal;
+  --display-weight: 600;
+  --display-tracking: -0.02em;
+  /* The small labels over fields and pages, like a console's legends. */
+  --legend-font: var(--font-mono);
+  --legend-size: 0.625rem;
+  --legend-tracking: 0.14em;
+  --legend-case: uppercase;
+  /* The light behind the page, and the film grain over it. */
+  --glow-1: oklch(0.8 0.165 75 / 7%);
+  --glow-2: oklch(0.78 0.12 205 / 5%);
+  --grain: 0.05;
+  color-scheme: dark;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans antialiased;
+    font-feature-settings: "ss01", "cv11";
+  }
+  body {
+    @apply bg-background text-foreground min-h-screen;
+    background-image:
+      radial-gradient(70rem 30rem at 12% -8%, var(--glow-1), transparent 60%),
+      radial-gradient(60rem 28rem at 100% 0%, var(--glow-2), transparent 55%);
+    background-attachment: fixed;
+  }
+  /* Film grain over everything, too faint to read as texture, enough to kill flat banding. */
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 100;
+    opacity: var(--grain);
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1.2 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--primary) 35%, transparent);
+  }
+}
+
+@layer utilities {
+  /* The display face's style, weight and tracking are the theme's: the plain sans, upright, here. */
+  .font-display {
+    font-weight: var(--display-weight);
+    letter-spacing: var(--display-tracking, normal);
+  }
+  .font-display.italic,
+  .italic .font-display {
+    font-style: var(--display-style);
+  }
+}
+
+@layer components {
+  /* Timecode and every number you read off the footage. */
+  .tc {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+  /* Small caps label above a field, like the legend on a console. */
+  .legend {
+    font-family: var(--legend-font);
+    font-size: var(--legend-size);
+    line-height: 1;
+    letter-spacing: var(--legend-tracking);
+    text-transform: var(--legend-case);
+    color: var(--muted-foreground);
+  }
+  /* Viewfinder framing marks on a thumbnail's corners. */
+  .crop-marks::before,
+  .crop-marks::after {
+    content: "";
+    position: absolute;
+    inset: 6px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 160ms ease;
+    background:
+      linear-gradient(var(--primary), var(--primary)) top left / 12px 1.5px no-repeat,
+      linear-gradient(var(--primary), var(--primary)) top left / 1.5px 12px no-repeat,
+      linear-gradient(var(--primary), var(--primary)) top right / 12px 1.5px no-repeat,
+      linear-gradient(var(--primary), var(--primary)) top right / 1.5px 12px no-repeat,
+      linear-gradient(var(--primary), var(--primary)) bottom left / 12px 1.5px no-repeat,
+      linear-gradient(var(--primary), var(--primary)) bottom left / 1.5px 12px no-repeat,
+      linear-gradient(var(--primary), var(--primary)) bottom right / 12px 1.5px no-repeat,
+      linear-gradient(var(--primary), var(--primary)) bottom right / 1.5px 12px no-repeat;
+  }
+  .group:hover .crop-marks::before,
+  .group:focus-visible .crop-marks::before {
+    opacity: 1;
+  }
+  /* The clapper arm on the slate: diagonal bars, the one piece of ornament in the app. */
+  .clapper {
+    background-image: repeating-linear-gradient(
+      -52deg,
+      var(--foreground) 0 14px,
+      transparent 14px 28px
+    );
+    opacity: 0.9;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* A voice being transcribed: a bar running under its waveform (HomeStudio#105). */
+@keyframes words-run {
+  from {
+    left: -33%;
+  }
+  to {
+    left: 100%;
+  }
+}
+
+@keyframes tally {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.rise {
+  animation: rise 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 28ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise,
+  .tally {
+    animation: none;
+  }
+}

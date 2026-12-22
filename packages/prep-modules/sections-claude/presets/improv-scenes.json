@@ -1,0 +1,149 @@
+{
+  "id": "improv-scenes",
+  "name": "Improv scenes",
+  "about": "An improv show with stand-up sets between its scenes, split into every moment that plays alone as a clip: each improv scene whole, from the suggestion or premise that starts it to the laugh that ends it, and each set's bit that stands alone. The words, how laughter sounds (Apple's sound classifier), who speaks when and who is on stage where (so the camera can follow whoever talks), the laughs as a saved query, and one Claude pass that gives only the moments that stand alone, with no most: each one titled in the transcript's language with its kind in front (\"scene · …\", \"bit · …\"), ended on the laugh after it, up to 3 minutes, and \"over 90 s\" after the title of one longer than 90 s. The cast a run gives (\"host: Kira; comedians: Jonas Reed, Nathan, Felix\") spells the names.",
+  "captions": { "reveal": "words" },
+  "steps": [
+    {
+      "id": "probe",
+      "capability": "probe"
+    },
+    {
+      "id": "audio",
+      "capability": "audio"
+    },
+    {
+      "id": "peaks",
+      "capability": "peaks"
+    },
+    {
+      "id": "words",
+      "capability": "words"
+    },
+    {
+      "id": "laughter",
+      "capability": "audio-events"
+    },
+    {
+      "id": "speakers",
+      "capability": "speakers"
+    },
+    {
+      "id": "people",
+      "capability": "people"
+    },
+    {
+      "id": "bits",
+      "capability": "sections",
+      "from": {
+        "spans": "query:laughs"
+      },
+      "outputs": {
+        "sections": "moments"
+      },
+      "params": {
+        "label": "moment",
+        "prompt": "one moment of a live comedy show that plays on its own as a clip. The show mixes improvised scenes, which the host plays with several performers, and stand-up sets. A moment is one of two kinds. A scene is one whole improvised scene: it starts on the line where its suggestion is asked for or given, or where its premise is set (who they are, where they are, what is going on), never in the middle of the scene, and it ends on the laugh that ends it, before the host or the performers move on. Several people speak in a scene: read the exchange, not one voice. A game the host sets up for several rounds is one scene for each round that has its own suggestion and payoff and plays alone, else one scene. A bit is one routine of a stand-up set: its premise, the lines that build on it, and the closer its laugh follows. Every moment stands alone: someone who hears only its lines knows who and what each later line refers to (every person, place and running joke it needs is set up inside it), and hears its whole premise, its setup and its payoff, then the laugh after it. Give every moment that is good enough to post, complete and with a real laugh: there is no most. Leave out what is not one: the host's links and warm-up, applause, the rules of a game unless the scene needs them, a scene or bit that needs something said outside it, and a stretch that never pays off. A moment is never cut short to fit: a scene runs as long as it runs, and one that can't be told whole in the time allowed is left out. The title says what the scene or bit is about.",
+        "kinds": [
+          "scene",
+          "bit"
+        ],
+        "kindInTitle": true,
+        "snapToSpanEnd": true,
+        "minSeconds": 10,
+        "maxSeconds": 180,
+        "flagSeconds": 90
+      }
+    }
+  ],
+  "queries": [
+    {
+      "id": "laugh-curve",
+      "handle": "laugh-curve",
+      "label": "Laugh curve",
+      "returns": "curve",
+      "query": {
+        "op": "median",
+        "seconds": 1,
+        "of": {
+          "op": "max",
+          "of": [
+            {
+              "op": "channel",
+              "track": "audio-events",
+              "label": "laughter"
+            },
+            {
+              "op": "channel",
+              "track": "audio-events",
+              "label": "giggling"
+            },
+            {
+              "op": "channel",
+              "track": "audio-events",
+              "label": "snicker"
+            },
+            {
+              "op": "channel",
+              "track": "audio-events",
+              "label": "belly_laugh"
+            },
+            {
+              "op": "channel",
+              "track": "audio-events",
+              "label": "chuckle_chortle"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "laughs",
+      "handle": "laughs",
+      "label": "Laughs",
+      "returns": "spans",
+      "params": {
+        "bar": {
+          "value": 0.6,
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "bar": {
+            "op": "ref",
+            "handle": "laugh-curve"
+          }
+        },
+        "off": {
+          "value": 0.35,
+          "min": 0,
+          "max": 1,
+          "step": 0.01
+        }
+      },
+      "query": {
+        "op": "minLength",
+        "seconds": 1,
+        "of": {
+          "op": "mergeGaps",
+          "seconds": 0.5,
+          "of": {
+            "op": "above",
+            "of": {
+              "op": "ref",
+              "handle": "laugh-curve"
+            },
+            "on": {
+              "param": "bar"
+            },
+            "off": {
+              "param": "off"
+            }
+          }
+        }
+      },
+      "show": {
+        "lane": true
+      }
+    }
+  ]
+}

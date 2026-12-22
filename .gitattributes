@@ -1,0 +1,20 @@
+# Every text file is checked out with LF line endings on every system (764): Windows' default (CRLF) broke the tests that
+# compare a file with what the code writes (the generated schema, a scene's template, the licence) and the HTML the
+# engine copies into a composition. Git still decides what is text; the pictures, videos and fonts stay as they are.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.mp4 binary
+*.mov binary
+*.webm binary
+*.wav binary
+*.m4a binary
+*.mp3 binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.onnx binary
+*.zip binary

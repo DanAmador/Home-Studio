@@ -1,0 +1,31 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Fixture</title>
+    <style>
+      body { margin: 0; font: 16px sans-serif; background: #f4f1ea; }
+      #box { position: absolute; left: 0; top: 40px; width: 40px; height: 40px; background: #c33; animation: slide 2s linear infinite; }
+      @keyframes slide { from { transform: translateX(0); } to { transform: translateX(400px); } }
+      #btn { position: absolute; left: 600px; top: 300px; width: 160px; height: 60px; }
+      #list { position: absolute; left: 40px; top: 160px; width: 300px; height: 300px; overflow: auto; border: 1px solid #999; }
+      #list div { height: 40px; border-bottom: 1px solid #ddd; }
+    </style>
+  </head>
+  <body>
+    <div id="box"></div>
+    <button id="btn">press</button>
+    <div id="list"></div>
+    <script>
+      window.__rafs = 0;
+      window.__ticks = 0;
+      const list = document.getElementById("list");
+      for (let i = 0; i < 50; i++) list.appendChild(Object.assign(document.createElement("div"), { textContent: "row " + i }));
+      const loop = () => { window.__rafs++; requestAnimationFrame(loop); };
+      requestAnimationFrame(loop);
+      setInterval(() => window.__ticks++, 100);
+      document.getElementById("btn").addEventListener("click", (e) => (e.target.textContent = "pressed"));
+      setTimeout(() => document.body.setAttribute("data-ready", "yes"), 50);
+    </script>
+  </body>
+</html>

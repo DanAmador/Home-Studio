@@ -1,0 +1,13 @@
+{
+  "id": "audio.ffmpeg",
+  "version": "1.0.1",
+  "name": "ffmpeg",
+  "about": "A recording's sound as 16 kHz mono, which the models that listen read. It is kept in the engine's cache and made again only when a step after it has to run. The cut plays the recording's own sound, never this.",
+  "capability": "audio",
+  "priority": 50,
+  "takes": [{ "name": "recording", "kind": "recording", "media": ["video", "audio"], "sound": true }],
+  "makes": [{ "name": "pcm-16k-mono", "kind": "artifact", "format": "pcm-16k-mono", "ext": "wav", "transient": true }],
+  "params": { "type": "object", "properties": {}, "additionalProperties": false },
+  "requires": {},
+  "run": { "builtin": "audio" }
+}
