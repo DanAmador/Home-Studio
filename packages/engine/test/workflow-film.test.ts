@@ -1,3 +1,4 @@
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Job, Workflow, WorkflowRun } from "@homestudio/contract/api";
 import { ProducerUnavailable } from "../src/errors";
@@ -112,7 +113,7 @@ describe("the film node", () => {
 
   it("makes a shot of each clip a take landed, named under the shots folder", async () => {
     fake.filmAnswer = (r) => {
-      const folder = (name: string) => r.folder.replace(/[^/]+$/, name);
+      const folder = (name: string) => path.join(path.dirname(r.folder), name);
       const shot = (name: string) => ({ folder: folder(name), manifest: { recipe: "cover", parameters: {}, commit: "c", fps: 30, width: 8, height: 8, frames: 3, filmedAt: "2026-10-28T00:00:00.000Z" } });
       return { state: "done", folder: r.folder, manifest: shot("x").manifest, shots: [{ folder: r.folder, manifest: shot("x").manifest }, shot("again")] };
     };

@@ -9,8 +9,8 @@
 //   { hold }    wait until this file exists, then answer
 //   { exit }    end without a result line, with this exit code
 // FAKE_CLAUDE_LOG: each invocation's args, stdin prompt, cwd and CLAUDE_CONFIG_DIR are appended to it as a JSON line,
-// and a SIGTERM it receives to `<log>.signals`.
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+// a SIGTERM it receives to `<log>.signals`, and its first process id is written to `<log>.pid`.
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 
 // The prompt arrives on standard input, as the real CLI reads it.
 let prompt = "";
@@ -25,6 +25,7 @@ process.on("SIGTERM", () => {
   appendFileSync(`${log}.signals`, `SIGTERM ${turn}\n`);
   process.exit(143);
 });
+if (turn === 0) writeFileSync(`${log}.pid`, String(process.pid));
 appendFileSync(log, `${JSON.stringify({ args, prompt, cwd: process.cwd(), configDir: process.env.CLAUDE_CONFIG_DIR ?? null })}\n`);
 const step = plan[Math.min(turn, plan.length - 1)];
 

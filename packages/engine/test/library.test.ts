@@ -362,7 +362,7 @@ describe("a folder brought in from a directory on this machine", () => {
     expect(again.duplicates.map((d) => d.file).sort()).toEqual(["room.wav", "second.mp4", "take copy.mp4", "take.mp4"]);
     const deep = (await folderFrom({ path: dir, folder: "Gig", recursive: true })).json() as FolderBrought;
     expect(deep.added.map((r) => r.path)).toEqual(["gig/third.mp4"]);
-    expect(deep.duplicates).toContainEqual({ file: path.join("More", "take again.mp4"), of: "gig/take.mp4" });
+    expect(deep.duplicates).toContainEqual({ file: "More/take again.mp4", of: "gig/take.mp4" });
   });
 
   it("keeps two files of one size that differ only between the first and last megabyte", async () => {

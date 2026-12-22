@@ -41,7 +41,7 @@ describe("a store per configuration", () => {
     expect(at({ configuration: "everything" })).toBe(path.join(homedir(), "HomeStudio"));
     expect(at({})).toBe(path.join(homedir(), "HomeStudio"));
     expect(at({ configuration: "comedian", store: "/tmp/mine" })).toBe(path.resolve("/tmp/mine"));
-    expect(at({ configuration: "comedian" }, { ...env, HOMESTUDIO_STORE: "/tmp/env" })).toBe("/tmp/env");
+    expect(at({ configuration: "comedian" }, { ...env, HOMESTUDIO_STORE: "/tmp/env" })).toBe(path.resolve("/tmp/env"));
   });
 
   it("the settings a first start writes leave the store to the configuration", () => {

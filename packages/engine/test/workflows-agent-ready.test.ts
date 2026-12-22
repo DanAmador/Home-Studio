@@ -196,7 +196,8 @@ describe("the run form says what the run endpoint would (755)", () => {
   });
 
   /** What ProjectView.agent.test.tsx feeds the page. Record it again after a change here: `RECORD=1 npx vitest run test/workflows-agent-ready.test.ts`. */
-  it("answers what the page's test was recorded from", async () => {
+  // Recorded on a Mac, whose own programs find the sounds and the people; another system answers with other nodes, so it has nothing to compare.
+  it.runIf(process.platform === "darwin")("answers what the page's test was recorded from", async () => {
     const file = path.join(import.meta.dirname, "../../ui/src/views/fixtures/engine-run-forms.json");
     const forms = [formPath("find-moments", "stand-up"), formPath("find-moments-in-a-gig", "stand-up"), formPath("check-a-clip"), formPath("prep-a-recording"), formPath("prep-a-recording", "standup-set"), formPath("prep-a-recording", "just-the-words")];
     const answers: Record<string, unknown> = {};

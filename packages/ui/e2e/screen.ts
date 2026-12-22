@@ -30,7 +30,7 @@ export async function newScreen(browser: Browser): Promise<{ page: Page; thrown:
   screenBrowsers.set(browser, screenBrowser);
   const page = await screenBrowser.newPage({ viewport: { width: 1440, height: 900 } });
   const thrown: string[] = [];
-  page.on("pageerror", (e) => thrown.push(e.stack ?? e.message));
+  page.on("pageerror", (e) => thrown.push(e.stack || e.message || String(e)));
   const pending = new Map<object, string>();
   pendingOf.set(page, pending);
   page.on("request", (r) => pending.set(r, `${r.method()} ${r.url()}`));

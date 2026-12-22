@@ -106,7 +106,7 @@ export class RecipeHost {
       producer: this.settings.id,
       commit: await commitOf(this.settings.root),
       // Its file, for HomeStudio to tell a shot filmed before it changed; the built-in page has none.
-      recipes: usable.map((m) => ({ ...toRecipeSpec(m.name, m.recipe), ...(path.isAbsolute(m.file) ? { file: path.relative(this.settings.root, m.file) } : {}) })),
+      recipes: usable.map((m) => ({ ...toRecipeSpec(m.name, m.recipe), ...(path.isAbsolute(m.file) ? { file: path.relative(this.settings.root, m.file).split(path.sep).join("/") } : {}) })),
       valueTypes: valueTypesOf(usable.map((m) => m.recipe)),
     };
   }

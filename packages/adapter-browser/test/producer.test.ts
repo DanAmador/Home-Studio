@@ -318,7 +318,7 @@ describe("a recipe made from a performance", () => {
     const steps = d.recipes.find((r) => r.name === "steps")!;
     expect(steps.about).toBe("Picks a step, notes it, and plays it.");
     // Its file, for HomeStudio to tell its outdated shots; the built-in page has none.
-    expect(steps.file).toBe(path.join("performed", "steps.recipe.ts"));
+    expect(steps.file).toBe("performed/steps.recipe.ts");
     expect(d.recipes.find((r) => r.name === "page")).not.toHaveProperty("file");
     expect(steps.parameters.map((p) => [p.name, p.title, p.type])).toEqual([
       ["pick-and-play", "Pick and play", { kind: "values", name: "webAction" }],

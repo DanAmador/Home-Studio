@@ -21,7 +21,7 @@ describe("the zip writer", () => {
     const zip = Buffer.concat(chunks);
 
     expect((await unzipped(zip, ["-t"])).toString()).toMatch(/No errors detected in compressed data/);
-    const listed = (await unzipped(zip, ["-Z1"])).toString().trim().split("\n");
+    const listed = (await unzipped(zip, ["-Z1"])).toString().trim().split(/\r?\n/);
     // macOS unzip prints a UTF-8 name with `+?`; the bytes are what the UTF-8 flag says.
     expect(listed.slice(0, 2)).toEqual(["teaser-9x16.mp4", "carousel-1x1/slide-1.jpg"]);
     expect(listed).toHaveLength(3);

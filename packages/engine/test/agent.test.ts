@@ -40,6 +40,13 @@ afterEach(async () => {
 
 const logFile = () => path.join(work, "calls.jsonl");
 
+/** The first session was told to stop. Windows has no SIGTERM to catch: its tree is ended (`stopTree`), so its process is gone. */
+async function stopped(): Promise<void> {
+  if (process.platform !== "win32") return expect(await readFile(`${logFile()}.signals`, "utf8")).toBe("SIGTERM 0\n");
+  const pid = Number(await readFile(`${logFile()}.pid`, "utf8"));
+  expect(() => process.kill(pid, 0)).toThrow();
+}
+
 /** Starts an engine whose agent is the fake CLI, answering `plan` (one step per invocation). Without a plan, no agent. */
 async function start(plan: unknown[] | null, agent: Record<string, unknown> = {}): Promise<Engine> {
   if (plan) await writeFile(path.join(work, "plan.json"), JSON.stringify(plan));
@@ -212,7 +219,7 @@ describe("asking for variations", () => {
     const queued = await enqueue();
     await reaches(queued.id, "failed");
     expect((await job(queued.id)).error).toBe("The session took longer than 300 ms and was stopped.");
-    await until(async () => expect(await readFile(`${logFile()}.signals`, "utf8")).toBe("SIGTERM 0\n"));
+    await until(stopped);
   });
 
   it("runs one job at a time, in the order asked", async () => {
@@ -249,7 +256,7 @@ describe("asking for variations", () => {
     expect((await call("POST", `/api/agent/jobs/${running.id}/cancel`)).statusCode).toBe(200);
     await reaches(running.id, "cancelled");
     expect((await job(running.id)).error).toBe("Cancelled while it ran.");
-    await until(async () => expect(await readFile(`${logFile()}.signals`, "utf8")).toBe("SIGTERM 0\n"));
+    await until(stopped);
     expect(await calls()).toHaveLength(1);
 
     expect((await call("POST", `/api/agent/jobs/${running.id}/cancel`)).statusCode).toBe(409);
@@ -314,7 +321,7 @@ describe("the store", () => {
     await engine!.close();
     engine = null;
     expect(JSON.parse(await readFile(path.join(store, "agents", `${queued.id}.json`), "utf8")).state).toBe("running");
-    await until(async () => expect(await readFile(`${logFile()}.signals`, "utf8")).toBe("SIGTERM 0\n"));
+    await until(stopped);
 
     await start([{ output: { cases: [bat] } }]);
     expect(await job(queued.id)).toMatchObject({ state: "failed", error: "The engine restarted while this job ran." });

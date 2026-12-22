@@ -187,8 +187,14 @@ export const probeArgs = (file: string): string[] => ["-v", "error", "-print_for
 /** A file's sound as a 16 kHz mono wav, sample 0 its own time 0 (a sound that starts after its picture is padded with silence up to where it starts), for the transcriber and the prep's sound readers. */
 export const wav16kArgs = (input: string, out: string): string[] => ["-v", "error", "-y", "-i", input, "-vn", "-ac", "1", "-ar", "16000", "-af", "aresample=async=1:first_pts=0", "-f", "wav", out];
 
+/**
+ * AAC as every encode here writes it. The coder is named because ffmpeg 9.1's new default never returns from some mono sound
+ * (a tone after silence, on Mac and Windows); twoloop was the default before it, so the sound is the same.
+ */
+export const AAC = ["-c:a", "aac", "-aac_coder", "twoloop"];
+
 /** A recording's voice as mono aac at 96k, from `span` of it when given (seconds of the file). */
-export const voiceAacArgs = (input: string, out: string, span?: { from: number; to: number } | null): string[] => ["-v", "error", "-y", ...(span ? ["-ss", String(span.from), "-t", String(span.to - span.from)] : []), "-i", input, "-vn", "-ac", "1", "-c:a", "aac", "-b:a", "96k", out];
+export const voiceAacArgs = (input: string, out: string, span?: { from: number; to: number } | null): string[] => ["-v", "error", "-y", ...(span ? ["-ss", String(span.from), "-t", String(span.to - span.from)] : []), "-i", input, "-vn", "-ac", "1", ...AAC, "-b:a", "96k", out];
 
 /** `seconds` of a file's sound from `from`, as 48 kHz aac at 256k with its index up front (a stretch a composition plays). */
-export const stretchAacArgs = (input: string, out: string, from: number, seconds: number): string[] => ["-v", "error", "-y", "-i", input, "-ss", String(from), "-t", String(seconds), "-vn", "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-movflags", "+faststart", out];
+export const stretchAacArgs = (input: string, out: string, from: number, seconds: number): string[] => ["-v", "error", "-y", "-i", input, "-ss", String(from), "-t", String(seconds), "-vn", ...AAC, "-b:a", "256k", "-ar", "48000", "-movflags", "+faststart", out];

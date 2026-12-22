@@ -40,7 +40,7 @@ describe("ProjectView AI agent readiness (755)", () => {
   it.each(cases)("disables Run with the engine's reason when $name", async ({ on, workflow: [id, preset], button, reason }) => {
     page = await openStudio({ ...base, ...projectWithWorkflow(id, preset), ...on }, PAGE);
     const { host, until } = page;
-    const status = await until(() => host.querySelector<HTMLElement>("[role=status]"), "the reason");
+    const status = await until(() => [...host.querySelectorAll<HTMLElement>("[role=status]")].find((s) => !s.textContent.startsWith("Still loading")), "the reason");
     expect(status.textContent).toBe(reason);
     const run = await until(() => buttonNamed(host, new RegExp(`^${button}$`)), button);
     expect(run.disabled).toBe(true);

@@ -290,6 +290,8 @@ describe("Setup server POST /api/setup/continue", () => {
   });
 });
 
+const WINDOWS = process.platform === "win32";
+
 describe("Setup server POST /api/setup/signin", () => {
   async function startSetup(env: NodeJS.ProcessEnv, home: string) {
     const dir = await mkdtemp(path.join(tmpdir(), "hs-setup-srv-"));
@@ -311,12 +313,13 @@ describe("Setup server POST /api/setup/signin", () => {
     return { base, close, dir };
   }
 
-  it("answers with an error and keeps running when the agent binary cannot be executed (ENOEXEC)", async () => {
+  it("answers with an error and keeps running when the agent binary cannot be executed", async () => {
     const bin = await mkdtemp(path.join(tmpdir(), "hs-bad-claude-"));
     const home = await mkdtemp(path.join(tmpdir(), "hs-home-"));
     dirs.push(bin, home);
-    const claude = path.join(bin, "claude");
-    await writeFile(claude, Buffer.from([0x00, 0x01, 0x02, 0x03]));
+    // A script whose interpreter isn't here (Linux hands a file of junk to sh, which starts); on Windows, an .exe that is no program.
+    const claude = path.join(bin, WINDOWS ? "claude.exe" : "claude");
+    await writeFile(claude, WINDOWS ? Buffer.from([0x00, 0x01, 0x02, 0x03]) : "#!/no/such/interpreter\n");
     await chmod(claude, 0o755);
     const { base, close } = await startSetup({ ...process.env, PATH: bin }, home);
     try {
@@ -343,10 +346,10 @@ describe("Setup server POST /api/setup/signin", () => {
     const home = await mkdtemp(path.join(tmpdir(), "hs-home-"));
     dirs.push(bin, home);
     const argsFile = path.join(bin, "args.txt");
-    const claude = path.join(bin, "claude");
-    await writeFile(claude, `#!/bin/sh\nprintf '%s\\n' "$@" > "${argsFile}"\n`);
+    const claude = path.join(bin, WINDOWS ? "claude.cmd" : "claude");
+    await writeFile(claude, WINDOWS ? `@echo %~1>"${argsFile}"\r\n@echo %~2>>"${argsFile}"\r\n` : `#!/bin/sh\nprintf '%s\\n' "$@" > "${argsFile}"\n`);
     await chmod(claude, 0o755);
-    const { base, close } = await startSetup({ ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` }, home);
+    const { base, close } = await startSetup({ ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}` }, home);
     try {
       const bad = await fetch(`${base}/api/setup/signin`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
       expect(bad.status).toBe(400);
@@ -360,10 +363,10 @@ describe("Setup server POST /api/setup/signin", () => {
       let recorded = "";
       for (let i = 0; i < 40; i++) {
         recorded = await readFile(argsFile, "utf8").catch(() => "");
-        if (recorded) break;
+        if (recorded.includes("login")) break;
         await new Promise((r) => setTimeout(r, 25));
       }
-      expect(recorded.trim().split("\n")).toEqual(["auth", "login"]);
+      expect(recorded.trim().split(/\s*\n/)).toEqual(["auth", "login"]);
     } finally {
       await close();
     }

@@ -194,7 +194,7 @@ describe("the exports routes", () => {
     const body = res.json() as { path: string; opened: boolean };
     expect(body.opened).toBe(true);
     expect(opened).toEqual([`file:${path.join(body.path, decodeURIComponent(one.file!.split("/").pop()!))}`]);
-    expect(body.path.endsWith(`/first/${one.format}/${one.render}`)).toBe(true);
+    expect(body.path.endsWith(path.join(path.sep, "first", one.format!, one.render!))).toBe(true);
     expect((await call("POST", "/api/exports/first/16x9/nope/show-in-folder")).statusCode).toBe(404);
   });
 

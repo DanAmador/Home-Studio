@@ -394,7 +394,7 @@ describe("a project brought in from a producer", () => {
     const res = await call("POST", "/api/compositions/import", { producer: "t", path: "video/videos/concept" });
     expect(res.statusCode).toBe(201);
     const made = res.json() as CompositionDetail;
-    expect(made).toMatchObject({ name: "concept", seconds: 14.4, source: { producer: "t", path: path.join("video", "videos", "concept") } });
+    expect(made).toMatchObject({ name: "concept", seconds: 14.4, source: { producer: "t", path: "video/videos/concept" } });
     expect(made.shotsInOrder.map((s) => [s.slot, s.shot, s.start, s.seconds])).toEqual([
       ["weapon", "forge-circuit", 0, 7],
       ["install", "forge-install", 7, 7.4],

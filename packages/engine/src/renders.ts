@@ -14,7 +14,7 @@ import { SHOT_SEGMENT } from "./experiments";
 import { RENDERER } from "./workers";
 import { missingRefs } from "./refs";
 import { noRoom, writeFailure } from "./disk";
-import { encode, encodeTimeout, execTimed, ffprobeOf, hostMedia, loudness, MediaError, probeArgs } from "./media";
+import { AAC, encode, encodeTimeout, execTimed, ffprobeOf, hostMedia, loudness, MediaError, probeArgs } from "./media";
 import { replaceFile } from "./replace-file";
 
 /** Renders a composition's folder to an mp4. HomeStudio's is the HyperFrames CLI; tests give a fake. */
@@ -86,7 +86,7 @@ const CUT_CRF: Record<RenderQuality, string> = { draft: "23", looks: "16", deliv
 /** ffmpeg, seeking exactly to the range's start and encoding from there. */
 export function ffmpegHeadCutter(ffmpeg: string): HeadCutter {
   return async (input, output, seconds, quality, signal, length) => {
-    const args = ["-v", "error", "-y", "-ss", String(seconds), "-i", input, "-c:v", "libx264", "-crf", CUT_CRF[quality], "-preset", quality === "draft" ? "veryfast" : "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", output];
+    const args = ["-v", "error", "-y", "-ss", String(seconds), "-i", input, "-c:v", "libx264", "-crf", CUT_CRF[quality], "-preset", quality === "draft" ? "veryfast" : "medium", "-pix_fmt", "yuv420p", ...AAC, "-b:a", "192k", "-movflags", "+faststart", output];
     try {
       await encode(ffmpeg, args, { timeoutMs: encodeTimeout(length), signal });
     } catch (error) {
@@ -137,7 +137,7 @@ export function ffmpegPiecesCutter(ffmpeg: string): PiecesCutter {
       "-map", "[v]",
       ...(audio ? ["-map", "[a]"] : []),
       "-c:v", "libx264", "-crf", CUT_CRF[quality], "-preset", quality === "draft" ? "veryfast" : "medium", "-pix_fmt", "yuv420p",
-      ...(audio ? ["-c:a", "aac", "-b:a", "192k"] : []),
+      ...(audio ? [...AAC, "-b:a", "192k"] : []),
       "-movflags", "+faststart",
       output,
     ];
@@ -232,7 +232,7 @@ export function ffmpegLoudness(ffmpeg: string): Normalizer {
       let before: [number, number] | null = null;
       let landed = NaN;
       for (let pass = 1; pass <= PASSES; pass++) {
-        await run(["-i", file, "-map", "0:v?", "-map", "0:a:0", "-c:v", "copy", "-af", `${front}volume=${Math.round(gain * 100) / 100}dB,alimiter=limit=${PEAK_LIMIT}:attack=5:release=60:level=disabled`, "-ar", "48000", "-c:a", "aac", "-b:a", bitrate, "-movflags", "+faststart", out], signal, length);
+        await run(["-i", file, "-map", "0:v?", "-map", "0:a:0", "-c:v", "copy", "-af", `${front}volume=${Math.round(gain * 100) / 100}dB,alimiter=limit=${PEAK_LIMIT}:attack=5:release=60:level=disabled`, "-ar", "48000", ...AAC, "-b:a", bitrate, "-movflags", "+faststart", out], signal, length);
         landed = (await measure(out, signal, length)).input;
         if (!Number.isFinite(landed) || Math.abs(target - landed) <= CLOSE_DB) break;
         const slope = before ? Math.min(1, Math.max(0.2, (landed - before[1]) / (gain - before[0] || 1))) : 1;

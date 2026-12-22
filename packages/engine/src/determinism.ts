@@ -69,11 +69,11 @@ export function parseSsim(text: string): { ssim: number; worst: number; worstFra
 
 /** SSIM of two clips, frame by frame, as ffmpeg measures it. */
 async function ssimOf(ffmpeg: string, clipA: string, clipB: string): Promise<string> {
-  // The per-frame lines go to a file (stats_file=- would print them on stdout, which encode doesn't keep); its path is escaped for the filter.
+  // The per-frame lines go to a file (stats_file=- would print them on stdout, which encode doesn't keep); its path is escaped twice: once for the filter's options, once for the graph they are written in (a Windows path has a colon).
   const dir = await scratchDir("ssim");
   const stats = path.join(dir, "ssim.log");
   try {
-    const file = stats.replace(/\\/g, "/").replace(/[:']/g, "\\$&");
+    const file = stats.replaceAll("\\", "/").replace(/[:'\\]/g, "\\$&").replace(/[\\'[\],;]/g, "\\$&");
     await encode(ffmpeg, ["-nostats", "-i", clipA, "-i", clipB, "-lavfi", `[0:v][1:v]ssim=stats_file=${file}`, "-f", "null", "-"], { timeoutMs: 10 * 60_000 });
     return await readFile(stats, "utf8");
   } catch (error) {

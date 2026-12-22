@@ -384,7 +384,7 @@ describe("resolveConfig", () => {
     expect(store({})).toBe(path.join(homedir(), "HomeStudio"));
     expect(store({ store: "~/Elsewhere" })).toBe(path.join(homedir(), "Elsewhere"));
     expect(store({ store: "studio-store" })).toBe(path.resolve("/tmp/root/studio-store"));
-    expect(store({ store: "/abs/store" }, { HOMESTUDIO_STORE: "/env/store" })).toBe("/env/store");
+    expect(store({ store: "/abs/store" }, { HOMESTUDIO_STORE: "/env/store" })).toBe(path.resolve("/env/store"));
     expect(() => store({ store: 3 })).toThrow(ConfigError);
   });
 

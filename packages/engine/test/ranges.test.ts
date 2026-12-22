@@ -135,7 +135,9 @@ describe("a source's cuts as ranges", () => {
     const [job] = (res.body as { jobs: RenderJob[] }).jobs;
     expect(job).toMatchObject({ composition: "src", label: "tino-and-the-do-nothing-club", format: "16x9", range: { from: 0, to: 6 }, cut: range!.id, requestedBy: "agent" });
     let listed = (await cuts()).ranges[0]!;
-    for (let i = 0; i < 400 && !listed.renders.some((r) => r.state === "done"); i++) (await later(25), (listed = (await cuts()).ranges[0]!));
+    // Its file is listed a moment before its job ends: done is when nothing of it still renders.
+    const over = () => listed.renders.length > 0 && listed.renders.every((r) => r.state === "done");
+    for (let i = 0; i < 400 && !over(); i++) (await later(25), (listed = (await cuts()).ranges[0]!));
     expect(listed.state).toBe("rendered");
     // A render needing no review is no approval.
     expect(listed.approved).toBeUndefined();
