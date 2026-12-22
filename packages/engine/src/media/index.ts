@@ -129,8 +129,8 @@ export async function pictureSize(file: string): Promise<{ width: number; height
   }
 }
 
-/** How loud a file is: its integrated loudness (LUFS) and its sound stream's line, or null when it has no sound. */
-export async function loudness(ffmpeg: string, file: string, o: { timeoutMs: number; signal?: AbortSignal }): Promise<{ lufs: number; stream: string } | null> {
+/** How loud a file is: its integrated loudness (LUFS), its true peak (dBTP) and its sound stream's line, or null when it has no sound. */
+export async function loudness(ffmpeg: string, file: string, o: { timeoutMs: number; signal?: AbortSignal }): Promise<{ lufs: number; peak: number; stream: string } | null> {
   let said: string;
   try {
     said = await encode(ffmpeg, ["-nostats", "-i", file, "-map", "0:a:0?", "-af", "loudnorm=print_format=json", "-f", "null", "-"], o);
@@ -141,7 +141,8 @@ export async function loudness(ffmpeg: string, file: string, o: { timeoutMs: num
   const stream = /Stream #0:\d+.*Audio:.*/.exec(said)?.[0];
   if (!stream) return null;
   const json = said.slice(said.lastIndexOf("{"), said.lastIndexOf("}") + 1);
-  return { lufs: Number((JSON.parse(json) as { input_i: string }).input_i), stream };
+  const heard = JSON.parse(json) as { input_i: string; input_tp: string };
+  return { lufs: Number(heard.input_i), peak: Number(heard.input_tp), stream };
 }
 
 /** A decode of a file whose length isn't known gets half an hour; the library hands one it knows 5 min and the file's own length. */
@@ -189,7 +190,7 @@ export const wav16kArgs = (input: string, out: string): string[] => ["-v", "erro
 
 /**
  * AAC as every encode here writes it. The coder is named because ffmpeg 9.1's new default never returns from some mono sound
- * (a tone after silence, on Mac and Windows); twoloop was the default before it, so the sound is the same.
+ * (a tone after silence, on Mac and Windows); twoloop was the default before it.
  */
 export const AAC = ["-c:a", "aac", "-aac_coder", "twoloop"];
 

@@ -186,8 +186,11 @@ export type Normalizer = (file: string, lufs: number, signal: AbortSignal, say?:
 /** The most gain loudness may add, dB: a bed recorded at -45 LUFS isn't brought up 31 dB into its own noise floor (ticket 325). */
 export const MAX_GAIN_DB = 12;
 
-/** The sample ceiling the limiter holds the gained sound to: a true peak reads up to about a dB over it, and the AAC encode adds about half a dB, so a delivered render stays under -1 dBTP. */
+/** The sample ceiling the limiter holds the gained sound to: a true peak reads up to about a dB over it, and the AAC encode adds about half a dB, so a delivered render stays under -1 dBTP. ffmpeg 9.1's encoder can add 2.7 dB, so what came out is measured and the ceiling lowered by what it is over. */
 const PEAK_LIMIT = 0.7;
+const MAX_PEAK_DB = -1;
+/** The passes more it may take only to bring the peak under. */
+const PEAK_PASSES = 2;
 /** The most times the gain and limiter are run, each time by what the last landed short of the target (within `CLOSE_DB` is done). */
 const PASSES = 4;
 const CLOSE_DB = 0.3;
@@ -216,7 +219,7 @@ export function ffmpegLoudness(ffmpeg: string): Normalizer {
   // The integrated loudness of a file's sound, and its sound stream's line (none: no sound).
   const measure = async (file: string, signal: AbortSignal, length?: number) => {
     const heard = await said(loudness(ffmpeg, file, { timeoutMs: encodeTimeout(length), signal }), signal);
-    return { audio: heard ? [heard.stream] : null, input: heard ? heard.lufs : NaN };
+    return { audio: heard ? [heard.stream] : null, input: heard ? heard.lufs : NaN, peak: heard ? heard.peak : NaN };
   };
   return async (file, lufs, signal, say, length) => {
     const { audio, input } = await measure(file, signal, length);
@@ -227,14 +230,23 @@ export function ffmpegLoudness(ffmpeg: string): Normalizer {
     const out = `${file}.loud.mp4`;
     const bitrate = `${Math.max(128, Number(/(\d+) kb\/s/.exec(audio[0]!)?.[1]) || 192)}k`;
     // The gain, then the limiter, after `front`; gained again by what it landed short, the step scaled by how much the last step moved it.
+    let ceiling = PEAK_LIMIT;
     const passes = async (front: string) => {
       let gain = target - input;
       let before: [number, number] | null = null;
       let landed = NaN;
-      for (let pass = 1; pass <= PASSES; pass++) {
-        await run(["-i", file, "-map", "0:v?", "-map", "0:a:0", "-c:v", "copy", "-af", `${front}volume=${Math.round(gain * 100) / 100}dB,alimiter=limit=${PEAK_LIMIT}:attack=5:release=60:level=disabled`, "-ar", "48000", ...AAC, "-b:a", bitrate, "-movflags", "+faststart", out], signal, length);
-        landed = (await measure(out, signal, length)).input;
-        if (!Number.isFinite(landed) || Math.abs(target - landed) <= CLOSE_DB) break;
+      let over = 0;
+      for (let pass = 1; pass <= PASSES || (over > 0 && pass <= PASSES + PEAK_PASSES); pass++) {
+        await run(["-i", file, "-map", "0:v?", "-map", "0:a:0", "-c:v", "copy", "-af", `${front}volume=${Math.round(gain * 100) / 100}dB,alimiter=limit=${ceiling.toFixed(4)}:attack=5:release=60:level=disabled`, "-ar", "48000", ...AAC, "-b:a", bitrate, "-movflags", "+faststart", out], signal, length);
+        const now = await measure(out, signal, length);
+        landed = now.input;
+        if (!Number.isFinite(landed)) break;
+        over = Math.max(0, now.peak - MAX_PEAK_DB);
+        if (over > 0) ceiling *= 10 ** (-(over + 0.1) / 20);
+        if (Math.abs(target - landed) <= CLOSE_DB) {
+          if (over === 0) break;
+          continue; // loud enough: only the peak is brought down
+        }
         const slope = before ? Math.min(1, Math.max(0.2, (landed - before[1]) / (gain - before[0] || 1))) : 1;
         before = [gain, landed];
         gain = Math.min(target - input + MAX_GAIN_DB, gain + (target - landed) / slope);

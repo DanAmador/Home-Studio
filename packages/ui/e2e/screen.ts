@@ -7,11 +7,14 @@ import { chromium, type Browser, type Page } from "playwright-core";
 /** Where the screens are saved as they are checked, when `HOMESTUDIO_E2E_SHOTS` names a folder. */
 const shots = process.env.HOMESTUDIO_E2E_SHOTS;
 
-const launchSingle = () => chromium.launch({ args: ["--single-process", "--in-process-gpu", "--disable-gpu"] });
+// One process on a Mac at a desk, where a sandboxed agent may not start Chromium's helpers; its usual way everywhere else: on
+// Windows the one-process browser closed itself under the suite.
+const ONE_PROCESS = process.platform === "darwin" && !process.env.CI;
+const launchChromium = () => chromium.launch(ONE_PROCESS ? { args: ["--single-process", "--in-process-gpu", "--disable-gpu"] } : {});
 const screenBrowsers = new WeakMap<Browser, Browser>();
 
 export async function launch(): Promise<Browser> {
-  const root = await launchSingle();
+  const root = await launchChromium();
   const close = root.close.bind(root);
   root.close = async (...args) => {
     await screenBrowsers.get(root)?.close();
@@ -26,7 +29,7 @@ const pendingOf = new WeakMap<Page, Map<object, string>>();
 /** A page of its own, at a laptop's size, that keeps every exception thrown in it and the requests still open. */
 export async function newScreen(browser: Browser): Promise<{ page: Page; thrown: string[] }> {
   await screenBrowsers.get(browser)?.close();
-  const screenBrowser = await launchSingle();
+  const screenBrowser = await launchChromium();
   screenBrowsers.set(browser, screenBrowser);
   const page = await screenBrowser.newPage({ viewport: { width: 1440, height: 900 } });
   const thrown: string[] = [];

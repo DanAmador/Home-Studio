@@ -495,6 +495,7 @@ describe("the conductor on a real engine", () => {
     run = await until(c, run.id, (r) => r.items.every((i) => i.jobs?.length));
     for (const item of run.items) {
       const job = { ...(jobs.get(item.jobs![0]!) as AgentJob), state: "done" } as AgentJob;
+      jobs.set(job.id, job); // as its lane answers it, should the run not listen yet
       hub.emit({ type: "agent", job });
     }
     run = await until(c, run.id, (r) => r.state === "done");

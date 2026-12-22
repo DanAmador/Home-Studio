@@ -404,7 +404,7 @@ export function SettingsView({ producers, producer, live }: { producers: Produce
       )}
 
       <p className="border-t pt-4 text-xs text-muted-foreground">
-        <a href="/guide/" target="_blank" rel="noreferrer" className="text-primary underline-offset-4 hover:underline">User guide →</a> install, first run, troubleshooting, send a log.
+        <a href="/guide/" target="_blank" rel="noreferrer" className="text-primary underline underline-offset-4">User guide →</a> install, first run, troubleshooting, send a log.
         {!simple && (
           <>
             <br />
