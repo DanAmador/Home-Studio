@@ -91,7 +91,7 @@ export function FramingPanel({ name, format, own, time, slot, label, onChanged, 
       )}
       {error && <p className="text-destructive">{error}</p>}
       {outside.length > 0 && (
-        <p className="text-[11px] text-amber-500" title={outside.join(", ")}>
+        <p className="text-[12px] text-amber-500" title={outside.join(", ")}>
           Outside title-safe here: {outside.slice(0, 5).join(", ")}
           {outside.length > 5 ? "…" : ""}
         </p>
@@ -131,9 +131,9 @@ function ElementFraming({ el, format, formatLabel, readOnly, busy, set }: { el: 
       <div className="flex items-center gap-1.5">
         {el.kind === "zoom" ? <ZoomIn className="size-3.5 text-muted-foreground" /> : <Crop className="size-3.5 text-muted-foreground" />}
         <span className="tc truncate font-medium">{el.label}</span>
-        {mine ? <span className="tc ml-auto shrink-0 rounded bg-primary/20 px-1 text-[9px] text-primary">{formatLabel} own</span> : <span className="tc ml-auto shrink-0 text-[10px] text-muted-foreground">shared</span>}
+        {mine ? <span className="tc ml-auto shrink-0 rounded bg-primary/20 px-1 text-[12px] text-primary">{formatLabel} own</span> : <span className="tc ml-auto shrink-0 text-[12px] text-muted-foreground">shared</span>}
       </div>
-      <p className="tc text-[10px] text-muted-foreground" title={target ?? ""}>
+      <p className="tc text-[12px] text-muted-foreground" title={target ?? ""}>
         {short(target)} · room {pad}
         {mine && el.shared.target !== target ? ` (shared: ${short(el.shared.target)})` : ""}
       </p>
@@ -141,18 +141,18 @@ function ElementFraming({ el, format, formatLabel, readOnly, busy, set }: { el: 
         <>
           <div className="flex flex-wrap gap-1">
             {mine && (
-              <Button size="sm" variant="outline" className="h-6 px-2 text-[11px]" disabled={busy} onClick={() => set({ target: null, pad: null })} title="Give this format the shared framing back">
+              <Button size="sm" variant="outline" className="h-6 px-2 text-[12px]" disabled={busy} onClick={() => set({ target: null, pad: null })} title="Give this format the shared framing back">
                 Shared
               </Button>
             )}
             {el.film && (
-              <Button size="sm" variant="outline" className={cn("h-6 px-2 text-[11px]", target === wholeFilm(el.film) && "border-primary")} disabled={busy} onClick={() => set({ target: wholeFilm(el.film!), pad: 0 })} title="The whole film, cropped to this format's shape">
+              <Button size="sm" variant="outline" className={cn("h-6 px-2 text-[12px]", target === wholeFilm(el.film) && "border-primary")} disabled={busy} onClick={() => set({ target: wholeFilm(el.film!), pad: 0 })} title="The whole film, cropped to this format's shape">
                 Whole picture
               </Button>
             )}
             {regions.length <= REGION_CHIPS ? (
               regions.map((r) => (
-                <Button key={r} size="sm" variant="outline" className={cn("tc h-6 px-2 text-[11px]", target === r && "border-primary")} disabled={busy} onClick={() => set({ target: r })} title={`Follow ${r}, a region the shot's data track records`}>
+                <Button key={r} size="sm" variant="outline" className={cn("tc h-6 px-2 text-[12px]", target === r && "border-primary")} disabled={busy} onClick={() => set({ target: r })} title={`Follow ${r}, a region the shot's data track records`}>
                   {r}
                 </Button>
               ))
@@ -161,7 +161,7 @@ function ElementFraming({ el, format, formatLabel, readOnly, busy, set }: { el: 
                 value={regions.includes(target ?? "") ? target! : ""}
                 disabled={busy}
                 onChange={(e) => e.target.value && set({ target: e.target.value })}
-                className="tc h-6 rounded-md border bg-transparent px-1 text-[11px]"
+                className="tc h-6 rounded-md border bg-transparent px-1 text-[12px]"
                 aria-label="Follow a region"
                 title="A region the shot's data track records"
               >
@@ -174,7 +174,7 @@ function ElementFraming({ el, format, formatLabel, readOnly, busy, set }: { el: 
               </select>
             )}
             {regions.length > 1 && regions.length <= REGION_CHIPS && (
-              <Button size="sm" variant="outline" className={cn("tc h-6 px-2 text-[11px]", target === regions.join("+") && "border-primary")} disabled={busy} onClick={() => set({ target: regions.join("+") })} title="Keep every region in the frame">
+              <Button size="sm" variant="outline" className={cn("tc h-6 px-2 text-[12px]", target === regions.join("+") && "border-primary")} disabled={busy} onClick={() => set({ target: regions.join("+") })} title="Keep every region in the frame">
                 all
               </Button>
             )}
@@ -184,13 +184,13 @@ function ElementFraming({ el, format, formatLabel, readOnly, busy, set }: { el: 
               {rect ? (
                 <Nudges rect={rect} film={el.film} busy={busy} box={box} />
               ) : (
-                <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px] text-muted-foreground" disabled={busy} onClick={() => set({ target: wholeFilm(el.film!), pad: 0 })} title="Start from the whole film">
+                <Button size="sm" variant="ghost" className="h-6 px-2 text-[12px] text-muted-foreground" disabled={busy} onClick={() => set({ target: wholeFilm(el.film!), pad: 0 })} title="Start from the whole film">
                   Frame by hand
                 </Button>
               )}
             </div>
           )}
-          <label className="flex items-center gap-2 text-[11px] text-muted-foreground">
+          <label className="flex items-center gap-2 text-[12px] text-muted-foreground">
             Room
             <input
               type="range"
@@ -214,7 +214,7 @@ function ElementFraming({ el, format, formatLabel, readOnly, busy, set }: { el: 
               if (e.key === "Enter" && typed.trim() && typed.trim() !== target) set({ target: typed.trim() });
             }}
             placeholder="rect:x,y,w,h or p1+p2"
-            className="tc h-6 w-full rounded border bg-transparent px-1.5 text-[10px] outline-none focus:border-ring"
+            className="tc h-6 w-full rounded border bg-transparent px-1.5 text-[12px] outline-none focus:border-ring"
             aria-label="Target"
             title="A box in film pixels (rect:x,y,w,h) or region names joined by +; Enter sets it"
           />
@@ -278,11 +278,11 @@ function FootageFraming({ el, name, slot, format, formatLabel, readOnly, busy, s
       <div className="flex items-center gap-1.5">
         <Crop className="size-3.5 text-muted-foreground" />
         <span className="tc truncate font-medium">{el.label}</span>
-        {plays && <span className="tc ml-auto shrink-0 text-[10px] text-muted-foreground">Tall pass plays here</span>}
+        {plays && <span className="tc ml-auto shrink-0 text-[12px] text-muted-foreground">Tall pass plays here</span>}
       </div>
       {!readOnly && (
         <>
-          <label className="flex items-center gap-2 text-[11px] text-muted-foreground">
+          <label className="flex items-center gap-2 text-[12px] text-muted-foreground">
             Frame on
             <select
               value={picked}
@@ -292,7 +292,7 @@ function FootageFraming({ el, name, slot, format, formatLabel, readOnly, busy, s
                 if (v.startsWith("custom:")) return;
                 set({ target: v === "" ? null : v === "rect" ? wholeFilm(el.film!) : v });
               }}
-              className="tc h-6 flex-1 rounded-md border bg-transparent px-1 text-[11px]"
+              className="tc h-6 flex-1 rounded-md border bg-transparent px-1 text-[12px]"
               aria-label={`Frame ${el.label} on`}
               title={`What ${formatLabel} frames this clip on; Auto leaves it to the format`}
             >
@@ -310,7 +310,7 @@ function FootageFraming({ el, name, slot, format, formatLabel, readOnly, busy, s
           )}
           {lost.length > 0 && !plays && (
             <div className="space-y-1">
-              <p className="text-[11px] text-amber-500">Crop loses the action {lost.map((s) => `${seconds(s.from)}–${seconds(s.to)} s`).join(", ")}</p>
+              <p className="text-[12px] text-amber-500">Crop loses the action {lost.map((s) => `${seconds(s.from)}–${seconds(s.to)} s`).join(", ")}</p>
               {!simpleShow && <Button size="xs" variant="outline" disabled={!el.ref || pass.isPending || filming} title={el.ref ? `Film this case through ${formatLabel}'s tall view` : "This clip's shot has no case to film again"} onClick={() => pass.mutate()}>
                 {filming ? "Filming a tall pass" : "Film a tall pass"}
               </Button>}

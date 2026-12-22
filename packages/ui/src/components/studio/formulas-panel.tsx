@@ -29,7 +29,7 @@ export function FormulasPanel({ detail, run }: { detail: CompositionDetail; run:
     <div className="space-y-3 border-b px-3.5 py-3 text-xs">
       <SaveFormula detail={detail} formulas={list} saved={() => void queryClient.invalidateQueries({ queryKey: ["formulas"] })} />
       <div className="space-y-2">
-        <h4 className="text-[11px] font-medium text-foreground">Apply one to {detail.name}</h4>
+        <h4 className="text-[12px] font-medium text-foreground">Apply one to {detail.name}</h4>
         {formulas.isError ? (
           <p role="alert" className="text-destructive">
             {explain(formulas.error).detail}
@@ -90,7 +90,7 @@ function SaveFormula({ detail, formulas, saved }: { detail: CompositionDetail; f
 
   return (
     <div className="space-y-2">
-      <h4 className="text-[11px] font-medium text-foreground">Save what {detail.name} is made of</h4>
+      <h4 className="text-[12px] font-medium text-foreground">Save what {detail.name} is made of</h4>
       {state.can ? (
         <p className="text-muted-foreground">
           It is made of <span className="text-foreground">{state.words}</span>.
@@ -215,7 +215,7 @@ function FormulaRow({ formula, detail, run, removed }: { formula: Formula; detai
           </div>
         </div>
       )}
-      <details className="text-[11px] text-muted-foreground">
+      <details className="text-[12px] text-muted-foreground">
         <summary className="cursor-pointer select-none outline-none hover:text-foreground focus-visible:text-foreground">
           {formulaCounts(formula)}, from {formula.from}
         </summary>
@@ -248,7 +248,7 @@ function AccountNote({ account }: { account: Account }) {
         {account.headline}
       </p>
       {account.lines.length > 0 && (
-        <ul className="list-disc space-y-0.5 pl-5 text-[11px] text-foreground/80">
+        <ul className="list-disc space-y-0.5 pl-5 text-[12px] text-foreground/80">
           {account.lines.map((line, i) => (
             <li key={i}>{line}</li>
           ))}

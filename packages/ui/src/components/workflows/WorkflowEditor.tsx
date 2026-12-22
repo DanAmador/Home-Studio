@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type MouseEvent } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Workflow } from "@homestudio/contract/api";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,7 @@ import { stepState } from "./run-view";
 import { RunsList } from "./RunsList";
 import { SidePanel } from "./SidePanel";
 import { WorkflowGraph } from "./WorkflowGraph";
-import { leaving } from "./WorkflowsShell";
+import { askBeforeLink, leaving, mayLeave } from "./WorkflowsShell";
 
 const EMPTY_STEPS: ReadonlySet<string> = new Set();
 
@@ -186,11 +186,11 @@ export function WorkflowEditor({ saved, all, run: runId, root, inside, pick, pro
     },
   });
   // Leaving with unsaved changes asks first; the graph's own edits are the draft only.
-  const leave = (e: { preventDefault: () => void }) => {
-    if (dirty && !window.confirm("This workflow has unsaved changes. Leave without saving?")) e.preventDefault();
-  };
+  const leave = (e: MouseEvent<Element>) => askBeforeLink(e, dirty);
   const openInside = (stepId: string) => {
-    if (!dirty || window.confirm("This workflow has unsaved changes. Leave without saving?")) window.location.hash = insideHref(root.id, [...inside.map((c) => c.step), stepId], runId);
+    void mayLeave(dirty).then((yes) => {
+      if (yes) window.location.hash = insideHref(root.id, [...inside.map((c) => c.step), stepId], runId);
+    });
   };
   const crumbs = [{ name: root.name, step: null as string | null }, ...inside.map((c) => ({ name: c.workflow.name, step: c.step }))];
   const selected = draft.nodes.find((s) => s.id === step);
@@ -341,9 +341,10 @@ export function WorkflowEditor({ saved, all, run: runId, root, inside, pick, pro
           prep={!!prep}
           project={project}
           onLeave={leave}
+          confirmLeave={() => mayLeave(dirty)}
           newPending={createWorkflow.isPending}
           onNew={() => {
-            if (!dirty || window.confirm("This workflow has unsaved changes. Leave without saving?")) createWorkflow.mutate();
+            void mayLeave(dirty).then((yes) => yes && createWorkflow.mutate());
           }}
           onAdd={(drop) => {
             if (saved.builtin) return setTouched({ what: "add" });

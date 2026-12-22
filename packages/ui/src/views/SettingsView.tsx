@@ -90,7 +90,7 @@ function StorageLine({ row, simple, onCleared }: { row: StorageRow; simple: bool
         </span>
       </div>
       <p className="text-muted-foreground">{row.about}</p>
-      {!simple && <p className="truncate text-[10px] text-muted-foreground/70" title={row.where}>{row.where}</p>}
+      {!simple && <p className="truncate text-[12px] text-muted-foreground" title={row.where}>{row.where}</p>}
       {refusal && <p role="alert" className="text-destructive">{refusal}</p>}
     </li>
   );
@@ -133,7 +133,7 @@ export function StorageSection() {
             </p>
           )}
           {!simple && (
-            <p className="truncate text-[10px] text-muted-foreground/70" title={storage.data.cacheDir}>
+            <p className="truncate text-[12px] text-muted-foreground" title={storage.data.cacheDir}>
               Caches live in {storage.data.cacheDir}
             </p>
           )}
@@ -192,7 +192,7 @@ function AgentSection() {
                 a.note && <p className="text-muted-foreground">{a.note}</p>
               )}
               {!simple && (
-                <p className="truncate text-[10px] text-muted-foreground/70" title={a.command}>
+                <p className="truncate text-[12px] text-muted-foreground" title={a.command}>
                   {a.models.haiku} · {a.models.sonnet} · {a.models.opus} · {a.command}
                 </p>
               )}
@@ -271,7 +271,7 @@ function PlugList({ id, title, rows, empty }: { id: string; title: string; rows:
           <span className="min-w-0 truncate font-medium">{r.name}</span>
           <span className="shrink-0 text-muted-foreground">{r.works === null ? "Checking" : r.works ? "Working" : "Not working"}</span>
           <span className="min-w-0 truncate text-muted-foreground" title={r.why}>{r.why}</span>
-          <span className="tc ml-auto max-w-[40%] shrink-0 truncate text-[10px] text-muted-foreground/70" title={r.source}>{r.source}</span>
+          <span className="tc ml-auto max-w-[40%] shrink-0 truncate text-[12px] text-muted-foreground" title={r.source}>{r.source}</span>
         </li>
       ))}
     </ul>

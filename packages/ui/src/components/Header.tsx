@@ -196,7 +196,7 @@ export function StatusMenu({ producers, producer, exports = true }: { producers:
             if ((e.target as HTMLElement | null)?.closest?.('a[href^="#"]')) close();
           }}
         >
-          <p className="tc px-2 py-1.5 text-[11px] text-muted-foreground">{label}</p>
+          <p className="tc px-2 py-1.5 text-[12px] text-muted-foreground">{label}</p>
           <DropdownMenuSeparator />
           {activity.length === 0 && <p className="tc px-2 py-1.5 text-xs text-muted-foreground">Nothing running, nothing failed</p>}
           {activity.map((a) => (
@@ -244,7 +244,7 @@ export function Tabs({ route, pages, simple = false, children }: { route: Route;
   return (
     <nav aria-label="Pages" className="order-last flex w-full min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] sm:order-none sm:w-auto">
       {navTabs(pages).filter(({ tab }) => !simple || tab === "projects").map(({ tab, label, href }) => (
-        <a key={tab} href={href} aria-current={tab === here ? "page" : undefined} className={cn("tc shrink-0 rounded-md px-2 py-1 text-[11px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", tab === here ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground")}>
+        <a key={tab} href={href} aria-current={tab === here ? "page" : undefined} className={cn("tc shrink-0 rounded-md px-2 py-1 text-[12px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", tab === here ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground")}>
           {label}
         </a>
       ))}
@@ -280,7 +280,7 @@ export function Header({ producers, producer }: { producers: ProducerSummary[]; 
   const projects = useQuery({ queryKey: ["projects"], queryFn: api.projects, retry: retryReach, enabled: !!open, staleTime: 30_000 });
   const [settings, setSettings] = useState(false);
   const settingsButton = (
-    <button type="button" onClick={() => setSettings(true)} title={simple ? "Settings: accounts, storage, version" : "Settings: accounts, producers, engine"} className="tc flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[11px] text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+    <button type="button" onClick={() => setSettings(true)} title={simple ? "Settings: accounts, storage, version" : "Settings: accounts, producers, engine"} className="tc flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
       <SettingsIcon aria-hidden className="size-3.5" />
       Settings
     </button>

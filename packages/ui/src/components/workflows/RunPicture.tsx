@@ -49,7 +49,7 @@ export function CutPicture({ source, cut, from: given, to: givenTo, seconds }: {
     return (
       <div className="space-y-1">
         <VideoAt src={done.file} format={done.format} label={`Plays the ${done.quality === "draft" ? "draft" : "render"} of it`} />
-        <p className="tc text-[10px] text-muted-foreground">
+        <p className="tc text-[12px] text-muted-foreground">
           Its {done.quality === "draft" ? "draft" : "render"}
           {done.format && `, ${done.format}`}
           {done.endedAt && `, made ${formatDateTime(done.endedAt)}`}
@@ -72,17 +72,17 @@ export function CutPicture({ source, cut, from: given, to: givenTo, seconds }: {
       ) : (
         <p className="text-xs text-muted-foreground">{detail.isLoading || cuts.isLoading || exports.isLoading ? "Finding its picture…" : "It has no picture to show yet."}</p>
       )}
-      {scene && <p className="tc text-[10px] text-muted-foreground">The camera at {from !== null && to !== null ? `${at(from)}–${at(to)}` : "this range"}, as filmed: no draft of it yet.</p>}
+      {scene && <p className="tc text-[12px] text-muted-foreground">The camera at {from !== null && to !== null ? `${at(from)}–${at(to)}` : "this range"}, as filmed: no draft of it yet.</p>}
       {making ? (
-        <p className="tc text-[11px] text-primary">Making a draft{making.progress ? ` · ${Math.round(making.progress.percent)} %` : "…"}</p>
+        <p className="tc text-[12px] text-primary">Making a draft{making.progress ? ` · ${Math.round(making.progress.percent)} %` : "…"}</p>
       ) : long ? (
-        <p className="text-[11px] text-muted-foreground">Too long for a quick draft: cut it shorter first.</p>
+        <p className="text-[12px] text-muted-foreground">Too long for a quick draft: cut it shorter first.</p>
       ) : (
         <Button size="sm" variant="outline" disabled={make.isPending} onClick={() => make.mutate()}>
           {make.isPending ? "Asking…" : "Make a draft"}
         </Button>
       )}
-      {make.error && <p className="text-[11px] text-destructive">{explain(make.error).detail}</p>}
+      {make.error && <p className="text-[12px] text-destructive">{explain(make.error).detail}</p>}
     </div>
   );
 }

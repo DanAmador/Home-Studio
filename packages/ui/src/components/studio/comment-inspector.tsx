@@ -47,7 +47,7 @@ function ElementNote({ element, elements, onClear }: { element?: { slot: string;
       {element ? (
         <ElementChip element={element} found={elements.find((e) => e.slot === element.slot && e.id === element.id)} onClear={onClear} />
       ) : (
-        <span className="text-[11px] text-muted-foreground">none: type # in the words to pin one</span>
+        <span className="text-[12px] text-muted-foreground">none: type # in the words to pin one</span>
       )}
     </div>
   );
@@ -59,7 +59,7 @@ function SpanNote({ span, how }: { span: { start: number; end: number }; how: st
     <div className="flex items-center gap-2" data-comment-span>
       <span className="legend">Span</span>
       <span className="tc">{rangeWords(span)}</span>
-      <span className="ml-auto flex items-center gap-1 text-[11px] text-muted-foreground">
+      <span className="ml-auto flex items-center gap-1 text-[12px] text-muted-foreground">
         <MoveHorizontal className="size-3" /> {how}
       </span>
     </div>
@@ -126,7 +126,7 @@ export function CommentInspector({
         title={
           <>
             Comment · {comment.id}
-            <span className={cn("tc rounded border px-1 text-[9px]", TONE[status].fill)} title={TONE[status].words}>
+            <span className={cn("tc rounded border px-1 text-[12px]", TONE[status].fill)} title={TONE[status].words}>
               {LABEL[status]}
             </span>
           </>
@@ -163,7 +163,7 @@ export function CommentInspector({
           <ul className="space-y-1" data-answered-by>
             {comment.answeredBy.map((a) => (
               <li key={a.id} className="flex items-baseline gap-2">
-                <span className="tc shrink-0 rounded bg-white/10 px-1 text-[10px]" title="The edit, in this composition's edit log">
+                <span className="tc shrink-0 rounded bg-white/10 px-1 text-[12px]" title="The edit, in this composition's edit log">
                   {a.id.slice(-7)}
                 </span>
                 <span>{a.what}</span>

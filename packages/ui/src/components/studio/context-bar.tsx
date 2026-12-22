@@ -15,7 +15,7 @@ export function ContextBar({ host, label, tools, more }: { host: HTMLElement | n
   if (!host) return null;
   return createPortal(
     <div role="toolbar" aria-label={`Actions on ${label}`} className="pointer-events-auto flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full border bg-background/90 px-1.5 py-1 shadow-md backdrop-blur [scrollbar-width:none]">
-      <span className="max-w-40 shrink-0 truncate px-2 text-[11px] text-muted-foreground">{label}</span>
+      <span className="max-w-40 shrink-0 truncate px-2 text-[12px] text-muted-foreground">{label}</span>
       {tools.map((t) => {
         const Icon = t.icon;
         const button = (

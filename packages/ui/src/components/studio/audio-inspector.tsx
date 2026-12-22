@@ -130,7 +130,7 @@ function WordsPanel({ detail, file, busy, run }: { detail: CompositionDetail; fi
         {t.state === "done" && words.data && `${words.data.words.length} words and ${words.data.silences.length} pauses in ${file.file}, from ${words.data.model}${edited(words.data.words)}. Edit them in the transcript beside the timeline, or on the band under the waveform; Transcribe again keeps your edits.`}
       </p>
       {words.data?.lost?.length ? (
-        <div className="space-y-1.5 rounded-md border border-amber-300/40 bg-amber-300/10 p-2 text-[11px]">
+        <div className="space-y-1.5 rounded-md border border-amber-300/40 bg-amber-300/10 p-2 text-[12px]">
           <p>
             Transcribed again, {words.data.lost.length === 1 ? "one of your word edits wasn't" : `${words.data.lost.length} of your word edits weren't`} found on the new words:{" "}
             {words.data.lost.map((l) => `“${l.text}” at ${l.start.toFixed(2)} s (${l.edit.text !== undefined ? `corrected to “${l.edit.text}”` : "retimed"})`).join(", ")}.
@@ -157,7 +157,7 @@ function Flag({ label, hint, checked, onChange }: { label: string; hint?: string
     <label className="flex items-center justify-between gap-2" title={hint}>
       <span>
         <span className="legend">{label}</span>
-        {hint && <span className="block text-[10.5px] text-muted-foreground/80">{hint}</span>}
+        {hint && <span className="block text-[12px] text-muted-foreground/80">{hint}</span>}
       </span>
       <Switch size="sm" checked={checked} onCheckedChange={onChange} aria-label={label} />
     </label>

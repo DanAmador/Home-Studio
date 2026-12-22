@@ -190,7 +190,7 @@ const TrackRow = memo(function TrackRow({
     [setNodeRef],
   );
   const label = track ? (
-    <div className={cn("flex h-full items-center gap-1 px-2 text-[11px]", on ? "bg-accent text-foreground" : "text-muted-foreground")}>
+    <div className={cn("flex h-full items-center gap-1 px-2 text-[12px]", on ? "bg-accent text-foreground" : "text-muted-foreground")}>
       <button type="button" onClick={() => onPickTrack(n)} className="flex min-w-0 flex-1 items-center gap-1.5 text-left outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" title={`${track.label}: pick it for its fader and name`}>
         {voice ? <Mic className="size-3.5 shrink-0" style={{ color }} /> : <AudioLines className="size-3.5 shrink-0" style={{ color }} />}
         <span className={cn("truncate", track.hidden && "line-through opacity-60")}>{track.label}</span>
@@ -206,7 +206,7 @@ const TrackRow = memo(function TrackRow({
       )}
     </div>
   ) : (
-    <div className="flex h-full items-center gap-1.5 px-3 text-[11px] text-muted-foreground/70">
+    <div className="flex h-full items-center gap-1.5 px-3 text-[12px] text-muted-foreground">
       <Plus className="size-3.5" /> A{n}
     </div>
   );
@@ -229,7 +229,7 @@ const TrackRow = memo(function TrackRow({
         }}
         className={cn("absolute inset-0", offered && "bg-primary/[0.03]", (native || (offered && isOver)) && "bg-primary/15 ring-1 ring-inset ring-primary/60")}
       >
-        {!track && <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[10.5px] text-muted-foreground/60">{native || (offered && isOver) ? "Let go to put it on a new track" : "Drop a sound file here, or from the library's Audio tab"}</span>}
+        {!track && <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[12px] text-muted-foreground">{native || (offered && isOver) ? "Let go to put it on a new track" : "Drop a sound file here, or from the library's Audio tab"}</span>}
         {clips.filter((c) => view.to === Infinity || c.id === pickedClip || inSpan(a, view, Math.round(c.start * fps), Math.round((c.start + c.duration) * fps))).map((c) => (
           <AudioClipBlock key={c.id} composition={composition} clip={c} file={fileOf.get(c.file)} h={h} color={color} voice={voice} on={pickedClip === c.id} editable={editable} fps={fps} run={run} onPick={onPickClip} anchored={anchored} menu={menu} viewFrom={view.from} viewTo={view.to} />
         ))}
@@ -241,7 +241,7 @@ const TrackRow = memo(function TrackRow({
 function Toggle({ on, onClick, label, title, tone }: { on: boolean; onClick: () => void; label: ReactNode; title: string; tone: "destructive" | "amber" | "violet" | "sky" }) {
   const tones = { destructive: "bg-destructive/80 text-white", amber: "bg-amber-300 text-black", violet: "bg-[var(--chart-5)] text-black", sky: "bg-[var(--chart-2)] text-black" } as const;
   return (
-    <button type="button" aria-pressed={on} onClick={onClick} title={title} className={cn("tc grid size-[18px] shrink-0 place-items-center rounded text-[9.5px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", on ? tones[tone] : "border border-white/10 text-muted-foreground hover:text-foreground")}>
+    <button type="button" aria-pressed={on} onClick={onClick} title={title} className={cn("tc grid size-[18px] shrink-0 place-items-center rounded text-[12px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", on ? tones[tone] : "border border-white/10 text-muted-foreground hover:text-foreground")}>
       {label}
     </button>
   );
@@ -382,30 +382,28 @@ const AudioClipBlock = memo(function AudioClipBlock({
     <ItemMenu items={menu && (() => menu(c))}>
     <div
       ref={setNodeRef}
-      {...attributes}
       {...listeners}
-      role="button"
-      tabIndex={0}
-      aria-pressed={on}
       onPointerDown={(e) => {
         e.stopPropagation();
         listeners?.onPointerDown?.(e);
       }}
       onClick={() => !justDragged() && onPick(c)}
       onKeyDown={(e) => {
-        if (e.target !== e.currentTarget) return; // a key in its words band is the band's
+        if (!(e.target as HTMLElement).hasAttribute("data-clip-button")) return; // a key in its words band is the band's
         if (e.key === "Enter") return e.preventDefault(), onPick(c);
         listeners?.onKeyDown?.(e);
       }}
       title={`${c.file} · ${c.start.toFixed(2)}s for ${c.duration.toFixed(2)}s${c.ducked ? " · ducked" : ""}`}
       className={cn(
         "group/audio absolute top-1 touch-none select-none overflow-hidden rounded-md border outline-none",
-        on ? "z-10 border-foreground shadow-[0_0_0_1px_var(--foreground)]" : "border-black/40 hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring",
+        on ? "z-10 border-foreground shadow-[0_0_0_1px_var(--foreground)]" : "border-black/40 hover:brightness-110 has-[>[data-clip-button]:focus-visible]:ring-2 has-[>[data-clip-button]:focus-visible]:ring-ring",
         editable && "cursor-grab active:cursor-grabbing",
         isDragging && "z-20 shadow-[0_10px_24px_-8px_rgb(0_0_0/0.9)]",
       )}
       style={{ left, width, height: h - 8, background: `color-mix(in oklch, ${color} 22%, var(--card))`, transform: transform ? `translateX(${transform.x}px)` : undefined }}
     >
+      {/* The clip's own control lies under its words and handles, which are controls too: none sits inside another. */}
+      <span {...attributes} data-clip-button role="button" tabIndex={0} aria-pressed={on} aria-label={c.file} title={`${c.file} · ${c.start.toFixed(2)}s for ${c.duration.toFixed(2)}s${c.ducked ? " · ducked" : ""}`} className="absolute inset-0 outline-none" />
       <svg className="pointer-events-none absolute inset-x-0 top-0" width={width} height={wave - 8} aria-hidden>
         {p && <Waveform peaks={p} loudest={loudest} ms={ms} duration={duration} cols={cols} from={colFrom} to={colTo} mid={(wave - 8) / 2} volume={volume} color={color} />}
         {fi > 0 && <polygon points={`0,0 ${fi},0 0,${wave - 8}`} fill="rgb(0 0 0 / 0.45)" />}
@@ -413,7 +411,7 @@ const AudioClipBlock = memo(function AudioClipBlock({
         {fi > 0 && <line x1={0} y1={wave - 8} x2={fi} y2={0} stroke="white" strokeOpacity={0.7} strokeWidth={1} />}
         {fo > 0 && <line x1={width} y1={wave - 8} x2={width - fo} y2={0} stroke="white" strokeOpacity={0.7} strokeWidth={1} />}
       </svg>
-      <span className="tc pointer-events-none absolute bottom-0.5 left-1.5 max-w-[90%] truncate text-[9.5px] text-white/85" style={voice ? { bottom: 22 } : undefined}>
+      <span className="tc pointer-events-none absolute bottom-0.5 left-1.5 max-w-[90%] truncate text-[12px] text-white/85" style={voice ? { bottom: 22 } : undefined}>
         {c.file}
         {c.ducked && " · ducked"}
       </span>
@@ -432,7 +430,7 @@ const AudioClipBlock = memo(function AudioClipBlock({
         </>
       )}
       {c.volume === 0 && <VolumeX className="pointer-events-none absolute right-1.5 top-1 size-3 text-white/80" />}
-      {lasts && <span className="tc pointer-events-none absolute left-1/2 top-1 z-30 -translate-x-1/2 rounded bg-background/90 px-1 text-[9.5px] text-foreground shadow">{lasts}</span>}
+      {lasts && <span className="tc pointer-events-none absolute left-1/2 top-1 z-30 -translate-x-1/2 rounded bg-background/90 px-1 text-[12px] text-foreground shadow">{lasts}</span>}
     </div>
     </ItemMenu>
   );
@@ -492,7 +490,7 @@ export function VoiceWaveformRow({ detail, clip: c }: { detail: CompositionDetai
   const color = VOICE;
 
   return (
-    <Row h={h} label={<div className="flex h-full items-center px-3 text-[11px] text-muted-foreground">Waveform</div>} group="Waveform">
+    <Row h={h} label={<div className="flex h-full items-center px-3 text-[12px] text-muted-foreground">Waveform</div>} group="Waveform">
       <div className="absolute inset-0">
         {(view.to === Infinity || inSpan(a, view, from, to)) && (
           <div
@@ -502,7 +500,7 @@ export function VoiceWaveformRow({ detail, clip: c }: { detail: CompositionDetai
             <svg className="pointer-events-none absolute inset-x-0 top-0" width={width} height={wave} aria-hidden>
               {p && <Waveform peaks={p} loudest={loudest} ms={ms} duration={duration} cols={cols} from={colFrom} to={colTo} mid={wave / 2} volume={c.volume} color={color} />}
             </svg>
-            <span className="tc pointer-events-none absolute bottom-0.5 left-1.5 max-w-[90%] truncate text-[9.5px] text-white/85">
+            <span className="tc pointer-events-none absolute bottom-0.5 left-1.5 max-w-[90%] truncate text-[12px] text-white/85">
               {c.file}
             </span>
           </div>
@@ -612,7 +610,7 @@ const WordsRow = memo(function WordsRow({ composition, file, mediaStart, duratio
         if (v && ed?.correcting?.word === id && ed.correcting.where === "band")
           return (
             <span key={w.id} className="absolute inset-y-0 z-30" style={{ left, minWidth: Math.max(width, 72) }}>
-              <Retype w={v} ed={ed} className="h-5 w-full rounded-sm text-[10px]" />
+              <Retype w={v} ed={ed} className="h-5 w-full rounded-sm text-[12px]" />
             </span>
           );
         return (
@@ -637,7 +635,7 @@ const WordsRow = memo(function WordsRow({ composition, file, mediaStart, duratio
               if (v) ed?.startCorrecting(v.word, "band");
             }}
             className={cn(
-              "tc group/word absolute inset-y-0 cursor-pointer truncate border-l border-white/35 pl-0.5 text-[9.5px] leading-5 text-white/90 hover:bg-white/10",
+              "tc group/word absolute inset-y-0 cursor-pointer truncate border-l border-white/35 pl-0.5 text-[12px] leading-5 text-white/90 hover:bg-white/10",
               held && "border-l-2 border-[var(--chart-5)] bg-[var(--chart-5)]/25 font-semibold",
               hidden && "text-white/45 line-through decoration-dotted",
               raw.heard !== undefined && "underline decoration-[var(--chart-5)] underline-offset-2",
@@ -657,17 +655,17 @@ const WordsRow = memo(function WordsRow({ composition, file, mediaStart, duratio
           </span>
         );
       })}
-      {live && <span className="tc pointer-events-none absolute right-1 top-0 z-30 rounded bg-background/90 px-1 text-[9px] leading-5 text-foreground">{live.edge === "start" ? "starts" : "ends"} {live.t.toFixed(2)}s</span>}
+      {live && <span className="tc pointer-events-none absolute right-1 top-0 z-30 rounded bg-background/90 px-1 text-[12px] leading-5 text-foreground">{live.edge === "start" ? "starts" : "ends"} {live.t.toFixed(2)}s</span>}
       {(state.state === "queued" || state.state === "running") && (
-        <span className="pointer-events-none absolute inset-0 flex items-center gap-1.5 px-1.5 text-[9.5px] text-white/75">
+        <span className="pointer-events-none absolute inset-0 flex items-center gap-1.5 px-1.5 text-[12px] text-white/75">
           <span className="relative h-0.5 w-10 shrink-0 overflow-hidden rounded bg-white/15">
             <span className="absolute inset-y-0 w-1/3 animate-[words-run_1.2s_ease-in-out_infinite] motion-reduce:animate-none rounded bg-white/70" />
           </span>
           {state.state === "queued" ? "Waiting to transcribe…" : simpleShow ? "Transcribing…" : "Transcribing with Parakeet…"}
         </span>
       )}
-      {state.state === "failed" && <span className="pointer-events-none absolute inset-0 truncate px-1.5 text-[9.5px] leading-5 text-red-300">Couldn't transcribe: {state.error}</span>}
-      {state.state === "done" && words.data && shown.length === 0 && <span className="pointer-events-none absolute inset-0 px-1.5 text-[9.5px] leading-5 text-white/50">No words here</span>}
+      {state.state === "failed" && <span className="pointer-events-none absolute inset-0 truncate px-1.5 text-[12px] leading-5 text-red-300">Couldn't transcribe: {state.error}</span>}
+      {state.state === "done" && words.data && shown.length === 0 && <span className="pointer-events-none absolute inset-0 px-1.5 text-[12px] leading-5 text-white/50">No words here</span>}
     </div>
   );
 });
@@ -725,7 +723,7 @@ export function AudioTab({ detail, run }: { detail: CompositionDetail; run: (wor
         </>
       )}
       {detail.audio.files.length === 0 ? (
-        <p className="text-xs text-muted-foreground/70">No sound yet.</p>
+        <p className="text-xs text-muted-foreground">No sound yet.</p>
       ) : (
         <ul className="space-y-1">
           {detail.audio.files.map((f) => (
@@ -740,7 +738,7 @@ export function AudioTab({ detail, run }: { detail: CompositionDetail; run: (wor
 function AudioFileRow({ detail, file, used, onPlace }: { detail: CompositionDetail; file: AudioFile; used: number; onPlace?: () => void }) {
   const peaks = usePeaks(detail.name, file.file);
   const chip = (
-    <span className="flex items-center gap-1.5 rounded-md border bg-card px-2 py-1 text-[11px] shadow-lg" style={{ borderColor: MUSIC }}>
+    <span className="flex items-center gap-1.5 rounded-md border bg-card px-2 py-1 text-[12px] shadow-lg" style={{ borderColor: MUSIC }}>
       <AudioLines className="size-3.5" style={{ color: MUSIC }} /> {file.file}
     </span>
   );
@@ -767,7 +765,7 @@ function AudioFileRow({ detail, file, used, onPlace }: { detail: CompositionDeta
               <rect key={i} x={i * 2} y={7 - Math.max(0.5, b * 7)} width={1.3} height={Math.max(1, b * 14)} fill={MUSIC} opacity={0.8} />
             ))}
           </svg>
-          <span className="tc text-[10px] text-muted-foreground">
+          <span className="tc text-[12px] text-muted-foreground">
             {(file.seconds ?? p?.seconds) !== undefined && (file.seconds ?? p?.seconds) !== null ? `${(file.seconds ?? p!.seconds).toFixed(1)}s` : "…"}
             {used > 0 && ` · on ${used}`}
           </span>

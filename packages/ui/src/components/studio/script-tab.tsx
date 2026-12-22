@@ -359,12 +359,12 @@ export function ScriptTab({
             heights={heights}
           />
         ))}
-        {noVisible && (isFiltered ? <p className="px-3 py-2 text-[11px] text-muted-foreground">Nothing under these filters.</p> : <EmptyScript missingFootage={missingFootage && !simpleShow} voiced={voiced} refilm={refilm} />)}
+        {noVisible && (isFiltered ? <p className="px-3 py-2 text-[12px] text-muted-foreground">Nothing under these filters.</p> : <EmptyScript missingFootage={missingFootage && !simpleShow} voiced={voiced} refilm={refilm} />)}
         {busy && <p className="sr-only" role="status">Saving…</p>}
       </div>
       {effectiveMakeCut && pickedSentenceSpan && pickedSentenceSpan.end - pickedSentenceSpan.start >= 0.1 && (
         <div className="flex shrink-0 items-center justify-between gap-2 border-t bg-card/40 px-3 py-1.5 text-xs">
-          <span className="tc truncate text-[11px] text-muted-foreground">
+          <span className="tc truncate text-[12px] text-muted-foreground">
             {pickedLines.length} {pickedLines.length === 1 ? "line" : "lines"} · {clock(pickedSentenceSpan.start - origin)}–{clock(pickedSentenceSpan.end - origin)}
           </span>
           <Button size="xs" variant="outline" onClick={() => makeCutFromLines(pickedLines, pickedSentenceSpan)} title={simpleShow ? "Make a clip from picked lines" : "Make a proposed cut from picked lines"}>
@@ -448,7 +448,7 @@ function SceneSectionBody({
         onClick={() => acts.current?.goTo(g.start)}
         title={draggable ? `${g.title}: drag to move the scene, click to go to its start` : g.title}
         style={{ top: g.depth * HEAD, zIndex: 20 - Math.min(g.depth, 9), height: HEAD, paddingLeft: 4 + g.depth * 8 }}
-        className={cn("group/head sticky flex cursor-default items-center gap-1 border-b border-t border-white/5 bg-background/95 pr-2 text-[11px] font-medium backdrop-blur", over && "bg-primary/15 ring-1 ring-inset ring-primary/60")}
+        className={cn("group/head sticky flex cursor-default items-center gap-1 border-b border-t border-white/5 bg-background/95 pr-2 text-[12px] font-medium backdrop-blur", over && "bg-primary/15 ring-1 ring-inset ring-primary/60")}
       >
         <button
           type="button"
@@ -462,12 +462,12 @@ function SceneSectionBody({
         >
           {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
         </button>
-        {draggable && <GripVertical className="size-3 shrink-0 cursor-grab text-muted-foreground/60 group-hover/head:text-muted-foreground" />}
+        {draggable && <GripVertical className="size-3 shrink-0 cursor-grab text-muted-foreground group-hover/head:text-muted-foreground" />}
         <span className="min-w-0 flex-1 truncate">{g.title}</span>
-        <span className="tc shrink-0 text-[10px] font-normal text-muted-foreground/80" title={`${g.count} ${g.count === 1 ? "line" : "lines"}`}>
+        <span className="tc shrink-0 text-[12px] font-normal text-muted-foreground/80" title={`${g.count} ${g.count === 1 ? "line" : "lines"}`}>
           {g.count}
         </span>
-        <span className="tc shrink-0 text-[10px] font-normal text-muted-foreground">{clock(g.start - origin)}</span>
+        <span className="tc shrink-0 text-[12px] font-normal text-muted-foreground">{clock(g.start - origin)}</span>
       </div>}
       {!open ? null : holds ? (
         g.groups.map((c, ci) => (
@@ -596,12 +596,12 @@ const ScriptLine = memo(function ScriptLine({
             }}
             title={`${look.label} at ${when}${m.end !== undefined ? ` to ${clock(m.end - origin)}` : ""}`}
             className={cn(
-              "grid w-full grid-cols-[2.6rem_0.9rem_1fr] items-baseline gap-x-1 px-2 py-[3px] text-left text-[11.5px] leading-snug outline-none hover:bg-accent/60 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
+              "grid w-full grid-cols-[2.6rem_0.9rem_1fr] items-baseline gap-x-1 px-2 py-[3px] text-left text-[12px] leading-snug outline-none hover:bg-accent/60 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
               m.kind === "comment" && "text-amber-200/90",
             )}
           >
-            <span className={cn("tc text-[10px]", on ? "text-primary" : "text-muted-foreground")}>{when}</span>
-            <span aria-hidden className="text-center text-[10px]" style={{ color: look.color }}>
+            <span className={cn("tc text-[12px]", on ? "text-primary" : "text-muted-foreground")}>{when}</span>
+            <span aria-hidden className="text-center text-[12px]" style={{ color: look.color }}>
               {look.mark}
             </span>
             <span className={cn("line-clamp-2 min-w-0 break-words", heading ? "font-medium text-foreground" : m.kind === "sentence" ? "text-foreground" : "text-foreground/85")}>
@@ -627,7 +627,7 @@ const ScriptLine = memo(function ScriptLine({
                   type="button"
                   onClick={() => acts.current?.addCaptionAt(m, slot)}
                   title="Add a caption at this action"
-                  className="rounded px-1 py-0.5 text-[10.5px] text-muted-foreground outline-none hover:bg-accent/60 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+                  className="rounded px-1 py-0.5 text-[12px] text-muted-foreground outline-none hover:bg-accent/60 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
                 >
                   + caption
                 </button>
@@ -696,7 +696,7 @@ function CaptionInput({
           e.currentTarget.blur();
         }
       }}
-      className="h-6 border-white/10 bg-white/[0.04] px-1.5 py-0 text-[11px] leading-tight text-foreground md:text-[11px]"
+      className="h-6 border-white/10 bg-white/[0.04] px-1.5 py-0 text-[12px] leading-tight text-foreground md:text-[12px]"
     />
   );
 }
@@ -705,7 +705,7 @@ function CaptionInput({
 function EmptyScript({ missingFootage, voiced, refilm }: { missingFootage: boolean; voiced: boolean; refilm?: () => void }) {
   if (missingFootage) {
     return (
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-[11.5px] text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-[12px] text-muted-foreground">
         <span>Film the scenes to see their steps here.</span>
         {refilm && (
           <Button size="xs" variant="outline" onClick={refilm}>
@@ -717,7 +717,7 @@ function EmptyScript({ missingFootage, voiced, refilm }: { missingFootage: boole
   }
   if (!voiced) {
     return (
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-[11.5px] text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-[12px] text-muted-foreground">
         <span>Add a voice to see its words here.</span>
         <Button size="xs" variant="outline" onClick={() => openLibrary("audio")}>
           Add a voice
@@ -725,5 +725,5 @@ function EmptyScript({ missingFootage, voiced, refilm }: { missingFootage: boole
       </div>
     );
   }
-  return <p className="px-3 py-2.5 text-[11.5px] text-muted-foreground">Nothing in the Script yet.</p>;
+  return <p className="px-3 py-2.5 text-[12px] text-muted-foreground">Nothing in the Script yet.</p>;
 }

@@ -39,7 +39,7 @@ export function ConnectView() {
             <li key={t.name} className="space-y-2 rounded-xl border bg-card/50 p-4">
               <div className="flex items-baseline gap-3">
                 <h2 className="font-medium">{t.name}</h2>
-                <span className="tc truncate text-[11px] text-muted-foreground">{t.where}</span>
+                <span className="tc truncate text-[12px] text-muted-foreground">{t.where}</span>
                 <Copier text={t.text} label={t.name} />
               </div>
               <pre className="tc overflow-x-auto rounded-md bg-muted/50 p-3 text-xs">{t.text}</pre>

@@ -74,7 +74,7 @@ export function KindButton({ kind, label, count, disabled, onClick, title }: Kin
       </span>
       <span className="flex w-full items-baseline gap-1 text-[12px]">
         {name}
-        {count !== undefined && <span className="tc ml-auto text-[10px] text-muted-foreground">{count}</span>}
+        {count !== undefined && <span className="tc ml-auto text-[12px] text-muted-foreground">{count}</span>}
       </span>
     </button>
   );

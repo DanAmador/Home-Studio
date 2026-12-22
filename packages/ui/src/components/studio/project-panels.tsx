@@ -96,6 +96,10 @@ export function HfPlayer({
     el.setAttribute("width", String(width));
     el.setAttribute("height", String(height));
     if (!bare) el.setAttribute("controls", "");
+    // The speed button shows "1x" but is named "Playback speed": someone asking for it by what they see would miss it.
+    const speed = el.shadowRoot?.querySelector(".hfp-speed-btn");
+    speed?.removeAttribute("aria-label");
+    speed?.setAttribute("title", "Playback speed");
     Object.assign(el.style, { display: "block", position: "absolute", inset: "0", width: "100%", height: "100%", zIndex: "0" });
     const at = () => latest.current.startAt?.current ?? 0;
     // Until it's ready and taken to the moment, a player's time is its own 0, not the playhead: one that
@@ -628,7 +632,7 @@ export function FootagePanel({
                 {f.shot}
               </span>
               {fresh?.outdated && (
-                <span className="tc shrink-0 rounded border border-primary/50 px-1 text-[9.5px] text-primary" title={fresh.outdated}>
+                <span className="tc shrink-0 rounded border border-primary/50 px-1 text-[12px] text-primary" title={fresh.outdated}>
                   outdated
                 </span>
               )}
@@ -636,7 +640,7 @@ export function FootagePanel({
                 <Button
                   size="xs"
                   variant="outline"
-                  className="h-5 shrink-0 px-1.5 text-[10px]"
+                  className="h-5 shrink-0 px-1.5 text-[12px]"
                   disabled={busy !== null}
                   onClick={() => void useNewer(f.shot, fresh.newer!.shot)}
                   title={`${fresh.newer.shot}, filmed ${fresh.newer.filmedAt ? relativeTime(fresh.newer.filmedAt) : "since"}${fresh.newer.outdated ? ", outdated too" : ""}`}
@@ -645,7 +649,7 @@ export function FootagePanel({
                   {busy === `use:${f.shot}` ? "Putting in…" : "Use newer"}
                 </Button>
               )}
-              <span className={cn("tc shrink-0 text-[10px]", failed ? "text-destructive" : "text-muted-foreground")} title={failureWhy ?? (f.case ? `case ${f.case.case} of ${f.case.experiment}${fresh?.playing ? `, playing ${fresh.playing}` : ""}` : undefined)}>
+              <span className={cn("tc shrink-0 text-[12px]", failed ? "text-destructive" : "text-muted-foreground")} title={failureWhy ?? (f.case ? `case ${f.case.case} of ${f.case.experiment}${fresh?.playing ? `, playing ${fresh.playing}` : ""}` : undefined)}>
                 {state}
               </span>
               {f.case &&
@@ -662,7 +666,7 @@ export function FootagePanel({
                       onClick={() => void runPass(f.shot, p.format)}
                       title={p.present ? `${shapeLabel(p.format)} has its own ${f.shot} pass` : `${shapeLabel(p.format)} crops ${f.shot}`}
                       className={cn(
-                        "tc inline-flex h-5 shrink-0 items-center gap-1 rounded border px-1 text-[9.5px] transition-colors",
+                        "tc inline-flex h-5 shrink-0 items-center gap-1 rounded border px-1 text-[12px] transition-colors",
                         p.present ? "border-ok/50 text-ok" : "border-dashed text-muted-foreground hover:border-foreground/40 hover:text-foreground",
                         passFilming && "border-primary text-primary",
                       )}
@@ -676,7 +680,7 @@ export function FootagePanel({
                 <Button
                   size="xs"
                   variant="ghost"
-                  className="h-5 px-1.5 text-[10px] text-muted-foreground hover:text-foreground"
+                  className="h-5 px-1.5 text-[12px] text-muted-foreground hover:text-foreground"
                   disabled={busy !== null || isFilming}
                   onClick={() => void runRefilmShot(f.shot)}
                   title={f.present ? `Refilm ${f.shot} from case ${f.case.case} and overwrite this footage` : `Film ${f.shot} from case ${f.case.case}`}
@@ -685,8 +689,8 @@ export function FootagePanel({
                   {f.present ? "Refilm" : "Film"}
                 </Button>
               )}
-              {failureWhy && <p className="basis-full pl-3.5 text-[10.5px] leading-snug text-destructive">{failureWhy}</p>}
-              {skippedSaid(job) && <p className="basis-full pl-3.5 text-[10.5px] leading-snug text-amber-300">{skippedSaid(job)}</p>}
+              {failureWhy && <p className="basis-full pl-3.5 text-[12px] leading-snug text-destructive">{failureWhy}</p>}
+              {skippedSaid(job) && <p className="basis-full pl-3.5 text-[12px] leading-snug text-amber-300">{skippedSaid(job)}</p>}
             </li>
           );
         })}
@@ -701,11 +705,11 @@ export function FootagePanel({
               <span className={cn("size-1.5 shrink-0 rounded-full", job ? "bg-primary animate-[tally_1.2s_ease-in-out_infinite] motion-reduce:animate-none" : "bg-ok")} />
               <span className="tc min-w-0 flex-1 truncate" title={`${c.ref}${c.recipe ? `, filmed by ${c.recipe}` : ", no case saved"}; in ${c.plays.map((p) => p.slot).join(", ")}`}>
                 {c.case.case}
-                <span className="ml-1.5 text-[10px] text-muted-foreground">{c.plays.map((p) => p.slot).join(" · ")}</span>
+                <span className="ml-1.5 text-[12px] text-muted-foreground">{c.plays.map((p) => p.slot).join(" · ")}</span>
               </span>
               {stale.length > 0 && (
                 <span
-                  className="tc shrink-0 rounded border border-primary/50 px-1 text-[9.5px] text-primary"
+                  className="tc shrink-0 rounded border border-primary/50 px-1 text-[12px] text-primary"
                   title={stale.length < c.plays.length || new Set(stale.map((p) => p.outdated)).size > 1 ? stale.map((p) => `${p.slot}: ${p.outdated}`).join("\n") : (stale[0]!.outdated ?? undefined)}
                 >
                   outdated
@@ -715,7 +719,7 @@ export function FootagePanel({
                 <Button
                   size="xs"
                   variant="outline"
-                  className="h-5 shrink-0 px-1.5 text-[10px]"
+                  className="h-5 shrink-0 px-1.5 text-[12px]"
                   disabled={busy !== null}
                   onClick={() => void runUseNewer(c)}
                   title={`Put in ${newer.map((p) => `${p.newest} in ${p.slot}`).join(", ")}`}
@@ -725,7 +729,7 @@ export function FootagePanel({
                 </Button>
               )}
               <span
-                className={cn("tc shrink-0 text-[10px]", takes.length > 1 ? "text-primary" : "text-muted-foreground")}
+                className={cn("tc shrink-0 text-[12px]", takes.length > 1 ? "text-primary" : "text-muted-foreground")}
                 title={c.plays.map((p) => `${p.slot} plays ${p.playing ?? "a copy in the composition's folder"}`).join("\n")}
               >
                 {job ? (pct !== null ? `filming ${pct}%` : job.state) : takes.length === 1 ? takes[0] : `${takes.length} takes`}
@@ -733,7 +737,7 @@ export function FootagePanel({
               <Button
                 size="xs"
                 variant="ghost"
-                className="h-5 px-1.5 text-[10px] text-muted-foreground hover:text-foreground"
+                className="h-5 px-1.5 text-[12px] text-muted-foreground hover:text-foreground"
                 disabled={busy !== null || !!job || !c.recipe}
                 onClick={() => void runFilmCase(c)}
                 title={c.recipe ? `Film ${c.case.case} again and put it in` : `${c.ref} has no case saved to film`}
@@ -806,7 +810,7 @@ export function SameTwicePanel({ detail }: { detail: CompositionDetail }) {
   const once = reports?.flatMap((r) => r.once) ?? [];
   return (
     <details aria-label="Advanced" className="group border-b px-3.5 py-3 text-xs">
-      <summary className="flex cursor-pointer list-none items-center gap-1.5 text-[11px] text-muted-foreground outline-none select-none hover:text-foreground focus-visible:text-foreground [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center gap-1.5 text-[12px] text-muted-foreground outline-none select-none hover:text-foreground focus-visible:text-foreground [&::-webkit-details-marker]:hidden">
         <ChevronRight className="size-3 transition-transform group-open:rotate-90" />
         Advanced
       </summary>
@@ -846,16 +850,17 @@ export function SameTwicePanel({ detail }: { detail: CompositionDetail }) {
                 return (
                   <li key={c.case} className="space-y-0.5 px-2.5 py-1.5">
                     <div className="flex items-baseline gap-2">
-                      <span className={cn("size-1.5 shrink-0 rounded-full", c.passed ? "bg-ok" : "bg-destructive")} />
+                      <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", c.passed ? "bg-ok" : "bg-destructive")} />
                       <span className="tc truncate">{c.case}</span>
-                      <span className="tc ml-auto shrink-0 text-[10px] text-muted-foreground">{frames}</span>
+                      <span className="shrink-0 text-muted-foreground">{c.passed ? "passed" : "failed"}</span>
+                      <span className="tc ml-auto shrink-0 text-[12px] text-muted-foreground">{frames}</span>
                     </div>
-                    {drift.length > 0 && <p className="tc pl-3.5 text-[10px] text-muted-foreground">drifts: {drift.slice(0, 4).map((d) => `${d.name} from frame ${d.firstFrame}`).join(", ")}{drift.length > 4 ? "…" : ""}</p>}
+                    {drift.length > 0 && <p className="tc pl-3.5 text-[12px] text-muted-foreground">drifts: {drift.slice(0, 4).map((d) => `${d.name} from frame ${d.firstFrame}`).join(", ")}{drift.length > 4 ? "…" : ""}</p>}
                   </li>
                 );
               })}
             </ul>
-            {reports.map((r) => r.file && <p key={r.file} className="tc text-[10px] text-muted-foreground">Kept as {r.file}</p>)}
+            {reports.map((r) => r.file && <p key={r.file} className="tc text-[12px] text-muted-foreground">Kept as {r.file}</p>)}
           </div>
         )}
       </section>
@@ -925,7 +930,7 @@ const SHOWN = 3;
 /** One of a row of words to pick from, the picked one filled. */
 function Choice({ on, onClick, children, label }: { on: boolean; onClick: () => void; children: ReactNode; label?: string }) {
   return (
-    <button type="button" aria-pressed={on} aria-label={label} onClick={onClick} className={cn("h-7 rounded-md px-2 text-[11px] transition-colors", on ? "bg-primary/15 text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
+    <button type="button" aria-pressed={on} aria-label={label} onClick={onClick} className={cn("h-7 rounded-md px-2 text-[12px] transition-colors", on ? "bg-primary/15 text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
       {children}
     </button>
   );
@@ -1085,7 +1090,7 @@ export function RenderPanel({ name, formats, languages = [], seconds, spans, ask
             role="radio"
             aria-checked={span === id}
             onClick={() => setSpan(id)}
-            className={cn("h-7 border-l text-[11px] transition-colors first:border-l-0", span === id ? "bg-primary/15 text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground")}
+            className={cn("h-7 border-l text-[12px] transition-colors first:border-l-0", span === id ? "bg-primary/15 text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground")}
           >
             {word}
           </button>
@@ -1110,7 +1115,7 @@ export function RenderPanel({ name, formats, languages = [], seconds, spans, ask
           ))}
         </ul>
       ) : (
-        <p className={cn("tc truncate text-[11px]", range || span === "whole" ? "text-muted-foreground" : "text-muted-foreground/70")}>{says}</p>
+        <p className={cn("tc truncate text-[12px]", range || span === "whole" ? "text-muted-foreground" : "text-muted-foreground")}>{says}</p>
       )}
       <div className="flex flex-wrap items-center gap-1">
         {(formats.length > 1 || dialog) &&
@@ -1129,7 +1134,7 @@ export function RenderPanel({ name, formats, languages = [], seconds, spans, ask
         </div>
       </div>
       {dialog && added && formats.includes(added) && (
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-[12px] text-muted-foreground">
           Added {shapeLabel(added)}.{" "}
           <button type="button" className="underline hover:text-foreground" onClick={() => dialog.onFraming(added)}>
             Check framing
@@ -1141,7 +1146,7 @@ export function RenderPanel({ name, formats, languages = [], seconds, spans, ask
       </Button>
       {dialog && runnable.length > 0 && (
         // One Run button (499): the Run picker holds the workflows that take what Export is on (the cuts ticked, else this composition) and opens the picked one's Run sheet.
-        <Button size="sm" variant="outline" className="h-7 w-full text-[11px]" disabled={span === "cuts" && tickedPieces.length === 0} onClick={() => setPicking(true)}>
+        <Button size="sm" variant="outline" className="h-7 w-full text-[12px]" disabled={span === "cuts" && tickedPieces.length === 0} onClick={() => setPicking(true)}>
           <Play className="size-3" /> With a workflow, {span === "cuts" ? `on ${tickedPieces.length === 1 ? "this cut" : `these ${tickedPieces.length} cuts`}` : "on this composition"}…
         </Button>
       )}
@@ -1158,7 +1163,7 @@ export function RenderPanel({ name, formats, languages = [], seconds, spans, ask
         }}
       />
       {started && (
-        <p role="status" className="text-[11px] text-muted-foreground">
+        <p role="status" className="text-[12px] text-muted-foreground">
           {started.workflow} started.{" "}
           <a href={runExportsHref(started.run)} className="underline hover:text-foreground">
             Its exports
@@ -1169,7 +1174,7 @@ export function RenderPanel({ name, formats, languages = [], seconds, spans, ask
       {live.map((job) => (
         <div key={job.id} className="space-y-1 rounded-md border px-2.5 py-2">
           <div className="flex items-center gap-2">
-            {job.format && <span className="tc rounded border px-1 text-[10px]">{shapeLabel(job.format)}</span>}
+            {job.format && <span className="tc rounded border px-1 text-[12px]">{shapeLabel(job.format)}</span>}
             <span className="flex-1 truncate">
               {job.state === "queued" ? "Waiting" : (job.progress?.phase === "Rendering" ? "Exporting" : (job.progress?.phase ?? "Exporting"))}
               {job.range && <span className="tc text-muted-foreground"> · {stretch(job.range.from, job.range.to)}</span>}
@@ -1201,35 +1206,35 @@ export function RenderPanel({ name, formats, languages = [], seconds, spans, ask
                   </span>
                 </span>
                 {batch.some((r) => r.warning) && (
-                  <span role="alert" className="shrink-0 rounded border border-amber-300/40 px-1 text-[10px] text-amber-200" title={batch.find((r) => r.warning)!.warning}>
+                  <span role="alert" className="shrink-0 rounded border border-amber-300/40 px-1 text-[12px] text-amber-200" title={batch.find((r) => r.warning)!.warning}>
                     Check captions
                   </span>
                 )}
                 {finished.includes(batchKey(first)) && (
-                  <span role="status" className="shrink-0 text-[10.5px] font-medium text-ok">
+                  <span role="status" className="shrink-0 text-[12px] font-medium text-ok">
                     Exported
                   </span>
                 )}
                 {batch.some((r) => r.format && ships[r.format] === r.id) && (
-                  <ShipsBadge className="inline-flex shrink-0 items-center gap-1 rounded-full border border-ok/50 px-1.5 text-[10px] leading-4 text-ok" />
+                  <ShipsBadge className="inline-flex shrink-0 items-center gap-1 rounded-full border border-ok/50 px-1.5 text-[12px] leading-4 text-ok" />
                 )}
                 {batch.map((r) => (
                   <span
                     key={`${r.format ?? ""}/${r.id}`}
-                    className={cn("tc shrink-0 rounded border px-1 text-[10px]", r.file ? "text-muted-foreground" : "text-muted-foreground/60 line-through")}
+                    className={cn("tc shrink-0 rounded border px-1 text-[12px]", r.file ? "text-muted-foreground" : "text-muted-foreground line-through")}
                     title={r.file ? `${r.format ? shapeLabel(r.format) : "mp4"}, ${bytes(r.bytes)}` : "Its mp4 was pruned; its record is kept"}
                   >
                     {r.format ? shapeLabel(r.format) : "mp4"}
                   </span>
                 ))}
                 {playable && (
-                  <Button size="xs" variant="outline" className="h-6 shrink-0 px-1.5 text-[11px]" asChild>
+                  <Button size="xs" variant="outline" className="h-6 shrink-0 px-1.5 text-[12px]" asChild>
                     <a href={mp4Of(name, playable)} target="_blank" rel="noreferrer" title={`Play the ${playable.format ? shapeLabel(playable.format) : ""} mp4, ${bytes(playable.bytes)}`}>
                       <Play className="size-3" /> Play
                     </a>
                   </Button>
                 )}
-                <Button size="xs" variant="ghost" className="h-6 shrink-0 px-1.5 text-[11px] text-muted-foreground hover:text-foreground" asChild>
+                <Button size="xs" variant="ghost" className="h-6 shrink-0 px-1.5 text-[12px] text-muted-foreground hover:text-foreground" asChild>
                   <a href={exportsHref(exportIdOf(name, first))} title="Open in Exports">
                     <ArrowUpRight className="size-3" /> Open in Exports
                   </a>
@@ -1274,12 +1279,12 @@ export function RenderPanel({ name, formats, languages = [], seconds, spans, ask
         </ul>
       )}
       {dialog && batches.length > 0 && (
-        <a href={exportsHref(null, { composition: name })} className="block text-[11px] text-muted-foreground hover:text-foreground">
+        <a href={exportsHref(null, { composition: name })} className="block text-[12px] text-muted-foreground hover:text-foreground">
           See all
         </a>
       )}
       {!dialog && batches.length > SHOWN && (
-        <button type="button" className="text-[11px] text-muted-foreground hover:text-foreground" onClick={() => setOlder((o) => !o)}>
+        <button type="button" className="text-[12px] text-muted-foreground hover:text-foreground" onClick={() => setOlder((o) => !o)}>
           {older ? "Show fewer" : `Show ${batches.length - SHOWN} older`}
         </button>
       )}

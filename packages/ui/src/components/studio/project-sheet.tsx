@@ -165,7 +165,7 @@ registerProjectGroup({
       <AddFormat formats={detail.formats} onAdded={setFormatId} />
       {/* With two or more formats the toggle sits by the top bar's Format switch. */}
       {detail.formats.length < 2 && (
-        <button type="button" aria-pressed={safe} onClick={onSafe} className={cn("tc rounded-md border px-2 py-1 text-[11px]", safe ? "border-amber-300/70 text-amber-200" : "text-muted-foreground hover:text-foreground")}>
+        <button type="button" aria-pressed={safe} onClick={onSafe} className={cn("tc rounded-md border px-2 py-1 text-[12px]", safe ? "border-amber-300/70 text-amber-200" : "text-muted-foreground hover:text-foreground")}>
           {simpleShow ? "Edge guides" : "Safe zones"}
         </button>
       )}
@@ -185,7 +185,7 @@ registerProjectGroup({
 function Group({ title, legend = true, id, children }: { title: string; legend?: boolean; /** What `at` opens the sheet at. */ id?: string; children: ReactNode }) {
   return (
     <section aria-label={title} id={id ? `project-${id}` : undefined}>
-      <h3 className="border-b bg-muted/40 px-3.5 py-1.5 text-[11px] font-medium text-foreground">{title}</h3>
+      <h3 className="border-b bg-muted/40 px-3.5 py-1.5 text-[12px] font-medium text-foreground">{title}</h3>
       <div className={legend ? undefined : "[&_h2]:sr-only"}>{children}</div>
     </section>
   );
@@ -204,7 +204,7 @@ function AddFormat({ formats, onAdded }: { formats: CompositionFormat[]; onAdded
         if (shape) void run(() => api.addFormat(name, shape.width, shape.height)).then((d) => d && onAdded(shape.id));
       }}
     >
-      <SelectTrigger size="sm" className="h-7 w-auto gap-1 px-2 text-[11px]" aria-label="Add a format">
+      <SelectTrigger size="sm" className="h-7 w-auto gap-1 px-2 text-[12px]" aria-label="Add a format">
         <span className="flex items-center gap-1">
           <Plus className="size-3" /> Format
         </span>

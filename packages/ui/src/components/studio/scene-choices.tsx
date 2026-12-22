@@ -22,13 +22,13 @@ export function SceneChoices({ detail, scene, run }: { detail: CompositionDetail
     retry: retryReach,
     staleTime: 30_000,
   });
-  if (choices.isPending) return <p className="text-[11px] text-muted-foreground">Reading its choices…</p>;
-  if (choices.isError) return <p className="text-[11px] text-muted-foreground">{explain(choices.error).detail}</p>;
+  if (choices.isPending) return <p className="text-[12px] text-muted-foreground">Reading its choices…</p>;
+  if (choices.isError) return <p className="text-[12px] text-muted-foreground">{explain(choices.error).detail}</p>;
   const { alternatives, playing, offered } = choices.data;
   return (
     <div className="space-y-1">
       {f && !f.present && (
-        <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-200">
+        <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[12px] text-amber-200">
           Its clip ({f.shot}) is missing on disk. Film it again from Recipe above, or pick another film below.
         </p>
       )}
@@ -39,9 +39,9 @@ export function SceneChoices({ detail, scene, run }: { detail: CompositionDetail
           </span>
           <FilmName film={a} made={i === 0} />
           {i === playing ? (
-            <span className="tc ml-auto shrink-0 text-[10px] text-primary">plays</span>
+            <span className="tc ml-auto shrink-0 text-[12px] text-primary">plays</span>
           ) : (
-            <Button size="xs" variant="outline" className="ml-auto h-5 shrink-0 px-1.5 text-[10px]" onClick={() => void run(() => api.chooseAlternative(detail.name, scene.slot, i))} title={`Play ${a.shot} here`}>
+            <Button size="xs" variant="outline" className="ml-auto h-5 shrink-0 px-1.5 text-[12px]" onClick={() => void run(() => api.chooseAlternative(detail.name, scene.slot, i))} title={`Play ${a.shot} here`}>
               <Play className="size-2.5" /> Play
             </Button>
           )}
@@ -54,17 +54,17 @@ export function SceneChoices({ detail, scene, run }: { detail: CompositionDetail
             <div key={`${a.producer}/${a.shot}`} className="flex items-center gap-2 px-1.5 py-1">
               <span className="size-3.5 shrink-0" />
               <FilmName film={a} />
-              <Button size="xs" variant="ghost" className="ml-auto h-5 shrink-0 px-1.5 text-[10px]" onClick={() => void run(() => api.addAlternative(detail.name, scene.slot, { shot: a.shot }))} title={`Keep ${a.shot} beside the films it holds, to play later`}>
+              <Button size="xs" variant="ghost" className="ml-auto h-5 shrink-0 px-1.5 text-[12px]" onClick={() => void run(() => api.addAlternative(detail.name, scene.slot, { shot: a.shot }))} title={`Keep ${a.shot} beside the films it holds, to play later`}>
                 <Plus className="size-2.5" /> Add
               </Button>
-              <Button size="xs" variant="outline" className="h-5 shrink-0 px-1.5 text-[10px]" onClick={() => void run(() => api.addAlternative(detail.name, scene.slot, { shot: a.shot, play: true }))} title={`Add ${a.shot} and play it`}>
+              <Button size="xs" variant="outline" className="h-5 shrink-0 px-1.5 text-[12px]" onClick={() => void run(() => api.addAlternative(detail.name, scene.slot, { shot: a.shot, play: true }))} title={`Add ${a.shot} and play it`}>
                 Add and play
               </Button>
             </div>
           ))}
         </>
       )}
-      {offered.length === 0 && alternatives.length === 1 && <p className="text-[11px] text-muted-foreground">{alternatives[0]!.case ? `No other film of ${alternatives[0]!.case.experiment} to choose yet.` : "It has no case, so there is no other film of it to choose."}</p>}
+      {offered.length === 0 && alternatives.length === 1 && <p className="text-[12px] text-muted-foreground">{alternatives[0]!.case ? `No other film of ${alternatives[0]!.case.experiment} to choose yet.` : "It has no case, so there is no other film of it to choose."}</p>}
     </div>
   );
 }
@@ -73,10 +73,10 @@ export function SceneChoices({ detail, scene, run }: { detail: CompositionDetail
 function FilmName({ film, made = false }: { film: SceneAlternative; made?: boolean }) {
   const folder = film.shot.split("/").pop() ?? film.shot;
   return (
-    <span className="min-w-0 truncate text-[11px]" title={`${film.producer}:${film.shot}${film.filmedAt ? `, filmed ${relativeTime(film.filmedAt)}` : ""}${made ? ", the film it was made with" : ""}`}>
+    <span className="min-w-0 truncate text-[12px]" title={`${film.producer}:${film.shot}${film.filmedAt ? `, filmed ${relativeTime(film.filmedAt)}` : ""}${made ? ", the film it was made with" : ""}`}>
       {film.case ? film.case.case : folder}
       {film.case && folder !== film.case.case && <span className="text-muted-foreground"> · {folder}</span>}
-      {made && <span className="tc text-[9.5px] text-muted-foreground"> · made with</span>}
+      {made && <span className="tc text-[12px] text-muted-foreground"> · made with</span>}
     </span>
   );
 }

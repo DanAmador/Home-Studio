@@ -19,6 +19,9 @@ const TIMELINE_KEY = "homestudio:studio:timeline";
 const LIBRARY_KEY = "homestudio:studio:library";
 const INSPECTOR_KEY = "homestudio:studio:inspector";
 const MIN_TIMELINE = 150;
+/** One press of ↑ or ↓ on the separator, and with ⇧. */
+const STEP = 16;
+const BIG_STEP = 64;
 
 /** Until dragged, the timeline takes two fifths of the window, between 220 and 520 px. */
 const defaultTimeline = (): number => Math.round(Math.min(520, Math.max(220, window.innerHeight * 0.4)));
@@ -47,14 +50,28 @@ export function StudioShell({ top, library, monitor, inspector, timeline, drawer
   const drag = useRef<{ y: number; h: number } | null>(null);
   const shell = useRef<HTMLDivElement>(null);
 
+  // The most the timeline takes: the shell less the top bar and a monitor still worth looking at.
+  const tallest = () => (shell.current?.clientHeight || 900) - 260;
+  const clamp = (h: number) => Math.round(Math.max(MIN_TIMELINE, Math.min(tallest(), h)));
+  // From the keyboard: ↑ makes the timeline taller, ↓ shorter, Home and End its least and most.
+  const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const step = e.shiftKey ? BIG_STEP : STEP;
+    const to = e.key === "ArrowUp" ? height + step : e.key === "ArrowDown" ? height - step : e.key === "Home" ? MIN_TIMELINE : e.key === "End" ? tallest() : null;
+    if (to === null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const next = clamp(to);
+    setHeight(next);
+    remember(TIMELINE_KEY, String(next));
+  };
   const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = { y: e.clientY, h: height };
   };
   const onMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!drag.current) return;
-    const max = (shell.current?.clientHeight ?? 900) - 260;
-    setHeight(Math.round(Math.max(MIN_TIMELINE, Math.min(max, drag.current.h - (e.clientY - drag.current.y)))));
+    setHeight(clamp(drag.current.h - (e.clientY - drag.current.y)));
   };
   const onUp = () => {
     if (drag.current) remember(TIMELINE_KEY, String(height));
@@ -144,15 +161,21 @@ export function StudioShell({ top, library, monitor, inspector, timeline, drawer
       <div
         role="separator"
         aria-orientation="horizontal"
-        aria-label="Drag to resize the timeline"
-        title="Drag to resize the timeline"
+        aria-label="Resize the timeline (drag, or ↑ ↓)"
+        title="Drag to resize the timeline (↑ ↓ when focused)"
+        tabIndex={0}
+        aria-valuemin={MIN_TIMELINE}
+        aria-valuemax={Math.max(MIN_TIMELINE, tallest(), height)}
+        aria-valuenow={height}
+        aria-valuetext={`${height} pixels tall`}
+        onKeyDown={onKey}
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
         onPointerCancel={onUp}
-        className={cn("group hidden cursor-row-resize touch-none items-center justify-center bg-background lg:flex", drawer ? "lg:col-span-2" : "lg:col-span-3")}
+        className={cn("group hidden cursor-row-resize touch-none items-center justify-center bg-background outline-none focus-visible:bg-primary/40 lg:flex", drawer ? "lg:col-span-2" : "lg:col-span-3")}
       >
-        <span className="h-[3px] w-12 rounded-full bg-border transition-colors group-hover:bg-primary/70" />
+        <span className="h-[3px] w-12 rounded-full bg-border transition-colors group-hover:bg-primary/70 group-focus-visible:bg-primary" />
       </div>
       <section aria-label="Timeline" className={cn("order-2 flex min-h-[260px] min-w-0 flex-col overflow-hidden bg-background lg:order-none lg:min-h-0", drawer ? "lg:col-span-2" : "lg:col-span-3")}>
         {timeline}
@@ -222,7 +245,7 @@ export function Crumb({ href, children, current, title, className }: { href?: st
   );
 }
 
-export const CrumbSep = () => <span className="text-xs text-muted-foreground/40">/</span>;
+export const CrumbSep = () => <span className="text-xs text-muted-foreground">/</span>;
 
 /** A two-or-more-way switch in the studio's chip style. */
 export function Segmented<T extends string>({ value, options, onChange, label, className }: { value: T; options: { value: T; label: ReactNode; title?: string }[]; onChange: (v: T) => void; label: string; className?: string }) {
@@ -236,7 +259,7 @@ export function Segmented<T extends string>({ value, options, onChange, label, c
           aria-checked={o.value === value}
           title={o.title}
           onClick={() => onChange(o.value)}
-          className={cn("tc rounded px-2 py-0.5 text-[11px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", o.value === value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
+          className={cn("tc rounded px-2 py-0.5 text-[12px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", o.value === value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
         >
           {o.label}
         </button>

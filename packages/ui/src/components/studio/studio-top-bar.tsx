@@ -259,12 +259,12 @@ const TopLeft = memo(function TopLeft({
       )}
       <InsideCrumbs levels={levels} onGo={goOut} />
       {chip && (
-        <a href={chip.href} className="tc max-w-48 shrink-0 truncate rounded-md border px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground" title="Every cut of this show">
+        <a href={chip.href} className="tc max-w-48 shrink-0 truncate rounded-md border px-1.5 py-0.5 text-[12px] text-muted-foreground hover:text-foreground" title="Every cut of this show">
           {chip.label}
         </a>
       )}
       {source && (
-        <span className="tc shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] text-muted-foreground" title={`${source.path}${source.commit ? ` @ ${source.commit.slice(0, 9)}` : ""}`}>
+        <span className="tc shrink-0 rounded-md border px-1.5 py-0.5 text-[12px] text-muted-foreground" title={`${source.path}${source.commit ? ` @ ${source.commit.slice(0, 9)}` : ""}`}>
           brought in from {source.producer}
         </span>
       )}
@@ -474,7 +474,7 @@ const FootageButton = memo(function FootageButton({ onSettings }: { onSettings: 
     <Tip label={hasRecipes ? "Footage and recipes: film everything fresh, refilm outdated takes, or refilm a scene" : "Footage in this composition"}>
       <Button size="sm" variant="outline" className="h-7" onClick={() => onSettings("footage")} aria-label="Footage">
         <Film className="size-3.5" /> Footage
-        {missing > 0 && <span className="tc rounded bg-amber-500/20 px-1 text-[10px] text-amber-300">{missing}</span>}
+        {missing > 0 && <span className="tc rounded bg-amber-500/20 px-1 text-[12px] text-amber-300">{missing}</span>}
       </Button>
     </Tip>
   );
@@ -503,7 +503,7 @@ const LookButton = memo(function LookButton() {
         <PopoverTrigger asChild>
           <Button size="sm" variant={open ? "default" : "outline"} className="h-7" aria-label="Look">
             <Palette className="size-3.5" /> <span className="hidden lg:inline">Look</span>
-            {origin.fromProducer && <span className="hidden xl:inline text-[11px] font-normal text-muted-foreground">from {origin.fromProducer}</span>}
+            {origin.fromProducer && <span className="hidden xl:inline text-[12px] font-normal text-muted-foreground">from {origin.fromProducer}</span>}
           </Button>
         </PopoverTrigger>
       </Tip>
@@ -519,7 +519,7 @@ const ClaudeButton = memo(function ClaudeButton({ claude, working, onClaude }: {
     <Tip label="Claude">
       <Button size="sm" variant={claude ? "default" : "outline"} className="h-7" onClick={onClaude} aria-label="Talk to Claude">
         <Bot className="size-3.5" /> Claude
-        {working && <span className="size-1.5 animate-pulse motion-reduce:animate-none rounded-full bg-current" aria-label="working" />}
+        {working && <span className="size-1.5 animate-pulse motion-reduce:animate-none rounded-full bg-current" role="img" aria-label="working" />}
       </Button>
     </Tip>
   );

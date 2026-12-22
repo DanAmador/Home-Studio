@@ -46,7 +46,7 @@ export function CaptionRow({ captions, fps, seek }: { captions: CaptionTrack | n
               chips[to]?.focus();
             }}
             title={`${g.text} · ${g.start.toFixed(2)}–${g.end.toFixed(2)}s`}
-            className={cn("tc absolute top-[3px] h-5 truncate rounded-[4px] border border-white/15 bg-white/[0.07] px-1.5 text-left text-[10px] leading-[18px] text-foreground/85 outline-none hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-ring", captions.hidden && "opacity-50")}
+            className={cn("tc absolute top-[3px] h-5 truncate rounded-[4px] border border-white/15 bg-white/[0.07] px-1.5 text-left text-[12px] leading-[18px] text-foreground/85 outline-none hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-ring", captions.hidden && "opacity-50")}
             style={{ left, width }}
           >
             {g.text}

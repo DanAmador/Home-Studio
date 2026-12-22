@@ -12,7 +12,7 @@ const BARS = 240;
 /** One clip's sound as bars on the reference's time, shifted by its offset; none when it has no peaks. */
 function Strip({ rec, offset, from }: { rec: string; offset: number; from: number }) {
   const peaks = useQuery({ queryKey: ["peaks", rec], queryFn: () => api.recordingPeaks(rec), retry: false, staleTime: Infinity });
-  if (!peaks.data) return <p className="text-[10px] text-muted-foreground">{peaks.isPending ? "reading its sound…" : "no peaks for this clip"}</p>;
+  if (!peaks.data) return <p className="text-[12px] text-muted-foreground">{peaks.isPending ? "reading its sound…" : "no peaks for this clip"}</p>;
   const { peaks: p, perSecond } = peaks.data;
   const bars: string[] = [];
   for (let b = 0; b < BARS; b++) {
@@ -44,7 +44,7 @@ export function SyncReview({ offsets, threshold, pending, onContinue }: { offset
           const unsure = c.confidence < threshold;
           return (
             <li key={c.recording} className="space-y-1">
-              <p className="tc flex flex-wrap items-center gap-x-2 text-[11px]">
+              <p className="tc flex flex-wrap items-center gap-x-2 text-[12px]">
                 <span className="truncate" title={c.recording}>{c.recording}</span>
                 <span className="text-muted-foreground">{isRef ? "reference" : "clip"}</span>
                 <span className="ml-auto">{signed(c.offset_s)} · {framesOf(c.offset_s)} fr</span>
@@ -64,7 +64,7 @@ export function SyncReview({ offsets, threshold, pending, onContinue }: { offset
           );
         })}
       </ul>
-      <p className="text-[10px] text-muted-foreground">A frame is 1/{FPS} s.</p>
+      <p className="text-[12px] text-muted-foreground">A frame is 1/{FPS} s.</p>
       <Button size="xs" disabled={pending} onClick={() => onContinue(edited)}>
         Continue
       </Button>

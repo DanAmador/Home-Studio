@@ -18,10 +18,10 @@ export function ShowData({ data, label = "Show the data" }: { data: unknown; lab
   const [open, setOpen] = useState(false);
   return (
     <div>
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="tc text-[10px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="tc text-[12px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
         {open ? "Hide the data" : label}
       </button>
-      {open && <pre className="tc mt-1 max-h-80 overflow-auto rounded-md border bg-background/70 p-2 text-[10px] leading-snug whitespace-pre-wrap break-all">{JSON.stringify(data, null, 2)}</pre>}
+      {open && <pre className="tc mt-1 max-h-80 overflow-auto rounded-md border bg-background/70 p-2 text-[12px] leading-snug whitespace-pre-wrap break-all">{JSON.stringify(data, null, 2)}</pre>}
     </div>
   );
 }
@@ -35,7 +35,7 @@ export function PortValues({ title, values, compositions, empty = "Nothing." }: 
       {ports.length === 0 && <p className="text-xs text-muted-foreground">{empty}</p>}
       {ports.map(([port, v]) => (
         <div key={port} className="space-y-1.5 rounded-lg border bg-background/40 p-2.5">
-          <p className="tc text-[11px] text-muted-foreground">
+          <p className="tc text-[12px] text-muted-foreground">
             {port}
             {Array.isArray(v) && v[0] ? ` · ${kindWords(v[0].kind, v.length)}` : ""}
           </p>
@@ -53,7 +53,7 @@ function ValueList({ values, compositions }: { values: WorkflowValue[]; composit
   if (values.length === 0) return <p className="text-xs text-muted-foreground">None.</p>;
   return (
     <div className="space-y-1.5">
-      <table className="tc w-full table-fixed text-[11px]">
+      <table className="tc w-full table-fixed text-[12px]">
         <tbody>
           {values.map((v, i) => {
             const from = num(v.data?.from);
@@ -119,7 +119,7 @@ export function ValueCard({ value, compositions }: { value: WorkflowValue; compo
         <p className="tc text-xs break-words">{compositions.find((c) => c.name === value.id)?.title || valueLabel(value)}</p>
       )}
       {opens && (
-        <a href={opens.href} className="tc block max-w-full truncate text-[11px] text-primary underline-offset-4 hover:underline">
+        <a href={opens.href} className="tc block max-w-full truncate text-[12px] text-primary underline-offset-4 hover:underline">
           {value.kind === "render" || value.kind === "stills" ? "Open in Exports" : "Open in the studio"}: {opens.label} →
         </a>
       )}
@@ -160,7 +160,7 @@ function Unit({ value, compositions }: { value: WorkflowValue; compositions: Com
     <div className="space-y-1.5">
       <p className="text-sm font-medium break-words">{str(d.title) ?? value.id}</p>
       {str(d.reason) && <p className="text-xs text-muted-foreground">Why: {str(d.reason)}</p>}
-      <p className="tc text-[11px] text-muted-foreground">
+      <p className="tc text-[12px] text-muted-foreground">
         {from !== null && to !== null && `${at(from)}–${at(to)}`}
         {start !== null && start !== from && ` · starts at ${at(start)}`}
         {num(d.score) !== null && ` · score ${num(d.score)}`}
@@ -186,7 +186,7 @@ function Cut({ value }: { value: WorkflowValue }) {
   return (
     <div className="space-y-1.5">
       <p className="text-sm font-medium break-words">{valueLabel(value)}</p>
-      <p className="tc text-[11px] text-muted-foreground">
+      <p className="tc text-[12px] text-muted-foreground">
         {from !== null && to !== null && `${at(from)}–${at(to)} of ${source ?? "its source"}`}
         {start !== null && start !== from && ` · starts at ${at(start)}`}
         {start !== null && to !== null && ` · ${Math.round((to - start) * 10) / 10} s`}
@@ -213,7 +213,7 @@ function Approved({ value }: { value: WorkflowValue }) {
   return (
     <div className="space-y-1.5">
       <p className="text-sm font-medium break-words">Approved: {str(value.data?.name) ?? cut ?? value.id}</p>
-      <p className="tc text-[11px] text-muted-foreground">{cut ? `cut ${cut} of ${value.id}` : `the whole of ${value.id}`}</p>
+      <p className="tc text-[12px] text-muted-foreground">{cut ? `cut ${cut} of ${value.id}` : `the whole of ${value.id}`}</p>
       <CutPicture source={value.id} cut={cut} />
     </div>
   );
@@ -226,7 +226,7 @@ function Composition({ value, compositions }: { value: WorkflowValue; compositio
   return (
     <div className="space-y-1.5">
       <p className="text-sm font-medium break-words">{summary?.title || value.id}</p>
-      <p className="tc text-[11px] text-muted-foreground">
+      <p className="tc text-[12px] text-muted-foreground">
         {value.id}
         {summary?.seconds != null && ` · ${at(summary.seconds)} long`}
       </p>
@@ -234,7 +234,7 @@ function Composition({ value, compositions }: { value: WorkflowValue; compositio
         <div className="space-y-0.5">
           <p className="legend">Made of</p>
           {clips.map((c, i) => (
-            <p key={i} className="tc text-[11px] break-all">
+            <p key={i} className="tc text-[12px] break-all">
               {c.recording}
               {num(c.offset_s) !== null && <span className="text-muted-foreground"> · {offsetWords(c.offset_s!)}</span>}
             </p>
@@ -253,8 +253,8 @@ function Offsets({ value }: { value: WorkflowValue }) {
   const rows = Array.isArray(value.data?.clips) ? (value.data.clips as { recording?: string; offset_s?: number; drift_ppm?: number; confidence?: number }[]) : [];
   return (
     <div className="space-y-1.5">
-      <p className="tc text-[11px] text-muted-foreground">Against {str(value.data?.reference) ?? value.id}</p>
-      <table className="tc w-full table-fixed text-[11px]">
+      <p className="tc text-[12px] text-muted-foreground">Against {str(value.data?.reference) ?? value.id}</p>
+      <table className="tc w-full table-fixed text-[12px]">
         <thead className="text-muted-foreground">
           <tr>
             <th className="text-left font-normal">Recording</th>
@@ -288,7 +288,7 @@ function Tracks({ value }: { value: WorkflowValue }) {
       ) : list.length === 0 ? (
         <p className="text-xs text-muted-foreground">It has no tracks.</p>
       ) : (
-        <table className="tc w-full table-fixed text-[11px]">
+        <table className="tc w-full table-fixed text-[12px]">
           <tbody>
             {list.map((t) => {
               const n = num((t as { count?: unknown }).count) ?? num((t as { frames?: unknown }).frames);

@@ -45,14 +45,14 @@ function History({ name, head }: { name: string; head: string | null }) {
   const [open, setOpen] = useState(false);
   const log = useQuery({ queryKey: ["history", name, head], queryFn: () => api.history(name, 30), enabled: open });
   return (
-    <details className="text-[11px]" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+    <details className="text-[12px]" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
       <summary className="cursor-pointer text-muted-foreground hover:text-foreground">History{log.data ? ` · ${log.data.total} changes` : ""}</summary>
       {log.isPending && open && <p className="text-muted-foreground">Reading…</p>}
       <ol className="mt-1 max-h-56 space-y-1 overflow-y-auto" aria-label={`The history of ${name}`}>
         {[...(log.data?.entries ?? [])].reverse().map((e) => (
           <li key={e.id} className="border-l-2 border-border pl-2">
             <p className="break-words">{e.kind === "edit" ? e.label : `${e.kind} ${e.label}`}</p>
-            <MadeBy madeBy={e.madeBy} className="text-[10.5px]" verb={e.kind === "undo" ? "Undone" : e.kind === "redo" ? "Redone" : "Made"} />
+            <MadeBy madeBy={e.madeBy} className="text-[12px]" verb={e.kind === "undo" ? "Undone" : e.kind === "redo" ? "Redone" : "Made"} />
           </li>
         ))}
       </ol>
@@ -80,20 +80,20 @@ export function AboutPanel({ detail, run }: { detail: CompositionDetail; run: Ru
       <MadeBy madeBy={detail.madeBy} missing />
       <History name={detail.name} head={detail.history?.head ?? null} />
       <label className="block space-y-1">
-        <span className="text-[11px] text-muted-foreground">Title</span>
+        <span className="text-[12px] text-muted-foreground">Title</span>
         <Committed label="Title" value={detail.title} disabled={locked} onCommit={(title) => set({ title })} />
       </label>
       <label className="block space-y-1">
-        <span className="text-[11px] text-muted-foreground">What is this video for?</span>
+        <span className="text-[12px] text-muted-foreground">What is this video for?</span>
         <Committed area label="What is this video for?" value={detail.about} disabled={locked} placeholder="What it is for" onCommit={(about) => set({ about })} />
       </label>
       <label className="flex items-center gap-2">
-        <span className="text-[11px] text-muted-foreground" title="The language its captions and cards are written in (a BCP 47 tag: en, de, es-MX)">Language</span>
+        <span className="text-[12px] text-muted-foreground" title="The language its captions and cards are written in (a BCP 47 tag: en, de, es-MX)">Language</span>
         <Committed label="Language" value={detail.language} disabled={locked} className={`${FIELD} tc w-24`} onCommit={(language) => language.trim() && set({ language: language.trim() })} />
         <span className="flex flex-wrap gap-1">
           {!locked &&
             LANGUAGES.filter((l) => l !== detail.language).slice(0, 5).map((l) => (
-              <button key={l} type="button" className="tc rounded border px-1 text-[10px] text-muted-foreground hover:text-foreground" onClick={() => set({ language: l })}>
+              <button key={l} type="button" className="tc rounded border px-1 text-[12px] text-muted-foreground hover:text-foreground" onClick={() => set({ language: l })}>
                 {l}
               </button>
             ))}
@@ -101,10 +101,10 @@ export function AboutPanel({ detail, run }: { detail: CompositionDetail; run: Ru
       </label>
       {!simpleShow && (
       <div className="space-y-1">
-        <span className="text-[11px] text-muted-foreground" title="Free facts for whoever composes it: its product, its channel">Meta</span>
+        <span className="text-[12px] text-muted-foreground" title="Free facts for whoever composes it: its product, its channel">Meta</span>
         {meta.map(([k, v]) => (
           <div key={k} className="flex items-center gap-1.5">
-            <span className="tc w-24 shrink-0 truncate text-[11px]" title={k}>
+            <span className="tc w-24 shrink-0 truncate text-[12px]" title={k}>
               {k}
             </span>
             <Committed label={`Meta ${k}`} value={v} disabled={locked} onCommit={(next) => set({ meta: { ...detail.meta, [k]: next.trim() } })} />

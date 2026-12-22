@@ -214,23 +214,23 @@ export function CompositionCard({ c, href, render, shared = false, cuts, project
   };
   return (
     <div className="group/card relative">
-      <a href={href} onClick={(e) => held.current && e.preventDefault()} aria-label={c.title || c.name} className="group block space-y-2 rounded-xl outline-none ring-offset-2 ring-offset-background focus-visible:ring-2 focus-visible:ring-ring">
+      <a href={href} onClick={(e) => held.current && e.preventDefault()} className="group block space-y-2 rounded-xl outline-none ring-offset-2 ring-offset-background focus-visible:ring-2 focus-visible:ring-ring">
         <div className="relative grid aspect-video place-items-center overflow-hidden rounded-xl border bg-muted/40 transition-colors group-hover:border-primary group-focus-visible:border-primary">
           <ShapedPicture c={c} render={render} />
-          {c.width !== 1920 || c.height !== 1080 ? <span className="tc absolute left-2 top-2 rounded bg-black/60 px-1.5 py-0.5 text-[10px] text-white">{shapeLabel(c)}</span> : null}
-          {c.seconds > 0 && <span className="tc absolute bottom-2 right-2 rounded bg-black/60 px-1.5 py-0.5 text-[10px] text-white">{length(c.seconds)}</span>}
+          {c.width !== 1920 || c.height !== 1080 ? <span className="tc absolute left-2 top-2 rounded bg-black/60 px-1.5 py-0.5 text-[12px] text-white">{shapeLabel(c)}</span> : null}
+          {c.seconds > 0 && <span className="tc absolute bottom-2 right-2 rounded bg-black/60 px-1.5 py-0.5 text-[12px] text-white">{length(c.seconds)}</span>}
         </div>
         <div className="px-0.5">
           <p className="truncate text-sm font-medium group-hover:text-primary">{c.title || c.name}</p>
-          {shared && <p className="tc truncate text-[11px] text-muted-foreground">{c.name}</p>}
-          <p className="text-[11px] text-muted-foreground">
+          {shared && <p className="tc truncate text-[12px] text-muted-foreground">{c.name}</p>}
+          <p className="text-[12px] text-muted-foreground">
             <span className="tc">{c.shots}</span> {c.shots === 1 ? "scene" : "scenes"} · {relativeTime(c.updatedAt)}
           </p>
         </div>
       </a>
       {/* A source's cuts, or the source a cut is of, on its Cuts board: a link of its own beside the card's. */}
       {cuts && (
-        <a href={cuts.href} className={cn("tc mx-0.5 mt-0.5 block truncate text-[11px] underline-offset-4 hover:underline", c.cut ? "text-muted-foreground hover:text-foreground" : "text-primary")}>
+        <a href={cuts.href} className={cn("tc mx-0.5 mt-0.5 block truncate text-[12px] underline-offset-4 hover:underline", c.cut ? "text-muted-foreground hover:text-foreground" : "text-primary")}>
           {cuts.line}
         </a>
       )}
@@ -411,7 +411,7 @@ function NewComposition({ producer, onDone }: { producer?: ProducerSummary; onDo
       <div className="flex flex-wrap items-start gap-2">
         <label className="block w-64 space-y-1">
           <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="its title, e.g. Cover trailer" aria-label="Title" className="h-8" />
-          <span className="tc block truncate px-0.5 text-[11px] text-muted-foreground">{name || "its name comes from its title"}</span>
+          <span className="tc block truncate px-0.5 text-[12px] text-muted-foreground">{name || "its name comes from its title"}</span>
         </label>
         {producer && !simple && (
           <div role="radiogroup" aria-label="Start from" className="inline-flex rounded-md border p-0.5 text-xs">
@@ -507,7 +507,7 @@ function FromRecipe({ producer, name, title, about, onDone }: { producer: Produc
         {(recipes.data?.recipes ?? []).map((r) => (
           <button key={r.name} type="button" onClick={() => setRecipe(r.name)} aria-pressed={recipe === r.name} className={cn("space-y-1 rounded-lg border p-2.5 text-left transition-colors", recipe === r.name ? "border-primary bg-primary/10" : "hover:border-foreground/40")}>
             <span className="font-display block text-xl leading-none">{r.name}</span>
-            <span className="line-clamp-2 text-[11px] leading-snug text-muted-foreground">{r.about}</span>
+            <span className="line-clamp-2 text-[12px] leading-snug text-muted-foreground">{r.about}</span>
           </button>
         ))}
       </div>
@@ -540,7 +540,7 @@ function FromShots({ producer, name, title, about, onDone }: { producer: Produce
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a shot by its name or recipe" aria-label="Find a shot" className="h-8 w-72" />
-        <span className="tc text-[11px] text-muted-foreground">{shots.isPending ? "…" : words.length ? `${clips.length} of ${all.length}` : `${all.length} shots, newest first`}</span>
+        <span className="tc text-[12px] text-muted-foreground">{shots.isPending ? "…" : words.length ? `${clips.length} of ${all.length}` : `${all.length} shots, newest first`}</span>
         <span className="text-xs text-muted-foreground">{picked.length ? `${picked.length} shots, in the order picked` : "Pick shots below, in the order they play."}</span>
         <Button size="sm" className="ml-auto" disabled={!name || picked.length === 0 || make.isPending} onClick={() => make.mutate()}>
           Make it
@@ -554,8 +554,8 @@ function FromShots({ producer, name, title, about, onDone }: { producer: Produce
           return (
             <button key={s.id} type="button" onClick={() => toggle(s.id)} aria-pressed={at >= 0} title={s.recipeLabel ? `${s.id} · ${s.recipeLabel}` : s.id} className={cn("relative space-y-1 rounded-lg border p-1 text-left outline-none transition-colors", at >= 0 ? "border-primary" : "hover:border-foreground/40")}>
               <img src={mediaUrl("thumb", s.producer, s.id, s.filmedAt)} alt="" loading="lazy" className="aspect-video w-full rounded object-cover" />
-              <span className="tc block truncate text-[10px]">{s.id}</span>
-              {at >= 0 && <span className="tc absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-full bg-primary text-[10px] text-primary-foreground">{at + 1}</span>}
+              <span className="tc block truncate text-[12px]">{s.id}</span>
+              {at >= 0 && <span className="tc absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-full bg-primary text-[12px] text-primary-foreground">{at + 1}</span>}
             </button>
           );
         })}

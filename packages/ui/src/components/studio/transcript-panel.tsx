@@ -189,7 +189,7 @@ const WordBlock = memo(function WordBlock({
         {prev && gap >= PARAGRAPH && !joined && <span className="block h-2" aria-hidden />}
         {turn && prev && !(gap >= PARAGRAPH && !joined) && <span className="block h-1" aria-hidden />}
         {turn && (
-          <span data-speaker={speaker.label} className="tc mr-1.5 inline-flex -translate-y-0.5 items-center gap-1 align-middle text-[10px] font-medium not-italic" style={{ color: speaker.color }} title={`${speaker.name}: the speakers track's ${speaker.label}`}>
+          <span data-speaker={speaker.label} className="tc mr-1.5 inline-flex -translate-y-0.5 items-center gap-1 align-middle text-[12px] font-medium not-italic" style={{ color: speaker.color }} title={`${speaker.name}: the speakers track's ${speaker.label}`}>
             <span aria-hidden className="size-1.5 rounded-full" style={{ background: speaker.color }} />
             {speaker.name}
           </span>
@@ -199,7 +199,7 @@ const WordBlock = memo(function WordBlock({
             <Scissors className="size-3" />
           </span>
         )}
-        {prev && gap >= PAUSE && !joined && <span className="tc mx-0.5 inline-block -translate-y-0.5 rounded border border-white/10 px-1 align-middle text-[9px] leading-[14px] text-muted-foreground/80">{gap.toFixed(1)}s</span>}
+        {prev && gap >= PAUSE && !joined && <span className="tc mx-0.5 inline-block -translate-y-0.5 rounded border border-white/10 px-1 align-middle text-[12px] leading-[14px] text-muted-foreground/80">{gap.toFixed(1)}s</span>}
         {groupStarts.has(w.word) && <span aria-hidden className={cn("mx-[3px] inline-block h-[0.9em] w-px -translate-y-[0.1em] align-middle", captions?.breaks.has(w.word) ? "w-[2px] bg-primary" : "bg-white/25")} />}
         <Word w={w} i={i} ed={ed} said={i === said} on={pickLo >= 0 && i >= pickLo && i <= pickHi} held={held.has(w.word)} hidden={!!captions?.hide.has(w.word)} shownAs={captions?.text[w.word]} correcting={correcting === w.word} dragging={dragging} simpleShow={simpleShow} />{" "}
       </Fragment>,
@@ -239,7 +239,7 @@ const Word = memo(function Word({ w, i, ed, said, on, held, hidden, shownAs, cor
     >
       {w.text}
       {w.retimed && <span aria-hidden className="absolute -top-0.5 right-0 size-1 rounded-full bg-amber-300" />}
-      {shownAs && <span className="tc ml-1 rounded bg-white/10 px-1 align-middle text-[10px] not-italic text-foreground/80 no-underline">{shownAs}</span>}
+      {shownAs && <span className="tc ml-1 rounded bg-white/10 px-1 align-middle text-[12px] not-italic text-foreground/80 no-underline">{shownAs}</span>}
     </span>
   );
 });
@@ -306,7 +306,7 @@ function Picked({ ed, detail, onMakeCut }: { ed: WordEditor; detail: Composition
         <span className="min-w-0 flex-1 truncate font-display text-[15px]" title={text}>
           “{text}”
         </span>
-        <span className="tc shrink-0 text-[10px] text-muted-foreground">
+        <span className="tc shrink-0 text-[12px] text-muted-foreground">
           {chosen[0]!.start.toFixed(2)}–{chosen.at(-1)!.end.toFixed(2)} s
         </span>
       </div>
@@ -375,7 +375,7 @@ function Picked({ ed, detail, onMakeCut }: { ed: WordEditor; detail: Composition
           <NumberBox label="Ends" unit="s" value={Math.round(one.end * 1000) / 1000} step={0.01} min={0} onCommit={(v) => ed.retime(one, { end: Math.round((one.fileEnd + v - one.end) * 1000) / 1000 })} />
         </div>
       )}
-      {one?.heard !== undefined && <p className="text-[10.5px] text-muted-foreground">{simpleShow ? `Heard “${one.heard}”` : `Parakeet heard “${one.heard}”`}. Retype it as heard to take the correction off.</p>}
+      {one?.heard !== undefined && <p className="text-[12px] text-muted-foreground">{simpleShow ? `Heard “${one.heard}”` : `Parakeet heard “${one.heard}”`}. Retype it as heard to take the correction off.</p>}
     </footer>
   );
 }

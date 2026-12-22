@@ -64,7 +64,7 @@ function ScenesDrop({
       {children}
       {over?.at !== null && over !== null && <div aria-hidden className="pointer-events-none absolute inset-y-0 z-[17] w-0.5 bg-primary" style={{ left: a.gutter + a.x(Math.round(over.at * a.fps)) - 1 }} />}
       {over && (
-        <p role="status" className="pointer-events-none absolute inset-x-0 top-0 z-20 truncate bg-primary/15 px-3 py-0.5 text-[11px] text-foreground">
+        <p role="status" className="pointer-events-none absolute inset-x-0 top-0 z-20 truncate bg-primary/15 px-3 py-0.5 text-[12px] text-foreground">
           {over.words}
         </p>
       )}
@@ -174,7 +174,7 @@ export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
         onJoint={detail.source ? undefined : setJoint}
       />
       {(bringIn?.busy || bringIn?.said) && (
-        <p role="status" className="pointer-events-none absolute inset-x-0 bottom-0 z-20 truncate bg-background/85 px-3 py-0.5 text-[11px] text-muted-foreground">
+        <p role="status" className="pointer-events-none absolute inset-x-0 bottom-0 z-20 truncate bg-background/85 px-3 py-0.5 text-[12px] text-muted-foreground">
           {bringIn.busy ?? bringIn.said}
         </p>
       )}

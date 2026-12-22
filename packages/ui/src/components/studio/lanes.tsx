@@ -320,13 +320,13 @@ function OverlaysGroup({ lanes, ctx, summary }: { lanes: Lane[]; ctx: LaneContex
     <CollapsibleTrigger asChild>
       <button
         type="button"
-        className="flex h-full w-full items-center gap-1.5 px-3 text-left text-[11px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="flex h-full w-full items-center gap-1.5 px-3 text-left text-[12px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         title={open ? `Show ${names} as one row` : `Open ${names}, each on its own row to edit`}
       >
         {open ? <ChevronDown className="size-3.5 shrink-0" /> : <ChevronRight className="size-3.5 shrink-0" />}
         <Layers className="size-3.5 shrink-0" />
         <span className="truncate">Overlays</span>
-        {!open && <span className="tc ml-auto text-[10px] text-muted-foreground/60">{summary.blocks.length}</span>}
+        {!open && <span className="tc ml-auto text-[12px] text-muted-foreground">{summary.blocks.length}</span>}
       </button>
     </CollapsibleTrigger>
   );
@@ -357,7 +357,7 @@ function TracksGroup({ lanes, ctx }: { lanes: Lane[]; ctx: LaneContext }) {
             <CollapsibleTrigger asChild>
               <button
                 type="button"
-                className="flex h-full w-full items-center gap-1.5 px-3 text-left text-[11px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                className="flex h-full w-full items-center gap-1.5 px-3 text-left text-[12px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 title="Tracks"
               >
                 {open ? <ChevronDown className="size-3.5 shrink-0" /> : <ChevronRight className="size-3.5 shrink-0" />}
@@ -432,7 +432,7 @@ const OverlayButton = memo(function OverlayButton({
         onClick={(e) => !justDragged() && onPick(b, e.shiftKey || e.metaKey || e.ctrlKey)}
         title={`${look.label}${b.label ? `: ${b.label}` : ""}`}
         className={cn(
-          "absolute flex items-center gap-1 overflow-hidden rounded-[4px] px-1 text-[10px] font-medium text-black/85 outline-none transition-[filter]",
+          "absolute flex items-center gap-1 overflow-hidden rounded-[4px] px-1 text-[12px] font-medium text-black/85 outline-none transition-[filter]",
           on ? "z-10 ring-2 ring-foreground ring-offset-1 ring-offset-background" : "hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring",
         )}
         style={{ left, width: Math.max(6, a.x(b.to) - left), top, height, background: look.color }}
@@ -454,10 +454,10 @@ function AddRow({ lanes }: { lanes: Lane[] }) {
   const a = useAxis();
   return (
     <Row h={26} className="border-b-0" label={<TrackLabel icon={Plus} hint="Lanes with nothing on them yet">Add</TrackLabel>}>
-      <div className="sticky flex h-full w-max items-center gap-1 px-2 text-[11px] text-muted-foreground" style={{ left: a.gutter }}>
+      <div className="sticky flex h-full w-max items-center gap-1 px-2 text-[12px] text-muted-foreground" style={{ left: a.gutter }}>
         {lanes.map((l, i) => (
           <Fragment key={l.id}>
-            {i > 0 && <span className="text-muted-foreground/40">·</span>}
+            {i > 0 && <span className="text-muted-foreground">·</span>}
             <button type="button" onClick={l.add!.run} title={l.add!.hint} data-add-lane={l.id} className="rounded px-1 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
               {l.add!.label}
             </button>

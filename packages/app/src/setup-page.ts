@@ -7,16 +7,18 @@ import { downloadModel, modelDownloads, modelIsHere } from "../../engine/src/com
 import { modelsDir } from "../../engine/src/prep/runner";
 
 /** The first start's Setup page: programs found, the AI agent to use, model downloads, Open HomeStudio. Its script is checked by test/setup-page.test.ts. */
-export const SETUP_PAGE = `<!doctype html><meta charset=utf-8><title>HomeStudio Setup</title>
+export const SETUP_PAGE = `<!doctype html><html lang=en><meta charset=utf-8><title>HomeStudio Setup</title>
 <style>body{font:15px/1.5 system-ui;max-width:720px;margin:40px auto;padding:0 16px;color:#222}li{margin:10px 0}.ok{color:#0a7d33}.no{color:#b3261e}.muted{color:#555}
 progress{width:240px;vertical-align:middle}button{font:inherit;padding:4px 12px;cursor:pointer}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}</style>
+<main>
 <h1>HomeStudio Setup</h1><p id=net aria-live=polite></p><p id=live aria-live=polite aria-atomic=true class=sr-only></p>
 <h2>Programs</h2><ul id=programs><li data-empty=1>Checking…</li></ul>
 <h2>AI agent</h2><p>Finding clips and asking for changes run on an AI agent installed on this computer. Pick the one to use.</p><ul id=agents><li data-empty=1>Checking…</li></ul><p id=agentnote aria-live=polite></p>
 <h2>Downloads</h2><ul id=downloads><li data-empty=1>Checking… (a model already here is verified once, which can take a moment)</li></ul>
 <p><label><input id=updates type=checkbox checked> Show a notice when a new version is available</label> <span class=muted>(checks GitHub's latest release; sends nothing about you)</span></p>
 <p><button id=go>Open HomeStudio</button> <span id=gonote aria-live=polite></span></p>
+</main>
 <script>
 const size=n=>n>=1e9?(n/1e9).toFixed(1)+" GB":Math.max(1,Math.round(n/1e6))+" MB";
 const prog=d=>d.bytes>=1e9?(d.done/1e9).toFixed(2)+" GB of "+(d.bytes/1e9).toFixed(2)+" GB":Math.round(d.done/1e6)+" MB of "+Math.max(1,Math.round(d.bytes/1e6))+" MB";

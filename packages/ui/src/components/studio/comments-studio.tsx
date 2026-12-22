@@ -368,7 +368,7 @@ function CommentsMenu({ name, open, toRead, mode, busy, readOnly, noComposition,
             <Button size="sm" variant="ghost" aria-pressed={mode} className={cn("h-7 gap-1.5 text-xs", mode && "bg-accent text-accent-foreground")} aria-label="Comments">
               <MessageSquare className="size-3.5" style={{ color: "var(--chart-3)" }} /> Comments ({open})
               {toRead > 0 && (
-                <span className="tc rounded bg-red-500 px-1 text-[10px] leading-4 text-white" title={`${toRead} answered by Claude: ${toRead === 1 ? "needs" : "need"} your attention`}>
+                <span className="tc rounded bg-red-500 px-1 text-[12px] leading-4 text-white" title={`${toRead} answered by Claude: ${toRead === 1 ? "needs" : "need"} your attention`}>
                   {toRead}
                 </span>
               )}

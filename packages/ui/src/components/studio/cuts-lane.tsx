@@ -310,7 +310,7 @@ export function CutsLaneRows({
   const label = (i: number) =>
     i === 0 ? (
       <div className="flex h-full items-center gap-1 pr-1.5">
-        <a href={cutsHref(source)} className="flex min-w-0 flex-1 items-center gap-2 px-3 text-[11px] text-muted-foreground hover:text-foreground" title={simpleShow ? "Open this show's clips" : "The source's cuts: open them on the Cuts board"}>
+        <a href={cutsHref(source)} className="flex min-w-0 flex-1 items-center gap-2 px-3 text-[12px] text-muted-foreground hover:text-foreground" title={simpleShow ? "Open this show's clips" : "The source's cuts: open them on the Cuts board"}>
           <Scissors className="size-3.5 shrink-0" />
           <span className="truncate">{simpleShow ? "Clips" : "Cuts"}</span>
         </a>
@@ -328,7 +328,7 @@ export function CutsLaneRows({
     <>
       {Array.from({ length: rows }, (_, row) => (
         <Row key={row} h={ROW_H} label={label(row)} group={row === 0 ? "Cuts" : `Cuts, row ${row + 1}`} className={row < rows - 1 ? "border-b-0" : undefined}>
-          {spans.length === 0 && row === 0 && <div className="flex h-full items-center px-3 text-[10.5px] text-muted-foreground">{simpleShow ? "Pick words in the Script, then Make a clip" : "No cuts yet: mark on the ruler and press + to add a cut"}</div>}
+          {spans.length === 0 && row === 0 && <div className="flex h-full items-center px-3 text-[12px] text-muted-foreground">{simpleShow ? "Pick words in the Script, then Make a clip" : "No cuts yet: mark on the ruler and press + to add a cut"}</div>}
           {(packedRows[row] ?? [])
             .filter((item) => view.to === Infinity || inSpan(a, view, item.from * fps, item.to * fps))
             .map((item) => (
@@ -372,7 +372,7 @@ export function CutChip({
           data-cut={c.name}
           onKeyDown={(e) => arrowFocus(e, Array.from(e.currentTarget.ownerDocument.querySelectorAll<HTMLElement>("[data-range], [data-cut]")))}
           title={`${c.title}\nDetached copy, ${c.state}`}
-          className="tc absolute top-[3px] flex h-5 items-center truncate rounded-[4px] border border-dashed border-foreground/40 bg-background/60 px-1.5 text-[10px] leading-[18px] text-muted-foreground outline-none hover:border-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          className="tc absolute top-[3px] flex h-5 items-center truncate rounded-[4px] border border-dashed border-foreground/40 bg-background/60 px-1.5 text-[12px] leading-[18px] text-muted-foreground outline-none hover:border-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           style={{ left, width }}
         >
           ↗ {c.title}
@@ -384,7 +384,7 @@ export function CutChip({
         href={`${cutsHref(source)}?cut=${encodeURIComponent(c.name)}`}
         data-cut={c.name}
         title={simpleShow ? `${c.title}\nSeparate video, ${c.state}` : `${c.title}\nDetached copy, ${c.state}: opens on the Cuts board`}
-        className="tc absolute top-[3px] flex h-5 items-center truncate rounded-[4px] border border-dashed border-foreground/40 bg-background/60 px-1.5 text-[10px] leading-[18px] text-muted-foreground outline-none hover:border-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        className="tc absolute top-[3px] flex h-5 items-center truncate rounded-[4px] border border-dashed border-foreground/40 bg-background/60 px-1.5 text-[12px] leading-[18px] text-muted-foreground outline-none hover:border-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         style={{ left, width }}
       >
         ↗ {c.title}
@@ -402,7 +402,7 @@ export function CutChip({
       onPointerDown={(e) => e.stopPropagation()}
       onClick={() => onPick(r)}
       title={`${r.name}\n${RANGE_LOOK[r.state].word}`}
-      className={cn("tc absolute top-[3px] h-5 overflow-hidden rounded-[4px] border px-1.5 text-left text-[10px] leading-[18px] outline-none focus-visible:ring-2 focus-visible:ring-ring", RANGE_LOOK[r.state].span, picked && "z-10 ring-2 ring-primary ring-offset-1 ring-offset-background")}
+      className={cn("tc absolute top-[3px] h-5 overflow-hidden rounded-[4px] border px-1.5 text-left text-[12px] leading-[18px] outline-none focus-visible:ring-2 focus-visible:ring-ring", RANGE_LOOK[r.state].span, picked && "z-10 ring-2 ring-primary ring-offset-1 ring-offset-background")}
       style={{ left, width }}
     >
       {(r.unit?.marks ?? [])
@@ -492,7 +492,7 @@ function CutRangeInspector({
     <div className="space-y-3 p-3">
       <div className="flex items-center justify-between gap-2">
         <p className="legend">Cut of this source</p>
-        <button type="button" onClick={onClose} className="text-[11px] text-muted-foreground underline-offset-4 hover:underline">
+        <button type="button" onClick={onClose} className="text-[12px] text-muted-foreground underline-offset-4 hover:underline">
           Close
         </button>
       </div>
@@ -556,7 +556,7 @@ function PromotedCutInspector({
     <div className="space-y-3 p-3">
       <div className="flex items-center justify-between gap-2">
         <p className="legend">Cut copy</p>
-        <button type="button" onClick={onClose} className="text-[11px] text-muted-foreground underline-offset-4 hover:underline">
+        <button type="button" onClick={onClose} className="text-[12px] text-muted-foreground underline-offset-4 hover:underline">
           Close
         </button>
       </div>

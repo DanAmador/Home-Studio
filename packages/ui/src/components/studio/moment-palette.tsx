@@ -14,7 +14,7 @@ export function MomentPalette({ items, playheadSec, onAdd }: { items: PaletteIte
   const groups = [...new Set(items.map((i) => i.group))];
   return (
     <div className="space-y-1.5 rounded-lg border bg-card/40 px-2 py-1.5" data-keeps-moments>
-      <p className="text-[10.5px] leading-snug text-muted-foreground">
+      <p className="text-[12px] leading-snug text-muted-foreground">
         Drag onto the Moments row, or click to put in at {playheadSec === null ? "the playhead (over this clip)" : fmtSec(playheadSec)}.
       </p>
       {groups.map((g) => (
@@ -35,7 +35,7 @@ export function MomentPalette({ items, playheadSec, onAdd }: { items: PaletteIte
 
 function Look({ item, lifted }: { item: PaletteItem; lifted?: boolean }) {
   return (
-    <span className={`tc inline-flex h-6 items-center gap-1 rounded-md border bg-card px-1.5 text-[10.5px] ${lifted ? "border-primary shadow-[0_8px_24px_-6px_rgb(0_0_0/0.9)]" : ""}`}>
+    <span className={`tc inline-flex h-6 items-center gap-1 rounded-md border bg-card px-1.5 text-[12px] ${lifted ? "border-primary shadow-[0_8px_24px_-6px_rgb(0_0_0/0.9)]" : ""}`}>
       <span className="block size-2 rotate-45 border border-black/60" style={{ background: item.color }} />
       {item.item.kind === "action" && <span className="text-muted-foreground">{item.item.action.do}</span>}
       <span>{item.label}</span>
@@ -55,7 +55,7 @@ function Chip({ item, disabled, onAdd }: { item: PaletteItem; disabled: boolean;
       title={`${item.group === "Keys" ? `A key of ${item.label}` : `${item.item.kind === "action" ? item.item.action.do : ""} · ${item.label}`}`}
       className={`group inline-flex touch-none items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring ${isDragging ? "opacity-40" : "hover:brightness-125"} cursor-grab active:cursor-grabbing`}
     >
-      <GripVertical className="-mr-0.5 size-3 text-muted-foreground/0 transition-colors group-hover:text-muted-foreground/70" />
+      <GripVertical className="-mr-0.5 size-3 text-muted-foreground/0 transition-colors group-hover:text-muted-foreground" />
       <Look item={item} />
     </button>
   );

@@ -52,7 +52,7 @@ function DroppedBlock({ drop: d, opened, onToggle, fps }: { drop: SourceDropped 
       aria-label={`Dropped ${d.title ?? d.unit}: ${d.reason}`}
       title={`${d.title ?? d.unit}\n${d.reason}`}
       className={cn(
-        "tc absolute overflow-hidden rounded-[4px] border border-dashed border-destructive/60 bg-destructive/10 px-1 text-[9px] leading-[14px] text-muted-foreground outline-none hover:bg-destructive/20 focus-visible:ring-2 focus-visible:ring-ring",
+        "tc absolute overflow-hidden rounded-[4px] border border-dashed border-destructive/60 bg-destructive/10 px-1 text-[12px] leading-[14px] text-muted-foreground outline-none hover:bg-destructive/20 focus-visible:ring-2 focus-visible:ring-ring",
         opened && "ring-2 ring-destructive",
       )}
       style={{ left, width, top: 3, height: 18 }}
@@ -268,7 +268,7 @@ export function SourceTimeline({
             <Row
               key={row}
               h={24}
-              label={row === 0 ? <div className="flex h-full items-center px-3 text-[11px] text-muted-foreground">Dropped</div> : <span />}
+              label={row === 0 ? <div className="flex h-full items-center px-3 text-[12px] text-muted-foreground">Dropped</div> : <span />}
               group={row === 0 ? "Dropped" : `Dropped, row ${row + 1}`}
               className="border-dashed"
             >
@@ -295,7 +295,7 @@ export function SourceTimeline({
                 onClick={() => onPickRange?.(r.id)}
                 aria-pressed={pickedRange === r.id}
                 className={cn(
-                  "tc flex max-w-[16rem] items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] outline-none transition-colors hover:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring",
+                  "tc flex max-w-[16rem] items-center gap-1.5 rounded-md border px-2 py-1 text-[12px] outline-none transition-colors hover:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring",
                   pickedRange === r.id ? "border-foreground bg-muted/60" : "bg-background/40",
                 )}
               >
@@ -321,7 +321,7 @@ export function SourceTimeline({
                   onClick={() => onPick(c.name)}
                   aria-pressed={picked === c.name}
                   className={cn(
-                    "tc flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] outline-none transition-colors hover:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring",
+                    "tc flex items-center gap-1.5 rounded-md border px-2 py-1 text-[12px] outline-none transition-colors hover:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring",
                     picked === c.name ? "border-foreground bg-muted/60" : "bg-background/40",
                   )}
                 >
@@ -347,7 +347,7 @@ export function SourceTimeline({
             <li key={`${d.run}/${d.unit}`} className="flex flex-wrap items-baseline gap-x-2 gap-y-1 rounded-lg border border-dashed border-destructive/40 bg-background/50 px-2.5 py-1.5 text-xs">
               <span className="font-medium">{d.title ?? d.unit}</span>
               {d.from !== null && d.to !== null && (
-                <span className="tc text-[11px] text-muted-foreground">
+                <span className="tc text-[12px] text-muted-foreground">
                   {at(d.from)}–{at(d.to)}
                 </span>
               )}

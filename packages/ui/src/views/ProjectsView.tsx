@@ -114,9 +114,9 @@ function ProjectCard({ p, lead, render, producerName, states, simple }: { p: Pro
       <div className="grid aspect-video place-items-center overflow-hidden rounded-xl border bg-muted/40 text-xs text-muted-foreground transition-colors group-hover:border-primary group-focus-visible:border-primary">{lead ? <ShapedPicture c={lead} render={render} /> : "no picture yet"}</div>
       <div className="space-y-0.5 px-0.5">
         <p className="break-words text-sm font-medium group-hover:text-primary">{p.name ?? (simple ? "Not in a project" : LOOSE_NAME)}</p>
-                <p className="tc text-[11px] text-muted-foreground">{p.lastRender ? `last export ${relativeTime(p.lastRender)}` : loose ? "not in a project yet" : "not exported yet"}</p>
-        <p className="text-[11px] text-foreground/85">{[counts.split(" · ")[0], ...(total > 0 ? [`${total} ${total === 1 ? (simple ? "clip" : "cut") : (simple ? "clips" : "cuts")}`] : [])].join(" · ")}</p>
-        <p className="tc text-[11px] text-muted-foreground">{footage}</p>
+                <p className="tc text-[12px] text-muted-foreground">{p.lastRender ? `last export ${relativeTime(p.lastRender)}` : loose ? "not in a project yet" : "not exported yet"}</p>
+        <p className="text-[12px] text-foreground/85">{[counts.split(" · ")[0], ...(total > 0 ? [`${total} ${total === 1 ? (simple ? "clip" : "cut") : (simple ? "clips" : "cuts")}`] : [])].join(" · ")}</p>
+        <p className="tc text-[12px] text-muted-foreground">{footage}</p>
       </div>
       {CUT_STATES.some((s) => states[s] > 0) && (
         <div className="flex flex-wrap gap-1.5 px-0.5">
@@ -206,7 +206,7 @@ function FirstRun({ onStart, simple, hasSample = false }: { onStart: () => void;
       <ol className="space-y-2 text-sm">
         {(simple ? FIRST_RUN_STEPS : OWNER_FIRST_RUN_STEPS).map(([title, line], i) => (
           <li key={title} className="flex gap-3">
-            <span className="tc grid size-5 shrink-0 place-items-center rounded-full bg-accent text-[11px]">{i + 1}</span>
+            <span className="tc grid size-5 shrink-0 place-items-center rounded-full bg-accent text-[12px]">{i + 1}</span>
             <span>
               <span className="font-medium">{title}.</span> <span className="text-muted-foreground">{line}</span>
             </span>

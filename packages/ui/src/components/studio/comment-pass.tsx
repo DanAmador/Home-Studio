@@ -28,16 +28,16 @@ function Entry({ e }: { e: CommentPassEntry }) {
   const group = e.who !== "pass";
   return (
     <li className={cn("flex gap-2 py-1 text-[12px] leading-snug", group && "pl-3")}>
-      <span className="tc w-14 shrink-0 pt-px text-[10px] text-muted-foreground">{when(e.at)}</span>
+      <span className="tc w-14 shrink-0 pt-px text-[12px] text-muted-foreground">{when(e.at)}</span>
       <div className="min-w-0 flex-1">
         {group && (
-          <span className="tc mr-1.5 rounded px-1 py-px text-[10px]" style={{ background: `oklch(0.42 0.09 ${hue(e.who)})`, color: "white" }}>
+          <span className="tc mr-1.5 rounded px-1 py-px text-[12px]" style={{ background: `oklch(0.42 0.09 ${hue(e.who)})`, color: "white" }}>
             {e.who}
           </span>
         )}
         {e.kind === "text" && <span className="whitespace-pre-wrap">{e.text}</span>}
-        {e.kind === "tool" && <span className="tc break-all text-[11px] text-muted-foreground">{e.text}</span>}
-        {e.kind === "error" && <span className="tc break-all text-[11px] text-destructive">{e.text}</span>}
+        {e.kind === "tool" && <span className="tc break-all text-[12px] text-muted-foreground">{e.text}</span>}
+        {e.kind === "error" && <span className="tc break-all text-[12px] text-destructive">{e.text}</span>}
         {e.kind === "report" && <div className="mt-1 whitespace-pre-wrap rounded-md border bg-white/[0.03] px-2 py-1.5">{e.text}</div>}
       </div>
     </li>
@@ -87,7 +87,7 @@ export function useCommentPass(name: string) {
           <SheetHeader className="border-b px-4 py-3">
             <SheetTitle className="flex items-center gap-2 text-sm">
               <Bot className="size-4" /> Comment pass
-              {p && <span className={cn("tc rounded px-1.5 text-[10px]", p.state === "running" ? "bg-primary text-primary-foreground" : p.state === "done" ? "bg-emerald-600/80 text-white" : "bg-destructive/80 text-white")}>{STATE[p.state]}</span>}
+              {p && <span className={cn("tc rounded px-1.5 text-[12px]", p.state === "running" ? "bg-primary text-primary-foreground" : p.state === "done" ? "bg-emerald-600/80 text-white" : "bg-destructive/80 text-white")}>{STATE[p.state]}</span>}
             </SheetTitle>
             <SheetDescription className="text-xs">
               {p ? `${p.composition ?? "every composition"} · started ${when(p.startedAt)}${p.endedAt ? ` · ended ${when(p.endedAt)}` : ""}${p.costUsd !== undefined ? ` · $${p.costUsd.toFixed(2)}` : ""}${groups.length ? ` · ${groups.length} ${groups.length === 1 ? "group" : "groups"}` : ""}` : `${todo} open ${todo === 1 ? "comment needs" : "comments need"} work on ${name}.`}

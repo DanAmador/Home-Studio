@@ -377,12 +377,12 @@ function SceneInspector({
             <p className="truncate text-[13px] font-medium" title={made?.title ? scene.slot : undefined}>
               {made?.title ?? scene.slot}
             </p>
-            <p className="tc text-[10px] text-muted-foreground">
+            <p className="tc text-[12px] text-muted-foreground">
               scene {at + 1} of {siblings} · from {r3(scene.start)}s
             </p>
           </div>
         </div>
-        <p className="tc mt-2 flex flex-wrap items-center gap-1 text-[10px] text-muted-foreground">
+        <p className="tc mt-2 flex flex-wrap items-center gap-1 text-[12px] text-muted-foreground">
           {simpleShow ? "Length" : "lasts"}
           <SecondsField key={`${scene.slot}:${scene.seconds}`} value={r3(scene.seconds)} onCommit={(seconds) => void run(() => api.setSceneLength(detail.name, scene.slot, seconds))} />s
           {!detail.source && (
@@ -430,7 +430,7 @@ function SceneInspector({
 
       {made && !made.title && !simpleShow && (
         <Panel title={<><Shapes className="size-3.5 text-[var(--chart-5)]" /> Components</>} fold={{ summary: made.components.map((c) => c.title).join(", ") }}>
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-[12px] text-muted-foreground">
             <Components made={made} />
           </p>
         </Panel>
@@ -462,7 +462,7 @@ function SceneInspector({
           {f && (
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
-                <span className={cn("flex items-center gap-1.5 text-[11px]", filming ? "text-foreground" : failed ? "text-destructive" : f.present ? "text-ok" : "text-muted-foreground")}>
+                <span className={cn("flex items-center gap-1.5 text-[12px]", filming ? "text-foreground" : failed ? "text-destructive" : f.present ? "text-ok" : "text-muted-foreground")}>
                   <span className={cn("size-1.5 rounded-full", filming ? "animate-pulse motion-reduce:animate-none bg-primary" : failed ? "bg-destructive" : f.present ? "bg-ok" : "bg-muted-foreground/50")} />
                   {filming ? (progress !== null ? `filming ${progress}%` : job!.state) : failed ? (f.present ? `refilm failed · its ${f.media} is here` : "film failed") : f.present ? `its ${f.media} is here` : `its ${f.media} is missing`}
                 </span>
@@ -472,8 +472,8 @@ function SceneInspector({
                   </Button>
                 )}
               </div>
-              {failureWhy && <p className="text-[11px] leading-snug text-destructive">{failureWhy}</p>}
-              {skippedSaid(job) && <p className="text-[11px] leading-snug text-amber-300">{skippedSaid(job)}</p>}
+              {failureWhy && <p className="text-[12px] leading-snug text-destructive">{failureWhy}</p>}
+              {skippedSaid(job) && <p className="text-[12px] leading-snug text-amber-300">{skippedSaid(job)}</p>}
             </div>
           )}
         </Panel>
@@ -537,7 +537,7 @@ function SecondsField({ value, onCommit, min, label = "How long the scene lasts,
       inputMode="decimal"
       aria-label={label}
       title={hint}
-      className="tc h-5 w-11 rounded border bg-transparent px-1 text-right text-[10px] text-foreground outline-none focus:border-ring"
+      className="tc h-5 w-11 rounded border bg-transparent px-1 text-right text-[12px] text-foreground outline-none focus:border-ring"
     />
   );
 }

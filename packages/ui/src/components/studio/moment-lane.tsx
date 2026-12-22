@@ -338,12 +338,12 @@ export function MomentLane({
           />
         ))}
         {(said || (offered && isOver)) && (
-          <span className="pointer-events-none absolute right-2 top-1/2 z-20 max-w-[60%] -translate-y-1/2 truncate rounded bg-background/90 px-1.5 py-0.5 text-[10.5px] text-muted-foreground shadow" title={said ?? undefined}>
+          <span className="pointer-events-none absolute right-2 top-1/2 z-20 max-w-[60%] -translate-y-1/2 truncate rounded bg-background/90 px-1.5 py-0.5 text-[12px] text-muted-foreground shadow" title={said ?? undefined}>
             {offered && isOver ? "Let go to put it in here" : said}
           </span>
         )}
         {clipboard && sel.size === 0 && !said && !offered && (
-          <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground/60">⌘V pastes {plural(clipboard.items.length, "moment")} at the playhead</span>
+          <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[12px] text-muted-foreground">⌘V pastes {plural(clipboard.items.length, "moment")} at the playhead</span>
         )}
       </div>
     </Row>
@@ -413,9 +413,9 @@ function MomentDiamond({
         style={{ background: m.color }}
       />
       {/* Starting at it and running to the next moment, cut short there; none where there's no room. */}
-      {m.label && labelRoom >= 18 && <span className="pointer-events-none absolute left-[6px] top-[19px] truncate whitespace-nowrap text-left text-[9.5px] leading-none text-muted-foreground" style={{ maxWidth: labelRoom }}>{m.label}</span>}
-      {copying && <span className="tc absolute -right-1.5 -top-1.5 grid size-3 place-items-center rounded-full bg-primary text-[8px] font-bold leading-none text-black">+</span>}
-      {dragging && <span className="tc pointer-events-none absolute -top-4 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-background/90 px-1 text-[9px] text-foreground shadow">{fmtSec(liveSec)}</span>}
+      {m.label && labelRoom >= 18 && <span className="pointer-events-none absolute left-[6px] top-[19px] truncate whitespace-nowrap text-left text-[12px] leading-none text-muted-foreground" style={{ maxWidth: labelRoom }}>{m.label}</span>}
+      {copying && <span className="tc absolute -right-1.5 -top-1.5 grid size-3 place-items-center rounded-full bg-primary text-[12px] font-bold leading-none text-black">+</span>}
+      {dragging && <span className="tc pointer-events-none absolute -top-4 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-background/90 px-1 text-[12px] text-foreground shadow">{fmtSec(liveSec)}</span>}
     </button>
   );
 }

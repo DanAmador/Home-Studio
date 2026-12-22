@@ -20,8 +20,8 @@ const STATE_LOOK: Record<ShownStep["state"], string> = {
   queued: "text-sky-300/90",
   running: "text-sky-300/90",
   failed: "text-red-300",
-  skipped: "text-muted-foreground/60",
-  unavailable: "text-muted-foreground/60",
+  skipped: "text-muted-foreground",
+  unavailable: "text-muted-foreground",
   "not run": "text-amber-300/90",
 };
 
@@ -67,18 +67,18 @@ export function RecordingPrepSteps({ recording: r }: { recording: Recording }) {
   return (
     <div className="space-y-1 rounded-md bg-well/60 px-2 py-1.5" aria-label={`The prep of ${r.file}`} title={`Prep: ${plan.data?.recipe ?? r.prep?.recipe ?? "…"}`}>
       <div className="flex items-center gap-1.5">
-        <p className="min-w-0 flex-1 text-[10px] text-amber-300/90">{plan.data?.errors.join(" ")}</p>
+        <p className="min-w-0 flex-1 text-[12px] text-amber-300/90">{plan.data?.errors.join(" ")}</p>
         {live && (
-          <button type="button" disabled={asking !== null} onClick={() => void cancel()} className="flex shrink-0 items-center gap-0.5 rounded px-1 text-[10px] text-muted-foreground hover:text-foreground disabled:opacity-40" aria-label={`Cancel the prep of ${r.file}`} title="Stop this prep">
+          <button type="button" disabled={asking !== null} onClick={() => void cancel()} className="flex shrink-0 items-center gap-0.5 rounded px-1 text-[12px] text-muted-foreground hover:text-foreground disabled:opacity-40" aria-label={`Cancel the prep of ${r.file}`} title="Stop this prep">
             {asking === "cancel" ? <Loader2 className="size-3 animate-spin motion-reduce:animate-none" /> : <X className="size-3" />} Cancel
           </button>
         )}
       </div>
-      {plan.isError && <p className="text-[10.5px] text-destructive">{explain(plan.error).detail}</p>}
-      {steps.length === 0 && plan.data && <p className="text-[10.5px] text-muted-foreground">No steps.</p>}
+      {plan.isError && <p className="text-[12px] text-destructive">{explain(plan.error).detail}</p>}
+      {steps.length === 0 && plan.data && <p className="text-[12px] text-muted-foreground">No steps.</p>}
       <ul className="space-y-0.5">
         {steps.map((s) => (
-          <li key={s.id} className="group/step flex items-center gap-1.5 text-[10.5px]" title={[`${s.id} · ${s.module ?? "no module"}`, s.why, ...s.passedOver.map((p) => `${p.module} passed over: ${p.why}`), s.madeBy && madeByLine(s.madeBy, "Asked")].filter(Boolean).join("\n") || undefined}>
+          <li key={s.id} className="group/step flex items-center gap-1.5 text-[12px]" title={[`${s.id} · ${s.module ?? "no module"}`, s.why, ...s.passedOver.map((p) => `${p.module} passed over: ${p.why}`), s.madeBy && madeByLine(s.madeBy, "Asked")].filter(Boolean).join("\n") || undefined}>
             <span className="min-w-0 flex-1 truncate">{labelOf(s.capability)}</span>
             <span className={cn("shrink-0", STATE_LOOK[s.state])}>
               {s.state === "running" && s.fraction !== null ? `${Math.round(s.fraction * 100)}%` : (STATE_MARK[s.state] ?? s.state)}
@@ -101,7 +101,7 @@ export function RecordingPrepSteps({ recording: r }: { recording: Recording }) {
         ))}
       </ul>
       {steps.some((s) => s.state === "failed" || s.state === "stale" || s.state === "unavailable") && (
-        <ul className="space-y-0.5 text-[10px] text-muted-foreground">
+        <ul className="space-y-0.5 text-[12px] text-muted-foreground">
           {steps
             .filter((s) => s.state === "stale" || ((s.state === "failed" || s.state === "unavailable") && s.why))
             .map((s) => (
@@ -112,8 +112,8 @@ export function RecordingPrepSteps({ recording: r }: { recording: Recording }) {
         </ul>
       )}
       {/* What asked for its newest step (352): each step's own in its tooltip. */}
-      <MadeBy madeBy={steps.flatMap((s) => (s.madeBy ? [s.madeBy] : [])).sort((a, b) => b.at.localeCompare(a.at))[0]} verb="Last asked" className="text-[10px]" />
-      {said && <p className="text-[10.5px] text-muted-foreground">{said}</p>}
+      <MadeBy madeBy={steps.flatMap((s) => (s.madeBy ? [s.madeBy] : [])).sort((a, b) => b.at.localeCompare(a.at))[0]} verb="Last asked" className="text-[12px]" />
+      {said && <p className="text-[12px] text-muted-foreground">{said}</p>}
     </div>
   );
 }

@@ -10,7 +10,7 @@ export function Keys({ keys }: { keys: string }) {
     <KbdGroup>
       {alts.map((caps, i) => (
         <Fragment key={i}>
-          {i > 0 && keys.includes(" / ") && <span className="text-[10px] text-muted-foreground">/</span>}
+          {i > 0 && keys.includes(" / ") && <span className="text-[12px] text-muted-foreground">/</span>}
           <KbdGroup>
             {caps.map((c, j) => (
               <Kbd key={j}>{c}</Kbd>

@@ -104,9 +104,9 @@ export function SyncView({ value, compositions }: { value: WorkflowValue; compos
         <Button size="xs" variant="outline" onClick={play} disabled={!refComp}>
           {playing ? "Pause" : "Play"}
         </Button>
-        <label className="tc flex items-center gap-1 text-[11px] text-muted-foreground">
+        <label className="tc flex items-center gap-1 text-[12px] text-muted-foreground">
           with
-          <select value={partner ?? ""} onChange={(e) => setPartner(e.target.value || null)} className="rounded border bg-background px-1 py-0.5 text-[11px] text-foreground">
+          <select value={partner ?? ""} onChange={(e) => setPartner(e.target.value || null)} className="rounded border bg-background px-1 py-0.5 text-[12px] text-foreground">
             <option value="">only the reference</option>
             {others.map((c) => (
               <option key={c.recording} value={c.recording}>
@@ -115,7 +115,7 @@ export function SyncView({ value, compositions }: { value: WorkflowValue; compos
             ))}
           </select>
         </label>
-        <span className="tc text-[11px] text-muted-foreground">{clock(t)} of the reference</span>
+        <span className="tc text-[12px] text-muted-foreground">{clock(t)} of the reference</span>
         <span className="ml-auto flex items-center gap-1">
           {LENGTHS.map((l) => (
             <Button key={l} size="xs" variant={length === l ? "secondary" : "ghost"} onClick={() => setLength(l)}>
@@ -129,7 +129,7 @@ export function SyncView({ value, compositions }: { value: WorkflowValue; compos
         <div className="w-40 shrink-0 space-y-1 pr-2">
           <div className="h-4" />
           {rows.map((r, i) => (
-            <div key={r.recording} className="tc flex flex-col justify-center text-[10px] leading-tight" style={{ height: LANE }}>
+            <div key={r.recording} className="tc flex flex-col justify-center text-[12px] leading-tight" style={{ height: LANE }}>
               <span className={cn("truncate", r.recording === partner && "text-primary")} title={r.recording}>
                 {name(r.recording)}
               </span>
@@ -143,7 +143,7 @@ export function SyncView({ value, compositions }: { value: WorkflowValue; compos
         <div ref={box} className="relative min-w-0 flex-1 cursor-crosshair space-y-1 overflow-hidden rounded-md border bg-background/60" onClick={(e) => seek(from + (e.clientX - e.currentTarget.getBoundingClientRect().left) / pps)} role="presentation">
           <div className="relative h-4">
             {ticks(from, to, pps, 56).map((tc) => (
-              <span key={tc} className="tc absolute top-0 border-l border-border/50 pl-0.5 text-[9px] text-muted-foreground" style={{ left: (tc - from) * pps }}>
+              <span key={tc} className="tc absolute top-0 border-l border-border/50 pl-0.5 text-[12px] text-muted-foreground" style={{ left: (tc - from) * pps }}>
                 {clock(tc)}
               </span>
             ))}
@@ -159,7 +159,7 @@ export function SyncView({ value, compositions }: { value: WorkflowValue; compos
                     <path d={barsPath(bins, LANE)} stroke="currentColor" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
                   </svg>
                 ) : (
-                  <span className="tc absolute top-3 left-2 text-[10px] text-muted-foreground">{peaks[i]?.isPending ? "Reading its sound…" : "No waveform."}</span>
+                  <span className="tc absolute top-3 left-2 text-[12px] text-muted-foreground">{peaks[i]?.isPending ? "Reading its sound…" : "No waveform."}</span>
                 )}
               </div>
             );
@@ -167,7 +167,7 @@ export function SyncView({ value, compositions }: { value: WorkflowValue; compos
           <div className="pointer-events-none absolute top-0 h-full w-px bg-destructive" style={{ left: (t - from) * pps }} aria-hidden />
         </div>
       </div>
-      <p className="text-[11px] text-muted-foreground">Each waveform is laid where sync put it: the peaks line up when the offset is right. Play plays the reference with the clip you pick at its offset; a wrong offset sounds like an echo.</p>
+      <p className="text-[12px] text-muted-foreground">Each waveform is laid where sync put it: the peaks line up when the offset is right. Play plays the reference with the clip you pick at its offset; a wrong offset sounds like an echo.</p>
       {refComp && <audio ref={ref} src={recordingUrl(refComp, reference)} preload="metadata" className="hidden" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />}
       {partner && otherComp && <audio ref={other} key={partner} src={recordingUrl(otherComp, partner)} preload="metadata" className="hidden" />}
     </section>

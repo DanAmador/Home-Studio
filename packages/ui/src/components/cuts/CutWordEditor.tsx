@@ -640,7 +640,7 @@ export function CutWordEditor({
             if (target) void onMoveToWord(edge, target);
           }
         }}
-        className="mx-0.5 inline-flex h-5 w-2 cursor-ew-resize items-center justify-center rounded-sm bg-primary/80 align-middle text-[9px] font-bold text-primary-foreground outline-none hover:bg-primary focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+        className="mx-0.5 inline-flex h-5 w-2 cursor-ew-resize items-center justify-center rounded-sm bg-primary/80 align-middle text-[12px] font-bold text-primary-foreground outline-none hover:bg-primary focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
       >
         <span aria-hidden className="h-3 w-px bg-primary-foreground/80" />
       </button>
@@ -672,7 +672,7 @@ export function CutWordEditor({
                   {line.who && (
                     <span
                       data-speaker={line.who}
-                      className="tc mr-1.5 inline-flex -translate-y-0.5 items-center gap-1 align-middle text-[10px] font-medium not-italic"
+                      className="tc mr-1.5 inline-flex -translate-y-0.5 items-center gap-1 align-middle text-[12px] font-medium not-italic"
                       style={meta ? { color: meta.color } : undefined}
                       title={meta ? `${meta.name}: ${line.who}` : line.who}
                     >
@@ -786,12 +786,12 @@ export function CutWordEditor({
                       <Fragment key={`${w.file}:${w.pin}:${idx}`}>
                         {isCutMode && idx === text.from && renderEdgeHandle("start")}
                         {beforeMoments && (
-                          <span className="tc mx-0.5 rounded px-1 align-middle text-[10px] uppercase leading-4 tracking-wide ring-1 ring-chart-1">
+                          <span className="tc mx-0.5 rounded px-1 align-middle text-[12px] uppercase leading-4 tracking-wide ring-1 ring-chart-1">
                             {beforeMoments.map((m) => m.name).join(" · ")}
                           </span>
                         )}
                         {wMarks && wMarks.length > 0 && (
-                          <span className="tc mr-1 rounded px-1 align-middle text-[10px] uppercase leading-4 tracking-wide ring-1 ring-chart-1">
+                          <span className="tc mr-1 rounded px-1 align-middle text-[12px] uppercase leading-4 tracking-wide ring-1 ring-chart-1">
                             {wMarks.map((m) => m.name).join(" · ")}
                           </span>
                         )}
@@ -818,7 +818,7 @@ export function CutWordEditor({
               );
             })}
             {marks?.tailMoments && marks.tailMoments.length > 0 && (
-              <span className="tc mx-0.5 rounded px-1 align-middle text-[10px] uppercase leading-4 tracking-wide ring-1 ring-chart-1">
+              <span className="tc mx-0.5 rounded px-1 align-middle text-[12px] uppercase leading-4 tracking-wide ring-1 ring-chart-1">
                 {marks.tailMoments.map((m) => m.name).join(" · ")}
               </span>
             )}
@@ -830,7 +830,7 @@ export function CutWordEditor({
               aria-label="Selection actions"
               className="flex flex-wrap items-center gap-1.5 rounded-md border bg-card/60 px-2.5 py-1.5 text-xs"
             >
-              <span className="tc mr-auto truncate text-[11px] text-muted-foreground">
+              <span className="tc mr-auto truncate text-[12px] text-muted-foreground">
                 {selectedWords.length} {selectedWords.length === 1 ? "word" : "words"}
               </span>
               {editableCut && (onTakeOut || onMoveToWord) && (

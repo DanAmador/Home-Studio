@@ -82,7 +82,7 @@ export const MotionRows = memo(function MotionRows({
           <button type="button" onClick={() => setOpen((o) => !o)} className="block size-full text-left" aria-expanded={open}>
             <TrackLabel icon={Move} hint="What the scene's script moves, read from its timeline as it plays: a bar per tween, and per timed clip. Press one to go there and see what it moves">
               <span className="inline-flex items-center gap-1">
-                <Chevron className="size-3" /> Motion · {scene.slot} <span className="tc text-muted-foreground/60">{inScene.length}</span>
+                <Chevron className="size-3" /> Motion · {scene.slot} <span className="tc text-muted-foreground">{inScene.length}</span>
               </span>
             </TrackLabel>
           </button>
@@ -118,7 +118,7 @@ export const MotionRows = memo(function MotionRows({
       {open &&
         rowsOf.map(({ laid, depth, names }, r) => {
           return (
-            <Row key={`${r}:${names.join(" ")}`} h={NAME + 4 + depth * (BAR + GAP) + 4} label={<div className="tc flex h-full items-center truncate pl-8 pr-3 text-[11px] text-muted-foreground" title={`What moves under ${names.join(", ")}`}>{names.join(" · ")}</div>}>
+            <Row key={`${r}:${names.join(" ")}`} h={NAME + 4 + depth * (BAR + GAP) + 4} label={<div className="tc flex h-full items-center truncate pl-8 pr-3 text-[12px] text-muted-foreground" title={`What moves under ${names.join(", ")}`}>{names.join(" · ")}</div>}>
               {laid.map(({ lane, rows, span }, i) => (
                 <Fragment key={`${i}:${lane.id}`}>
                   <Part
@@ -173,7 +173,7 @@ const Part = memo(function Part({
       onPointerDown={(e) => e.stopPropagation()}
       onClick={onPick}
       title={onPick ? `Pick ${name} to edit it` : name}
-      className={cn("tc pointer-events-auto absolute left-1 top-0 rounded-sm px-0.5 text-[9px] leading-[11px] outline-none", picked ? "bg-primary/25 text-primary" : "text-muted-foreground/70", onPick && "hover:text-foreground")}
+      className={cn("tc pointer-events-auto absolute left-1 top-0 rounded-sm px-0.5 text-[12px] leading-[11px] outline-none", picked ? "bg-primary/25 text-primary" : "text-muted-foreground", onPick && "hover:text-foreground")}
     >
       {name}
     </button>

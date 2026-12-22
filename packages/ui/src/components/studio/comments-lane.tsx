@@ -60,7 +60,7 @@ export function CommentsLane({
             Comments
           </TrackLabel>
         </div>
-        <label className="flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground" title="Show resolved comments too">
+        <label className="flex shrink-0 items-center gap-1 text-[12px] text-muted-foreground" title="Show resolved comments too">
           <Switch size="sm" checked={showResolved} onCheckedChange={onShowResolved} aria-label="Show resolved" />
           Resolved
         </label>
@@ -71,7 +71,7 @@ export function CommentsLane({
   if (rows.length === 0)
     return (
       <Row h={ROW_H} label={label(0)} group="Comments">
-        <div className="flex h-full items-center px-3 text-[10.5px] text-muted-foreground">{showResolved ? "No comments" : "No open comments"}: mark a range on the ruler and press Comment (C)</div>
+        <div className="flex h-full items-center px-3 text-[12px] text-muted-foreground">{showResolved ? "No comments" : "No open comments"}: mark a range on the ruler and press Comment (C)</div>
       </Row>
     );
   return (
@@ -161,7 +161,7 @@ function CommentBarView({ bar, fps, last, picked, status, onPick, onSpan, menu }
       }}
       title={`${c.id} · ${c.who === "claude" ? "Claude" : "You"} · ${TONE[status].words} · ${(f0 / fps).toFixed(2)}–${(f1 / fps).toFixed(2)}s\n${c.words}`}
       className={cn(
-        "tc group/comment absolute top-[3px] flex h-5 touch-none select-none items-center gap-1 truncate rounded-[4px] border px-1.5 text-left text-[10px] leading-[18px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "tc group/comment absolute top-[3px] flex h-5 touch-none select-none items-center gap-1 truncate rounded-[4px] border px-1.5 text-left text-[12px] leading-[18px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
         TONE[status].fill,
         picked && "ring-2 ring-primary ring-offset-1 ring-offset-background",
         onSpan && "cursor-grab active:cursor-grabbing",

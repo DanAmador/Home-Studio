@@ -1,0 +1,64 @@
+// axe-core over the show path (763): Projects, the project page, Clips, the studio, Settings and Setup, as the full app
+// shows them and as a comedian's does. A serious or critical issue fails, naming its rule and the elements.
+import { createRequire } from "node:module";
+import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import type { Browser, Page } from "playwright-core";
+import type { AxeResults } from "axe-core";
+import { compositionHref, projectClipsHref, projectHref, projectsHref } from "../src/lib/route";
+import { SETUP_PAGE } from "../../app/src/setup-page";
+import { SEED } from "./studio";
+import { launch, newScreen, openScreen } from "./screen";
+
+const { url } = inject("studio");
+const axe = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
+let browser: Browser;
+
+beforeAll(async () => {
+  browser = await launch();
+});
+afterAll(async () => {
+  await browser?.close();
+});
+
+async function serious(page: Page): Promise<string[]> {
+  // What slides or fades in is judged once it has stopped.
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity));
+  await page.addScriptTag({ path: axe });
+  const found = await page.evaluate(() => (window as unknown as { axe: { run: () => Promise<AxeResults> } }).axe.run());
+  return found.violations
+    .filter((v) => v.impact === "serious" || v.impact === "critical")
+    .map((v) => `${v.id} (${v.impact}): ${v.nodes.slice(0, 6).map((n) => `${n.target.join(" ")} ${n.html.slice(0, 200)}`).join(" | ")}`);
+}
+
+const PAGES: [name: string, href: string, mustShow: string | RegExp][] = [
+  ["Projects", projectsHref, SEED.project],
+  ["the project page", projectHref(SEED.project), SEED.title],
+  ["Clips", projectClipsHref(SEED.project), SEED.title],
+  ["the studio", compositionHref(SEED.composition, SEED.project), SEED.words[1]],
+];
+
+describe.each(["everything", "comedian"])("no serious or critical axe issue (%s)", (configuration) => {
+  async function open(href: string, mustShow: string | RegExp, name: string) {
+    const screen = await newScreen(browser);
+    if (configuration === "comedian") await screen.page.route("**/api/configuration", (route) => route.fulfill({ json: { id: "comedian" } }));
+    await openScreen(screen, url, href, mustShow, `axe-${configuration}-${name.replaceAll(" ", "-")}`);
+    return screen.page;
+  }
+
+  it.each(PAGES)("on %s", async (name, href, mustShow) => {
+    expect(await serious(await open(href, mustShow, name))).toEqual([]);
+  });
+
+  it("on Settings", async () => {
+    const page = await open(projectsHref, SEED.project, "settings");
+    await page.locator("header button[title^='Settings']").click();
+    await page.getByRole("dialog").getByText("Storage", { exact: true }).first().waitFor();
+    expect(await serious(page)).toEqual([]);
+  });
+});
+
+it("no serious or critical axe issue on Setup", async () => {
+  const { page } = await newScreen(browser);
+  await page.setContent(SETUP_PAGE);
+  expect(await serious(page)).toEqual([]);
+});

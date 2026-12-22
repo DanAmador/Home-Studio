@@ -17,7 +17,8 @@ async function atRest(change?: Answers): Promise<string[]> {
   await until(() => host.querySelector("[data-word]"), "the script's words");
   await until(() => host.querySelector("[data-caption-group]"), "the captions");
   await until(() => controlsIn(host).some((c) => nameOf(c) === "Export"), "Export");
-  return controlsIn(host).filter((c) => !isContent(c)).map(nameOf);
+  // A resize handle was on screen before it took the focus (763): a keyboard's way to drag, not one more control.
+  return controlsIn(host).filter((c) => !isContent(c) && c.getAttribute("role") !== "separator").map(nameOf);
 }
 
 describe("a show's studio at rest", () => {

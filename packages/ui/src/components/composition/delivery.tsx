@@ -166,7 +166,7 @@ export function DeliveryForm({ composition, fallbackTitle, fallbackAbout, format
             </div>
           </div>
         )}
-        {wrote && !writing && <p role="status" className="text-[11px] leading-snug text-muted-foreground">Written.</p>}
+        {wrote && !writing && <p role="status" className="text-[12px] leading-snug text-muted-foreground">Written.</p>}
       </div>
 
       <fieldset disabled={writing || sending} className="contents">
@@ -234,11 +234,11 @@ export function DeliveryForm({ composition, fallbackTitle, fallbackAbout, format
                   <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
                     <input type="checkbox" checked={d.destinations.includes(dest.id)} onChange={() => toggle(dest.id)} className="accent-primary" />
                     <span>{dest.name}</span>
-                    <span className={dest.id === "youtube" ? "text-[11px] text-muted-foreground" : "truncate text-[11px] text-muted-foreground"}>
+                    <span className={dest.id === "youtube" ? "text-[12px] text-muted-foreground" : "truncate text-[12px] text-muted-foreground"}>
                       · {dest.id !== "youtube" ? "not connected" : connection ? (connection.youtube ? destinationWord(connection.youtube.state, connection.youtube.account) : "not enabled in this configuration") : connections.isError ? "can't read the connection" : "checking…"}
                     </span>
                   </label>
-                  <span className="shrink-0 text-[11px] text-muted-foreground">{dest.id === "youtube" ? sentWord(sentTo(d, "youtube").length) : DELIVERY_WORD[deliveryState(composition, dest.id)]}</span>
+                  <span className="shrink-0 text-[12px] text-muted-foreground">{dest.id === "youtube" ? sentWord(sentTo(d, "youtube").length) : DELIVERY_WORD[deliveryState(composition, dest.id)]}</span>
                 </div>
                 {dest.id === "youtube" && <YouTubeSend delivery={d} fallbackTitle={fallbackTitle} connection={connection?.youtube} held={save.isPending} send={send} />}
               </li>
@@ -325,10 +325,10 @@ function YouTubeSend({ delivery, fallbackTitle, connection, held, send }: { deli
         <Button type="button" size="sm" className="h-8 text-xs" disabled={why !== null || sending || held || asking !== null} onClick={() => (setWithdrawn(false), setAsking(says))}>
           <Send className="size-3.5" /> {sending ? "Sending…" : "Send to YouTube"}
         </Button>
-        {why && <p className="min-w-0 flex-1 text-[11px] leading-snug text-muted-foreground">{why}</p>}
+        {why && <p className="min-w-0 flex-1 text-[12px] leading-snug text-muted-foreground">{why}</p>}
       </div>
       {sending && (
-        <p role="status" className="text-[11px] leading-snug text-muted-foreground">
+        <p role="status" className="text-[12px] leading-snug text-muted-foreground">
           Sending {formats.map(formatLabel).join(", ")}…
         </p>
       )}
@@ -346,13 +346,13 @@ function YouTubeSend({ delivery, fallbackTitle, connection, held, send }: { deli
         </div>
       )}
       {withdrawn && asking === null && !sending && (
-        <p role="status" className="text-[11px] leading-snug text-muted-foreground">
+        <p role="status" className="text-[12px] leading-snug text-muted-foreground">
           What would be sent changed, so nothing was sent. Press Send again.
         </p>
       )}
       {error && <p role="alert" className="text-xs leading-snug text-destructive">{error}</p>}
       {result && !sending && (
-        <div role="status" className="space-y-1 text-[11px] leading-snug">
+        <div role="status" className="space-y-1 text-[12px] leading-snug">
           <p className="text-muted-foreground">{result.sent.length === 1 ? "Sent. What YouTube did with it:" : `Sent ${result.sent.length} videos. What YouTube did with each:`}</p>
           <ul className="space-y-1">
             {result.sent.map((v) => (
@@ -367,7 +367,7 @@ function YouTubeSend({ delivery, fallbackTitle, connection, held, send }: { deli
       {sent.length > 0 && (
         <div className="space-y-1">
           <span className="legend block">Sent to YouTube, newest first</span>
-          <ul className="space-y-1 text-[11px] leading-snug">
+          <ul className="space-y-1 text-[12px] leading-snug">
             {sent.map((v) => (
               <li key={`${v.videoId}-${v.at}`}>
                 <span className="font-medium">{formatLabel(v.format)}</span> · take {v.render} · {whenWord(v.at)}
@@ -394,7 +394,7 @@ function FormatWords({ format, overridden, words, shared, onChange }: { format: 
     <details className="group px-2.5 py-1.5 text-xs">
       <summary className="flex cursor-pointer items-center gap-2">
         <span>{label}</span>
-        {overridden && <span className="text-[11px] text-muted-foreground">· own</span>}
+        {overridden && <span className="text-[12px] text-muted-foreground">· own</span>}
       </summary>
       <div className="space-y-2 pt-2">
         <label className="block space-y-1">
@@ -422,7 +422,7 @@ function FormatWords({ format, overridden, words, shared, onChange }: { format: 
 /** A take that is the one its composition ships in its format. */
 export function ShipsBadge({ className }: { className?: string }) {
   return (
-    <span className={className ?? "inline-flex shrink-0 items-center gap-1 rounded-full border border-ok/50 px-1.5 text-[10px] leading-4 text-ok"} title="Chosen">
+    <span className={className ?? "inline-flex shrink-0 items-center gap-1 rounded-full border border-ok/50 px-1.5 text-[12px] leading-4 text-ok"} title="Chosen">
       <Ship aria-hidden className="size-2.5" /> Chosen
     </span>
   );

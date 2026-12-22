@@ -115,7 +115,7 @@ export function InsideRows({ level, fps, seek, onEnter, composition, run, editab
   if (rows.length === 0)
     return (
       <Row h={30} label={<TrackLabel icon={Layers}>Inside</TrackLabel>}>
-        <span className="absolute inset-y-0 flex items-center text-[11px] text-muted-foreground" style={{ left: a.x(Math.round(level.from * fps)) + 6 }}>
+        <span className="absolute inset-y-0 flex items-center text-[12px] text-muted-foreground" style={{ left: a.x(Math.round(level.from * fps)) + 6 }}>
           Nothing timed inside {level.label} but its cues
         </span>
       </Row>
@@ -245,7 +245,7 @@ function InnerBar({
         onDoubleClick={e.src ? () => onEnter(e.id) : undefined}
         title={`${e.label} · ${e.start}s for ${+e.seconds.toFixed(3)}s`}
         className={cn(
-          "group absolute top-1 bottom-1 flex items-center gap-1 overflow-hidden rounded-[5px] border px-1.5 text-left text-[11px]",
+          "group absolute top-1 bottom-1 flex items-center gap-1 overflow-hidden rounded-[5px] border px-1.5 text-left text-[12px]",
           e.src ? "border-primary/50 bg-primary/15 text-foreground hover:bg-primary/25" : "border-border bg-card/80 text-muted-foreground hover:text-foreground",
           picked && "ring-1 ring-primary text-foreground",
           // It is a button that seeks before it is a thing to drag, so it keeps the pointer until one is under way.

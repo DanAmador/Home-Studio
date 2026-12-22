@@ -118,7 +118,7 @@ function CutPicker({ compositions, picked, onChange, error }: { compositions: { 
               <label key={r.id} className="tc flex items-center gap-2 text-xs">
                 <input type="checkbox" checked={on} onChange={() => onChange(on ? picked.filter((v) => v.id !== r.id) : [...picked, { kind: "cut", id: r.id, data: { source, name: r.name, from: r.from, to: r.to } }])} />
                 <span className="min-w-0 flex-1 truncate" title={r.name}>{r.name}</span>
-                <span className="shrink-0 text-[10px] text-muted-foreground">{clock(r.from)}–{clock(r.to)}</span>
+                <span className="shrink-0 text-[12px] text-muted-foreground">{clock(r.from)}–{clock(r.to)}</span>
               </label>
             );
           })}
@@ -383,9 +383,9 @@ export function RunForm({ workflow: whole, input: preset, project, startOn, onRu
                 {words(q)}
                 {optional.has(name) && " · optional"}
               </span>
-              {feedNames.length > 0 && <span className="tc text-[10px] text-muted-foreground">feeds {feedNames.join(", ")}</span>}
+              {feedNames.length > 0 && <span className="tc text-[12px] text-muted-foreground">feeds {feedNames.join(", ")}</span>}
             </div>
-            {help && kind !== "recording" && <p className="text-[10px] leading-snug text-muted-foreground">{help}</p>}
+            {help && kind !== "recording" && <p className="text-[12px] leading-snug text-muted-foreground">{help}</p>}
             {kind === "text" ? (
               <Textarea className="tc text-xs" aria-label={words(q)} placeholder={q.example ? `For example: ${q.example}` : optional.has(name) ? "Optional: the run goes without it when left empty." : undefined} value={picked[name]?.[0]?.id ?? ""} onChange={(e) => set(name, [{ kind, id: e.target.value }])} />
             ) : MANY.includes(kind) ? (
@@ -435,7 +435,7 @@ export function RunForm({ workflow: whole, input: preset, project, startOn, onRu
             ) : (
               <p className="text-xs text-muted-foreground">{given(name) ? (picked[name]!.length > 1 ? `${picked[name]!.length} ${kind}s, one item each` : picked[name]![0]!.id.split("/").pop()) : `A ${kind} can't be picked here.`}</p>
             )}
-            {emptyRequired && !missing(name, kind) && <p className="tc text-[10px] text-amber-300/90">needs an answer</p>}
+            {emptyRequired && !missing(name, kind) && <p className="tc text-[12px] text-amber-300/90">needs an answer</p>}
           </div>
         );
       })}
@@ -499,7 +499,7 @@ export function RunForm({ workflow: whole, input: preset, project, startOn, onRu
               {workflow.nodes.map((s) => (
                 <li key={s.id} className="flex items-center gap-3">
                   <span className="tc w-28 shrink-0 truncate text-xs">{s.id}</span>
-                  {!countsByStep(plan.data.items)[s.id] && waitsOn(plan.data.waiting, s.id) ? <span className="text-[10px] text-muted-foreground">known once the list above it is made</span> : <StateCounts counts={countsByStep(plan.data.items)[s.id] ?? {}} />}
+                  {!countsByStep(plan.data.items)[s.id] && waitsOn(plan.data.waiting, s.id) ? <span className="text-[12px] text-muted-foreground">known once the list above it is made</span> : <StateCounts counts={countsByStep(plan.data.items)[s.id] ?? {}} />}
                 </li>
               ))}
             </ul>

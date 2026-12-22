@@ -32,11 +32,11 @@ export function StateDot({ state }: { state: DotState }) {
 /** A step's items as small dots with their counts, what needs a look first. */
 export function StateCounts({ counts }: { counts: Counts }) {
   const present = STATE_ORDER.filter((s) => counts[s]);
-  if (present.length === 0) return <span className="text-[10px] text-muted-foreground">no items yet</span>;
+  if (present.length === 0) return <span className="text-[12px] text-muted-foreground">no items yet</span>;
   return (
     <ul className="flex flex-wrap gap-x-2 gap-y-0.5">
       {present.map((s) => (
-        <li key={s} className="tc flex items-center gap-1 text-[10px] text-muted-foreground" title={`${counts[s]} ${s === "parked" ? "waiting" : s}`}>
+        <li key={s} className="tc flex items-center gap-1 text-[12px] text-muted-foreground" title={`${counts[s]} ${s === "parked" ? "waiting" : s}`}>
           <StateDot state={s} />
           {counts[s]}
           <span className="sr-only">{s === "parked" ? "waiting" : s}</span>
@@ -52,7 +52,7 @@ export function KindBadge({ kind, only }: { kind: NodeKind; only?: boolean }) {
   return (
     <span
       data-kind={kind}
-      className="tc inline-block rounded-full border px-1.5 py-px text-[10px] leading-snug"
+      className="tc inline-block rounded-full border px-1.5 py-px text-[12px] leading-snug"
       style={{ color: k.colour, background: `color-mix(in oklab, ${k.colour} 12%, transparent)`, borderColor: `color-mix(in oklab, ${k.colour} 40%, transparent)` }}
     >
       {only ? k.badge : `${k.label} · ${k.badge}`}

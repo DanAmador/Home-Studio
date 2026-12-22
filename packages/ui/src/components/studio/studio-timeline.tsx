@@ -493,7 +493,7 @@ function ViewItems({ simpleShow, layout, setLayout, inside, sound, animation, mo
   if (simpleShow) return inside ? soundItem : null;
   return (
     <>
-      <DropdownMenuLabel className="text-[10.5px] font-normal text-muted-foreground">Layout</DropdownMenuLabel>
+      <DropdownMenuLabel className="text-[12px] font-normal text-muted-foreground">Layout</DropdownMenuLabel>
       <DropdownMenuRadioGroup value={layout.id} onValueChange={(v) => setLayout(v as LayoutId)}>
         {LAYOUTS.map((l) => (
           <DropdownMenuRadioItem key={l.id} value={l.id} className="text-xs" title={l.hint}>

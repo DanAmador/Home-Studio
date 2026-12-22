@@ -87,7 +87,7 @@ export function Fold({
         <Chevron className="size-3.5 shrink-0 text-muted-foreground" />
         {mark && <span className="size-1.5 shrink-0 rounded-full" style={{ background: mark }} />}
         <span className={cn("flex min-w-0 items-center gap-1.5", inner ? "text-[12px]" : "legend")}>{title}</span>
-        {summary !== undefined && <span className="tc ml-auto min-w-0 truncate pl-2 text-[10px] text-muted-foreground">{summary}</span>}
+        {summary !== undefined && <span className="tc ml-auto min-w-0 truncate pl-2 text-[12px] text-muted-foreground">{summary}</span>}
       </button>
       {shown && <div className={cn(inner ? "space-y-2 border-t px-2 py-2 text-xs" : "space-y-2 px-3.5 pb-3 text-xs")}>{children}</div>}
     </section>

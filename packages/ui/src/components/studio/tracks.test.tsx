@@ -5,7 +5,7 @@ import { Film } from "lucide-react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Timeline } from "../recipe-editor/timeline";
 import { StudioDnd } from "./timeline-dnd";
-import { ClipRow, type TrackClip } from "./tracks";
+import { ClipRow, CueRows, type TrackClip, type TrackCue } from "./tracks";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -79,5 +79,30 @@ describe("ClipRow scene head trim (753)", () => {
     expect(onRetrimHead).toHaveBeenCalledTimes(1);
     const [, nextFrame] = onRetrimHead.mock.calls[0]!;
     expect(nextFrame / fps).toBeCloseTo(14, 1);
+  });
+});
+
+describe("a cue's edges from the keyboard (763)", () => {
+  it("moves an end by a frame with the arrows, ten with ⇧, each edge a sibling of the cue's button", async () => {
+    const cue = { key: "s:c", kind: "text", from: 30, to: 90, label: "Title" } as TrackCue;
+    const onRetime = vi.fn();
+    await act(async () => {
+      root.render(
+        <StudioDnd>
+          <Timeline frames={900} fps={30} playhead={0} seek={vi.fn()} zoom={1} gutter={148}>
+            <CueRows cues={[cue]} selected={null} onPick={vi.fn()} onRetime={onRetime} icon={Film} title="Text" />
+          </Timeline>
+        </StudioDnd>,
+      );
+    });
+    const press = async (edge: string, key: string, shiftKey = false) => {
+      const el = host.querySelector<HTMLElement>(`[data-cue-edge="${edge}"]`)!;
+      expect(el.tabIndex).toBe(0);
+      expect(el.parentElement!.closest('[role="button"], button')).toBeNull();
+      await act(async () => void el.dispatchEvent(new KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true })));
+      return onRetime.mock.lastCall!.slice(1);
+    };
+    expect(await press("start", "ArrowLeft")).toEqual([29, 90]);
+    expect(await press("end", "ArrowRight", true)).toEqual([30, 100]);
   });
 });

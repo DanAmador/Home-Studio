@@ -256,8 +256,8 @@ export function ClaudeDrawer({ name, view, onClose, mention, onShowChange }: { n
             <DropdownMenuContent align="end" side="top">
               {!simpleShow && (
                 <>
-                  {conversation?.model && <DropdownMenuLabel className="tc text-[11px] font-normal">{conversation.model}</DropdownMenuLabel>}
-                  <DropdownMenuLabel className="tc text-[11px] font-normal">{mcpWords(conversation)}</DropdownMenuLabel>
+                  {conversation?.model && <DropdownMenuLabel className="tc text-[12px] font-normal">{conversation.model}</DropdownMenuLabel>}
+                  <DropdownMenuLabel className="tc text-[12px] font-normal">{mcpWords(conversation)}</DropdownMenuLabel>
                   <DropdownMenuSeparator />
                 </>
               )}
@@ -376,7 +376,7 @@ function Turn({ n, entries, last, running, sending, onGo, onChangePlan, onChip, 
               type="button"
               onClick={() => onChip(c)}
               title={c.subject}
-              className={cn("tc flex max-w-full items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-[10px] text-primary transition-colors hover:bg-primary/20", end?.undone && "line-through opacity-60")}
+              className={cn("tc flex max-w-full items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-[12px] text-primary transition-colors hover:bg-primary/20", end?.undone && "line-through opacity-60")}
             >
               <Sparkles className="size-3 shrink-0" />
               <span className="truncate">{changeWords(c.subject)}</span>
@@ -398,9 +398,9 @@ function Turn({ n, entries, last, running, sending, onGo, onChangePlan, onChip, 
       {end && undoable && (
         <div className="flex justify-end">
           {end.undone ? (
-            <span className="tc text-[10px] text-muted-foreground">Turn undone</span>
+            <span className="tc text-[12px] text-muted-foreground">Turn undone</span>
           ) : (
-            <Button size="sm" variant="ghost" className="h-6 gap-1 px-1.5 text-[11px] text-muted-foreground" disabled={running} onClick={() => onUndoTurn(n)} title="Undo this turn">
+            <Button size="sm" variant="ghost" className="h-6 gap-1 px-1.5 text-[12px] text-muted-foreground" disabled={running} onClick={() => onUndoTurn(n)} title="Undo this turn">
               <Undo2 className="size-3.5" /> Undo this turn
             </Button>
           )}
@@ -416,7 +416,7 @@ function Details({ tools, live }: { tools: Extract<ConversationEntry, { kind: "t
   const newest = tools.at(-1)!;
   return (
     <div className="text-xs">
-      <button type="button" className="tc flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+      <button type="button" className="tc flex items-center gap-1 text-[12px] text-muted-foreground hover:text-foreground" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         <ChevronRight className={cn("size-3 transition-transform", open && "rotate-90")} />
         Details · {tools.length} tool {tools.length === 1 ? "call" : "calls"}
         {live && newest.result === null && (
@@ -466,7 +466,7 @@ function Jobs({ name }: { name: string }) {
       <button type="button" className="legend flex w-full items-center gap-1.5" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         <ChevronRight className={cn("size-3 transition-transform", open && "rotate-90")} />
         Jobs
-        <span className="tc text-[10px] font-normal normal-case text-muted-foreground">
+        <span className="tc text-[12px] font-normal normal-case text-muted-foreground">
           {mine.length}
           {live ? ` · ${live} running` : ""}
         </span>
@@ -482,13 +482,13 @@ function Jobs({ name }: { name: string }) {
                   {job.input.brief}
                 </span>
                 {LIVE_JOB.includes(job.state) && (
-                  <Button size="sm" variant="ghost" className="h-6 px-1.5 text-[11px]" onClick={() => void cancel(job.id)} title="Stop">
+                  <Button size="sm" variant="ghost" className="h-6 px-1.5 text-[12px]" onClick={() => void cancel(job.id)} title="Stop">
                     Cancel
                   </Button>
                 )}
               </div>
               {job.state === "done" && job.result && (
-                <div className="mt-1 space-y-1 text-[11px]">
+                <div className="mt-1 space-y-1 text-[12px]">
                   <p className="text-muted-foreground">{job.result.summary}</p>
                   {job.result.changes.length > 0 && (
                     <ul className="list-disc space-y-0.5 pl-4">
@@ -503,7 +503,7 @@ function Jobs({ name }: { name: string }) {
                 </div>
               )}
               {(job.state === "failed" || job.state === "cancelled") && job.error && (
-                <p className="mt-1 line-clamp-3 text-[11px] text-destructive" title={job.error}>
+                <p className="mt-1 line-clamp-3 text-[12px] text-destructive" title={job.error}>
                   {job.error}
                 </p>
               )}
@@ -518,7 +518,7 @@ function Jobs({ name }: { name: string }) {
 function JobState({ state }: { state: AgentJob["state"] }) {
   const tone = state === "done" ? "border-emerald-500/40 text-emerald-500" : state === "failed" ? "border-destructive/40 text-destructive" : state === "cancelled" ? "text-muted-foreground" : "border-primary/40 text-primary";
   return (
-    <span className={cn("tc flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-px text-[10px]", tone)}>
+    <span className={cn("tc flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-px text-[12px]", tone)}>
       {LIVE_JOB.includes(state) && <Loader2 className="size-2.5 animate-spin" />}
       {state}
     </span>
@@ -535,14 +535,14 @@ function Entry({ entry }: { entry: ConversationEntry }) {
             {entry.mentions.map((m, i) => <MentionChip key={`${i}-${m.label}`} mention={m} />)}
           </div>
         )}
-        {entry.view && <span className="tc text-[10px] text-muted-foreground">{viewWords(entry.view)}</span>}
+        {entry.view && <span className="tc text-[12px] text-muted-foreground">{viewWords(entry.view)}</span>}
       </div>
     );
   if (entry.kind === "text") return <div className="whitespace-pre-wrap text-sm leading-relaxed">{prose(entry.text)}</div>;
   if (entry.kind === "tool") return <ToolCall entry={entry} />;
   if (entry.kind === "change") return null;
   return (
-    <div className={cn("tc flex items-center gap-2 text-[10px]", entry.ok ? "text-muted-foreground" : "text-destructive")}>
+    <div className={cn("tc flex items-center gap-2 text-[12px]", entry.ok ? "text-muted-foreground" : "text-destructive")}>
       <span className="h-px flex-1 bg-border" />
       <span className="max-w-[85%] whitespace-pre-wrap text-center">
         {entry.ok ? `done${entry.seconds !== null ? ` in ${entry.seconds} s` : ""}${entry.costUsd !== null ? ` · $${entry.costUsd.toFixed(3)}` : ""}` : entry.error}
@@ -583,7 +583,7 @@ function ToolCall({ entry }: { entry: Extract<ConversationEntry, { kind: "tool" 
         <span className="tc truncate text-muted-foreground">{detail}</span>
       </button>
       {open && (
-        <div className="tc space-y-1 border-t px-2 py-1.5 text-[10px]">
+        <div className="tc space-y-1 border-t px-2 py-1.5 text-[12px]">
           <p className="whitespace-pre-wrap break-all text-muted-foreground">{entry.input}</p>
           {entry.result !== null && <p className={cn("whitespace-pre-wrap break-all", entry.error && "text-destructive")}>{entry.result || "(no output)"}</p>}
         </div>

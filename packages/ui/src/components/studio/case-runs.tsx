@@ -71,7 +71,7 @@ export function RunsPanel({ producer, recipe, parameters, shot, last, running, d
     <section aria-label="Verify" className="space-y-1.5 rounded-lg border bg-card/40 px-2 py-1.5">
       <div className="flex items-center gap-2">
         <span className="shrink-0 whitespace-nowrap text-[12px]">Last run</span>
-        <span className="tc min-w-0 truncate text-[10px] text-muted-foreground">
+        <span className="tc min-w-0 truncate text-[12px] text-muted-foreground">
           {last ? `${last.dry ? "verify" : "film"} · ${describeJob(last).label.toLowerCase()} · ${relativeTime(last.endedAt!)}` : "none that says how its actions went"}
         </span>
         <Button
@@ -86,8 +86,8 @@ export function RunsPanel({ producer, recipe, parameters, shot, last, running, d
           {running ? (running.dry ? "Verifying…" : "Filming…") : "Verify"}
         </Button>
       </div>
-      {error && <p className="text-[11px] text-destructive">{error}</p>}
-      {said && <p className="text-[11px] leading-snug text-destructive">{said}</p>}
+      {error && <p className="text-[12px] text-destructive">{error}</p>}
+      {said && <p className="text-[12px] leading-snug text-destructive">{said}</p>}
       {failure?.screenshot && last && (
         <a href={failurePictureUrl(last.id)} target="_blank" rel="noreferrer" title="The page where it stopped">
           <img src={failurePictureUrl(last.id)} alt="The page where the run stopped" className="w-full rounded border" />
@@ -95,13 +95,14 @@ export function RunsPanel({ producer, recipe, parameters, shot, last, running, d
       )}
       {last?.statuses?.map((s) => (
         <ul key={s.parameter} aria-label={`${s.parameter}'s actions`} className="space-y-0.5">
-          {(last.statuses!.length > 1 || s.clip) && <li className="tc text-[10px] text-muted-foreground">{s.clip ?? s.parameter}</li>}
+          {(last.statuses!.length > 1 || s.clip) && <li className="tc text-[12px] text-muted-foreground">{s.clip ?? s.parameter}</li>}
           {s.actions.map((a) => (
-            <li key={a.index} className="flex items-center gap-1.5 text-[11px]" title={`${STATUS[a.status].words}${a.frame !== null ? ` on frame ${a.frame}` : ""}`}>
+            <li key={a.index} className="flex items-center gap-1.5 text-[12px]" title={`${STATUS[a.status].words}${a.frame !== null ? ` on frame ${a.frame}` : ""}`}>
               <span className={cn("size-1.5 shrink-0 rounded-full", STATUS[a.status].dot)} />
-              <span className="tc w-10 shrink-0 text-[10px] text-muted-foreground">{fmtSec(a.t)}</span>
+              <span className="tc w-10 shrink-0 text-[12px] text-muted-foreground">{fmtSec(a.t)}</span>
               <span className={cn("min-w-0 flex-1 truncate", a.status === "not_reached" && "text-muted-foreground")}>{a.words ?? `${a.do} · ${a.who}`}</span>
-              {a.status !== "reached" && <span className={cn("tc shrink-0 text-[10px]", a.status === "failed" ? "text-destructive" : "text-muted-foreground")}>{STATUS[a.status].words}</span>}
+              {a.status === "reached" && <span className="sr-only">{STATUS[a.status].words}</span>}
+              {a.status !== "reached" && <span className={cn("tc shrink-0 text-[12px]", a.status === "failed" ? "text-destructive" : "text-muted-foreground")}>{STATUS[a.status].words}</span>}
             </li>
           ))}
         </ul>

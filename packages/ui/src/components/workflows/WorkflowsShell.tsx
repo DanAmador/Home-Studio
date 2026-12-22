@@ -1,6 +1,7 @@
 import { type MouseEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Workflow } from "@homestudio/contract/api";
+import { ask } from "@/lib/dialogs";
 import { api, explain, retryReach } from "@/lib/api";
 import { runsHref, workflowsHref } from "@/lib/route";
 import { useOwnerTools } from "@/lib/owner-tools";
@@ -13,9 +14,18 @@ import { StartFromCopyMenu } from "./Palette";
  * beforeunload of its own, so the list asks itself.
  */
 export const leaving = { dirty: false };
-const askLeave = (e: MouseEvent) => {
-  if (leaving.dirty && !window.confirm("This workflow has unsaved changes. Leave without saving?")) e.preventDefault();
-};
+/** Whether the draft on show may be left: at once when nothing is unsaved, otherwise the owner is asked. */
+export const mayLeave = async (dirty: boolean): Promise<boolean> => !dirty || ask("This workflow has unsaved changes. Leave without saving?", "Leave");
+/** A link that asks first: held, then followed if the answer is to leave. */
+export function askBeforeLink(e: MouseEvent<Element>, dirty: boolean): void {
+  if (!dirty) return;
+  e.preventDefault();
+  const href = e.currentTarget.getAttribute("href")!;
+  void mayLeave(true).then((yes) => {
+    if (yes) window.location.hash = href;
+  });
+}
+const askLeave = (e: MouseEvent<Element>) => askBeforeLink(e, leaving.dirty);
 
 /** What waits on the owner per workflow: the runs of it waiting on a Review, and of all runs. */
 function useWaiting() {
@@ -70,7 +80,7 @@ export function WorkflowsShell({ current, project = null, children }: { current:
         <button
           type="button"
           disabled={create.isPending}
-          onClick={() => (!leaving.dirty || window.confirm("This workflow has unsaved changes. Leave without saving?")) && create.mutate()}
+          onClick={() => void mayLeave(leaving.dirty).then((yes) => yes && create.mutate())}
           className="tc w-full rounded-md border border-dashed px-2 py-1.5 text-xs outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
         >
           + New workflow
@@ -78,7 +88,7 @@ export function WorkflowsShell({ current, project = null, children }: { current:
         <StartFromCopyMenu
           workflows={list.data ?? []}
           project={project}
-          confirmLeave={() => !leaving.dirty || window.confirm("This workflow has unsaved changes. Leave without saving?")}
+          confirmLeave={() => mayLeave(leaving.dirty)}
         />
       </div>
       {create.isError && <p role="alert" className="text-xs text-destructive">{explain(create.error).detail}</p>}

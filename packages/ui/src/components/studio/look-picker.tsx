@@ -107,14 +107,14 @@ export function LookPicker({ onDone }: { onDone: () => void }) {
   return (
     <div className="flex flex-col gap-2.5">
       {origin.fromProducer && kit?.id === origin.brand && (
-        <p className="text-[11px] text-muted-foreground">from {origin.fromProducer}</p>
+        <p className="text-[12px] text-muted-foreground">from {origin.fromProducer}</p>
       )}
       <div className="flex max-h-48 flex-col gap-1 overflow-y-auto" role="radiogroup" aria-label="Brand kit">
         {kits.map((k) => (
           <KitRow key={k.id} kit={k} on={k.id === kit?.id} onPick={() => setPicked(k.id)} />
         ))}
       </div>
-      <div className="flex items-center gap-2 text-[11px]">
+      <div className="flex items-center gap-2 text-[12px]">
         {/* What last wrote the picked kit (352). */}
         <MadeBy madeBy={kit?.madeBy} verb="Saved" className="min-w-0 flex-1 truncate" />
         <button type="button" className="ml-auto text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" onClick={() => setEditing(kit?.id ?? null)} disabled={!kit}>
@@ -124,15 +124,15 @@ export function LookPicker({ onDone }: { onDone: () => void }) {
           New kit…
         </button>
       </div>
-      <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+      <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
         Title
         <Input value={title} onChange={(e) => setTitle(e.target.value)} className={FIELD} />
       </label>
-      <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+      <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
         Name tag
         <Input value={performer} onChange={(e) => setPerformer(e.target.value)} placeholder="Name" className={FIELD} />
       </label>
-      <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+      <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
         End card
         <Input value={call} onChange={(e) => setCall(e.target.value)} placeholder={kit?.call ?? "Call to action"} className={FIELD} />
       </label>
@@ -180,7 +180,7 @@ function BrandForm({ kit, taken = [], onDone }: { kit: BrandKit | null; taken?: 
     }
   };
   const text = (label: string, value: string | undefined, set: (v: string) => void, placeholder?: string) => (
-    <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+    <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
       {label}
       <Input value={value ?? ""} onChange={(e) => set(e.target.value)} placeholder={placeholder} className={FIELD} />
     </label>
@@ -191,7 +191,7 @@ function BrandForm({ kit, taken = [], onDone }: { kit: BrandKit | null; taken?: 
       {text("Tagline", draft.tagline, (tagline) => setDraft({ ...draft, tagline }), "Tagline")}
       <div className="flex gap-2">
         {COLOURS.map((c) => (
-          <label key={c.key} className="flex flex-1 flex-col items-center gap-1 text-[10.5px] text-muted-foreground">
+          <label key={c.key} className="flex flex-1 flex-col items-center gap-1 text-[12px] text-muted-foreground">
             <input type="color" value={draft.colours[c.key] ?? "#000000"} onChange={(e) => setDraft({ ...draft, colours: { ...draft.colours, [c.key]: e.target.value.toUpperCase() } })} className="h-7 w-full cursor-pointer rounded border bg-transparent" aria-label={`${c.label} colour`} />
             {c.label}
           </label>
@@ -234,7 +234,7 @@ function KitRow({ kit, on, onPick }: { kit: BrandKit; on: boolean; onPick: () =>
           {kit.name}
         </span>
         {kit.tagline && (
-          <span className="truncate text-[11px] text-muted-foreground" style={{ fontFamily: fontStack(kit.fonts.text ?? kit.fonts.display) }}>
+          <span className="truncate text-[12px] text-muted-foreground" style={{ fontFamily: fontStack(kit.fonts.text ?? kit.fonts.display) }}>
             {kit.tagline}
           </span>
         )}

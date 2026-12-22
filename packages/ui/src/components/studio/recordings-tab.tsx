@@ -5,6 +5,7 @@ import type { CompositionDetail, Recording, Workflow, WorkflowRun } from "@homes
 import { placedLeaves } from "@homestudio/contract/scenes";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { ask, tell } from "@/lib/dialogs";
 import { api, explain, retryReach } from "@/lib/api";
 import { asksMoreThanRecording, projectScope, bitsStep, cutWorkflowFor, distinctNames, folderFor, isRecordingFile, lengthWords, recordingInputs, searchFolders, sizeWords, staleSteps, thumbnailOf } from "@/lib/library";
 import { queuedWords } from "@/lib/prep";
@@ -80,7 +81,7 @@ export function useCutIntoBits(say: (note: string | null) => void) {
   };
   const cut = async (r: Recording, shown: string) => {
     const out = staleSteps(r);
-    if (out.length > 0 && !window.confirm(`${r.file}'s prep is out of date (${out.join(", ")}). Cutting runs its prep again, which asks Claude for the parts again, and they may change. Go on?`)) return;
+    if (out.length > 0 && !(await ask(`${r.file}'s prep is out of date (${out.join(", ")}). Cutting runs its prep again, which asks Claude for the parts again, and they may change. Go on?`, "Cut again"))) return;
     setCutting(r.path);
     say(null);
     try {
@@ -131,7 +132,7 @@ export function RecordingsTab({ detail, run }: { detail: CompositionDetail | nul
   const rerun = async (folder: string, out: Recording[]) => {
     const steps = [...new Set(out.flatMap(staleSteps))];
     const bits = out.some((r) => bitsStep(r));
-    if (!window.confirm(`Run ${steps.join(", ")} again on ${out.length} ${out.length === 1 ? "recording" : "recordings"} in ${folder}?${bits ? " What comes after runs again too, so Claude is asked for the parts again and they may change; compositions already cut from them stay as they are." : ""}`)) return;
+    if (!(await ask(`Run ${steps.join(", ")} again on ${out.length} ${out.length === 1 ? "recording" : "recordings"} in ${folder}?${bits ? " What comes after runs again too, so Claude is asked for the parts again and they may change; compositions already cut from them stay as they are." : ""}`, "Run again"))) return;
     setNote(null);
     try {
       const answer = await api.prepFolder(folder);
@@ -208,7 +209,7 @@ export function RecordingsTab({ detail, run }: { detail: CompositionDetail | nul
         {!simpleShow && <button
           type="button"
           onClick={() => setPrepOpen(true)}
-          className="flex h-8 shrink-0 items-center gap-1 rounded-md border px-2 text-[11px] text-muted-foreground hover:border-white/25 hover:text-foreground"
+          className="flex h-8 shrink-0 items-center gap-1 rounded-md border px-2 text-[12px] text-muted-foreground hover:border-white/25 hover:text-foreground"
           title="Prep"
         >
           <ListChecks className="size-3.5" /> Prep
@@ -216,9 +217,9 @@ export function RecordingsTab({ detail, run }: { detail: CompositionDetail | nul
       </div>
       <PrepSheet open={prepOpen} onOpenChange={setPrepOpen} />
       <div className="space-y-1.5">
-        {!simpleShow && <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+        {!simpleShow && <label className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
           Into
-          <Input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder={folderFor(home, null)} list="library-folders" aria-label="Folder to bring files into" className="tc h-7 flex-1 text-[11px] md:text-[11px]" />
+          <Input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder={folderFor(home, null)} list="library-folders" aria-label="Folder to bring files into" className="tc h-7 flex-1 text-[12px] md:text-[12px]" />
           <datalist id="library-folders">
             {(library.data?.folders ?? []).map((f) => (
               <option key={f.name} value={f.name} />
@@ -235,38 +236,38 @@ export function RecordingsTab({ detail, run }: { detail: CompositionDetail | nul
           <Plus className="size-3.5" /> {busy ?? (simpleShow ? "Add videos" : "Add recordings")}
         </button>
         {said && (
-          <p role="status" className="text-[11px] text-destructive">
+          <p role="status" className="text-[12px] text-destructive">
             {said}
           </p>
         )}
       </div>
       {note && (
-        <p role="status" className="text-[11px] text-muted-foreground">
+        <p role="status" className="text-[12px] text-muted-foreground">
           {note}
         </p>
       )}
       {dialog}
       {library.isError && <p className="text-xs text-destructive">The library didn't load.</p>}
       {summary && (
-        <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+        <label className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
           <input type="checkbox" checked={whole} onChange={(e) => setWhole(e.target.checked)} aria-label="Whole library" />
           Whole library
           <span className="ml-auto truncate">{whole ? "everything the library holds" : `${summary.title ?? project}'s footage`}</span>
         </label>
       )}
-      {library.data && total === 0 && <p className="text-xs text-muted-foreground/70">{scoped ? `Nothing in ${summary?.title ?? project} yet: Whole library shows the rest.` : simpleShow ? "No videos yet." : "No recordings yet."}</p>}
-      {library.data && total > 0 && folders.length === 0 && <p className="text-xs text-muted-foreground/70">No {simpleShow ? "video" : "recording"} is called that.</p>}
+      {library.data && total === 0 && <p className="text-xs text-muted-foreground">{scoped ? `Nothing in ${summary?.title ?? project} yet: Whole library shows the rest.` : simpleShow ? "No videos yet." : "No recordings yet."}</p>}
+      {library.data && total > 0 && folders.length === 0 && <p className="text-xs text-muted-foreground">No {simpleShow ? "video" : "recording"} is called that.</p>}
       {folders.map((f) => {
         const names = distinctNames(f.recordings.map((r) => r.file));
         const out = f.recordings.filter((r) => staleSteps(r).length > 0);
         return (
           <section key={f.name} aria-label={`Folder ${f.name}`} className="space-y-1">
             <p className="legend flex items-center gap-1 normal-case tracking-normal">
-              <span className="tc truncate text-[10px]">{f.name}</span>
-              <span className="tc ml-auto text-[10px]">{f.recordings.length}</span>
+              <span className="tc truncate text-[12px]">{f.name}</span>
+              <span className="tc ml-auto text-[12px]">{f.recordings.length}</span>
             </p>
             {out.length > 0 && (
-              <button type="button" onClick={() => void rerun(f.name, out)} className="flex w-full items-center gap-1.5 rounded-md border border-amber-300/30 bg-amber-300/5 px-2 py-1 text-left text-[11px] text-amber-200/90 hover:border-amber-300/60" title={simpleShow ? "Update" : "Run again"}>
+              <button type="button" onClick={() => void rerun(f.name, out)} className="flex w-full items-center gap-1.5 rounded-md border border-amber-300/30 bg-amber-300/5 px-2 py-1 text-left text-[12px] text-amber-200/90 hover:border-amber-300/60" title={simpleShow ? "Update" : "Run again"}>
                 <RotateCw className="size-3 shrink-0" /> {simpleShow ? `Update (${out.length} ${out.length === 1 ? "video" : "videos"})` : `Needs a refresh (${out.length} ${out.length === 1 ? "recording" : "recordings"}): run again`}
               </button>
             )}
@@ -297,11 +298,11 @@ export function RecordingsTab({ detail, run }: { detail: CompositionDetail | nul
                   }
                   onAdd={detail && run && editable && r.kind !== "image" && !r.missing ? () => void add(r.path) : undefined}
                   onRemove={async () => {
-                    if (!window.confirm(`Take ${r.path} out of the library? ${r.linked ? "The original stays where it is." : "Its file is deleted."}`)) return;
+                    if (!(await ask(`Take ${r.path} out of the library? ${r.linked ? "The original stays where it is." : "Its file is deleted."}`, "Remove"))) return;
                     try {
                       await api.removeRecording(r.path);
                     } catch (error) {
-                      window.alert(explain(error).detail);
+                      await tell(explain(error).detail);
                     }
                     void queryClient.invalidateQueries({ queryKey: ["library"] });
                   }}
@@ -366,7 +367,7 @@ function RecordingRow({
             </span>
             {r.linked && <Link2 className="mt-0.5 size-3 shrink-0 text-muted-foreground" aria-label="Linked" />}
           </span>
-          <span className="tc flex flex-wrap items-center gap-x-1.5 whitespace-nowrap text-[10px] text-muted-foreground" title={r.linked ? `Linked to ${r.linked}` : undefined}>
+          <span className="tc flex flex-wrap items-center gap-x-1.5 whitespace-nowrap text-[12px] text-muted-foreground" title={r.linked ? `Linked to ${r.linked}` : undefined}>
             {r.missing ? <span className="text-destructive">original is gone</span> : null}
             {r.seconds !== null && <span>{lengthWords(r.seconds)}</span>}
             {r.width && r.height && (
@@ -388,7 +389,7 @@ function RecordingRow({
             )}
           </span>
           {onCut && (
-            <button type="button" disabled={cutting} onClick={onCut} className="mt-1 inline-flex items-center gap-1 whitespace-nowrap rounded border px-1.5 py-0.5 text-[10.5px] text-muted-foreground hover:border-primary hover:text-primary disabled:opacity-50" title="Run Recording → cuts on it">
+            <button type="button" disabled={cutting} onClick={onCut} className="mt-1 inline-flex items-center gap-1 whitespace-nowrap rounded border px-1.5 py-0.5 text-[12px] text-muted-foreground hover:border-primary hover:text-primary disabled:opacity-50" title="Run Recording → cuts on it">
               <Scissors className="size-3" /> {cutting ? "Cutting…" : "Cut into parts"}
             </button>
           )}

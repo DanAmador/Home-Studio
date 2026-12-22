@@ -117,7 +117,7 @@ export function linesLane(kind: Line["kind"], label: string): LaneDef {
                         borderColor: look.color,
                       }}
                       className={cn(
-                        "tc absolute flex items-center overflow-hidden rounded-[3px] border-l-2 px-1 text-left text-[10px] text-foreground/90 outline-none transition-colors hover:brightness-110 focus-visible:ring-1 focus-visible:ring-ring",
+                        "tc absolute flex items-center overflow-hidden rounded-[3px] border-l-2 px-1 text-left text-[12px] text-foreground/90 outline-none transition-colors hover:brightness-110 focus-visible:ring-1 focus-visible:ring-ring",
                         picked && "ring-1 ring-primary",
                       )}
                     >
@@ -135,7 +135,7 @@ export function linesLane(kind: Line["kind"], label: string): LaneDef {
                     onClick={onSelect}
                     style={{ left: left - 4, top: 0, height: ROW_H }}
                     className={cn(
-                      "group/line absolute flex max-w-[160px] items-center gap-1 rounded px-0.5 text-left text-[10px] text-foreground/85 outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring",
+                      "group/line absolute flex max-w-[160px] items-center gap-1 rounded px-0.5 text-left text-[12px] text-foreground/85 outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring",
                       picked && "text-foreground ring-1 ring-primary",
                     )}
                   >

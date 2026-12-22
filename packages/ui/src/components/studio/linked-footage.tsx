@@ -88,7 +88,7 @@ export function LinkedFootageCase({ detail, scene, link, run, sceneSecond, now =
       title={
         <>
           <span className="font-display text-[13px] leading-none">{link.recipe ?? "no case saved"}</span>
-          {now && <span className="tc text-[9.5px] text-ok">now</span>}
+          {now && <span className="tc text-[12px] text-ok">now</span>}
         </>
       }
       summary={
@@ -97,11 +97,11 @@ export function LinkedFootageCase({ detail, scene, link, run, sceneSecond, now =
         </span>
       }
     >
-      <p className="tc truncate text-[10px] text-muted-foreground">
+      <p className="tc truncate text-[12px] text-muted-foreground">
         {link.case.experiment} / {link.case.case} · {words}
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        <span className={cn("flex min-w-0 items-center gap-1.5 text-[11px]", filming ? "text-foreground" : "text-muted-foreground")}>
+        <span className={cn("flex min-w-0 items-center gap-1.5 text-[12px]", filming ? "text-foreground" : "text-muted-foreground")}>
           <span className={cn("size-1.5 shrink-0 rounded-full", filming ? "animate-pulse motion-reduce:animate-none bg-primary" : mine?.state === "failed" ? "bg-destructive" : "bg-ok")} />
           <span className="truncate">{filming ? (progress !== null ? `filming ${progress}%` : describeJob(mine!).label) : mine?.state === "failed" ? describeJob(mine).label : link.playing ? `plays ${link.playing}` : "plays a copy"}</span>
         </span>
@@ -109,10 +109,10 @@ export function LinkedFootageCase({ detail, scene, link, run, sceneSecond, now =
           {filming ? <Loader2 className="size-3 animate-spin motion-reduce:animate-none" /> : <Film className="size-3" />} Refilm
         </Button>
       </div>
-      {filming && mine && describeJob(mine).detail && <p className="text-[10.5px] text-muted-foreground">{describeJob(mine).detail}</p>}
+      {filming && mine && describeJob(mine).detail && <p className="text-[12px] text-muted-foreground">{describeJob(mine).detail}</p>}
       {!filming && link.newest && link.newest !== link.playing && (
         <div className="flex items-center gap-2 rounded-lg border border-primary/40 bg-primary/[0.06] px-2.5 py-1.5">
-          <span className="min-w-0 flex-1 truncate text-[11px]" title={`A newer film of case ${link.case.case} than the one it plays`}>
+          <span className="min-w-0 flex-1 truncate text-[12px]" title={`A newer film of case ${link.case.case} than the one it plays`}>
             Newer film: {link.newest}
           </span>
           <Button size="xs" variant="outline" onClick={() => void run(() => api.useFootageFilm(detail.name, scene.slot, link.ref, link.newest!))} title="Play it here, in every element naming this case">
@@ -121,9 +121,9 @@ export function LinkedFootageCase({ detail, scene, link, run, sceneSecond, now =
         </div>
       )}
       {!filming && <ElementChoices detail={detail} scene={scene} link={link} run={run} />}
-      {said && <p className="text-[11px] text-destructive">{said}</p>}
+      {said && <p className="text-[12px] text-destructive">{said}</p>}
       {!link.values ? (
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-[12px] text-muted-foreground">
           {link.producer} has no saved case {link.case.experiment}/{link.case.case}: save it as a case of its recipe to edit and film it from here.
         </p>
       ) : state.state === "ready" ? (
@@ -138,9 +138,9 @@ export function LinkedFootageCase({ detail, scene, link, run, sceneSecond, now =
           }}
         />
       ) : state.state === "loading" ? (
-        <p className="text-[11px] text-muted-foreground">Reading its case…</p>
+        <p className="text-[12px] text-muted-foreground">Reading its case…</p>
       ) : (
-        <p className="text-[11px] text-muted-foreground">{state.why}</p>
+        <p className="text-[12px] text-muted-foreground">{state.why}</p>
       )}
     </Fold>
   );
@@ -181,12 +181,12 @@ function ElementChoices({ detail, scene, link, run }: { detail: CompositionDetai
         const others = cases.map((c) => `${link.producer}:${link.case.experiment}/${c}`).filter((ref) => !held.some((a) => a.ref === ref));
         return (
           <div key={e.id || e.src} className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-1 text-[11px]">
-              <span className="tc mr-0.5 text-[10px] text-muted-foreground">#{e.id || e.tag} plays</span>
+            <div className="flex flex-wrap items-center gap-1 text-[12px]">
+              <span className="tc mr-0.5 text-[12px] text-muted-foreground">#{e.id || e.tag} plays</span>
               {pills && held.map((a, i) => {
                 const on = a.ref === link.ref && a.src === e.src;
                 return (
-                  <Button key={`${a.ref} ${a.src}`} size="xs" variant={on ? "secondary" : "outline"} className="h-5 px-1.5 text-[10px]" disabled={on || !e.id} onClick={() => choose(e.id, a.ref, a.src)} title={`${a.ref}, ${shotOfSrc(a.src, link.producer) ?? a.src}${i === 0 ? ", the case it was made with" : ""}`}>
+                  <Button key={`${a.ref} ${a.src}`} size="xs" variant={on ? "secondary" : "outline"} className="h-5 px-1.5 text-[12px]" disabled={on || !e.id} onClick={() => choose(e.id, a.ref, a.src)} title={`${a.ref}, ${shotOfSrc(a.src, link.producer) ?? a.src}${i === 0 ? ", the case it was made with" : ""}`}>
                     {on && <Check className="size-2.5" />}
                     {caseName(a.ref)}
                     {held.length > 1 && i === 0 && <span className="text-muted-foreground"> · made with</span>}
@@ -194,13 +194,13 @@ function ElementChoices({ detail, scene, link, run }: { detail: CompositionDetai
                 );
               })}
               {pills && others.map((ref) => (
-                <Button key={ref} size="xs" variant="ghost" className="h-5 px-1.5 text-[10px]" disabled={!e.id} onClick={() => choose(e.id, ref)} title={`Play case ${caseName(ref)}'s newest film`}>
+                <Button key={ref} size="xs" variant="ghost" className="h-5 px-1.5 text-[12px]" disabled={!e.id} onClick={() => choose(e.id, ref)} title={`Play case ${caseName(ref)}'s newest film`}>
                   <Plus className="size-2.5" />
                   {caseName(ref)}
                 </Button>
               ))}
               {e.id && (
-                <Button size="xs" variant={swapping === e.id ? "secondary" : "ghost"} className="ml-auto h-5 px-1.5 text-[10px]" onClick={() => setSwapping(swapping === e.id ? null : e.id)} title={`Swap #${e.id} to another shot`}>
+                <Button size="xs" variant={swapping === e.id ? "secondary" : "ghost"} className="ml-auto h-5 px-1.5 text-[12px]" onClick={() => setSwapping(swapping === e.id ? null : e.id)} title={`Swap #${e.id} to another shot`}>
                   Swap…
                 </Button>
               )}

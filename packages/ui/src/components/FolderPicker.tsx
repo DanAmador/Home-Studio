@@ -17,8 +17,8 @@ export function FolderPicker({ from, onChoose }: { from: string; onChoose: (path
   const here = browse.data;
   return (
     <div role="group" aria-label="Folders" className="min-w-0 rounded-md border bg-card/60 p-1.5">
-      <p className="tc truncate px-1 pb-1 text-[11px] text-muted-foreground">{here ? here.path || "Where footage usually is" : "…"}</p>
-      <p className="px-1 text-[11px] text-muted-foreground">Example: {here?.platform === "win32" ? "C:\\Users\\you\\Videos" : "/Users/you/Movies"}</p>
+      <p className="tc truncate px-1 pb-1 text-[12px] text-muted-foreground">{here ? here.path || "Where footage usually is" : "…"}</p>
+      <p className="px-1 text-[12px] text-muted-foreground">Example: {here?.platform === "win32" ? "C:\\Users\\you\\Videos" : "/Users/you/Movies"}</p>
       <ul className="max-h-48 space-y-0.5 overflow-y-auto">
         {here && here.parent !== null && (
           <li>

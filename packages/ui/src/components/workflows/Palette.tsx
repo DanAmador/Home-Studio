@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type MouseEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Workflow, WorkflowNode } from "@homestudio/contract/api";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -20,7 +20,7 @@ export function StartFromCopyMenu({
   workflows: readonly Workflow[];
   project?: string | null;
   disabled?: boolean;
-  confirmLeave?: () => boolean;
+  confirmLeave?: () => Promise<boolean>;
 }) {
   const queryClient = useQueryClient();
   const copy = useMutation({
@@ -55,8 +55,8 @@ export function StartFromCopyMenu({
                 <DropdownMenuItem
                   key={w.id}
                   onSelect={() => {
-                    if (confirmLeave && !confirmLeave()) return;
-                    copy.mutate(w);
+                    if (confirmLeave) void confirmLeave().then((yes) => yes && copy.mutate(w));
+                    else copy.mutate(w);
                   }}
                 >
                   <span className="truncate">{w.name}</span>
@@ -163,7 +163,7 @@ function NodeGroups({ rows, onAdd }: { rows: readonly WorkflowNode[]; onAdd: (d:
   );
 }
 
-export function Palette({ nodes, workflows, editing, project = null, onAdd, onNew, onLeave, newPending = false, prep = false, className }: { nodes: readonly WorkflowNode[]; workflows: readonly Workflow[]; editing: string; project?: string | null; onAdd: (drop: Drop) => void; onNew?: () => void; onLeave?: (e: { preventDefault: () => void }) => void; newPending?: boolean; prep?: boolean; className?: string }) {
+export function Palette({ nodes, workflows, editing, project = null, onAdd, onNew, onLeave, confirmLeave, newPending = false, prep = false, className }: { nodes: readonly WorkflowNode[]; workflows: readonly Workflow[]; editing: string; project?: string | null; onAdd: (drop: Drop) => void; onNew?: () => void; onLeave?: (e: MouseEvent<Element>) => void; confirmLeave?: () => Promise<boolean>; newPending?: boolean; prep?: boolean; className?: string }) {
   const tabs = prep ? TABS.filter((t) => t !== "Library") : TABS;
   const [tab, setTab] = useState<(typeof TABS)[number]>(project && !prep ? "Library" : "Nodes");
   // Inside a Prep workflow only prep's own parts can be added (501); anywhere else they are not on the shelf.
@@ -193,12 +193,7 @@ export function Palette({ nodes, workflows, editing, project = null, onAdd, onNe
               <StartFromCopyMenu
                 workflows={workflows}
                 project={project}
-                confirmLeave={() => {
-                  if (!onLeave) return true;
-                  let blocked = false;
-                  onLeave({ preventDefault: () => { blocked = true; } });
-                  return !blocked;
-                }}
+                confirmLeave={confirmLeave}
               />
             </div>
             {/* Yours first, then built-ins by tag (580). Each card says its one-line summary and opens in the graph, where the long about is; the + puts it in the one being edited as a Workflow step (not itself). */}

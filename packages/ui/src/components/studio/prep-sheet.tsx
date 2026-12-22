@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { ask } from "@/lib/dialogs";
 import { api, explain, retryReach } from "@/lib/api";
 import {
   addStep,
@@ -65,7 +66,7 @@ export function PrepSheet({ open, onOpenChange }: { open: boolean; onOpenChange:
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section aria-label={title}>
-      <h3 className="border-b bg-muted/40 px-3.5 py-1.5 text-[11px] font-medium text-foreground">{title}</h3>
+      <h3 className="border-b bg-muted/40 px-3.5 py-1.5 text-[12px] font-medium text-foreground">{title}</h3>
       <div className="space-y-2 px-3.5 py-3 text-xs">{children}</div>
     </section>
   );
@@ -111,8 +112,8 @@ function PrepList({ onEdit }: { onEdit: (recipe: PrepRecipe, isNew: boolean) => 
               <li key={p.id}>
                 <button type="button" onClick={() => onEdit(p, false)} className="flex w-full items-baseline gap-2 rounded-md border bg-card/60 px-2 py-1.5 text-left hover:border-white/25">
                   <span className="truncate text-[12px]">{p.name}</span>
-                  <span className="tc truncate text-[10px] text-muted-foreground">{p.id}</span>
-                  <span className="tc ml-auto shrink-0 text-[10px] text-muted-foreground" title={folders.length > 0 ? `Runs on arrival in ${folders.join(", ")}` : undefined}>
+                  <span className="tc truncate text-[12px] text-muted-foreground">{p.id}</span>
+                  <span className="tc ml-auto shrink-0 text-[12px] text-muted-foreground" title={folders.length > 0 ? `Runs on arrival in ${folders.join(", ")}` : undefined}>
                     {p.steps.length} {p.steps.length === 1 ? "step" : "steps"}
                     {p.id === DEFAULT_PREP ? " · the engine's own" : ""}
                     {folders.length > 0 ? ` · ${folders.length === 1 ? folders[0] : `${folders.length} folders`}` : ""}
@@ -205,7 +206,7 @@ function FolderBindings({ preps }: { preps: PrepRecipe[] }) {
           return (
             <li key={b.folder} className="space-y-1">
               <div className="flex items-center gap-2">
-                <span className="tc w-28 shrink-0 truncate text-[11px]" title={b.folder}>
+                <span className="tc w-28 shrink-0 truncate text-[12px]" title={b.folder}>
                   {b.folder}
                 </span>
                 <select value={b.prep} onChange={(e) => void bind(b.folder, e.target.value)} aria-label={`The prep ${b.folder} runs`} className={cn(SELECT, "flex-1")}>
@@ -215,7 +216,7 @@ function FolderBindings({ preps }: { preps: PrepRecipe[] }) {
               </div>
               {offer && (
                 <div className="flex items-center gap-2 pl-30">
-                  <span className="text-[11px] text-muted-foreground">
+                  <span className="text-[12px] text-muted-foreground">
                     {w.length} {w.length === 1 ? "recording" : "recordings"} here {w.length === 1 ? "has" : "have"} steps of it to run.
                   </span>
                   <Button size="xs" variant="outline" className="ml-auto" onClick={() => void catchUp(b.folder)}>
@@ -223,13 +224,13 @@ function FolderBindings({ preps }: { preps: PrepRecipe[] }) {
                   </Button>
                 </div>
               )}
-              {said[b.folder] && <p className="pl-30 text-[11px] text-muted-foreground">{said[b.folder]}</p>}
+              {said[b.folder] && <p className="pl-30 text-[12px] text-muted-foreground">{said[b.folder]}</p>}
             </li>
           );
         })}
       </ul>
       <div className="flex items-center gap-1.5 border-t pt-2">
-        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Another folder: sets" aria-label="A folder to bind" className="tc h-7 w-28 text-[11px] md:text-[11px]" />
+        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Another folder: sets" aria-label="A folder to bind" className="tc h-7 w-28 text-[12px] md:text-[12px]" />
         <select value={prep} onChange={(e) => setPrep(e.target.value)} aria-label="The prep it runs" className={cn(SELECT, "flex-1")}>
           {options}
         </select>
@@ -304,7 +305,7 @@ function PrepEditor({ start, isNew: startedNew, onBack }: { start: PrepRecipe; i
     }
   };
   const remove = async () => {
-    if (!window.confirm(`Take the prep "${recipe.name}" out of the store? A folder bound to it learns nothing of what comes in until it is bound to another.`)) return;
+    if (!(await ask(`Take the prep "${recipe.name}" out of the store? A folder bound to it learns nothing of what comes in until it is bound to another.`, "Remove"))) return;
     try {
       await api.removePrep(recipe.id);
       void queryClient.invalidateQueries({ queryKey: ["prep"] });
@@ -337,12 +338,12 @@ function PrepEditor({ start, isNew: startedNew, onBack }: { start: PrepRecipe; i
       </div>
       <Group title={builtin ? "The engine's own prep" : isNew ? "A new prep" : "Prep"}>
         <label className="flex items-center gap-2">
-          <span className="w-14 shrink-0 text-[11px] text-muted-foreground">Name</span>
+          <span className="w-14 shrink-0 text-[12px] text-muted-foreground">Name</span>
           <Input value={recipe.name} disabled={builtin} onChange={(e) => edit({ ...recipe, name: e.target.value, ...(isNew ? { id: freeId(e.target.value, taken) } : {}) })} className="h-7 flex-1 text-xs md:text-xs" />
         </label>
-        <p className="tc pl-16 text-[10px] text-muted-foreground">preps/{recipe.id}.json</p>
+        <p className="tc pl-16 text-[12px] text-muted-foreground">preps/{recipe.id}.json</p>
         <label className="flex items-start gap-2">
-          <span className="w-14 shrink-0 pt-1 text-[11px] text-muted-foreground">About</span>
+          <span className="w-14 shrink-0 pt-1 text-[12px] text-muted-foreground">About</span>
           <Textarea value={recipe.about ?? ""} disabled={builtin} onChange={(e) => edit({ ...recipe, about: e.target.value === "" ? undefined : e.target.value })} rows={2} className="min-h-0 flex-1 text-xs md:text-xs" />
         </label>
       </Group>
@@ -385,7 +386,7 @@ function PrepEditor({ start, isNew: startedNew, onBack }: { start: PrepRecipe; i
           </div>
         )}
         {(recipe.queries?.length ?? 0) > 0 && (
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-[12px] text-muted-foreground">
             Saved queries: {(recipe.queries ?? []).map((q) => q.label ?? q.handle).join(", ")}.
           </p>
         )}
@@ -393,7 +394,7 @@ function PrepEditor({ start, isNew: startedNew, onBack }: { start: PrepRecipe; i
       {!builtin && (
         <div className="space-y-2 px-3.5 py-3 text-xs">
           {changed && errors.length > 0 && (
-            <ul className="space-y-0.5 text-[11px] text-amber-300/90">
+            <ul className="space-y-0.5 text-[12px] text-amber-300/90">
               {errors.map((e) => (
                 <li key={e}>{e}</li>
               ))}
@@ -411,7 +412,7 @@ function PrepEditor({ start, isNew: startedNew, onBack }: { start: PrepRecipe; i
           </div>
           {offer && (
             <div role="status" className="flex items-center gap-2 rounded-md border border-amber-300/30 bg-amber-300/5 px-2 py-1.5">
-              <span className="text-[11px]">
+              <span className="text-[12px]">
                 Saved. {offer.count} {offer.count === 1 ? "recording" : "recordings"} in {offer.folders.join(", ")} {offer.count === 1 ? "has" : "have"} steps to run again.
               </span>
               <Button size="xs" variant="outline" className="ml-auto" disabled={busy} onClick={() => void rerun()}>
@@ -420,7 +421,7 @@ function PrepEditor({ start, isNew: startedNew, onBack }: { start: PrepRecipe; i
             </div>
           )}
           {said && (
-            <p role="status" className="text-[11px] text-muted-foreground">
+            <p role="status" className="text-[12px] text-muted-foreground">
               {said}
             </p>
           )}
@@ -444,18 +445,18 @@ function StepCard({ step, modules, choices, readOnly, onChange, onRemove }: { st
     <div className="space-y-2 rounded-md border bg-card/60 p-2" data-step={step.id}>
       <div className="flex items-center gap-2">
         <span className="tc text-[12px]">{step.id}</span>
-        {step.id !== step.capability && <span className="tc text-[10px] text-muted-foreground">{step.capability}</span>}
+        {step.id !== step.capability && <span className="tc text-[12px] text-muted-foreground">{step.capability}</span>}
         {!readOnly && (
           <button type="button" onClick={onRemove} className="ml-auto grid size-6 place-items-center rounded-md text-muted-foreground hover:text-destructive" aria-label={`Remove the step ${step.id}`} title="Remove this step">
             <Trash2 className="size-3.5" />
           </button>
         )}
       </div>
-      <p className={cn("text-[11px]", choice.ok ? "text-muted-foreground" : "text-amber-300/90")} title={choice.passedOver.map((p) => `${p.module}: ${p.why}`).join("\n") || undefined}>
+      <p className={cn("text-[12px]", choice.ok ? "text-muted-foreground" : "text-amber-300/90")} title={choice.passedOver.map((p) => `${p.module}: ${p.why}`).join("\n") || undefined}>
         {choice.ok ? `Runs here: ${choice.why}` : choice.why}
       </p>
       {choice.passedOver.length > 0 && (
-        <ul className="space-y-0.5 text-[10.5px] text-muted-foreground/80">
+        <ul className="space-y-0.5 text-[12px] text-muted-foreground/80">
           {choice.passedOver.map((p) => (
             <li key={p.module}>
               <span className="tc">{p.module}</span> passed over: {p.why}
@@ -465,7 +466,7 @@ function StepCard({ step, modules, choices, readOnly, onChange, onRemove }: { st
       )}
       {pool.length > 1 && (
         <label className="flex items-center gap-2">
-          <span className="w-24 shrink-0 text-[11px] text-muted-foreground">Module</span>
+          <span className="w-24 shrink-0 text-[12px] text-muted-foreground">Module</span>
           <select value={step.use ?? ""} disabled={readOnly} onChange={(e) => onChange((s) => pinned(s, e.target.value === "" ? null : e.target.value))} aria-label={`The module ${step.id} runs`} className={cn(SELECT, "flex-1")}>
             <option value="">Whichever runs here{auto ? ` (${auto})` : ""}</option>
             {pool.map((m) => (
@@ -476,7 +477,7 @@ function StepCard({ step, modules, choices, readOnly, onChange, onRemove }: { st
           </select>
         </label>
       )}
-      {wiring.length > 0 && <p className="text-[10.5px] text-muted-foreground">{wiring.join(" · ")}</p>}
+      {wiring.length > 0 && <p className="text-[12px] text-muted-foreground">{wiring.join(" · ")}</p>}
       {fields.map((f) => (
         <ParamInput key={`${form?.id}:${f.key}`} stepId={step.id} field={f} params={step.params} readOnly={readOnly} onChange={(params) => onChange((s) => ({ ...s, params: Object.keys(params).length > 0 ? params : undefined }))} />
       ))}
@@ -526,11 +527,11 @@ function ParamInput({ stepId, field: f, params, readOnly, onChange }: { stepId: 
       input = <Input id={id} disabled={readOnly} value={draft} placeholder={f.options ? f.options.join(", ") : "one, two, three"} onChange={(e) => typed(e.target.value)} className="tc h-7 flex-1 text-xs md:text-xs" />;
       break;
     default:
-      input = <span className="tc flex-1 truncate text-[10.5px] text-muted-foreground" title={JSON.stringify(value)}>{JSON.stringify(value) ?? "—"} (set in the prep's file)</span>;
+      input = <span className="tc flex-1 truncate text-[12px] text-muted-foreground" title={JSON.stringify(value)}>{JSON.stringify(value) ?? "—"} (set in the prep's file)</span>;
   }
   return (
     <div className={cn("flex gap-2", f.kind === "string" && f.long ? "items-start" : "items-center")}>
-      <label htmlFor={id} className="w-24 shrink-0 truncate text-[11px] text-muted-foreground" title={f.about ?? f.key}>
+      <label htmlFor={id} className="w-24 shrink-0 truncate text-[12px] text-muted-foreground" title={f.about ?? f.key}>
         {f.label}
       </label>
       {input}

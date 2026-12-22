@@ -39,7 +39,7 @@ export const ScriptFilterBar = memo(function ScriptFilterBar({
         {sources.map((s) => {
           const off = view.hiddenSources.includes(s.key);
           return (
-            <span key={s.key} className={cn("inline-flex items-center overflow-hidden rounded-full border text-[10.5px] leading-none", off ? "border-white/10 text-muted-foreground" : "border-white/20 text-foreground")}>
+            <span key={s.key} className={cn("inline-flex items-center overflow-hidden rounded-full border text-[12px] leading-none", off ? "border-white/10 text-muted-foreground" : "border-white/20 text-foreground")}>
               <button
                 type="button"
                 aria-pressed={!off}
@@ -63,14 +63,14 @@ export const ScriptFilterBar = memo(function ScriptFilterBar({
               type="button"
               aria-pressed={!off}
               onClick={() => setView((v) => toggleKind(v, k))}
-              className={cn("rounded px-1.5 py-0.5 text-[10.5px] outline-none hover:bg-accent/60 focus-visible:ring-1 focus-visible:ring-ring", off ? "text-muted-foreground line-through" : "bg-accent/40 text-foreground")}
+              className={cn("rounded px-1.5 py-0.5 text-[12px] outline-none hover:bg-accent/60 focus-visible:ring-1 focus-visible:ring-ring", off ? "text-muted-foreground line-through" : "bg-accent/40 text-foreground")}
             >
               {KIND_LABEL[k]}
             </button>
           );
         })}
       </div>
-      <div className="flex items-center gap-1 text-[10.5px] text-muted-foreground">
+      <div className="flex items-center gap-1 text-[12px] text-muted-foreground">
         {filtered(view) || shown !== of ? (
           <>
             <span role="status">

@@ -115,7 +115,7 @@ function RunPage({ run, name, registry: nodes, compositions, error }: { run: Wor
             )}
           </div>
         </div>
-        <div className="tc flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+        <div className="tc flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted-foreground">
           <MadeBy madeBy={run.madeBy} verb="Started" missing />
           {/* Who started it says when; a run from before that was kept says only when. */}
           {!run.madeBy && <span>Started {formatDateTime(run.startedAt)}</span>}
@@ -190,7 +190,7 @@ function StepStrip({ run, nameOf, counts, picked, onPick, graph, onGraph }: { ru
     <nav aria-label="Steps" className="flex flex-wrap items-center gap-x-1.5 gap-y-2 border-b px-4 py-2.5">
       {groups.map((g, gi) => (
         <span key={`${g.at}-${gi}`} className="flex flex-wrap items-center gap-1.5">
-          {g.at && <span className="tc text-[10px] text-muted-foreground">{g.at}:</span>}
+          {g.at && <span className="tc text-[12px] text-muted-foreground">{g.at}:</span>}
           {g.steps.map((s) => {
             const state = stepState(counts[s.id]);
             const n = run.items.filter((i) => i.node === s.id).length;
@@ -201,18 +201,18 @@ function StepStrip({ run, nameOf, counts, picked, onPick, graph, onGraph }: { ru
                 onClick={() => onPick(s.id)}
                 aria-current={picked === s.id ? "step" : undefined}
                 title={`${s.id} · ${state ? STEP_WORD[state] : "no items"}`}
-                className={cn("tc flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring", picked === s.id ? "border-primary bg-primary/10 text-foreground" : "bg-background/40 text-muted-foreground")}
+                className={cn("tc flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring", picked === s.id ? "border-primary bg-primary/10 text-foreground" : "bg-background/40 text-muted-foreground")}
               >
                 <StateDot state={state === "done" ? "done" : state === "failed" ? "failed" : state === "running" ? "running" : state === "waiting" ? "parked" : state === "skipped" ? "skipped" : state === "queued" ? "queued" : "planned"} />
                 {nameOf(s.node)}
-                {n > 1 && <span className="text-[10px] text-muted-foreground">{n}</span>}
+                {n > 1 && <span className="text-[12px] text-muted-foreground">{n}</span>}
               </button>
             );
           })}
-          {gi < groups.length - 1 && <span className="px-0.5 text-muted-foreground/60">›</span>}
+          {gi < groups.length - 1 && <span className="px-0.5 text-muted-foreground">›</span>}
         </span>
       ))}
-      <Button size="sm" variant={graph ? "secondary" : "ghost"} className="ml-auto h-7 text-[11px]" aria-pressed={graph} onClick={onGraph}>
+      <Button size="sm" variant={graph ? "secondary" : "ghost"} className="ml-auto h-7 text-[12px]" aria-pressed={graph} onClick={onGraph}>
         Graph
       </Button>
     </nav>
@@ -228,7 +228,7 @@ function StepHeading({ step, title, onBack, back }: { step: WorkflowStep; title:
         </button>
       )}
       <h2 className="text-base font-medium">{title}</h2>
-      <p className="tc text-[10px] text-muted-foreground">step {step.id}</p>
+      <p className="tc text-[12px] text-muted-foreground">step {step.id}</p>
     </header>
   );
 }
@@ -249,7 +249,7 @@ function StepItems({ run, step, stepName, about, counts, onPick, again, pending 
           <Button size="sm" disabled={pending} onClick={() => again({ step: step.id })}>
             {failed === 1 ? "Run the failed item again" : `Run the ${failed} failed items again`}
           </Button>
-          <span className="text-[11px] text-muted-foreground">The steps before it aren't run again.</span>
+          <span className="text-[12px] text-muted-foreground">The steps before it aren't run again.</span>
         </div>
       )}
       {items.length === 0 && <p className="text-xs text-muted-foreground">No items yet: nothing has reached this step.</p>}
@@ -263,13 +263,13 @@ function StepItems({ run, step, stepName, about, counts, onPick, again, pending 
                 <span className="tc flex items-baseline gap-2 text-xs">
                   <StateDot state={i.state} />
                   <span className="min-w-0 flex-1 break-words">{itemName(i)}</span>
-                  <span className={cn("shrink-0 text-[10px] text-muted-foreground", i.state === "failed" && "text-destructive", i.state === "parked" && "text-primary")}>{itemWord(i)}</span>
+                  <span className={cn("shrink-0 text-[12px] text-muted-foreground", i.state === "failed" && "text-destructive", i.state === "parked" && "text-primary")}>{itemWord(i)}</span>
                 </span>
-                <span className="tc flex gap-2 pl-4 text-[10px] text-muted-foreground">
+                <span className="tc flex gap-2 pl-4 text-[12px] text-muted-foreground">
                   {made && <span className="min-w-0 flex-1 truncate">made {made}</span>}
                   {took && <span className="ml-auto shrink-0">{took}</span>}
                 </span>
-                {i.error && <span className={cn("block truncate pl-4 text-[10px]", i.state === "failed" ? "text-destructive" : "text-muted-foreground")}>{plainError(i.error).says}</span>}
+                {i.error && <span className={cn("block truncate pl-4 text-[12px]", i.state === "failed" ? "text-destructive" : "text-muted-foreground")}>{plainError(i.error).says}</span>}
               </button>
             </li>
           );
@@ -287,7 +287,7 @@ function About({ about }: { about: string }) {
       <p>{first}</p>
       {more && (
         <details>
-          <summary className="cursor-pointer text-[11px] hover:text-foreground">More</summary>
+          <summary className="cursor-pointer text-[12px] hover:text-foreground">More</summary>
           <p className="mt-1">{more}</p>
         </details>
       )}
@@ -351,7 +351,7 @@ function ItemDetail({ run, step, stepName, item, compositions, onBack, again, pe
       <StepHeading step={step} title={stepName} back={`All items of ${stepName}`} onBack={onBack} />
       <div className="space-y-1">
         <p className="text-sm font-medium break-words">{itemName(item)}</p>
-        <p className="tc flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
+        <p className="tc flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] text-muted-foreground">
           <span className="flex items-center gap-1.5">
             <StateDot state={item.state} />
             {itemWord(item)}
@@ -361,7 +361,7 @@ function ItemDetail({ run, step, stepName, item, compositions, onBack, again, pe
           {took && <span>{item.endedAt ? `took ${took}` : `${took} so far`}</span>}
         </p>
         {item.nodeVersion && (
-          <p className="tc text-[10px] text-muted-foreground">
+          <p className="tc text-[12px] text-muted-foreground">
             Ran as {step.node} {item.nodeVersion}
           </p>
         )}
@@ -377,8 +377,8 @@ function ItemDetail({ run, step, stepName, item, compositions, onBack, again, pe
             </Button>
           )}
           <details>
-            <summary className="tc cursor-pointer text-[11px] text-muted-foreground hover:text-foreground">The full error</summary>
-            <pre className="tc mt-1 max-h-80 overflow-auto rounded-md border bg-background/70 p-2 text-[11px] whitespace-pre-wrap break-words">{item.error}</pre>
+            <summary className="tc cursor-pointer text-[12px] text-muted-foreground hover:text-foreground">The full error</summary>
+            <pre className="tc mt-1 max-h-80 overflow-auto rounded-md border bg-background/70 p-2 text-[12px] whitespace-pre-wrap break-words">{item.error}</pre>
           </details>
         </div>
       )}
@@ -394,7 +394,7 @@ function ItemDetail({ run, step, stepName, item, compositions, onBack, again, pe
         <section className="space-y-1">
           <p className="legend">What it made</p>
           {lined.map(([port, v]) => (
-            <p key={port} className="tc text-[11px] break-words">
+            <p key={port} className="tc text-[12px] break-words">
               {passLine(v)}, on the timeline above
             </p>
           ))}
@@ -405,7 +405,7 @@ function ItemDetail({ run, step, stepName, item, compositions, onBack, again, pe
         <section className="space-y-1">
           <p className="legend">Passed on</p>
           {passed.map(([port, v]) => (
-            <p key={port} className="tc text-[11px] text-muted-foreground break-words">
+            <p key={port} className="tc text-[12px] text-muted-foreground break-words">
               {passLine(v)}, passed on to the next step
             </p>
           ))}
@@ -418,18 +418,18 @@ function ItemDetail({ run, step, stepName, item, compositions, onBack, again, pe
           <p className="legend">Claude</p>
           {item.asked.map((a, n) => (
             <div key={n} className="space-y-1.5 rounded-lg border bg-background/40 p-2.5">
-              <p className="tc text-[11px] text-muted-foreground">
+              <p className="tc text-[12px] text-muted-foreground">
                 Turn {n + 1} · {clock(a.startedAt)} · took {tookWords(a.startedAt, a.endedAt)}
               </p>
               <details>
-                <summary className="tc cursor-pointer text-[11px] text-muted-foreground hover:text-foreground">What it was asked ({a.prompt.length.toLocaleString()} characters)</summary>
-                <pre className="tc mt-1 max-h-96 overflow-auto rounded-md border bg-background/70 p-2 text-[10px] leading-snug whitespace-pre-wrap break-words">{a.prompt}</pre>
+                <summary className="tc cursor-pointer text-[12px] text-muted-foreground hover:text-foreground">What it was asked ({a.prompt.length.toLocaleString()} characters)</summary>
+                <pre className="tc mt-1 max-h-96 overflow-auto rounded-md border bg-background/70 p-2 text-[12px] leading-snug whitespace-pre-wrap break-words">{a.prompt}</pre>
               </details>
-              {a.error && <pre className="tc text-[11px] whitespace-pre-wrap break-words text-destructive">{a.error}</pre>}
+              {a.error && <pre className="tc text-[12px] whitespace-pre-wrap break-words text-destructive">{a.error}</pre>}
               {a.answer !== undefined && (
                 <div className="space-y-0.5">
-                  <p className="tc text-[11px] text-muted-foreground">What it answered</p>
-                  <pre className="tc max-h-96 overflow-auto rounded-md border bg-background/70 p-2 text-[10px] leading-snug whitespace-pre-wrap break-words">{JSON.stringify(a.answer, null, 2)}</pre>
+                  <p className="tc text-[12px] text-muted-foreground">What it answered</p>
+                  <pre className="tc max-h-96 overflow-auto rounded-md border bg-background/70 p-2 text-[12px] leading-snug whitespace-pre-wrap break-words">{JSON.stringify(a.answer, null, 2)}</pre>
                 </div>
               )}
             </div>

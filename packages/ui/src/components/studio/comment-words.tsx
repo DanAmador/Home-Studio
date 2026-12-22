@@ -30,9 +30,9 @@ export function CommentWords({ words, pinned, className }: { words: string; pinn
 /** The element a comment is pinned to, as a chip: its `#id`, scene and times. */
 export function ElementChip({ element, found, onClear }: { element: { slot: string; id: string }; found?: HashElement; onClear?: () => void }) {
   return (
-    <span data-element-pin={element.id} className="tc inline-flex max-w-full items-center gap-1 rounded-full border border-primary/40 bg-primary/10 py-px pl-2 pr-1 text-[11px] text-primary" title={found?.text ?? undefined}>
+    <span data-element-pin={element.id} className="tc inline-flex max-w-full items-center gap-1 rounded-full border border-primary/40 bg-primary/10 py-px pl-2 pr-1 text-[12px] text-primary" title={found?.text ?? undefined}>
       <span className="truncate">#{element.id}</span>
-      <span className="shrink-0 text-[10px] text-muted-foreground">
+      <span className="shrink-0 text-[12px] text-muted-foreground">
         {element.slot}
         {found ? ` · ${t(found.start)}–${t(found.end)} s` : ""}
       </span>
@@ -94,7 +94,7 @@ export function HashTextarea({
                 >
                   <span className="shrink-0">#{e.id}</span>
                   {e.text && <span className="truncate text-muted-foreground">{e.text}</span>}
-                  <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">
+                  <span className="ml-auto shrink-0 text-[12px] text-muted-foreground">
                     {e.tag} · {t(e.start)}–{t(e.end)} s
                   </span>
                 </button>

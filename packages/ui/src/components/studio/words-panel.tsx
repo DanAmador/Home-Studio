@@ -41,14 +41,14 @@ export function WordsPanel({ scene, language, onEdited }: { scene: CompositionSh
     <Panel title={<><Type className="size-3.5" /> Words</>} fold={{ summary: `${lines.length} ${lines.length === 1 ? "line" : "lines"}`, defaultOpen: true }}>
       <div className="space-y-2 text-xs" role="list" aria-label="Words">
         {picked && (
-          <div className="grid grid-cols-2 gap-2 text-[11px] text-muted-foreground">
+          <div className="grid grid-cols-2 gap-2 text-[12px] text-muted-foreground">
             <span>{languageName(own)}</span>
             <span>{languageName(picked)}</span>
           </div>
         )}
         {lines.map((line) => (
           <div key={`${line.src}#${line.id}`} role="listitem" className="space-y-1">
-            <span className="text-[10.5px] text-muted-foreground">{line.label}</span>
+            <span className="text-[12px] text-muted-foreground">{line.label}</span>
             <div className={picked ? "grid grid-cols-2 gap-2" : undefined}>
               <Words label={`${line.label} in ${languageName(own)}`} value={line.text[own] ?? ""} flagged={false} readOnly={locked} warn={(d) => styleNote(line, d, own)} onSave={(t) => t.trim() && save(line.src, line.id, own, t)} onFocus={jump} />
               {picked && <Words label={`${line.label} in ${languageName(picked)}`} value={line.text[picked] ?? ""} flagged={line.missing.includes(picked) || !line.text[picked]} fallback={line.text[own]} readOnly={locked} onSave={(t) => save(line.src, line.id, picked, t)} onFocus={jump} />}
@@ -86,7 +86,7 @@ export function CueTranslations({ slot, id, onEdited }: { slot: string; id: stri
       <div className="grid grid-cols-2 gap-2 text-xs">
         {languages.map((tag) => (
           <div key={tag} className="space-y-0.5">
-            <span className="text-[11px] text-muted-foreground">{languageName(tag)}</span>
+            <span className="text-[12px] text-muted-foreground">{languageName(tag)}</span>
             <Words label={`Caption in ${languageName(tag)}`} value={line.text[tag] ?? ""} flagged={tag !== own && (line.missing.includes(tag) || !line.text[tag])} fallback={line.text[own]} readOnly={locked} warn={tag === own ? (d) => styleNote(line, d, own) : undefined} onSave={(t) => (tag !== own || t.trim()) && save(tag, t)} onFocus={jump} />
           </div>
         ))}

@@ -56,7 +56,7 @@ export function AnchorPanel({
                   <Link2 className="mr-1 inline size-3 align-[-2px]" style={{ color: "var(--chart-5)" }} />
                   {item.state.moment ? "held to " : ""}
                   {anchorWords(item.state)}
-                  {trouble && <span className="ml-1 text-[10px]">· {trouble}</span>}
+                  {trouble && <span className="ml-1 text-[12px]">· {trouble}</span>}
                 </span>
                 <Button size="xs" variant="ghost" disabled={busy} onClick={item.letGo} title={`Let go of the ${item.state.moment ? "moment" : "word"}`}>
                   <Link2Off className="size-3" /> Let go
@@ -89,7 +89,7 @@ export function AnchorPanel({
           </div>
         );
       })}
-      <p className="text-[10.5px] leading-snug text-muted-foreground/80">Held to a word, it moves when the word does. Or drag its edge onto a word in a voice row: it snaps there and holds.</p>
+      <p className="text-[12px] leading-snug text-muted-foreground/80">Held to a word, it moves when the word does. Or drag its edge onto a word in a voice row: it snaps there and holds.</p>
     </Panel>
   );
 }

@@ -148,13 +148,13 @@ export function useSceneClips({
                   </span>
                 )}
                 {s.composition && (
-                  <span data-composition className="tc shrink-0 rounded bg-primary/80 px-1 text-[8.5px] text-primary-foreground" title={`Plays the composition ${s.composition}: double-click to edit it from inside`}>
+                  <span data-composition className="tc shrink-0 rounded bg-primary/80 px-1 text-[12px] text-primary-foreground" title={`Plays the composition ${s.composition}: double-click to edit it from inside`}>
                     {s.composition}
                   </span>
                 )}
                 {/* Its start held to a word of the voice (HomeStudio#106). */}
                 {s.anchor && (
-                  <span data-anchored className={cn("tc flex shrink-0 items-center gap-0.5 rounded px-1 text-[8.5px]", s.anchor.flag ? "bg-amber-300/90 text-black" : "bg-[var(--chart-5)]/85 text-black")} title={`Starts on ${anchorWords(s.anchor)}${anchorTrouble(s.anchor) ? `: ${anchorTrouble(s.anchor)}` : ""}`}>
+                  <span data-anchored className={cn("tc flex shrink-0 items-center gap-0.5 rounded px-1 text-[12px]", s.anchor.flag ? "bg-amber-300/90 text-black" : "bg-[var(--chart-5)]/85 text-black")} title={`Starts on ${anchorWords(s.anchor)}${anchorTrouble(s.anchor) ? `: ${anchorTrouble(s.anchor)}` : ""}`}>
                     <Link2 className="size-2.5" /> {anchorWords(s.anchor)}
                   </span>
                 )}

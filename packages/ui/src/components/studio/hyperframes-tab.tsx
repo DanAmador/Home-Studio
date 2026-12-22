@@ -126,7 +126,7 @@ export function HyperframesTab({ detail, run, at, picked }: {
             role="radio"
             aria-checked={kind === k}
             onClick={() => setKind(k)}
-            className={cn("flex-1 rounded px-1 py-0.5 text-[10.5px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", kind === k ? "bg-accent text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}
+            className={cn("flex-1 rounded px-1 py-0.5 text-[12px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", kind === k ? "bg-accent text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}
           >
             {k === null ? "Both" : k === "block" ? "Blocks" : "Components"}
           </button>
@@ -135,13 +135,13 @@ export function HyperframesTab({ detail, run, at, picked }: {
       {tags.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {tag && (
-            <button type="button" onClick={() => setTag(null)} className="rounded-full border border-primary/60 bg-primary/15 px-1.5 py-0.5 text-[10px] text-foreground" aria-label={`Stop narrowing by ${tag}`}>
+            <button type="button" onClick={() => setTag(null)} className="rounded-full border border-primary/60 bg-primary/15 px-1.5 py-0.5 text-[12px] text-foreground" aria-label={`Stop narrowing by ${tag}`}>
               {tag} ✕
             </button>
           )}
           {!tag &&
             tags.map((t) => (
-              <button key={t.tag} type="button" onClick={() => setTag(t.tag)} className="rounded-full border border-white/10 px-1.5 py-0.5 text-[10px] text-muted-foreground transition-colors hover:border-white/25 hover:text-foreground" title={`${t.count} of them carry ${t.tag}`}>
+              <button key={t.tag} type="button" onClick={() => setTag(t.tag)} className="rounded-full border border-white/10 px-1.5 py-0.5 text-[12px] text-muted-foreground transition-colors hover:border-white/25 hover:text-foreground" title={`${t.count} of them carry ${t.tag}`}>
                 {t.tag}
               </button>
             ))}
@@ -151,7 +151,7 @@ export function HyperframesTab({ detail, run, at, picked }: {
         <p className="p-1.5 text-xs text-muted-foreground">{search.isError ? explain(search.error).detail : "Reading HyperFrames' registry…"}</p>
       ) : (
         <>
-          <p className="px-1.5 text-[10px] leading-snug text-muted-foreground">
+          <p className="px-1.5 text-[12px] leading-snug text-muted-foreground">
             {search.data.items.length === 0 ? "No match" : `${search.data.items.length} of ${search.data.total}`}
           </p>
           <ul className="space-y-1">
@@ -221,10 +221,10 @@ function Item({ item, shape, editable, working, said, applied, put, picked, onPu
               {item.title || item.name}
             </span>
           </span>
-          <span className="tc mt-0.5 block truncate text-[9.5px] leading-tight text-muted-foreground" title={shape?.why}>
+          <span className="tc mt-0.5 block truncate text-[12px] leading-tight text-muted-foreground" title={shape?.why}>
             {[item.type, lengthSaid(item), shape?.words].filter(Boolean).join(" · ")}
           </span>
-          <span className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-muted-foreground/80" title={item.description}>
+          <span className="mt-0.5 line-clamp-2 text-[12px] leading-snug text-muted-foreground/80" title={item.description}>
             {item.description}
           </span>
         </div>
@@ -240,7 +240,7 @@ function Item({ item, shape, editable, working, said, applied, put, picked, onPu
         </button>
       </div>
       {said && (
-        <p role="status" className="px-1.5 pb-1 text-[10.5px] leading-snug text-destructive">
+        <p role="status" className="px-1.5 pb-1 text-[12px] leading-snug text-destructive">
           {said}
         </p>
       )}
@@ -258,7 +258,7 @@ function Item({ item, shape, editable, working, said, applied, put, picked, onPu
  */
 function PutNote({ put, working, onItsOwn }: { put: { said: PutSaid; short: string | null }; working: boolean; onItsOwn: () => void }) {
   return (
-    <div role="status" className="space-y-1 px-1.5 pb-1 text-[10.5px] leading-snug text-emerald-500">
+    <div role="status" className="space-y-1 px-1.5 pb-1 text-[12px] leading-snug text-emerald-500">
       <p>{put.said.words}</p>
       {put.short && <p className="text-amber-300">{put.short}</p>}
       {put.said.instead && (
@@ -266,7 +266,7 @@ function PutNote({ put, working, onItsOwn }: { put: { said: PutSaid; short: stri
           type="button"
           onClick={onItsOwn}
           disabled={working}
-          className="rounded border border-white/15 px-1.5 py-0.5 text-[10px] text-muted-foreground transition-colors hover:border-white/30 hover:text-foreground disabled:opacity-40"
+          className="rounded border border-white/15 px-1.5 py-0.5 text-[12px] text-muted-foreground transition-colors hover:border-white/30 hover:text-foreground disabled:opacity-40"
         >
           Put it on its own instead
         </button>
@@ -277,7 +277,7 @@ function PutNote({ put, working, onItsOwn }: { put: { said: PutSaid; short: stri
 
 /** A sentence whose selectors are between backticks, with them set as code. */
 function inCode(text: string) {
-  return codeParts(text).map((part, i) => (part.code ? <code key={i} className="select-text rounded bg-well px-1 font-mono text-[10px] text-foreground">{part.text}</code> : part.text));
+  return codeParts(text).map((part, i) => (part.code ? <code key={i} className="select-text rounded bg-well px-1 font-mono text-[12px] text-foreground">{part.text}</code> : part.text));
 }
 
 /**
@@ -288,11 +288,11 @@ function inCode(text: string) {
 function AppliedNote({ applied }: { applied: AppliedSaid }) {
   const running = applied.state === "running";
   return (
-    <div role="status" data-applied={applied.state} className={cn("space-y-1 px-1.5 pb-1 text-[10.5px] leading-snug", running ? "text-emerald-500" : "text-amber-300")}>
+    <div role="status" data-applied={applied.state} className={cn("space-y-1 px-1.5 pb-1 text-[12px] leading-snug", running ? "text-emerald-500" : "text-amber-300")}>
       <p>{inCode(applied.words)}</p>
       {applied.needs && <p>{inCode(applied.needs)}</p>}
       {applied.notes.map((note, i) => (
-        <pre key={i} className="max-h-40 select-text overflow-auto whitespace-pre-wrap break-words rounded bg-well p-1.5 font-mono text-[10px] leading-snug text-foreground/90">
+        <pre key={i} className="max-h-40 select-text overflow-auto whitespace-pre-wrap break-words rounded bg-well p-1.5 font-mono text-[12px] leading-snug text-foreground/90">
           {note}
         </pre>
       ))}
@@ -345,7 +345,7 @@ function Tile({ item, poster, said }: { item: CatalogItem; poster: string | null
   const h = item.dimensions ? Math.min(60, Math.max(24, Math.round((w * item.dimensions.height) / item.dimensions.width))) : 30;
   if (!video && !poster) {
     return (
-      <span className="grid shrink-0 place-items-center rounded bg-well text-muted-foreground/60" style={{ width: w, height: h }} title={said ?? "HyperFrames' registry has no preview of this one"}>
+      <span className="grid shrink-0 place-items-center rounded bg-well text-muted-foreground" style={{ width: w, height: h }} title={said ?? "HyperFrames' registry has no preview of this one"}>
         <ImageOff className="size-3.5" />
       </span>
     );

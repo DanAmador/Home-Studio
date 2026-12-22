@@ -150,14 +150,14 @@ export function RangeHead({
     <div aria-label={`Cut ${panel.title}`} className="min-w-0 space-y-4">
       <header className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="tc inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px]">
+          <span className="tc inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[12px]">
             <StateDot state={panel.state} /> {look.word}
             {renders.going ? " · exporting" : renders.failed && panel.state !== "rendered" ? " · export failed" : ""}
           </span>
-          {panel.unit?.group && <span className="tc rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{panel.unit.group}</span>}
+          {panel.unit?.group && <span className="tc rounded-full bg-muted px-2 py-0.5 text-[12px] text-muted-foreground">{panel.unit.group}</span>}
         </div>
         <h2 className="font-display break-words text-2xl leading-tight tracking-tight">{title ?? panel.title}</h2>
-        {title && title !== panel.title && <p className="tc break-all text-[11px] text-muted-foreground">{panel.title}</p>}
+        {title && title !== panel.title && <p className="tc break-all text-[12px] text-muted-foreground">{panel.title}</p>}
         <p className="tc text-xs text-muted-foreground">
           {at(panel.from, true)} – {at(panel.to, true)} of the source · {at(panel.seconds, true)} long
           {panel.start !== undefined && ` · plays from ${at(panel.start, true)}`}
@@ -165,11 +165,11 @@ export function RangeHead({
         {panel.madeBy && <MadeBy madeBy={panel.madeBy} />}
         {panel.edited && <MadeBy madeBy={panel.edited} verb="Changed" />}
         {panel.review && (
-          <p className="text-[11px] text-chart-1">
+          <p className="text-[12px] text-chart-1">
             Its run waits on your review: Approve or Reject answers it.
           </p>
         )}
-        {!simple && panel.foldedFrom && <p className="text-[11px] text-muted-foreground" title="That composition is in the store's trash; its exports are this cut's">Was the composition {panel.foldedFrom.composition}, folded back</p>}
+        {!simple && panel.foldedFrom && <p className="text-[12px] text-muted-foreground" title="That composition is in the store's trash; its exports are this cut's">Was the composition {panel.foldedFrom.composition}, folded back</p>}
         {panel.copy && span.kind === "range" && (
           <a href={devlogsHref(panel.copy)} className="inline-flex items-center gap-1 text-xs text-primary underline-offset-4 hover:underline" title={simple ? "A video of its own" : "A composition of its own"}>
             <ExternalLink className="size-3" /> {simple ? `Open ${panel.copy}` : `Detached copy → open ${panel.copy}`}
@@ -187,7 +187,7 @@ export function RangeHead({
               >
                 {span.kind === "promoted" ? <Undo2 /> : <RotateCcw />} Bring back
               </Button>
-              {span.kind === "promoted" && <span className="text-[11px] text-muted-foreground">{simple ? "Rejected. Bring back to reconsider." : "Rejected: its run skipped it. Bring back puts it back to proposed."}</span>}
+              {span.kind === "promoted" && <span className="text-[12px] text-muted-foreground">{simple ? "Rejected. Bring back to reconsider." : "Rejected: its run skipped it. Bring back puts it back to proposed."}</span>}
             </>
           ) : (
             <>
@@ -209,7 +209,7 @@ export function RangeHead({
                 <X /> Reject <Kbd className="ml-1">R</Kbd>
               </Button>
               {span.kind === "promoted" && !panel.review && panel.state === "proposed" && (
-                <span className="text-[11px] text-muted-foreground">{simple ? "Approving exports it as a vertical video." : "Restored, so no run holds it: approving exports it at 9:16."}</span>
+                <span className="text-[12px] text-muted-foreground">{simple ? "Approving exports it as a vertical video." : "Restored, so no run holds it: approving exports it at 9:16."}</span>
               )}
             </>
           )}
@@ -256,7 +256,7 @@ export function RangeHead({
         <p className="legend">{span.kind === "promoted" ? "Move an edge · a re-cut from the source" : "Move an edge"}</p>
         {(["start", "end"] as const).map((edge) => (
           <div key={edge} role="group" aria-label={`Move the ${edge}`} className="flex flex-wrap items-center gap-x-1 gap-y-0.5">
-            <span className="tc basis-full text-[11px] text-muted-foreground">{edge}</span>
+            <span className="tc basis-full text-[12px] text-muted-foreground">{edge}</span>
             {EDGE_STEPS.map(([by, step, label]) => (
               <Button key={label} size="xs" variant="outline" disabled={busy} className="tc" title={`${edge === "start" ? "Start" : "End"} a ${by} ${step < 0 ? "earlier" : "later"}`} onClick={() => onEdges({ edge, by, step }, `${edge} ${label}`)}>
                 {label}
@@ -343,7 +343,7 @@ export function RangeBody({
   return (
     <div className="min-w-0 space-y-3">
       {unit && (unit.reason || unit.score !== undefined || (unit.marks && unit.marks.length > 0)) && (
-        <div aria-label="Why it was picked" className="flex flex-wrap items-center gap-1.5 text-[11px]">
+        <div aria-label="Why it was picked" className="flex flex-wrap items-center gap-1.5 text-[12px]">
           {unit.reason && (
             <span className="max-w-full rounded-md bg-muted px-2 py-0.5 leading-5 text-muted-foreground" title="Why it was picked">
               {unit.reason}
@@ -393,7 +393,7 @@ export function RangeBody({
           span.range.renders.length === 0 ? (
             <p className="text-xs text-muted-foreground">Not exported yet.</p>
           ) : (
-            <ul className="tc space-y-0.5 text-[11px]">
+            <ul className="tc space-y-0.5 text-[12px]">
               {span.range.renders.map((r, i) => (
                 <li key={r.render ?? r.job ?? i} className="flex flex-wrap gap-x-2">
                   <span className={r.state === "failed" ? "text-destructive" : "text-muted-foreground"}>{r.state === "done" ? (r.stale ? "out of date" : "done") : r.state}</span>
@@ -435,7 +435,7 @@ export function RangeBody({
         <section aria-label="Where it came from" className="space-y-1">
           <p className="legend">Where it came from</p>
           <MadeBy madeBy={panel.madeBy} missing />
-          <dl className="tc grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-0.5 text-[11px]">
+          <dl className="tc grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-0.5 text-[12px]">
             <dt className="text-muted-foreground">span</dt>
             <dd>
               {at(panel.from)} – {at(panel.to)} · {at(panel.seconds)}

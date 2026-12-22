@@ -84,8 +84,8 @@ export function ConfigurationSectionBody() {
     <div className="space-y-3 rounded-md border p-3 text-xs">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium text-foreground">{conf.name}</span>
-        <span className="tc text-[10px] text-muted-foreground">{conf.id}</span>
-        {conf.fixed && <span className="tc text-[10px] text-muted-foreground">fixed</span>}
+        <span className="tc text-[12px] text-muted-foreground">{conf.id}</span>
+        {conf.fixed && <span className="tc text-[12px] text-muted-foreground">fixed</span>}
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
           <Button size="xs" variant="outline" disabled={busy} onClick={() => void handleExport()}>
             Export

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { useElementWidth } from "@/hooks/useElementWidth";
+import { ask } from "@/lib/dialogs";
 import { api, ApiError, explain, retryReach, type CurveBytes, type ListedTrack, type TrackEditPatch, type TracksListing } from "@/lib/api";
 import { devlogsHref } from "@/lib/library";
 import { cn } from "@/lib/utils";
@@ -242,13 +243,13 @@ export function RecordingTracksPreview({ recording }: { recording: string }) {
   return (
     <div ref={box} data-tracks-preview={recording} className="overflow-hidden rounded bg-black/20">
       {!listing ? (
-        <p className="px-1.5 py-1 text-[10px] text-muted-foreground">Reading its tracks…</p>
+        <p className="px-1.5 py-1 text-[12px] text-muted-foreground">Reading its tracks…</p>
       ) : bands.length === 0 ? (
-        <p className="px-1.5 py-1 text-[10px] text-muted-foreground">No tracks yet: its prep hasn't made any.</p>
+        <p className="px-1.5 py-1 text-[12px] text-muted-foreground">No tracks yet: its prep hasn't made any.</p>
       ) : (
         bands.map((b) => <BandView key={b.key} band={b} recording={recording} listing={listing} prep={prep} surface={surface} frame={frame} prefix={null} />)
       )}
-      {said && <p className="px-1.5 py-0.5 text-[10px] text-destructive">{said}</p>}
+      {said && <p className="px-1.5 py-0.5 text-[12px] text-destructive">{said}</p>}
     </div>
   );
 }
@@ -294,7 +295,7 @@ interface BandProps {
  */
 function BandLabel({ open, toggle, icon: Icon, name, chip, extra, hint, problem }: { open: boolean; toggle: () => void; icon: LucideIcon; name: string; chip?: ReturnType<typeof stepState>; extra?: ReactNode; hint: string; problem?: string | null }) {
   const row = (
-    <div className={cn("flex min-w-0 items-center gap-1 pl-1 pr-1 text-muted-foreground", "h-full", open ? "text-[10.5px]" : "text-[9px] leading-none")} title={hint}>
+    <div className={cn("flex min-w-0 items-center gap-1 pl-1 pr-1 text-muted-foreground", "h-full", open ? "text-[12px]" : "text-[12px] leading-none")} title={hint}>
       <button type="button" onClick={toggle} aria-expanded={open} aria-label={open ? `Fold ${name}` : `Open ${name}`} className="grid shrink-0 place-items-center rounded outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
         {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-2.5" />}
       </button>
@@ -302,14 +303,14 @@ function BandLabel({ open, toggle, icon: Icon, name, chip, extra, hint, problem 
       <span className="min-w-0 truncate">{name}</span>
       {chip && (
         <span
-          className={cn("tc ml-auto shrink-0 rounded px-1 text-[8.5px] leading-[12px]", chip.state === "failed" ? "text-red-300" : chip.state === "stale" ? "text-amber-300/90" : "text-sky-300/90")}
+          className={cn("tc ml-auto shrink-0 rounded px-1 text-[12px] leading-[12px]", chip.state === "failed" ? "text-red-300" : chip.state === "stale" ? "text-amber-300/90" : "text-sky-300/90")}
           title={chip.state === "stale" ? "Its prep step's inputs changed since it ran: what it made is drawn until it runs again" : chip.state === "failed" ? "Its prep step failed: what it made before is drawn" : "Its prep step is on its way: what it made before is drawn"}
         >
           {chip.words}
         </span>
       )}
       {problem && (
-        <span className="tc ml-auto shrink-0 rounded px-1 text-[8.5px] leading-[12px] text-red-300" title={problem}>
+        <span className="tc ml-auto shrink-0 rounded px-1 text-[12px] leading-[12px] text-red-300" title={problem}>
           can't read
         </span>
       )}
@@ -430,7 +431,7 @@ function CurveBand({ band, recording, listing, surface, frame, open, toggle, pre
             value={option?.id}
             onChange={(e) => setPicked(e.target.value)}
             aria-label="What the curve band shows"
-            className="tc ml-auto h-4 max-w-[64px] shrink-0 rounded border border-white/10 bg-transparent px-0.5 text-[9.5px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            className="tc ml-auto h-4 max-w-[64px] shrink-0 rounded border border-white/10 bg-transparent px-0.5 text-[12px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           >
             {band.options.map((o) => (
               <option key={o.id} value={o.id}>
@@ -490,7 +491,7 @@ function SegmentsBand({ band, recording, listing, surface, frame, open, toggle, 
   const h = open ? H.segments : FOLDED;
   const lost = t.lost?.length ?? 0;
   const forget = async () => {
-    if (!window.confirm(`Let go of ${lost} edit${lost === 1 ? "" : "s"} on ${t.id} that a re-run of its prep couldn't find again?`)) return;
+    if (!(await ask(`Let go of ${lost} edit${lost === 1 ? "" : "s"} on ${t.id} that a re-run of its prep couldn't find again?`, "Let go"))) return;
     try {
       await api.forgetLostTrackEdits(recording);
       await queryClient.invalidateQueries({ queryKey: ["tracks", recording] });
@@ -526,6 +527,21 @@ function SegmentsBand({ band, recording, listing, surface, frame, open, toggle, 
         landed.hold(edit(edgePatch(t.id, s.id, which, l.t)));
       },
       onClick: (e: React.MouseEvent) => e.stopPropagation(),
+      // From the keyboard: ← → a tenth of a second of the recording, ⇧ a whole one.
+      role: "separator",
+      tabIndex: 0,
+      "aria-orientation": "vertical" as const,
+      "aria-valuemin": 0,
+      "aria-valuemax": listing.seconds > 0 ? listing.seconds : s.end,
+      "aria-valuenow": s[which],
+      "aria-valuetext": `${s[which].toFixed(2)} seconds`,
+      onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
+        if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.metaKey || e.ctrlKey || e.altKey) return;
+        e.stopPropagation();
+        e.preventDefault();
+        const at = dragEdge(s, which, s[which] + (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 1 : 0.1), listing.seconds);
+        if (at !== s[which]) void edit(edgePatch(t.id, s.id, which, at));
+      },
     };
   };
 
@@ -540,7 +556,7 @@ function SegmentsBand({ band, recording, listing, surface, frame, open, toggle, 
       hint={band.speakers ? "Who speaks when, as the speakers module heard it: double-click a turn to name its speaker, drag an edge to move it" : `${t.id}: what the prep cut the recording into. Drag an edge to move it, double-click to retitle; your edits are kept apart and survive a re-run${bits ? ". Its clapperboard, or a right-click, makes a part a composition of its own" : ""}`}
       extra={
         lost > 0 ? (
-          <button type="button" onClick={() => void forget()} className="tc ml-auto shrink-0 rounded px-1 text-[8.5px] leading-[12px] text-amber-300/90 hover:bg-white/10" title="Let go of edits prep lost">
+          <button type="button" onClick={() => void forget()} className="tc ml-auto shrink-0 rounded px-1 text-[12px] leading-[12px] text-amber-300/90 hover:bg-white/10" title="Let go of edits prep lost">
             {lost} lost
           </button>
         ) : null
@@ -572,30 +588,41 @@ function SegmentsBand({ band, recording, listing, surface, frame, open, toggle, 
               />
             );
           const makeShort = () => setShort({ id: s.id, place: place.key });
+          // The name, the clapperboard and the two edges side by side: a control may hold no other.
           const block = (
-            <span
-              key={s.id}
-              role="button"
-              data-segment={s.id}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                surface.seek?.(place, s.start);
-              }}
-              onDoubleClick={(e) => {
-                e.stopPropagation();
-                if (open) setRenaming({ id: s.id, place: place.key });
-              }}
-              className={cn(
-                "tc group/seg absolute overflow-hidden rounded-[3px] border-l px-1 text-[9.5px] text-black/85",
-                open ? "cursor-pointer" : "pointer-events-none",
-                live?.id === s.id && "ring-1 ring-amber-300",
-                s.by === "owner" || s.edited?.length ? "border-white/80" : "border-black/30",
-              )}
-              style={{ left: x, width: w, top: 2, height: h - 4, background: `color-mix(in oklch, ${color} ${open ? 70 : 55}%, transparent)`, lineHeight: `${h - 4}px` }}
-              title={[text, `${s.start.toFixed(2)}–${s.end.toFixed(2)} s of the recording`, s.edited?.length ? `you changed its ${s.edited.join(", ")}` : null, s.by === "owner" ? "you drew it" : null, open ? (band.speakers ? "double-click to name the speaker" : "double-click to retitle, drag an edge to move it") : null, bits ? "right-click to make it a composition of its own" : null].filter(Boolean).join(" · ")}
-            >
-              {open && w >= 28 ? text : null}
+            <span key={s.id} data-segment={s.id} className={cn("group/seg absolute", !open && "pointer-events-none")} style={{ left: x, width: w, top: 2, height: h - 4 }}>
+              <span
+                role="button"
+                tabIndex={open ? 0 : -1}
+                aria-label={`${text}, ${s.start.toFixed(1)} to ${s.end.toFixed(1)} seconds`}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  surface.seek?.(place, s.start);
+                }}
+                // Enter or Space goes to where it starts, F2 renames it, as a click and a double-click do.
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter" && e.key !== " " && e.key !== "F2") return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (e.key !== "F2") surface.seek?.(place, s.start);
+                  else if (open) setRenaming({ id: s.id, place: place.key });
+                }}
+                onDoubleClick={(e) => {
+                  e.stopPropagation();
+                  if (open) setRenaming({ id: s.id, place: place.key });
+                }}
+                className={cn(
+                  "size-full overflow-hidden rounded-[3px] border-l px-1 text-[12px] text-black/85 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-foreground",
+                  open ? "cursor-pointer" : "pointer-events-none",
+                  live?.id === s.id && "ring-1 ring-amber-300",
+                  s.by === "owner" || s.edited?.length ? "border-white/80" : "border-black/30",
+                )}
+                style={{ background: `color-mix(in oklch, ${color} ${open ? 70 : 55}%, transparent)`, lineHeight: `${h - 4}px` }}
+                title={[text, `${s.start.toFixed(2)}–${s.end.toFixed(2)} s of the recording`, s.edited?.length ? `you changed its ${s.edited.join(", ")}` : null, s.by === "owner" ? "you drew it" : null, open ? (band.speakers ? "double-click to name the speaker" : "double-click to retitle, drag an edge to move it") : null, bits ? "right-click to make it a composition of its own" : null].filter(Boolean).join(" · ")}
+              >
+                {open && w >= 28 ? text : null}
+              </span>
               {bits && open && w >= 40 && (
                 <button
                   type="button"
@@ -615,8 +642,8 @@ function SegmentsBand({ band, recording, listing, surface, frame, open, toggle, 
               )}
               {open && w >= 10 && (
                 <>
-                  {!cutStart && <span {...edge(s, "start", place)} aria-label={`Drag to move where ${text} starts`} className="absolute inset-y-0 left-0 w-1 cursor-ew-resize touch-none opacity-0 hover:bg-amber-300 hover:opacity-100 group-hover/seg:bg-white/60 group-hover/seg:opacity-70" />}
-                  {!cutEnd && <span {...edge(s, "end", place)} aria-label={`Drag to move where ${text} ends`} className="absolute inset-y-0 right-0 w-1 cursor-ew-resize touch-none opacity-0 hover:bg-amber-300 hover:opacity-100 group-hover/seg:bg-white/60 group-hover/seg:opacity-70" />}
+                  {!cutStart && <span {...edge(s, "start", place)} aria-label={`Move where ${text} starts (drag, or ← → a tenth of a second, ⇧ a second)`} className="absolute inset-y-0 left-0 w-1 cursor-ew-resize touch-none opacity-0 outline-none hover:bg-amber-300 hover:opacity-100 focus-visible:bg-amber-300 focus-visible:opacity-100 group-hover/seg:bg-white/60 group-hover/seg:opacity-70" />}
+                  {!cutEnd && <span {...edge(s, "end", place)} aria-label={`Move where ${text} ends (drag, or ← → a tenth of a second, ⇧ a second)`} className="absolute inset-y-0 right-0 w-1 cursor-ew-resize touch-none opacity-0 outline-none hover:bg-amber-300 hover:opacity-100 focus-visible:bg-amber-300 focus-visible:opacity-100 group-hover/seg:bg-white/60 group-hover/seg:opacity-70" />}
                 </>
               )}
             </span>
@@ -697,7 +724,7 @@ function MakeShort({ recording, track, segment, title, x, w, h, onClose }: { rec
         onKeyDown={(e) => e.stopPropagation()}
       >
         <p className="text-xs font-medium">Make a cut of “{title}”</p>
-        <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+        <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
           Name
           <Input
             autoFocus
@@ -705,11 +732,11 @@ function MakeShort({ recording, track, segment, title, x, w, h, onClose }: { rec
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && !making && wanted && void make()}
             onFocus={(e) => e.currentTarget.select()} className="h-7 text-[12px]" aria-describedby="make-short-as" />
-          <span id="make-short-as" className="text-[10.5px]">
+          <span id="make-short-as" className="text-[12px]">
             {wanted ? (free === name ? "A new composition by this name." : `Made as ${free}${free !== wanted ? `: ${wanted} is taken` : ""}.`) : "Lowercase letters, digits and dashes."}
           </span>
         </label>
-        <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+        <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
           Look
           <select
             value={chosen}
@@ -724,7 +751,7 @@ function MakeShort({ recording, track, segment, title, x, w, h, onClose }: { rec
               </option>
             ))}
           </select>
-          {brands.isError && <span className="text-[10.5px] text-destructive">{explain(brands.error).detail}</span>}
+          {brands.isError && <span className="text-[12px] text-destructive">{explain(brands.error).detail}</span>}
         </label>
         {problem && <p className="text-xs text-destructive">{problem}</p>}
         <div className="flex justify-end gap-1.5">
@@ -765,7 +792,7 @@ function Rename({ x, w, h, initial, placeholder, onDone }: { x: number; w: numbe
       }}
       onBlur={() => finish(text)}
       onPointerDown={(e) => e.stopPropagation()}
-      className="absolute z-30 rounded-sm px-1 py-0 text-[10px] md:text-[10px]"
+      className="absolute z-30 rounded-sm px-1 py-0 text-[12px] md:text-[12px]"
       style={{ left: x, top: 0, width: Math.max(w, 110), height: h }}
     />
   );
@@ -824,7 +851,7 @@ function PeopleBand({ band, recording, listing, surface, frame, open, toggle, pr
           h: H.person,
           name: words,
           label: (
-            <div className="flex h-full min-w-0 items-center gap-1 pl-[18px] pr-1 text-[9.5px] leading-none text-muted-foreground" title={`${words}: on screen ${Math.round(p.seconds)} s, ${share(p.seconds)} of the recording`}>
+            <div className="flex h-full min-w-0 items-center gap-1 pl-[18px] pr-1 text-[12px] leading-none text-muted-foreground" title={`${words}: on screen ${Math.round(p.seconds)} s, ${share(p.seconds)} of the recording`}>
               <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ background: color }} />
               <span className="tc min-w-0 truncate">{words}</span>
             </div>

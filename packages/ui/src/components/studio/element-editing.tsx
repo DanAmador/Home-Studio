@@ -319,10 +319,20 @@ export function useElementEditing({
     });
   };
 
+  /** The package names its canvas on a plain box, which a screen reader can't name: it is a group. */
+  const nameCanvas = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const name = () => el.querySelector('[aria-label="Composition canvas"]:not([role])')?.setAttribute("role", "group");
+    name();
+    const watch = new MutationObserver(name);
+    watch.observe(el, { childList: true, subtree: true });
+    return () => watch.disconnect();
+  }, []);
+
   /** The canvas over the player: hover, pick, drag, size and turn what is on the picture; a cue's words or box pick the cue. */
   const overlay: ReactNode = on ? (
     // Over the picture, but not the player's controls along its bottom, which stay the player's to press.
-    <div className="hf-studio pointer-events-auto absolute inset-x-0 top-0 z-20" style={{ bottom: PLAYER_CONTROLS }} onPointerDownCapture={onPressCapture} onMouseDownCapture={onMouseDownCapture} onDoubleClickCapture={onDoubleClickCapture}>
+    <div ref={nameCanvas} className="hf-studio pointer-events-auto absolute inset-x-0 top-0 z-20" style={{ bottom: PLAYER_CONTROLS }} onPointerDownCapture={onPressCapture} onMouseDownCapture={onMouseDownCapture} onDoubleClickCapture={onDoubleClickCapture}>
       <StudioShell value={shellValue}>
         <PreviewReadOnlyProvider readOnly={readOnly}>
           <DomEditProvider value={session}>
@@ -455,7 +465,7 @@ function ElementChip({ pick }: { pick: ElementPick }) {
       }}
       onPointerDownCapture={(e) => e.stopPropagation()}
       onMouseDownCapture={(e) => e.stopPropagation()}
-      className="tc absolute left-2 top-2 z-30 cursor-grab rounded-full border bg-card/90 px-2 py-0.5 text-[11px] shadow-sm"
+      className="tc absolute left-2 top-2 z-30 cursor-grab rounded-full border bg-card/90 px-2 py-0.5 text-[12px] shadow-sm"
       title="Drag onto Claude's drawer to mention it"
     >
       {mention.label}
@@ -479,7 +489,7 @@ function PickedElement({ detail, element, label, run, onBack, onDelete, children
           <ArrowLeft className="size-3.5" />
         </button>
         <span className="tc truncate text-[12px]">{label}</span>
-        {scene && <span className="tc ml-auto shrink-0 text-[10px] text-muted-foreground">in {scene.slot}</span>}
+        {scene && <span className="tc ml-auto shrink-0 text-[12px] text-muted-foreground">in {scene.slot}</span>}
         {onDelete && (
           <button type="button" onClick={onDelete} className={`${scene ? "" : "ml-auto "}shrink-0 text-muted-foreground hover:text-destructive`} aria-label={`Delete ${label}`} title={`Delete ${label} (⌫)`}>
             <Trash2 className="size-3.5" />
@@ -599,7 +609,7 @@ function WordsOnPicture({ line, tag, own, box, onDone }: { line: CompositionLine
       style={{ left: box.left - 4, top: box.top - 4, width: Math.max(box.width + 8, 160), minHeight: box.height + 8 }}
     />
     {note && (
-      <p className="absolute z-40 rounded bg-black/80 px-1 py-0.5 text-[11px] text-amber-300" style={{ left: box.left - 4, top: box.top + Math.max(box.height, 24) + 8 }}>
+      <p className="absolute z-40 rounded bg-black/80 px-1 py-0.5 text-[12px] text-amber-300" style={{ left: box.left - 4, top: box.top + Math.max(box.height, 24) + 8 }}>
         {note}
       </p>
     )}

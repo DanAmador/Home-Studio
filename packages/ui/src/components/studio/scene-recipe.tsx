@@ -54,17 +54,17 @@ export function SceneRecipe({
   // Camera lane's inspector reads the regions it can frame.
   const summary = useSceneSummary(detail.name, scene.slot);
   if (state.state === "none" || state.state === "error") return <p className="text-muted-foreground">{state.why}</p>;
-  if (state.state === "loading") return <p className="text-[11px] text-muted-foreground">Reading its case…</p>;
+  if (state.state === "loading") return <p className="text-[12px] text-muted-foreground">Reading its case…</p>;
   const c = state.scene;
   return (
     <div className="space-y-2.5">
       <div className="flex items-baseline gap-2">
         <span className="font-display text-base leading-none">{c.recipe.name}</span>
-        <span className="tc truncate text-[10px] text-muted-foreground" title={`case ${c.ref.case} of ${c.ref.experiment}`}>
+        <span className="tc truncate text-[12px] text-muted-foreground" title={`case ${c.ref.case} of ${c.ref.experiment}`}>
           {c.ref.experiment} / {c.ref.case}
         </span>
         {c.href && (
-          <a href={c.href} className="ml-auto shrink-0 text-[10.5px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" title={c.newest ? `Its newest shot, ${c.newest}` : `Open ${c.recipe.name}`}>
+          <a href={c.href} className="ml-auto shrink-0 text-[12px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" title={c.newest ? `Its newest shot, ${c.newest}` : `Open ${c.recipe.name}`}>
             open recipe
           </a>
         )}
@@ -142,7 +142,7 @@ export function CaseSettings({ c, filming, playhead, refilm, timing, inside = fa
           <MomentPalette items={palette} playheadSec={playhead} onAdd={put} />
         </Fold>
       )}
-      {filter && filtered.every((sec) => sec.specs.length === 0) && <p className="text-[11px] text-muted-foreground">No setting of this case matches “{filter}”.</p>}
+      {filter && filtered.every((sec) => sec.specs.length === 0) && <p className="text-[12px] text-muted-foreground">No setting of this case matches “{filter}”.</p>}
       <div className="-mx-1.5 space-y-1">
         {filtered
           .filter((sec) => sec.specs.length > 0)
@@ -157,9 +157,9 @@ export function CaseSettings({ c, filming, playhead, refilm, timing, inside = fa
                   {unfolded ? <ChevronDown className="size-3.5 text-muted-foreground" /> : <ChevronRight className="size-3.5 text-muted-foreground" />}
                   <span className="size-2 rounded-full" style={{ background: sec.color }} />
                   <span className="text-[12px]">{sec.title}</span>
-                  {edited > 0 && <span className="tc text-[10px] text-primary">● {edited}</span>}
-                  {broken > 0 && <span className="tc text-[10px] text-destructive">● {broken}</span>}
-                  <span className="tc ml-auto text-[10px] text-muted-foreground">{sec.specs.length}</span>
+                  {edited > 0 && <span className="tc text-[12px] text-primary">● {edited}</span>}
+                  {broken > 0 && <span className="tc text-[12px] text-destructive">● {broken}</span>}
+                  <span className="tc ml-auto text-[12px] text-muted-foreground">{sec.specs.length}</span>
                 </button>
                 {unfolded && (
                   <div className="space-y-0.5 border-t px-2 py-1">
@@ -192,7 +192,7 @@ export function CaseSettings({ c, filming, playhead, refilm, timing, inside = fa
 
       {c.changed.length > 0 ? (
         <div className="space-y-2 rounded-lg border border-primary/40 bg-primary/[0.06] p-2.5">
-          <p className="text-[11px] leading-snug">
+          <p className="text-[12px] leading-snug">
             {c.changed.length} {c.changed.length === 1 ? "setting differs" : "settings differ"} from case {c.ref.case}, which the footage was filmed with.
             {inside || c.inBrowser ? " They're kept in this browser until it's filmed again." : " They're kept as the scene's settings until it's filmed again."}
           </p>
@@ -217,7 +217,7 @@ export function CaseSettings({ c, filming, playhead, refilm, timing, inside = fa
           <Clock className="size-3" /> Timing from the timeline
         </Button>
       )}
-      {said && <p className="text-[11px] text-muted-foreground">{said}</p>}
+      {said && <p className="text-[12px] text-muted-foreground">{said}</p>}
     </div>
   );
 }
@@ -251,7 +251,7 @@ function TimesRow({ title, hint, keys, base, playhead, onChange }: { title: stri
   return (
     <div className="space-y-1 py-1" title={hint}>
       <div className="flex items-center gap-1">
-        <span className="truncate text-[11.5px] text-foreground/90">{title}</span>
+        <span className="truncate text-[12px] text-foreground/90">{title}</span>
         {changed && (
           <button type="button" onClick={() => onChange(base)} aria-label={`Put ${title} back`} title="Back to how it started" className="shrink-0 text-primary/80 hover:text-primary">
             <RotateCcw className="size-3" />
@@ -265,7 +265,7 @@ function TimesRow({ title, hint, keys, base, playhead, onChange }: { title: stri
         <button
           type="button"
           onClick={() => !keys.includes(at) && onChange([...keys, at].sort((a, b) => a - b))}
-          className="tc inline-flex h-6 items-center gap-0.5 rounded-md border border-dashed px-1.5 text-[10.5px] text-muted-foreground hover:border-foreground/40 hover:text-foreground"
+          className="tc inline-flex h-6 items-center gap-0.5 rounded-md border border-dashed px-1.5 text-[12px] text-muted-foreground hover:border-foreground/40 hover:text-foreground"
           title="Add a key where the playhead is"
         >
           <Plus className="size-3" /> {fmtSec(at)}
@@ -284,7 +284,7 @@ function KeyChip({ value, onCommit, onRemove }: { value: number; onCommit: (v: n
     else setDraft(String(value));
   };
   return (
-    <span className="tc inline-flex h-6 items-center rounded-md border bg-card/60 pl-1 text-[10.5px]">
+    <span className="tc inline-flex h-6 items-center rounded-md border bg-card/60 pl-1 text-[12px]">
       <input value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()} inputMode="decimal" className="w-9 bg-transparent text-right outline-none" aria-label="Key, in seconds" />
       <span className="text-muted-foreground">s</span>
       <button type="button" onClick={onRemove} aria-label="Take this key out" className="grid size-5 place-items-center text-muted-foreground hover:text-destructive">
@@ -303,24 +303,24 @@ function LiveCheck({ producer, recipe, parameters, onProblems, onlyProblems = fa
   if (onlyProblems) {
     if (!problems?.length) return null;
     return (
-      <p className="flex items-start gap-1.5 text-[11px] text-destructive">
+      <p className="flex items-start gap-1.5 text-[12px] text-destructive">
         <CircleAlert className="mt-px size-3 shrink-0" /> {problems.map((p) => p.message).join(" ")}
       </p>
     );
   }
-  if (check.error) return <p className="text-[11px] text-muted-foreground">{check.error.detail}</p>;
+  if (check.error) return <p className="text-[12px] text-muted-foreground">{check.error.detail}</p>;
   if (!answered)
     return (
-      <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+      <p className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
         <Loader2 className="size-3 animate-spin motion-reduce:animate-none" /> checking
       </p>
     );
   return answered.ok ? (
-    <p className={cn("flex items-center gap-1.5 text-[11px] text-ok")}>
+    <p className={cn("flex items-center gap-1.5 text-[12px] text-ok")}>
       <CheckCircle2 className="size-3" /> check passes
     </p>
   ) : (
-    <p className="flex items-start gap-1.5 text-[11px] text-destructive">
+    <p className="flex items-start gap-1.5 text-[12px] text-destructive">
       <CircleAlert className="mt-px size-3 shrink-0" /> {answered.problems.map((p) => p.message).join(" ")}
     </p>
   );

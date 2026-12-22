@@ -180,7 +180,7 @@ const TabStrip = memo(function TabStrip({ ids, tab, onTab }: { ids: string; tab:
               role="tab"
               aria-selected={tab === id}
               onClick={() => onTab(id)}
-              className={cn("flex flex-1 flex-col items-center gap-0.5 rounded-md px-1 py-1 text-[10.5px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", tab === id ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground")}
+              className={cn("flex flex-1 flex-col items-center gap-0.5 rounded-md px-1 py-1 text-[12px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", tab === id ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground")}
             >
               <Icon className="size-4" />
               {label}
@@ -251,7 +251,7 @@ export function Library({
                 role="radio"
                 aria-checked={filter === f.id}
                 onClick={() => setFilter(f.id)}
-                className={cn("flex-1 rounded px-1 py-0.5 text-[10.5px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", filter === f.id ? "bg-accent text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}
+                className={cn("flex-1 rounded px-1 py-0.5 text-[12px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", filter === f.id ? "bg-accent text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}
               >
                 {f.label}
               </button>
@@ -339,7 +339,7 @@ export function Projects({ producer, current, onAdd }: { producer: ProducerSumma
             </span>
             <span className="min-w-0">
               <span className="block truncate text-[13px]">{c.name}</span>
-              <span className="tc block text-[10px] text-muted-foreground">
+              <span className="tc block text-[12px] text-muted-foreground">
                 {c.shots} scenes · {Math.round(c.seconds)}s · {c.width}×{c.height}
               </span>
             </span>
@@ -460,9 +460,9 @@ export function Templates({
               <a href={recipesHref(producer.id, r.name)} className="min-w-0 flex-1" title={r.about}>
                 <span className="flex items-baseline gap-2">
                   <span className="font-display text-sm leading-none">{r.name}</span>
-                  <span className="tc ml-auto text-[10px] text-muted-foreground">{count}</span>
+                  <span className="tc ml-auto text-[12px] text-muted-foreground">{count}</span>
                 </span>
-                <span className="mt-0.5 line-clamp-2 text-[10.5px] leading-snug text-muted-foreground">{r.about}</span>
+                <span className="mt-0.5 line-clamp-2 text-[12px] leading-snug text-muted-foreground">{r.about}</span>
               </a>
             </div>
             {unfold && <Shots producer={producer} recipe={r} groups={groups} open={open} onAddTake={onAddTake} />}
@@ -474,17 +474,17 @@ export function Templates({
 }
 
 function Shots({ producer, recipe, groups, open, onAddTake }: { producer: ProducerSummary; recipe: RecipeSpec; groups: Group[]; open: Open; onAddTake?: (shot: ShotSummary) => void }) {
-  if (groups.length === 0) return <p className="px-3 pb-2 text-[11px] text-muted-foreground">Never filmed. Open it to film its first shot.</p>;
+  if (groups.length === 0) return <p className="px-3 pb-2 text-[12px] text-muted-foreground">Never filmed. Open it to film its first shot.</p>;
   return (
     <div className="space-y-2 px-1.5 pb-2">
       {groups.map((g) => (
         <div key={g.id ?? ""}>
           <p className="legend flex items-center gap-1 px-1 pb-1 normal-case tracking-normal">
             {g.take ? <Film className="size-3" /> : g.id ? <FlaskConical className="size-3" /> : <ImageIcon className="size-3" />}
-            <span className="tc truncate text-[10px]" title={g.take ? `Take ${g.label}` : undefined}>
+            <span className="tc truncate text-[12px]" title={g.take ? `Take ${g.label}` : undefined}>
               {g.label}
             </span>
-            <span className="tc ml-auto text-[10px]">{g.shots.length}</span>
+            <span className="tc ml-auto text-[12px]">{g.shots.length}</span>
           </p>
           <div className="grid grid-cols-2 gap-1">
             {g.shots.map((t) => (
@@ -502,7 +502,7 @@ function ShotTile({ producer, shot, on, onAdd, recipe }: { producer: ProducerSum
     <div className={cn("group/shot relative overflow-hidden rounded-md border bg-well", on ? "border-primary shadow-[0_0_0_1px_var(--primary)]" : "border-white/5 hover:border-white/20")}>
       <a href={hrefTo(producer.id, shot.id)} className="block" title={`${shot.id}${shot.filmedAt ? ` · ${relativeTime(shot.filmedAt)}` : ""}`} aria-label={`Open ${shot.name}`}>
         <img src={mediaUrl(shot.media === "still" ? "still" : "thumb", producer.id, shot.id, shot.filmedAt)} alt="" loading="lazy" className="aspect-video w-full object-cover opacity-90 transition-opacity group-hover/shot:opacity-100" />
-        <span className="tc block truncate px-1 py-0.5 text-[9.5px] text-muted-foreground">{[shot.case, shot.clip].filter(Boolean).join(" · ") || shot.name}</span>
+        <span className="tc block truncate px-1 py-0.5 text-[12px] text-muted-foreground">{[shot.case, shot.clip].filter(Boolean).join(" · ") || shot.name}</span>
       </a>
       {onAdd && (
         <button

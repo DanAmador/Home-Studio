@@ -15,6 +15,19 @@ const toPx = (e: React.PointerEvent<HTMLElement>) => {
   return { x: e.clientX - r.left, y: e.clientY - r.top };
 };
 
+/** The box the keyboard starts from, and how far a press moves or grows it, as shares of the picture. */
+const KEY_BOX: CommentBox = { x: 0.35, y: 0.35, w: 0.3, h: 0.3 };
+const KEY_STEP = 0.05;
+const share = (v: number, min: number, max: number) => Math.round(Math.max(min, Math.min(max, v)) * 1000) / 1000;
+
+/** The keyboard's box after an arrow: moved, or with ⇧ grown (→ ↓) and shrunk (← ↑), always inside the picture. */
+function keyedBox(box: CommentBox, key: string, grow: boolean): CommentBox {
+  const dx = key === "ArrowLeft" ? -KEY_STEP : key === "ArrowRight" ? KEY_STEP : 0;
+  const dy = key === "ArrowUp" ? -KEY_STEP : key === "ArrowDown" ? KEY_STEP : 0;
+  if (grow) return { ...box, w: share(box.w + dx, KEY_STEP, 1 - box.x), h: share(box.h + dy, KEY_STEP, 1 - box.y) };
+  return { ...box, x: share(box.x + dx, 0, 1 - box.w), y: share(box.y + dy, 0, 1 - box.h) };
+}
+
 export function CommentOverlay({
   size,
   shown,
@@ -43,18 +56,26 @@ export function CommentOverlay({
 }) {
   const [live, setLive] = useState<{ from: { x: number; y: number }; to: { x: number; y: number } } | null>(null);
   const start = useRef<{ x: number; y: number } | null>(null);
+  const [keyed, setKeyed] = useState(KEY_BOX);
+  const toggle = useRef<HTMLButtonElement>(null);
+  // Drawing over, or given up: the keyboard goes back to the button that started it.
+  const stop = () => {
+    setKeyed(KEY_BOX);
+    setDrawing(false);
+    toggle.current?.focus();
+  };
   const liveBox = live ? boxOfDrag(live.from, live.to, { width: size.w, height: size.h }) : null;
   const show = (box: CommentBox, key: string, className: string, chip?: { id: string; comment: Comment }) => (
     <div key={key} className={cn("absolute border-2", className)} style={{ left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.w * 100}%`, height: `${box.h * 100}%` }}>
       {chip && (
-        <button type="button" data-comment-box={chip.id} onClick={() => onPick(chip.comment)} title={chip.comment.words} className={cn("tc pointer-events-auto absolute -top-px left-0 max-w-full -translate-y-full truncate rounded-t px-1 text-[9px] leading-4 text-black", TONE[status(chip.comment)].fill)}>
+        <button type="button" data-comment-box={chip.id} onClick={() => onPick(chip.comment)} title={chip.comment.words} className={cn("tc pointer-events-auto absolute -top-px left-0 max-w-full -translate-y-full truncate rounded-t px-1 text-[12px] leading-4 text-black", TONE[status(chip.comment)].fill)}>
           {chip.id}
         </button>
       )}
     </div>
   );
   return (
-    <div className="absolute left-0 top-0 z-10" style={{ width: size.w, height: size.h }}>
+    <div className="group/overlay absolute left-0 top-0 z-10" style={{ width: size.w, height: size.h }}>
       <div className="pointer-events-none absolute inset-0">
         {shown.map((c) => {
           const tone = TONE[status(c)];
@@ -62,11 +83,25 @@ export function CommentOverlay({
         })}
         {draft && show(draft, "draft", "border-primary bg-primary/10")}
         {liveBox && show(liveBox, "live", "border-primary border-dashed bg-primary/10")}
+        {drawing && !liveBox && show(keyed, "keyed", "border-primary border-dashed bg-primary/10 opacity-0 group-has-focus-visible/overlay:opacity-100")}
       </div>
       {drawing && (
         <div
           data-drawing
-          className="absolute inset-0 cursor-crosshair bg-black/10"
+          role="application"
+          aria-label="Draw the box: arrows move it, ⇧ arrows size it, Enter pins it, Escape stops"
+          aria-description={`At ${Math.round(keyed.x * 100)}% across, ${Math.round(keyed.y * 100)}% down, ${Math.round(keyed.w * 100)}% wide, ${Math.round(keyed.h * 100)}% high`}
+          tabIndex={0}
+          autoFocus
+          className="absolute inset-0 cursor-crosshair bg-black/10 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          onKeyDown={(e) => {
+            if (e.metaKey || e.ctrlKey || e.altKey || !(e.key.startsWith("Arrow") || e.key === "Enter" || e.key === "Escape")) return;
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.key.startsWith("Arrow")) return setKeyed((box) => keyedBox(box, e.key, e.shiftKey));
+            if (e.key === "Enter") onDrawn(keyed);
+            stop();
+          }}
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId);
             start.current = toPx(e);
@@ -88,6 +123,7 @@ export function CommentOverlay({
       )}
       {tool && (
         <button
+          ref={toggle}
           type="button"
           aria-pressed={drawing}
           aria-label="Draw a box for a comment"

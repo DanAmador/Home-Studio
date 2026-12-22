@@ -24,7 +24,7 @@ const KIND_WORDS: Record<Mention["kind"], string> = {
 
 export function MentionChip({ mention, onRemove }: { mention: Mention; onRemove?: () => void }) {
   return (
-    <span data-mention={mention.kind} title={KIND_WORDS[mention.kind]} className="tc inline-flex max-w-full items-center gap-1 rounded-full border border-primary/40 bg-primary/10 py-px pl-2 pr-1 text-[11px] text-primary">
+    <span data-mention={mention.kind} title={KIND_WORDS[mention.kind]} className="tc inline-flex max-w-full items-center gap-1 rounded-full border border-primary/40 bg-primary/10 py-px pl-2 pr-1 text-[12px] text-primary">
       <span className="truncate">{mention.label}</span>
       {onRemove ? (
         <button type="button" aria-label={`Remove ${mention.label}`} onClick={onRemove} className="grid size-4 shrink-0 place-items-center rounded-full hover:bg-primary/20">
@@ -57,7 +57,7 @@ export function MentionPicker({ options, active, onChoose, onHover }: { options:
         <li key={`${m.kind}-${m.label}`} role="option" aria-selected={i === active}>
           <button type="button" className={cn("tc flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs", i === active && "bg-accent")} onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => onHover(i)} onClick={() => onChoose(m)}>
             <span className="truncate">{m.label}</span>
-            <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">{KIND_WORDS[m.kind]}</span>
+            <span className="ml-auto shrink-0 text-[12px] text-muted-foreground">{KIND_WORDS[m.kind]}</span>
           </button>
         </li>
       ))}

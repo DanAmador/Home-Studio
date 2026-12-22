@@ -652,7 +652,7 @@ function CutsBoard({ source, run: runScope, projectScope = null, projectSources 
       ) : (
         <header className="flex flex-wrap items-end gap-x-6 gap-y-3">
           <div className="min-w-0 space-y-1">
-            <a href={project ? projectHref(project) : projectsHref} className="inline-flex items-center gap-1 text-[11px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+            <a href={project ? projectHref(project) : projectsHref} className="inline-flex items-center gap-1 text-[12px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
               <ArrowLeft className="size-3" /> {project ?? "Projects"}
             </a>
             {runScope ? (
@@ -824,7 +824,7 @@ function RunLine({ id, run, name }: { id: string; run: WorkflowRun | null; name:
       {run && (
         <>
           <span>{runProgressLine(tally, run.state)}</span>
-          <details className="text-[11px]">
+          <details className="text-[12px]">
             <summary className="cursor-pointer select-none hover:text-foreground">Details</summary>
             <StateCounts counts={tally} />
           </details>
@@ -1031,7 +1031,7 @@ function SourceSection({
           })
         }
       />
-      {board.ranges.length + board.cuts.length > 0 && <p className="tc text-[11px] text-muted-foreground">{playable ? "↑↓ next · Space play · Enter fix the word playing · A approve · R reject" : "↑↓ next · A approve · R reject"}</p>}
+      {board.ranges.length + board.cuts.length > 0 && <p className="tc text-[12px] text-muted-foreground">{playable ? "↑↓ next · Space play · Enter fix the word playing · A approve · R reject" : "↑↓ next · A approve · R reject"}</p>}
       {pickedSpan ? (
         renderRange(pickedSpan, rangeCtx, playable ? "body" : "both")
       ) : showWindow ? (

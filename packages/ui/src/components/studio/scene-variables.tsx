@@ -17,7 +17,7 @@ import type { Run } from "./composition-helpers";
 export function SceneVariables({ detail, scene, run }: { detail: CompositionDetail; scene: CompositionShot; run: Run }) {
   return (
     <div className="space-y-2">
-      <p className="text-[11px] text-muted-foreground">
+      <p className="text-[12px] text-muted-foreground">
         The scene recipe <span className="text-foreground">{scene.recipe}</span>
         {scene.variables.length ? ". Its words and settings below play as you change them, with no film." : ", with nothing to set here: change its recipe's other settings by filming its case again."}
       </p>
@@ -68,7 +68,7 @@ function VariableRow({ variable: v, value, onCommit }: { variable: CompositionVa
   const id = `variable-${v.id}`;
   return (
     <label htmlFor={id} className="flex items-center gap-2">
-      <span className="w-20 shrink-0 truncate text-[11px] text-muted-foreground" title={v.id}>
+      <span className="w-20 shrink-0 truncate text-[12px] text-muted-foreground" title={v.id}>
         {v.label}
       </span>
       {v.type === "boolean" ? (
@@ -84,7 +84,7 @@ function VariableRow({ variable: v, value, onCommit }: { variable: CompositionVa
       ) : v.type === "color" ? (
         <span className="flex flex-1 items-center gap-2">
           <input id={id} type="color" value={draft} onChange={(e) => later(e.target.value)} className="h-7 w-10 cursor-pointer rounded border bg-card" />
-          <span className="tc text-[11px] text-muted-foreground">{draft}</span>
+          <span className="tc text-[12px] text-muted-foreground">{draft}</span>
         </span>
       ) : (
         <Input
@@ -114,7 +114,7 @@ export function AuthoredScene({ detail, scene, run }: { detail: CompositionDetai
   const ok = /^[a-z0-9]+(-[a-z0-9]+)*$/.test(recipe);
   return (
     <div className="space-y-2">
-      <p className="text-[11px] text-muted-foreground">An authored scene: HyperFrames HTML written for this composition alone; its words are under Words. Make it a recipe to use it in other compositions, its variables set per use.</p>
+      <p className="text-[12px] text-muted-foreground">An authored scene: HyperFrames HTML written for this composition alone; its words are under Words. Make it a recipe to use it in other compositions, its variables set per use.</p>
       <form
         className="flex items-center gap-1.5"
         onSubmit={(e) => {
@@ -141,10 +141,10 @@ export function AuthoredScene({ detail, scene, run }: { detail: CompositionDetai
 export function BlockScene({ detail, scene, run, made }: { detail: CompositionDetail; scene: CompositionShot; run: Run; made: NonNullable<ReturnType<typeof madeOfSaid>> }) {
   return (
     <div className="space-y-2">
-      <p className="text-[11px] text-muted-foreground">
+      <p className="text-[12px] text-muted-foreground">
         From {made.from}.{made.components.length > 0 && <Components made={made} />}
       </p>
-      {scene.variables.length ? <VariableRows detail={detail} scene={scene} run={run} /> : <p className="text-[11px] text-muted-foreground">It declares nothing to set.</p>}
+      {scene.variables.length ? <VariableRows detail={detail} scene={scene} run={run} /> : <p className="text-[12px] text-muted-foreground">It declares nothing to set.</p>}
     </div>
   );
 }

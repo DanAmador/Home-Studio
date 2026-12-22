@@ -55,7 +55,7 @@ export function BlocksRow({ detail, fps, seek, titles }: { detail: CompositionDe
             onPointerDown={(e) => e.stopPropagation()}
             onClick={() => seek(from)}
             title={`${title} over ${o.over}, ${o.at} s in, for ${o.seconds} s`}
-            className={cn("tc absolute top-[3px] h-5 truncate rounded-[4px] border border-primary/35 bg-primary/15 px-1.5 text-left text-[10px] leading-[18px] text-foreground/85 outline-none hover:bg-primary/25 focus-visible:ring-2 focus-visible:ring-ring")}
+            className={cn("tc absolute top-[3px] h-5 truncate rounded-[4px] border border-primary/35 bg-primary/15 px-1.5 text-left text-[12px] leading-[18px] text-foreground/85 outline-none hover:bg-primary/25 focus-visible:ring-2 focus-visible:ring-ring")}
             style={{ left, width }}
           >
             {title}

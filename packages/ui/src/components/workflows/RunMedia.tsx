@@ -102,7 +102,7 @@ function Strip({ recording, from, to, words, heard, compositions }: { recording:
         <Button size="xs" variant="outline" onClick={toggle} disabled={!comp} aria-label={playing ? "Pause the sound" : "Play the sound"}>
           {playing ? "Pause" : "Play"}
         </Button>
-        <span className="tc text-[11px] text-muted-foreground">
+        <span className="tc text-[12px] text-muted-foreground">
           {secs(t - from)} of {secs(to - from)} · 0 s is the cut's start
         </span>
       </div>
@@ -115,12 +115,12 @@ function Strip({ recording, from, to, words, heard, compositions }: { recording:
         >
           {bands.map((b, i) => (
             <div key={i} className="absolute bg-sky-400/20" style={{ left: x(b.start), width: (b.end - b.start) * PX, top: top.label, bottom: 0 }} title={`${b.label}: ${secs(b.start - from)} to ${secs(b.end - from)}`}>
-              <span className="tc absolute bottom-0.5 left-1 text-[9px] text-sky-700 dark:text-sky-300">{b.label}</span>
+              <span className="tc absolute bottom-0.5 left-1 text-[12px] text-sky-700 dark:text-sky-300">{b.label}</span>
             </div>
           ))}
           {ticks(view.from - from, view.to - from, PX).map((tc) => (
             <div key={tc} className="absolute top-0 h-full border-l border-border/60" style={{ left: x(tc + from) }}>
-              <span className="tc absolute top-0 left-0.5 text-[9px] text-muted-foreground">{rulerLabel(tc)}</span>
+              <span className="tc absolute top-0 left-0.5 text-[12px] text-muted-foreground">{rulerLabel(tc)}</span>
             </div>
           ))}
           {bins && (
@@ -128,14 +128,14 @@ function Strip({ recording, from, to, words, heard, compositions }: { recording:
               <path d={barsPath(bins, WAVE)} stroke="currentColor" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
             </svg>
           )}
-          {!bins && <span className="tc absolute left-2 text-[10px] text-muted-foreground" style={{ top: top.wave + 20 }}>{peaks.isPending ? "Reading its sound…" : "This recording has no waveform."}</span>}
+          {!bins && <span className="tc absolute left-2 text-[12px] text-muted-foreground" style={{ top: top.wave + 20 }}>{peaks.isPending ? "Reading its sound…" : "This recording has no waveform."}</span>}
           {boxes.map((b) => {
             const title = `${b.text} · ${secs(b.start - from)} to ${secs(b.end - from)}${b.was ? ` · the transcriber had it at ${secs(b.was[0] - from)} to ${secs(b.was[1] - from)}` : ""}`;
             return [
               b.wasX !== undefined && <div key={`${b.id}-was`} className="absolute rounded-sm border border-dashed border-destructive/80" style={{ left: b.wasX, width: b.wasW, top: top.box, height: BOX + WAVE }} title={title} />,
               <div key={b.id} className="absolute rounded-sm border border-primary/70 bg-primary/25" style={{ left: b.x, width: b.w, top: top.box, height: BOX }} title={title} />,
               b.row !== null && (
-                <span key={`${b.id}-t`} className="absolute text-[10px] leading-[14px] whitespace-nowrap" style={{ left: b.x, top: top.label + b.row * LABEL }} title={title}>
+                <span key={`${b.id}-t`} className="absolute text-[12px] leading-[14px] whitespace-nowrap" style={{ left: b.x, top: top.label + b.row * LABEL }} title={title}>
                   {b.text}
                 </span>
               ),
@@ -147,7 +147,7 @@ function Strip({ recording, from, to, words, heard, compositions }: { recording:
           <div className="pointer-events-none absolute top-0 h-full w-px bg-destructive" style={{ left: x(t) }} aria-hidden />
         </div>
       </div>
-      <p className="text-[11px] text-muted-foreground">
+      <p className="text-[12px] text-muted-foreground">
         Each box is a word where it is laid{heard ? ": each line's first word starts where its voice is heard" : ""}.{moved ? " A dashed box is where the transcriber had a word that moved." : ""}
         {reactions.length > 0 ? ` Shaded: ${reactions.join(", ")}.` : ""} Dimmed: outside the cut.
       </p>
@@ -272,8 +272,8 @@ export function ShotFrames({ run, item, compositions }: { run: WorkflowRun; item
               const f = frames?.key === key ? frames.frames[i] : undefined;
               return (
                 <figure key={i} className="w-24 shrink-0 space-y-0.5" title={s.why ? `Why: ${s.why}` : undefined}>
-                  {f ? <img src={f} alt={`The frame at ${secs(s.at)}`} className="w-full rounded-sm bg-black" /> : <div className="grid aspect-[9/16] w-full place-items-center rounded-sm bg-muted text-[9px] text-muted-foreground">{f === null ? "no frame" : "…"}</div>}
-                  <figcaption className="tc text-[10px] leading-tight">
+                  {f ? <img src={f} alt={`The frame at ${secs(s.at)}`} className="w-full rounded-sm bg-black" /> : <div className="grid aspect-[9/16] w-full place-items-center rounded-sm bg-muted text-[12px] text-muted-foreground">{f === null ? "no frame" : "…"}</div>}
+                  <figcaption className="tc text-[12px] leading-tight">
                     {secs(s.at)} · {s.kind}
                     <span className="block text-muted-foreground">{s.people.join(", ") || "nobody named"}</span>
                   </figcaption>
@@ -281,7 +281,7 @@ export function ShotFrames({ run, item, compositions }: { run: WorkflowRun; item
               );
             })}
           </div>
-          <p className="text-[11px] text-muted-foreground">{draftFile ? "Frames from this run's draft, at each shot's start in the cut." : "Frames from the scene's picture: this run has no draft of it."}</p>
+          <p className="text-[12px] text-muted-foreground">{draftFile ? "Frames from this run's draft, at each shot's start in the cut." : "Frames from the scene's picture: this run has no draft of it."}</p>
         </>
       )}
     </section>

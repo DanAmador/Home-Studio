@@ -144,7 +144,7 @@ export function useLanded(clear: () => void, settledBy: readonly unknown[]) {
 
 export function TrackLabel({ icon: Icon, children, hint }: { icon: LucideIcon; children: ReactNode; hint?: string }) {
   return (
-    <div className="flex h-full items-center gap-2 px-3 text-[11px] text-muted-foreground" title={hint}>
+    <div className="flex h-full items-center gap-2 px-3 text-[12px] text-muted-foreground" title={hint}>
       <Icon className="size-3.5 shrink-0" />
       <span className="truncate">{children}</span>
     </div>
@@ -224,7 +224,7 @@ export const CueRows = memo(function CueRows({
   if (rows.length === 0)
     return (
       <Row h={ROW_H} label={<TrackLabel icon={icon}>{title}</TrackLabel>}>
-        <div className="flex h-full items-center px-3 text-[10.5px] text-muted-foreground">{empty}</div>
+        <div className="flex h-full items-center px-3 text-[12px] text-muted-foreground">{empty}</div>
       </Row>
     );
   return (
@@ -343,6 +343,36 @@ const CueBlock = memo(function CueBlock({
   const left = a.x(from);
   const width = Math.max(10, a.x(to) - left);
   const dx = transform?.x ?? follow;
+  const seconds = (frame: number) => +(frame / a.fps).toFixed(2);
+  // Each end beside the chip, not inside it (a control may hold no other): dragged, or moved by ← → a frame, ⇧ ten.
+  const end = (mode: "start" | "end") => {
+    const [now, min, max] = mode === "start" ? [from, 0, cue.to - 1] : [to, cue.from + 1, a.frames];
+    return (
+      <span
+        role="separator"
+        tabIndex={0}
+        aria-orientation="vertical"
+        aria-label={`Move where ${cue.label || look.label} ${mode === "start" ? "starts" : "ends"} (drag, or ← → a frame, ⇧ ten)`}
+        aria-valuemin={seconds(min)}
+        aria-valuemax={seconds(max)}
+        aria-valuenow={seconds(now)}
+        aria-valuetext={`${seconds(now)} seconds`}
+        data-cue-edge={mode}
+        onPointerDown={down(mode)}
+        onPointerMove={move}
+        onPointerUp={up}
+        onKeyDown={(e) => {
+          if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.metaKey || e.ctrlKey || e.altKey) return;
+          e.stopPropagation();
+          e.preventDefault();
+          const next = Math.max(min, Math.min(max, now + (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 10 : 1)));
+          if (next !== now) void onRetime?.(cue, mode === "start" ? next : cue.from, mode === "end" ? next : cue.to);
+        }}
+        className="absolute top-[3px] z-[11] h-6 w-1.5 cursor-ew-resize touch-none opacity-0 outline-none transition-opacity hover:bg-black/30 hover:opacity-100 focus-visible:bg-foreground focus-visible:opacity-100 peer-hover/cue:bg-black/20 peer-hover/cue:opacity-100"
+        style={{ left: (mode === "start" ? left : left + width - 6) + dx }}
+      />
+    );
+  };
   const at = cue.from + Math.round(dx / Math.max(0.0001, a.pxPerFrame));
   const asCopy = isDragging && copying && !!onCopy;
   return (
@@ -368,27 +398,27 @@ const CueBlock = memo(function CueBlock({
           listeners?.onKeyDown?.(e);
         }}
         className={cn(
-          "group/cue absolute top-[3px] flex h-6 touch-none select-none items-center gap-1 overflow-hidden rounded-[5px] px-1.5 text-[10.5px] font-medium text-black/85 shadow-[inset_0_-1px_0_rgb(0_0_0/0.25)] outline-none transition-[filter,box-shadow]",
+          "peer/cue absolute top-[3px] flex h-6 touch-none select-none items-center gap-1 overflow-hidden rounded-[5px] px-1.5 text-[12px] font-medium text-black/85 shadow-[inset_0_-1px_0_rgb(0_0_0/0.25)] outline-none transition-[filter,box-shadow]",
           movable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer",
           on ? "z-10 ring-2 ring-foreground ring-offset-1 ring-offset-background" : "hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring",
           isDragging && "z-20 shadow-[0_8px_20px_-6px_rgb(0_0_0/0.9)]",
         )}
         style={{ left, width, background: look.color, transform: dx ? `translateX(${dx}px)` : undefined }}
       >
-        {movable && <span onPointerDown={down("start")} onPointerMove={move} onPointerUp={up} className="absolute inset-y-0 left-0 w-1.5 cursor-ew-resize opacity-0 transition-opacity group-hover/cue:bg-black/20 group-hover/cue:opacity-100" />}
         {cue.blend !== undefined && (
           <BlendSlope seconds={cue.blend} max={Math.max(0.1, len / a.fps)} pxPerSecond={a.pxPerFrame * a.fps} height={24} color="rgb(0 0 0 / 0.75)" title={`Blends in over ${cue.blend}s from the last one${onBlend ? "; drag its edge to change it" : ""}`} onCommit={onBlend && movable ? (v) => onBlend(cue, v) : undefined} />
         )}
         <Icon className="size-3 shrink-0 opacity-75" />
         {cue.anchored && <Link2 className={cn("size-3 shrink-0", cue.anchored.off ? "text-red-900" : "opacity-80")} aria-label={`held to ${cue.anchored.words}`} />}
         <span className="truncate">{cue.label || look.label}</span>
-        {cue.badge && <span className="tc shrink-0 rounded border border-black/40 px-0.5 text-[8.5px]">{cue.badge}</span>}
-        {asCopy && <span className="tc shrink-0 rounded-full bg-black/70 px-1 text-[8.5px] text-white">+ copy</span>}
-        {movable && <span onPointerDown={down("end")} onPointerMove={move} onPointerUp={up} className="absolute inset-y-0 right-0 w-1.5 cursor-ew-resize opacity-0 transition-opacity group-hover/cue:bg-black/20 group-hover/cue:opacity-100" />}
+        {cue.badge && <span className="tc shrink-0 rounded border border-black/40 px-0.5 text-[12px]">{cue.badge}</span>}
+        {asCopy && <span className="tc shrink-0 rounded-full bg-black/70 px-1 text-[12px] text-white">+ copy</span>}
       </div>
       </ItemMenu>
+      {movable && !isDragging && end("start")}
+      {movable && !isDragging && end("end")}
       {isDragging && (
-        <span className="tc pointer-events-none absolute -top-0.5 z-30 -translate-x-1/2 rounded bg-background/90 px-1 text-[9px] shadow" style={{ left: left + dx }}>
+        <span className="tc pointer-events-none absolute -top-0.5 z-30 -translate-x-1/2 rounded bg-background/90 px-1 text-[12px] shadow" style={{ left: left + dx }}>
           {(at / a.fps).toFixed(2)}s
         </span>
       )}
@@ -672,16 +702,16 @@ const SortableClip = memo(function SortableClip({
       {/* Where the scenes it holds meet. */}
       {c.seams?.map((f) => <span key={f} data-seam aria-hidden className="pointer-events-none absolute inset-y-0 z-[1] w-[3px] -translate-x-1/2 bg-background shadow-[0_0_0_1px_rgb(255_255_255/0.45)]" style={{ left: a.x(f) - left }} />)}
       <span className="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-gradient-to-t from-black/85 to-transparent px-1.5 pb-1 pt-3">
-        <span className="tc truncate text-[10px] text-white/95">{c.label}</span>
+        <span className="tc truncate text-[12px] text-white/95">{c.label}</span>
         {!!c.choices && (
           // One text node, no icon: on a long cut most blocks have one, and an icon is a dozen nodes each.
-          <span data-choices className="tc shrink-0 rounded bg-white/20 px-1 text-[8.5px] text-white" title={`${c.choices} other ${c.choices === 1 ? "film or case" : "films or cases"} to choose from: pick ${c.seams?.length ? "one of its scenes" : "it"} and choose in its inspector`}>
+          <span data-choices className="tc shrink-0 rounded bg-white/20 px-1 text-[12px] text-white" title={`${c.choices} other ${c.choices === 1 ? "film or case" : "films or cases"} to choose from: pick ${c.seams?.length ? "one of its scenes" : "it"} and choose in its inspector`}>
             +{c.choices}
           </span>
         )}
         {c.tags}
       </span>
-      {lasts && <span className="tc pointer-events-none absolute left-1/2 top-1 z-20 -translate-x-1/2 rounded bg-background/90 px-1 text-[9.5px] text-foreground shadow">{lasts}s</span>}
+      {lasts && <span className="tc pointer-events-none absolute left-1/2 top-1 z-20 -translate-x-1/2 rounded bg-background/90 px-1 text-[12px] text-foreground shadow">{lasts}s</span>}
       {head && (
         <span
           role="separator"

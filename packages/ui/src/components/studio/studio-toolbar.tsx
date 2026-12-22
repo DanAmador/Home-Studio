@@ -140,7 +140,7 @@ function AddItems({ groups: made }: { groups: AddGroup[] | (() => AddGroup[]) })
               <DropdownMenuItem key={item.id} disabled={item.disabled} onSelect={item.run} title={item.hint} className="text-xs">
                 <Icon className="size-3.5" style={{ color: item.color }} />
                 <span>{item.label}</span>
-                {item.count !== undefined && <span className="tc text-[10px] text-muted-foreground">{item.count}</span>}
+                {item.count !== undefined && <span className="tc text-[12px] text-muted-foreground">{item.count}</span>}
                 {item.keys && (
                   <DropdownMenuShortcut>
                     <Keys keys={item.keys} />

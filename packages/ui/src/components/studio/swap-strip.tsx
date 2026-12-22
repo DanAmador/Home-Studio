@@ -56,17 +56,17 @@ export function SwapStrip({ detail, scene, element, run }: { detail: Composition
       <div className="flex items-baseline gap-2">
         <span className="legend">Swap</span>
         {found.data && (
-          <span className="tc truncate text-[10px] text-muted-foreground" title="A swap keeps this moment of the new shot on the second the clip is cut on">
+          <span className="tc truncate text-[12px] text-muted-foreground" title="A swap keeps this moment of the new shot on the second the clip is cut on">
             Keep in sync on: {found.data.sync ?? "no moment"}
           </span>
         )}
       </div>
-      {found.isPending && <p className="text-[11px] text-muted-foreground">Reading its shots…</p>}
-      {found.isError && <p className="text-[11px] text-destructive">{explain(found.error).detail}</p>}
-      {found.data && groups.length === 0 && <p className="text-[11px] text-muted-foreground">No other shot of its recipe to swap to.</p>}
+      {found.isPending && <p className="text-[12px] text-muted-foreground">Reading its shots…</p>}
+      {found.isError && <p className="text-[12px] text-destructive">{explain(found.error).detail}</p>}
+      {found.data && groups.length === 0 && <p className="text-[12px] text-muted-foreground">No other shot of its recipe to swap to.</p>}
       {groups.map((g) => (
         <div key={g.group} className="space-y-1">
-          <p className="tc text-[10px] text-muted-foreground">{g.label}</p>
+          <p className="tc text-[12px] text-muted-foreground">{g.label}</p>
           <div className="flex gap-1.5 overflow-x-auto pb-1">
             {g.shots.map((c) => (
               <button
@@ -78,8 +78,8 @@ export function SwapStrip({ detail, scene, element, run }: { detail: Composition
                 className={cn("relative w-24 shrink-0 overflow-hidden rounded-md border bg-well text-left", c.playing ? "border-primary shadow-[0_0_0_1px_var(--primary)]" : "border-white/5 hover:border-white/20", c.review === "dropped" && "opacity-60", busy === c.shot && "animate-pulse motion-reduce:animate-none")}
               >
                 <Thumb src={mediaUrl(media, c.producer, c.shot, c.filmedAt)} />
-                <span className="tc block truncate px-1 pt-0.5 text-[9.5px] text-muted-foreground">{c.shot}</span>
-                <span className="flex min-h-3.5 items-center gap-1 px-1 pb-0.5 text-[9px] text-muted-foreground">
+                <span className="tc block truncate px-1 pt-0.5 text-[12px] text-muted-foreground">{c.shot}</span>
+                <span className="flex min-h-3.5 items-center gap-1 px-1 pb-0.5 text-[12px] text-muted-foreground">
                   {c.review === "kept" && (
                     <>
                       <span className="size-1.5 rounded-full bg-ok" title="Kept" aria-hidden />
@@ -102,11 +102,11 @@ export function SwapStrip({ detail, scene, element, run }: { detail: Composition
         </div>
       ))}
       {note && (
-        <p className="rounded-md border border-amber-300/40 bg-amber-300/10 px-2 py-1 text-[11px] text-amber-300" role="status">
+        <p className="rounded-md border border-amber-300/40 bg-amber-300/10 px-2 py-1 text-[12px] text-amber-300" role="status">
           {note}
         </p>
       )}
-      <div className="flex items-center gap-3 text-[10.5px]">
+      <div className="flex items-center gap-3 text-[12px]">
         {dropped > 0 && (
           <button type="button" onClick={() => setShowDropped((v) => !v)} className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
             {showDropped ? "Hide dropped" : `Show dropped (${dropped})`}
@@ -125,6 +125,6 @@ export function SwapStrip({ detail, scene, element, run }: { detail: Composition
 /** A shot's thumbnail; "no preview" where it can't be read. */
 function Thumb({ src }: { src: string }) {
   const [failed, setFailed] = useState(false);
-  if (failed) return <span className="tc grid aspect-video w-full place-items-center bg-black/30 text-[9.5px] text-muted-foreground">no preview</span>;
+  if (failed) return <span className="tc grid aspect-video w-full place-items-center bg-black/30 text-[12px] text-muted-foreground">no preview</span>;
   return <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} className="aspect-video w-full object-cover" />;
 }

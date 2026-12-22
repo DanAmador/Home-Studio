@@ -140,7 +140,7 @@ export function RunPanel({ run, step, prefix = "", compositions }: { run: Workfl
         <a href={runHref(run.id)} className="tc block text-xs text-primary underline-offset-4 hover:underline">
           What each step got and made →
         </a>
-        <p className="tc text-[11px] text-muted-foreground">
+        <p className="tc text-[12px] text-muted-foreground">
           {simple ? `AI uses left: ${Math.max(0, run.claude.cap - run.claude.used)} of ${run.claude.cap}` : `Claude calls ${run.claude.used} of ${run.claude.cap}`}
         </p>
       </header>
@@ -187,23 +187,23 @@ export function RunPanel({ run, step, prefix = "", compositions }: { run: Workfl
               <span className="min-w-0 break-words" title={items.map((i) => i.id).join("\n")}>
                 {name}
               </span>
-              <span className="ml-auto text-[10px] text-muted-foreground">{items.length > 1 && !["done", "cached", "parked"].includes(item.state) ? `${stateWord(item)} · ${now}` : stateWord(item)}</span>
+              <span className="ml-auto text-[12px] text-muted-foreground">{items.length > 1 && !["done", "cached", "parked"].includes(item.state) ? `${stateWord(item)} · ${now}` : stateWord(item)}</span>
             </p>
             {item.error && (
-              <p className={item.state === "failed" ? "text-[11px] text-destructive" : "text-[11px] text-muted-foreground"} title={item.error}>
+              <p className={item.state === "failed" ? "text-[12px] text-destructive" : "text-[12px] text-muted-foreground"} title={item.error}>
                 {plainError(item.error).says}
               </p>
             )}
             {/* What made what it made (352): its node at its version, and the prompt it asked Claude with. */}
             {item.nodeVersion && (
-              <p className="tc text-[10px] text-muted-foreground" title={item.promptHash ? `prompt sha256 ${item.promptHash}` : undefined}>
+              <p className="tc text-[12px] text-muted-foreground" title={item.promptHash ? `prompt sha256 ${item.promptHash}` : undefined}>
                 Ran as {run.nodes.find((n) => n.id === item.node)?.node ?? item.node}@{item.nodeVersion}
                 {item.promptHash && ` · prompt ${item.promptHash.slice(0, 6)}`}
               </p>
             )}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               {[...new Map(items.flatMap((i) => opensOf(i, compositions)).map((o) => [o.href, o])).values()].map((o) => (
-                <a key={o.href} href={o.href} className="tc max-w-full truncate text-[11px] text-primary underline-offset-4 hover:underline" title={`Open ${o.label}`}>
+                <a key={o.href} href={o.href} className="tc max-w-full truncate text-[12px] text-primary underline-offset-4 hover:underline" title={`Open ${o.label}`}>
                   Open {o.label}
                 </a>
               ))}

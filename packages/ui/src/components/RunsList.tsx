@@ -136,7 +136,7 @@ function RunRow({ run, name, showProject, side, current, href, onClick, tag, onT
         <a href={waiting && !href ? runCutsHref(run.id) : open} onClick={onClick} className={cn("tc block text-xs underline-offset-4 hover:underline", waiting && "font-medium text-primary", state === "failed" && "text-destructive")}>
           {runSentence(run, name)}
         </a>
-        <details className="space-y-1 text-[11px] text-muted-foreground">
+        <details className="space-y-1 text-[12px] text-muted-foreground">
           <summary className="cursor-pointer select-none hover:text-foreground">{total === 0 ? "no items yet" : `${done} of ${total} done`}</summary>
           <div className="h-1 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
             <div className="h-full bg-ok" style={{ width: total ? `${(done / total) * 100}%` : 0 }} />
@@ -145,8 +145,8 @@ function RunRow({ run, name, showProject, side, current, href, onClick, tag, onT
         </details>
       </div>
       <div className="space-y-0.5">
-        {run.madeBy ? <MadeBy madeBy={run.madeBy} verb="Started" /> : <p className="tc text-[11px] text-muted-foreground">Started {formatDateTime(run.startedAt)}</p>}
-        <button type="button" onClick={onToggleAside} className="text-[11px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+        {run.madeBy ? <MadeBy madeBy={run.madeBy} verb="Started" /> : <p className="tc text-[12px] text-muted-foreground">Started {formatDateTime(run.startedAt)}</p>}
+        <button type="button" onClick={onToggleAside} className="text-[12px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
           {tag === "aside" ? "Bring back" : "Set aside"}
         </button>
       </div>

@@ -111,7 +111,7 @@ export function CueInspector({
             <button
               type="button"
               onClick={() => onEdit({ props: { [`${name}${suffix}`]: own !== undefined ? null : (element.props[name] ?? "") } })}
-              className={cn("tc rounded border px-1 text-[9px] transition-colors", own !== undefined ? "border-primary/70 bg-primary/15 text-primary" : "border-transparent text-muted-foreground/60 hover:border-border hover:text-foreground")}
+              className={cn("tc rounded border px-1 text-[12px] transition-colors", own !== undefined ? "border-primary/70 bg-primary/15 text-primary" : "border-transparent text-muted-foreground hover:border-border hover:text-foreground")}
               title={own !== undefined ? `${format.label} has its own value: reset it` : `Give ${format.label} a value of its own`}
             >
               {own !== undefined ? "●" : "○"} {format.label}
@@ -122,7 +122,7 @@ export function CueInspector({
     );
   };
   const formatNote = format && (
-    <span className="tc text-[10px] text-muted-foreground" title={`A property can have its own value in ${format.label}`}>
+    <span className="tc text-[12px] text-muted-foreground" title={`A property can have its own value in ${format.label}`}>
       ● = own in {format.label}
     </span>
   );
@@ -135,7 +135,7 @@ export function CueInspector({
         </span>
         <div className="min-w-0">
           <p className="text-[13px] font-medium leading-tight">{look.label}</p>
-          <p className="tc truncate text-[10px] text-muted-foreground" title={element.id}>
+          <p className="tc truncate text-[12px] text-muted-foreground" title={element.id}>
             {sceneLabel} · {element.id}
           </p>
         </div>
@@ -159,7 +159,7 @@ export function CueInspector({
           }
         >
           {element.props["var-text"] && (
-            <p className="text-[11px] leading-snug text-primary">
+            <p className="text-[12px] leading-snug text-primary">
               Shows its scene's {variables.find((v) => v.id === element.props["var-text"])?.label ?? element.props["var-text"]}; the words below play only where it has none.
             </p>
           )}
@@ -179,7 +179,7 @@ export function CueInspector({
       {/* What it starts and ends with, below its words. */}
       {anchor}
 
-      <Panel title="Timing" action={<span className="tc text-[10px] text-muted-foreground">in {sceneLabel}</span>}>
+      <Panel title="Timing" action={<span className="tc text-[12px] text-muted-foreground">in {sceneLabel}</span>}>
         <div className="grid grid-cols-2 gap-2">
           <NumberBox label="Starts" unit="s" value={element.start} step={0.1} min={0} onCommit={(start) => onEdit({ start })} />
           <NumberBox label="Lasts" unit="s" value={element.duration} step={0.1} min={0.05} onCommit={(duration) => onEdit({ duration })} />
@@ -290,7 +290,7 @@ export function NumberBox({ label, unit, value, step, min, max, onCommit }: { la
           onKeyDown={(e) => e.key === "Enter" && commit()}
           className="tc h-8 pr-6 text-xs md:text-xs"
         />
-        {unit && <span className="tc pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">{unit}</span>}
+        {unit && <span className="tc pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[12px] text-muted-foreground">{unit}</span>}
       </div>
     </label>
   );
@@ -310,10 +310,10 @@ function PropRow({ name, raw, value, shared, regions, join, seen, onCommit, onRe
   return (
     <div className="group/prop space-y-1 py-0.5">
       <div className="flex items-center gap-1.5">
-        <span className="text-[11.5px] text-foreground/90" title={raw ? undefined : `data-${name}`}>
+        <span className="text-[12px] text-foreground/90" title={raw ? undefined : `data-${name}`}>
           {words(name)}
         </span>
-        {raw && <span className="tc text-[9px] text-muted-foreground/50">data-{name}</span>}
+        {raw && <span className="tc text-[12px] text-muted-foreground">data-{name}</span>}
         <span className="ml-auto flex items-center gap-1">
           {ownToggle}
           <button type="button" onClick={onRemove} className="grid size-4 place-items-center rounded text-muted-foreground/0 transition-colors hover:text-destructive group-hover/prop:text-muted-foreground" aria-label={`Take ${name} away`} title="Take it away">
@@ -322,7 +322,7 @@ function PropRow({ name, raw, value, shared, regions, join, seen, onCommit, onRe
         </span>
       </div>
       {control}
-      {shared !== undefined && <p className="tc text-[9.5px] text-muted-foreground">shared: {shared || "none"}</p>}
+      {shared !== undefined && <p className="tc text-[12px] text-muted-foreground">shared: {shared || "none"}</p>}
     </div>
   );
 }
@@ -363,7 +363,7 @@ function SliderField({ name, value, onCommit }: { name: string; value: number; o
         onChange={(e) => setDraft(Number(e.target.value))}
         onBlur={() => draft !== value && onCommit(r3(draft))}
         onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
-        className="tc h-7 w-16 px-1.5 text-[11px] md:text-[11px]"
+        className="tc h-7 w-16 px-1.5 text-[12px] md:text-[12px]"
       />
     </div>
   );
@@ -383,7 +383,7 @@ export function ChoiceField({ value, options, onCommit }: { value: string; optio
   return (
     <div className="flex flex-wrap gap-1">
       {options.map((o) => (
-        <button key={o} type="button" onClick={() => o !== value && onCommit(o)} className={cn("tc rounded-md border px-2 py-0.5 text-[11px] transition-colors", o === value ? "border-primary bg-primary/15 text-primary" : "text-muted-foreground hover:text-foreground")}>
+        <button key={o} type="button" onClick={() => o !== value && onCommit(o)} className={cn("tc rounded-md border px-2 py-0.5 text-[12px] transition-colors", o === value ? "border-primary bg-primary/15 text-primary" : "text-muted-foreground hover:text-foreground")}>
           {o}
         </button>
       ))}
@@ -401,9 +401,9 @@ export function TargetField({ value, regions, join, names, onCommit }: { value: 
   return (
     <div className="space-y-1.5">
       <div className="flex flex-wrap gap-1">
-        {on.length === 0 && <span className="text-[11px] text-muted-foreground">the whole picture</span>}
+        {on.length === 0 && <span className="text-[12px] text-muted-foreground">the whole picture</span>}
         {on.map((r) => (
-          <span key={r} className="tc inline-flex items-center gap-1 rounded-md border border-chart-2/40 bg-chart-2/10 px-1.5 py-0.5 text-[10.5px]">
+          <span key={r} className="tc inline-flex items-center gap-1 rounded-md border border-chart-2/40 bg-chart-2/10 px-1.5 py-0.5 text-[12px]">
             {regionWords(r, names ?? {})}
             <button type="button" onClick={() => set(on.filter((x) => x !== r))} aria-label={`Not on ${r}`} className="text-muted-foreground hover:text-foreground">
               <X className="size-2.5" />
@@ -419,7 +419,7 @@ export function TargetField({ value, regions, join, names, onCommit }: { value: 
           setAdding("");
         }}
       >
-        <Input list="studio-regions" value={adding} onChange={(e) => setAdding(e.target.value)} placeholder={rest.length ? `add a region (${rest.length})` : "add a region"} className="tc h-7 text-[11px] md:text-[11px]" />
+        <Input list="studio-regions" value={adding} onChange={(e) => setAdding(e.target.value)} placeholder={rest.length ? `add a region (${rest.length})` : "add a region"} className="tc h-7 text-[12px] md:text-[12px]" />
         <datalist id="studio-regions">
           {rest.map((r) => (
             <option key={r} value={r} label={regionWords(r, names ?? {})} />
@@ -441,7 +441,7 @@ function BoxField({ value, onCommit }: { value: string; onCommit: (v: string) =>
     <div className="grid grid-cols-4 gap-1">
       {(["x", "y", "w", "h"] as const).map((k, i) => (
         <label key={k} className="relative">
-          <span className="tc pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 text-[9px] text-muted-foreground">{k}</span>
+          <span className="tc pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 text-[12px] text-muted-foreground">{k}</span>
           <PercentInput value={box[i]!} onCommit={(v) => onCommit(box.map((b, j) => r3(j === i ? v : b)).join(","))} />
         </label>
       ))}
@@ -456,7 +456,7 @@ function PercentInput({ value, onCommit }: { value: number; onCommit: (share: nu
     const n = Number(draft);
     if (Number.isFinite(n) && n / 100 !== value) onCommit(Math.max(0, Math.min(100, n)) / 100);
   };
-  return <Input type="number" step={1} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()} className="tc h-7 pl-4 pr-1 text-[11px] md:text-[11px]" />;
+  return <Input type="number" step={1} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()} className="tc h-7 pl-4 pr-1 text-[12px] md:text-[12px]" />;
 }
 
 const PLACES = [
@@ -473,11 +473,11 @@ function PlaceField({ value, onCommit }: { value: string; onCommit: (v: string) 
   return (
     <div className="flex flex-wrap items-center gap-1">
       {PLACES.map(([v, label]) => (
-        <button key={v} type="button" onClick={() => v !== value && onCommit(v)} className={cn("rounded-md border px-2 py-0.5 text-[11px] transition-colors", v === value ? "border-primary bg-primary/15 text-primary" : "text-muted-foreground hover:text-foreground")}>
+        <button key={v} type="button" onClick={() => v !== value && onCommit(v)} className={cn("rounded-md border px-2 py-0.5 text-[12px] transition-colors", v === value ? "border-primary bg-primary/15 text-primary" : "text-muted-foreground hover:text-foreground")}>
           {label}
         </button>
       ))}
-      <button type="button" onClick={() => !spot && onCommit("0.5,0.8")} className={cn("flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] transition-colors", spot ? "border-primary bg-primary/15 text-primary" : "text-muted-foreground hover:text-foreground")} title={spot ? `At ${value}` : "A spot of its own"}>
+      <button type="button" onClick={() => !spot && onCommit("0.5,0.8")} className={cn("flex items-center gap-1 rounded-md border px-2 py-0.5 text-[12px] transition-colors", spot ? "border-primary bg-primary/15 text-primary" : "text-muted-foreground hover:text-foreground")} title={spot ? `At ${value}` : "A spot of its own"}>
         <AlignVerticalJustifyCenter className="size-3" /> {spot ? value : "Spot"}
       </button>
     </div>
@@ -496,7 +496,7 @@ function AddProp({ offered, onAdd }: { offered: string[]; onAdd: (name: string) 
         setName("");
       }}
     >
-      <Input list="studio-props" value={name} onChange={(e) => setName(e.target.value.toLowerCase())} placeholder={offered.length ? `add a property (${offered.slice(0, 3).join(", ")}…)` : "add a property"} className="tc h-7 text-[11px] md:text-[11px]" />
+      <Input list="studio-props" value={name} onChange={(e) => setName(e.target.value.toLowerCase())} placeholder={offered.length ? `add a property (${offered.slice(0, 3).join(", ")}…)` : "add a property"} className="tc h-7 text-[12px] md:text-[12px]" />
       <datalist id="studio-props">
         {offered.map((p) => (
           <option key={p} value={p} />
@@ -515,7 +515,7 @@ function BindVariable({ variables, value, onChange }: { variables: CompositionVa
     <select
       value={value ?? ""}
       onChange={(e) => onChange(e.target.value || null)}
-      className={cn("tc h-6 max-w-40 rounded-md border bg-card px-1.5 text-[10.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring", value ? "border-primary/60 text-primary" : "text-muted-foreground")}
+      className={cn("tc h-6 max-w-40 rounded-md border bg-card px-1.5 text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-ring", value ? "border-primary/60 text-primary" : "text-muted-foreground")}
       aria-label="Words from a variable"
       title="Show one of its scene's variables instead of its own words"
     >

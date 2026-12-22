@@ -99,7 +99,7 @@
   --display-tracking: -0.02em;
   /* The small labels over fields and pages, like a console's legends. */
   --legend-font: var(--font-mono);
-  --legend-size: 0.625rem;
+  --legend-size: 0.75rem;
   --legend-tracking: 0.14em;
   --legend-case: uppercase;
   /* The light behind the page, and the film grain over it. */

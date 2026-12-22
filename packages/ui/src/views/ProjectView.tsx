@@ -413,14 +413,14 @@ function Footage({ p, producers, filmers }: { p: Pick<ProjectSummary, "name" | "
               <a href={libraryHref({ source: `folder:${f.name}` })} className="font-medium hover:text-primary">
                 {f.name}
               </a>
-              <span className="tc text-[11px] text-muted-foreground">whole folder · {n(f.recordings, "file")}</span>
+              <span className="tc text-[12px] text-muted-foreground">whole folder · {n(f.recordings, "file")}</span>
             </li>
           ))}
           {p.picks.map((k) => (
             <li key={pickName(k)} className="flex items-center gap-3 px-4 py-2.5 text-sm">
               {k.kind === "recording" ? <Film className="size-4 text-muted-foreground" /> : <Clapperboard className="size-4 text-muted-foreground" />}
               <span className="tc min-w-0 truncate">{pickName(k)}</span>
-              {k.missing && <span className="tc text-[11px] text-destructive">missing</span>}
+              {k.missing && <span className="tc text-[12px] text-destructive">missing</span>}
               <MadeBy madeBy={k.madeBy} verb="Picked" className="ml-auto" />
               <Button size="sm" variant="ghost" aria-label={`Remove ${pickName(k)}`} disabled={change.isPending} onClick={() => change.mutate({ remove: [k.kind === "recording" ? { kind: "recording", recording: k.recording } : { kind: "shot", producer: k.producer, shot: k.shot }] })}>
                 <X className="size-3.5" /> Remove
@@ -527,19 +527,19 @@ function Exports({ list, error, name, open }: { list: Export[]; error: unknown; 
             <a href={exportsHref(e.id)} className="font-medium hover:text-primary">
               {cut ?? show}
             </a>
-            {cut && <span className="tc text-[11px] text-muted-foreground">{show}</span>}
-            <span className="tc text-[11px] text-muted-foreground">{shapeOf(e)}</span>
-            {e.seconds !== null && <span className="tc text-[11px] text-muted-foreground">{formatDuration(e.seconds)}</span>}
-            <span className="tc text-[11px] text-muted-foreground">{e.quality}</span>
-            <span className="tc text-[11px] text-muted-foreground">{STATE_WORD[e.state]}</span>
+            {cut && <span className="tc text-[12px] text-muted-foreground">{show}</span>}
+            <span className="tc text-[12px] text-muted-foreground">{shapeOf(e)}</span>
+            {e.seconds !== null && <span className="tc text-[12px] text-muted-foreground">{formatDuration(e.seconds)}</span>}
+            <span className="tc text-[12px] text-muted-foreground">{e.quality}</span>
+            <span className="tc text-[12px] text-muted-foreground">{STATE_WORD[e.state]}</span>
             {e.run ? (
-              <a href={runHref(e.run)} className="tc ml-auto text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
+              <a href={runHref(e.run)} className="tc ml-auto text-[12px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
                 Made by run {runName(e.run)}
               </a>
             ) : (
               <MadeBy madeBy={e.madeBy} missing className="ml-auto" />
             )}
-            {at && <span className="tc w-24 text-right text-[11px] text-muted-foreground">{relativeTime(at)}</span>}
+            {at && <span className="tc w-24 text-right text-[12px] text-muted-foreground">{relativeTime(at)}</span>}
             {e.state === "done" && e.render && <ExportActions id={e.id} file={e.file} className="w-full pt-1" />}
           </li>
         );

@@ -46,7 +46,7 @@ export function Words({ value, label, flagged, fallback, readOnly, warn, onSave,
       onBlur={() => draft !== value && onSave(draft)}
       className={cn("min-h-9 resize-none px-1.5 py-1 text-xs md:text-xs", flagged && "border-amber-300/60 bg-amber-300/[0.06]", readOnly && "text-muted-foreground")}
     />
-    {note && <p className="text-[10.5px] text-amber-600 dark:text-amber-300">{note}</p>}
+    {note && <p className="text-[12px] text-amber-600 dark:text-amber-300">{note}</p>}
     </div>
   );
 }
@@ -92,7 +92,7 @@ export function LanguagesPanel({ language, setLanguage, onEdited }: { language: 
         ))}
         {!locked && addable.length > 0 && (
           <Select value="" onValueChange={(t) => void run(() => api.addLanguage(name, t)).then((d) => d && (setLanguage(t), changed()))}>
-            <SelectTrigger size="sm" className="h-7 w-auto gap-1 px-2 text-[11px]" aria-label="Add language">
+            <SelectTrigger size="sm" className="h-7 w-auto gap-1 px-2 text-[12px]" aria-label="Add language">
               <span className="flex items-center gap-1">
                 <Plus className="size-3" /> Add language
               </span>
@@ -113,7 +113,7 @@ export function LanguagesPanel({ language, setLanguage, onEdited }: { language: 
           {lines.data?.missing[picked] ? <p className="text-amber-200">{lines.data.missing[picked]} missing in {languageName(picked)}</p> : null}
           {(lines.data?.lines ?? []).some((l) => l.stale?.includes(picked)) ? <p className="text-amber-200">Some words changed since they were translated: check the marked lines</p> : null}
           <div className="space-y-2" role="list" aria-label="Lines">
-            <div className="grid grid-cols-2 gap-2 text-[11px] text-muted-foreground">
+            <div className="grid grid-cols-2 gap-2 text-[12px] text-muted-foreground">
               <span>{languageName(own)}</span>
               <span>{languageName(picked)}</span>
             </div>
@@ -121,7 +121,7 @@ export function LanguagesPanel({ language, setLanguage, onEdited }: { language: 
               const empty = line.missing.includes(picked) || !line.text[picked] || !!line.stale?.includes(picked);
               return (
                 <div key={`${line.src}#${line.id}`} role="listitem" className="space-y-1">
-                  <button type="button" className="text-[10.5px] text-muted-foreground hover:text-foreground" onClick={() => jump(line)}>
+                  <button type="button" className="text-[12px] text-muted-foreground hover:text-foreground" onClick={() => jump(line)}>
                     {line.label}
                   </button>
                   <div className="grid grid-cols-2 gap-2">

@@ -90,7 +90,7 @@ export function TimelinePanel({
         <div className="flex min-w-0 flex-1 basis-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]">{tools}</div>
         <div className="tc flex shrink-0 items-baseline gap-1.5 whitespace-nowrap text-[12px] leading-none">
           {typeof playhead === "number" ? <span className="text-primary">{timecode(playhead - (crop?.from ?? 0), fps)}</span> : <PlayheadTimecode playhead={playhead} fps={fps} origin={crop?.from ?? 0} />}
-          <span className="text-muted-foreground/60">/</span>
+          <span className="text-muted-foreground">/</span>
           <span className="text-muted-foreground">{timecode(crop ? crop.to - crop.from : frames, fps)}</span>
           {range && (
             <span className="ml-1.5 text-primary/80" title={`The range marked: ${timecode(range.from, fps)} to ${timecode(range.to, fps)}, ${range.to - range.from} frames. ⌫ cuts it, Esc lets it go, ⇧I and ⇧O go to its edges`}>
