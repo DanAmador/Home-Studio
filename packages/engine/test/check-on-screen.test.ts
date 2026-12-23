@@ -1,8 +1,9 @@
+import { availableParallelism } from "node:os";
 import type { FilmData } from "@homestudio/contract/tracks";
 import { describe, expect, it } from "vitest";
 import type { Ask, CallTool, Ref } from "../src/workflows/nodes";
 import whoSaidNode from "../src/workflows/nodes/who-said";
-import { givenTo, linesOf, OFF, ON_SCREEN_PROMPT, relabel, run, type Seeing, stageAt, timesOf, type Word } from "../src/workflows/nodes/check-on-screen";
+import { DRAWS, givenTo, linesOf, OFF, ON_SCREEN_PROMPT, relabel, run, type Seeing, stageAt, timesOf, type Word } from "../src/workflows/nodes/check-on-screen";
 
 /**
  * The check-on-screen node (comedy-pass 508) on a who-said track written out here, a people track of three on stage and a stub Claude:
@@ -242,6 +243,48 @@ describe("check-on-screen", () => {
     const out = await run({ cut: cuts }, { prompt: ON_SCREEN_PROMPT }, { call: e.call, ask, file: async () => "/v/night.mp4" }, e.seeing);
     expect(asked).toBe(2);
     expect((out.cut as Ref[]).map((c) => (c.data!.onScreen as { looked: number }).looked)).toEqual(Array(12).fill(5));
+  });
+
+  it("draws several pictures at a time, never more than DRAWS, over all the groups together", async () => {
+    const e = engine();
+    let [now, peak, drawn] = [0, 0, 0];
+    const seeing: Seeing = {
+      people: e.seeing.people,
+      draw: async () => {
+        peak = Math.max(peak, ++now);
+        await new Promise((go) => setTimeout(go, 2));
+        now--;
+        drawn++;
+      },
+    };
+    let drawnAtAsk = 0;
+    const ask: Ask = async () => ((drawnAtAsk ||= drawn), { ok: true, output: { looks: [] } });
+    const cuts = Array.from({ length: 12 }, (_, i) => cut(`c${i}`, 5, 20));
+    await run({ cut: cuts }, { prompt: ON_SCREEN_PROMPT }, { call: e.call, ask, file: async () => "/v/night.mp4" }, seeing);
+    expect(drawn).toBe(60);
+    expect(DRAWS).toBeLessThanOrEqual(Math.max(1, Math.floor(availableParallelism() / 2)));
+    expect(peak).toBe(DRAWS);
+    // The first group is asked once its own pictures are drawn, not after every group's.
+    expect(drawnAtAsk).toBeGreaterThanOrEqual(50);
+    expect(drawnAtAsk).toBeLessThan(60);
+  });
+
+  it("asks two groups of cuts at the same time, reads the timeline once, and gives a line both saw away once", async () => {
+    const e = engine();
+    const waiting: (() => void)[] = [];
+    // Neither question is answered until both are asked: one group after the other would hang here.
+    const ask: Ask = async (prompt) => {
+      await new Promise<void>((go) => {
+        waiting.push(go);
+        if (waiting.length === 2) waiting.forEach((w) => w());
+      });
+      return { ok: true, output: { looks: looksIn(prompt).filter((l) => l.words === "advice?").map((l) => ({ look: l.id, who: "P2", sure: true, why: "asks" })) } };
+    };
+    const cuts = Array.from({ length: 12 }, (_, i) => cut(`c${i}`, 5, 20));
+    const out = await run({ cut: cuts }, { prompt: ON_SCREEN_PROMPT }, { call: e.call, ask, file: async () => "/v/night.mp4" }, e.seeing);
+    expect(e.calls.filter((c) => c.name === "timeline")).toHaveLength(1);
+    expect(e.calls.filter((c) => c.name === "edit_tracks")).toHaveLength(1);
+    expect((out.cut as Ref[]).flatMap((c) => (c.data!.onScreen as { moved: unknown[] }).moved)).toHaveLength(1);
   });
 
   it("passes the cuts through with an empty prompt, and fails without an agent", async () => {

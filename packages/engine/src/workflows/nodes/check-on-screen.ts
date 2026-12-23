@@ -1,5 +1,5 @@
 import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import path from "node:path";
 import sharp from "sharp";
 import type { FilmData, QueryAnswer, Span, SpanQuery } from "@homestudio/contract/tracks";
@@ -22,6 +22,8 @@ import { one, port, recordingSource, schema } from "./shared";
  * words starts a sentence too. Each look is `frames` frames over `span_s` seconds from `into_s` into the line (or its middle, for a shorter
  * line), never past its end, each frame a row of the people on stage left to right, each one's head and shoulders from the people track's
  * box, as one picture Claude reads (the session may Read files, and the pictures are written where it runs). At most BATCH cuts a call.
+ * DRAWS pictures are drawn at once, and the groups of BATCH cuts are drawn and asked side by side (the conductor's session slots hold how
+ * many ask at once). Every group's words are read before the first relabel, and the relabels are made afterwards, group by group.
  * A look Claude is sure of that gives the line to another person on stage, or to nobody on it ("off", who-said's label for the audience
  * and anyone off camera, 538: every mouth closed, no microphone at one), relabels its words: the line's who-said segments removed and
  * the same words added with the new label, one track edit a line, made by the run, which Undo takes back one at a time.
@@ -33,6 +35,8 @@ import { one, port, recordingSource, schema } from "./shared";
 
 /** The most cuts one Claude call looks at. */
 export const BATCH = 10;
+/** The most pictures drawn at once, by every run together (each starts an ffmpeg a frame): at most half the machine's cores. */
+export const DRAWS = Math.max(1, Math.min(4, Math.floor(availableParallelism() / 2)));
 /** A head-and-shoulders tile's side, in pixels of the picture Claude reads. */
 const TILE = 192;
 /** A person missing from the people track's row nearest a frame is taken from a row this many seconds away at most. */
@@ -214,9 +218,24 @@ const window = (track: string, seconds: number, a: number, b: number): SpanQuery
   after: Math.min(seconds, b) - seconds,
 });
 
+const waiting: (() => void)[] = [];
+let drawing = 0;
+/** `work` once one of the DRAWS places is free. */
+async function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  if (drawing >= DRAWS) await new Promise<void>((go) => waiting.push(go));
+  else drawing++;
+  try {
+    return await work();
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else drawing--;
+  }
+}
+
 /** A composition's whole voice as one cut (its seconds), so the whole recording is looked at once, before clips are picked (524). */
-async function wholeOf(stack: Ref, call: CallTool): Promise<Ref> {
-  const tl = (await call("timeline", { name: stack.id })) as StackTimeline;
+async function wholeOf(stack: Ref, timelineOf: (name: string) => Promise<StackTimeline>): Promise<Ref> {
+  const tl = await timelineOf(stack.id);
   const recording = stackReference(tl, stack.id);
   const { shift, first, end } = stackReach(tl, stack.id, recording);
   return { kind: "cut", id: `${stack.id}:whole`, data: { recording, source: stack.id, from: r3(first - shift), to: r3(end - shift), whole: true } };
@@ -225,7 +244,9 @@ async function wholeOf(stack: Ref, call: CallTool): Promise<Ref> {
 export async function run(inputs: Inputs, params: Record<string, unknown>, { call, ask, file, ffmpeg }: RunContext, seeing: Seeing = SEEING): Promise<Inputs> {
   const recording = inputs.tracks && !inputs.composition && !inputs.cut ? one(inputs, "tracks").id : undefined;
   const stack = recording ? ({ kind: "composition", id: (await recordingSource(recording, call)).name, data: { recording } } as Ref) : list(inputs.composition)[0];
-  const cuts = stack ? [await wholeOf(stack, call)] : list(inputs.cut);
+  const timelines = new Map<string, Promise<StackTimeline>>();
+  const timelineOf = (name: string): Promise<StackTimeline> => timelines.get(name) ?? timelines.set(name, call("timeline", { name }) as Promise<StackTimeline>).get(name)!;
+  const cuts = stack ? [await wholeOf(stack, timelineOf)] : list(inputs.cut);
   const back = (c: Ref[]): Inputs => ({ ...(stack ? { composition: stack } : { cut: c }), ...(inputs.tracks ? { tracks: one(inputs, "tracks") } : {}) });
   const prompt = typeof params.prompt === "string" ? params.prompt.trim() : "";
   if (!prompt || cuts.length === 0) return back(cuts);
@@ -236,6 +257,19 @@ export async function run(inputs: Inputs, params: Record<string, unknown>, { cal
   const out = new Map<Ref, Ref>();
   const dir = await mkdtemp(path.join(tmpdir(), "check-on-screen-"));
   let n = 0;
+  /** One group's pictures drawn, then Claude's verdicts on them. */
+  const lookAt = async (looks: Look[]): Promise<Verdict[]> => {
+    // Every draw settles before one's failure is told, so none still writes when the pictures' folder goes.
+    const drawn = await Promise.allSettled(looks.map((l) => inTurn(() => seeing.draw(l.file, l, l.picture, ffmpeg))));
+    const failed = drawn.find((d) => d.status === "rejected");
+    if (failed) throw failed.reason;
+    const answer = await ask(prompt.replace("{looks}", () => looks.map(write).join("\n")), ON_SCREEN_ANSWER);
+    if (!answer.ok) throw new Error(`Claude's look at who is on screen failed: ${answer.error}`);
+    const found = (answer.output as { looks?: unknown } | null)?.looks;
+    if (!Array.isArray(found)) throw new Error(`Claude's look isn't a list of looks. Claude said: ${said(answer.output)}`);
+    return found as Verdict[];
+  };
+  const groups: { looks: Look[]; verdicts: Promise<Verdict[]> }[] = [];
   try {
     for (let b = 0; b < cuts.length; b += BATCH) {
       const looks: Look[] = [];
@@ -250,7 +284,7 @@ export async function run(inputs: Inputs, params: Record<string, unknown>, { cal
         const film = await films.get(recording)!;
         if (!film) continue;
         // The cut's seconds are its source's, the recording's less `shift`.
-        const { shift } = stackReach((await call("timeline", { name: source })) as StackTimeline, source, recording);
+        const { shift } = stackReach(await timelineOf(source), source, recording);
         const words = await wordsIn(call, recording, brief.seconds, from + shift, to + shift);
         const video = await file(recording);
         for (const line of linesOf(words)) {
@@ -262,20 +296,27 @@ export async function run(inputs: Inputs, params: Record<string, unknown>, { cal
         }
       }
       if (looks.length === 0) continue;
-      for (const l of looks) await seeing.draw(l.file, l, l.picture, ffmpeg);
-      const answer = await ask(prompt.replace("{looks}", () => looks.map(write).join("\n")), ON_SCREEN_ANSWER);
-      if (!answer.ok) throw new Error(`Claude's look at who is on screen failed: ${answer.error}`);
-      const found = (answer.output as { looks?: unknown } | null)?.looks;
-      if (!Array.isArray(found)) throw new Error(`Claude's look isn't a list of looks. Claude said: ${said(answer.output)}`);
-      const given = givenTo(looks, found as Verdict[]);
+      const verdicts = lookAt(looks);
+      // Awaited below, in order: a failure before then isn't an unhandled one.
+      verdicts.catch(() => undefined);
+      groups.push({ looks, verdicts });
+    }
+    // Cuts that overlap look at the same words: each is given away once, or it would be added twice.
+    const relabelled = new Set<string>();
+    for (const { looks, verdicts } of groups) {
+      const given = givenTo(looks, await verdicts);
       const moved = new Map<Ref, { at: number; words: string; was: string; now: string; why: string }[]>();
       const looked = new Map<Ref, number>();
       for (const l of looks) {
         looked.set(l.cut, (looked.get(l.cut) ?? 0) + 1);
         const to = given.get(l);
         if (!to) continue;
-        await relabel(call, String(l.cut.data!.recording), l.line, to.who);
-        (moved.get(l.cut) ?? moved.set(l.cut, []).get(l.cut)!).push({ at: r3(l.line.words[0]!.start), words: l.line.words.map((w) => w.text).join(" "), was: l.line.label, now: to.who, why: to.why });
+        const recording = String(l.cut.data!.recording);
+        const words = l.line.words.filter((w) => !relabelled.has(`${recording} ${w.id}`));
+        if (words.length === 0) continue;
+        for (const w of words) relabelled.add(`${recording} ${w.id}`);
+        await relabel(call, recording, { ...l.line, words }, to.who);
+        (moved.get(l.cut) ?? moved.set(l.cut, []).get(l.cut)!).push({ at: r3(words[0]!.start), words: words.map((w) => w.text).join(" "), was: l.line.label, now: to.who, why: to.why });
       }
       for (const [cut, count] of looked) {
         const lines = moved.get(cut) ?? [];
@@ -284,6 +325,7 @@ export async function run(inputs: Inputs, params: Record<string, unknown>, { cal
       }
     }
   } finally {
+    await Promise.allSettled(groups.map((g) => g.verdicts));
     await rm(dir, { recursive: true, force: true });
   }
   return back(cuts.map((c) => out.get(c) ?? c));
