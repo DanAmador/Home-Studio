@@ -30,7 +30,8 @@ export function refuseBrowser(env: NodeJS.ProcessEnv = process.env): boolean {
 export async function wakeBrowser(env: NodeJS.ProcessEnv = process.env): Promise<void> {
   const used = env.HYPERFRAMES_BROWSER_PATH ? null : browserToUse(env);
   if (!used) return;
-  const starts = await new Promise<boolean>((resolve) => runFile(used.file, ["--version"], { timeout: 60_000 }, (error) => resolve(!error)));
+  // Windows throws at once for a file that is no program, where a Mac answers with the error.
+  const starts = await new Promise<boolean>((resolve) => runFile(used.file, ["--version"], { timeout: 60_000 }, (error) => resolve(!error))).catch(() => false);
   if (!starts) refuseBrowser(env);
 }
 
