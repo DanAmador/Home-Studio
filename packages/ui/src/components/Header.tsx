@@ -40,7 +40,7 @@ export function SettingsSheet({ open, onOpenChange, producers, producer }: { ope
       >
         <SheetHeader className="border-b">
           <SheetTitle>Settings</SheetTitle>
-          <SheetDescription>{simple ? "Accounts, AI agent, storage and version." : "Accounts, producers and the engine."}</SheetDescription>
+          <SheetDescription>{simple ? "Accounts, AI agent, models, storage and version." : "Accounts, producers and the engine."}</SheetDescription>
         </SheetHeader>
         <div className="px-4 pb-6">
           {open && (
