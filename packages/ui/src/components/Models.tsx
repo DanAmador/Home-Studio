@@ -81,7 +81,8 @@ const LATER = "homestudio.modelsLater";
 export function ModelsNotice() {
   const { models, refusal, download } = useModels();
   const [later, setLater] = useState(() => sessionStorage.getItem(LATER) === "1");
-  const missing = (models ?? []).filter((m) => !m.optional && !m.here);
+  const needed = (models ?? []).filter((m) => !m.optional);
+  const missing = needed.filter((m) => !m.here);
   if (missing.length === 0 || later) return null;
   const running = missing.filter((m) => m.running);
   const idle = missing.filter((m) => !m.running);
@@ -89,7 +90,7 @@ export function ModelsNotice() {
   return (
     <section aria-label="Models" data-testid="models-notice" className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-popover px-5 py-2 text-xs text-popover-foreground">
       <span>{running.length > 0 ? "Downloading what HomeStudio needs to hear words and find people. You can keep working." : "HomeStudio needs a one-time download to hear words and find people in your recordings."}</span>
-      {running.length > 0 && <Progress label="the models" done={total(running, (m) => m.done)} bytes={total(running, (m) => m.bytes)} />}
+      {running.length > 0 && <Progress label="the models" done={total(needed, (m) => (m.here ? m.bytes : m.done))} bytes={total(needed, (m) => m.bytes)} />}
       {error && <span role="alert" className="text-destructive">{error}</span>}
       <span className="ml-auto flex shrink-0 items-center gap-2">
         {idle.length > 0 && (
