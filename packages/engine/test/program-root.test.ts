@@ -184,8 +184,8 @@ describe("what HyperFrames is told to use", () => {
   it("is the engine's own ffmpeg and the browser on this computer, unless a setting names another", () => {
     const media = { ffmpeg: path.resolve("/a/ffmpeg"), ffprobe: path.resolve("/a/ffprobe"), from: "bundled" } as const;
     const chrome = path.resolve("/a/chrome");
-    expect(hyperframesTools({}, media, chrome)).toEqual({ HYPERFRAMES_FFMPEG_PATH: media.ffmpeg, HYPERFRAMES_FFPROBE_PATH: media.ffprobe, HYPERFRAMES_BROWSER_PATH: chrome });
-    expect(hyperframesTools({ HYPERFRAMES_BROWSER_PATH: "/my/chrome" }, media, chrome)).toMatchObject({ HYPERFRAMES_BROWSER_PATH: "/my/chrome" });
+    expect(hyperframesTools({}, media, chrome)).toEqual({ HYPERFRAMES_FFMPEG_PATH: media.ffmpeg, HYPERFRAMES_FFPROBE_PATH: media.ffprobe, HYPERFRAMES_BROWSER_PATH: chrome, PRODUCER_EXPERIMENTAL_FAST_CAPTURE: "false" });
+    expect(hyperframesTools({ HYPERFRAMES_BROWSER_PATH: "/my/chrome" }, media, chrome)).toEqual({ HYPERFRAMES_FFMPEG_PATH: media.ffmpeg, HYPERFRAMES_FFPROBE_PATH: media.ffprobe, HYPERFRAMES_BROWSER_PATH: "/my/chrome" });
     // Nothing found: HyperFrames looks for itself.
     expect(hyperframesTools({}, bare, null)).toEqual({});
   });

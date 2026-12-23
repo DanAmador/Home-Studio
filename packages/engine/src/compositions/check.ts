@@ -32,10 +32,14 @@ export const HYPERFRAMES_NPX = `${process.execPath} ${hyperframesBin()}`;
  * The ffmpeg, ffprobe and browser HyperFrames is to use, by its own variables: the engine's own ffmpeg, and the Chrome or Edge
  * on this computer. Without them it looks on the PATH only, and downloads a Chrome of its own. What the engine didn't find is left out, so HyperFrames
  * looks for itself; a variable already set in the engine's environment wins.
+ *
+ * A browser of the computer's own takes plain screenshots: HyperFrames' fast capture leans on an unfinished Chrome feature
+ * (`drawElementImage`) that changes between versions, and Chrome 159 already refuses how HyperFrames asks for it.
  */
 export function hyperframesTools(env: NodeJS.ProcessEnv = process.env, media = hostMedia(), browser = browserToUse(env)?.file ?? null): Record<string, string> {
   const set = { HYPERFRAMES_FFMPEG_PATH: media.ffmpeg, HYPERFRAMES_FFPROBE_PATH: media.ffprobe, HYPERFRAMES_BROWSER_PATH: browser };
-  return Object.fromEntries(Object.entries(set).flatMap(([name, found]) => (env[name] ? [[name, env[name]]] : found && path.isAbsolute(found) ? [[name, found]] : [])));
+  const tools = Object.fromEntries(Object.entries(set).flatMap(([name, found]) => (env[name] ? [[name, env[name]]] : found && path.isAbsolute(found) ? [[name, found]] : []))) as Record<string, string>;
+  return browser && tools.HYPERFRAMES_BROWSER_PATH === browser ? { PRODUCER_EXPERIMENTAL_FAST_CAPTURE: "false", ...tools } : tools;
 }
 
 /** The environment every HyperFrames CLI process starts with: the programs it runs (`hyperframesTools`), and the CLI's own usage reporting is off (`HYPERFRAMES_NO_TELEMETRY`, and the common `DO_NOT_TRACK`). Every place that starts the CLI passes this. */

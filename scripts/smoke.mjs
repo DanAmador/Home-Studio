@@ -213,7 +213,7 @@ async function main() {
     const jobs = await ask(base, "POST", "/api/renders", { composition: "smoke" });
     say("rendering");
     const record = await until("render", 600, app, async () => {
-      const job = (await ask(base, "GET", "/api/jobs")).lanes.renders.find((one) => one.id === jobs[0].id);
+      const job = await ask(base, "GET", "/api/jobs").then(({ lanes, ended }) => [...lanes.renders, ...ended].find((one) => one.id === jobs[0].id));
       if (job && ["failed", "cancelled"].includes(job.state)) throw Object.assign(new Error(`the render ${job.state}: ${job.error}`), { final: true });
       return (await ask(base, "GET", "/api/renders?composition=smoke")).find((one) => one.file);
     });
