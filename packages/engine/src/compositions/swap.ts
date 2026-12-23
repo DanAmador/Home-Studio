@@ -1,4 +1,5 @@
 import type { CompositionDetail, FootageCandidate, FootageCandidates, SwapAnswer, SwapFootage } from "@homestudio/contract/api";
+import { mapLimit } from "../map-limit";
 import { findScene } from "@homestudio/contract/scenes";
 import { shotRef } from "../refs";
 import { definedIn } from "../shot-case";
@@ -26,21 +27,6 @@ const ownShot = (src: string, producer: string): string | null => {
   const at = producerShotOf(src);
   return at && at.producer === producer ? at.shot : null;
 };
-
-/** `fn` over `items`, at most `limit` at once, in order. */
-async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const out = new Array<R>(items.length);
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(limit, items.length) }, async () => {
-      while (next < items.length) {
-        const i = next++;
-        out[i] = await fn(items[i]!);
-      }
-    }),
-  );
-  return out;
-}
 
 /** The shots one footage element can swap to, ranked, each saying if it has the element's sync moment. */
 export async function footageCandidates(io: CompositionFolders, name: string, slot: string, element: string): Promise<FootageCandidates> {

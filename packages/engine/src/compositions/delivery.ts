@@ -16,7 +16,7 @@ import { CompositionError, type CompositionFolders } from "./record";
  * record; so only `appendSent` writes it, and it only ever adds.
  */
 
-const FILE = "delivery.json";
+export const FILE = "delivery.json";
 
 interface DeliveryFile {
   version: 1;

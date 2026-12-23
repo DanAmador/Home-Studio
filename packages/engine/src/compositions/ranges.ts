@@ -188,6 +188,17 @@ export async function readAll(io: CompositionFolders, name: string): Promise<Ran
 }
 
 /** The ranges `cuts.json` keeps, in the order it keeps them, their edges in the show's seconds; none when it isn't there. A file that isn't JSON is refused (StoreError), never written over. A read never writes. */
+/** The ranges a `cuts.json`'s text holds, by id and name alone: what the lists say of them, without the words and clips they are pinned to. */
+export function cutsIn(text: string | null): { id: string; name: string }[] {
+  try {
+    const file = JSON.parse(text ?? "null") as { ranges?: unknown; cuts?: unknown } | null;
+    const list = Array.isArray(file?.ranges) ? file.ranges : Array.isArray(file?.cuts) ? file.cuts : [];
+    return (list as { id: string; name: string }[]).map(({ id, name }) => ({ id, name }));
+  } catch {
+    return [];
+  }
+}
+
 export async function readRanges(io: CompositionFolders, name: string): Promise<CutRange[]> {
   return (await readAll(io, name)).ranges;
 }

@@ -23,6 +23,8 @@ import { editsFile, readEdits } from "./tracks/edits";
 import { workflowOf as builtinWorkflowOf } from "./workflows/builtins";
 import { historyOf, logFile } from "./tracks/history";
 import { madeByNow } from "./made-by";
+import { mapLimit } from "./map-limit";
+import { type Notes, Remembered } from "./remembered";
 import { moveFile, replaceFile } from "./replace-file";
 
 /** A folder's binding as `.meta/folder.json` says it. */
@@ -165,7 +167,7 @@ const exists = (file: string) => stat(file).then(() => true, () => false);
 export interface LibraryPrep {
   lane: Pick<PrepLane, "enqueue" | "cancelFor" | "liveFor" | "settled" | "stepSettled">;
   runner: Pick<PrepRunner, "ensure"> & Partial<Pick<PrepRunner, "makeNames" | "retire" | "preview">>;
-  recipes: Pick<PrepRecipes, "get">;
+  recipes: Pick<PrepRecipes, "get"> & Partial<Pick<PrepRecipes, "madeFrom">>;
 }
 
 /** The workflow id a binding names (`workflow:<id>`), or null when it names a prep. */
@@ -266,6 +268,11 @@ export class Library {
   /** The steps a recording's prep would run again, by what that was worked out from (`staleSteps`): worked out once for a record, not at each read. */
   private readonly staled = new Map<string, { from: string; steps: Map<string, string | null> }>();
 
+  /** What the list says of each recording, whether each file `.meta/` knows is a linked one, and each folder's binding, until their files change (781). */
+  private readonly kept = new Remembered<Recording>();
+  private readonly keptLinks = new Remembered<boolean>();
+  private readonly keptBindings = new Remembered<{ prep?: unknown; project?: unknown; madeBy?: unknown }>();
+
   constructor(private readonly o: LibraryOptions) {
     this.root = o.store.path(LIBRARY);
     this.ffprobe = o.ffprobe ?? ffprobeOf(o.ffmpeg);
@@ -274,6 +281,8 @@ export class Library {
   /** Hands the library the prep it queues arrivals on and asks for the steps a read finds missing. Until then it learns only what it probes itself. */
   wire(prep: LibraryPrep): void {
     this.prep = prep;
+    // What was read without it says no prep's state.
+    this.kept.only(new Set());
     // Start of the engine: what went missing while it was off is looked for again (an unplugged drive that is back needs no Find it).
     void this.recheckMissing().catch(() => undefined);
   }
@@ -298,21 +307,28 @@ export class Library {
   async list(q?: string): Promise<LibraryListing> {
     const want = q?.trim().toLowerCase();
     const folders: LibraryFolder[] = [];
+    const there = new Set<string>();
     const names = (await readdir(this.root, { withFileTypes: true }).catch(() => [])).filter((d) => d.isDirectory() && !d.name.startsWith(".")).map((d) => d.name).sort();
     for (const name of names) {
       const files = await this.filesIn(name);
-      const recordings: Recording[] = [];
-      for (const file of files) {
-        if (want && !`${name}/${file}`.toLowerCase().includes(want)) continue;
-        const r = await this.read(`${name}/${file}`).catch(() => null);
-        if (r) recordings.push(r);
-      }
+      for (const file of files) there.add(`${name}/${file}`);
+      const asked = files.map((file) => `${name}/${file}`).filter((rec) => !want || rec.toLowerCase().includes(want));
+      const recordings = (await mapLimit(asked, 4, (rec) => this.listed(rec).catch(() => null))).filter((r) => r !== null);
       if (recordings.length > 0 || (!want && files.length === 0)) {
         const binding = await this.folderBinding(name);
         folders.push({ name, recordings, project: binding.project, ...(binding.madeBy ? { madeBy: binding.madeBy } : {}) });
       }
     }
+    this.kept.only(there);
+    this.keptLinks.only(there);
+    this.keptBindings.only(new Set(names));
     return { folders };
+  }
+
+  /** A recording as `read` has it, from memory until a file it was read from changes (781). One a prep is working on now is read. */
+  private listed(rec: string): Promise<Recording> {
+    if (this.prep?.lane.liveFor(rec)) return this.read(rec);
+    return this.kept.get(rec, (notes) => this.read(rec, notes));
   }
 
   /** The recordings of a folder by file name: its media files, and the linked ones its `.meta/` knows. */
@@ -322,8 +338,12 @@ export class Library {
     const known = new Set(real);
     for (const f of linked) {
       if (known.has(f)) continue;
-      const info = await this.infoFile(`${folder}/${f}`);
-      if (info?.linked) known.add(f);
+      const rec = `${folder}/${f}`;
+      const linked = await this.keptLinks.get(rec, async (notes) => {
+        await notes.file(this.metaOf(rec, "info"));
+        return !!(await this.infoFile(rec))?.linked;
+      });
+      if (linked) known.add(f);
     }
     return [...known].sort();
   }
@@ -420,15 +440,21 @@ export class Library {
   }
 
   /** One recording as the page shows it, its information learned (probed) the first time it's asked for. */
-  async read(rec: string): Promise<Recording> {
+  async read(rec: string, notes?: Notes): Promise<Recording> {
     const [folder, file] = split(rec);
+    // Its own file, what is known of it, and what its film script is made from.
+    for (const from of [path.join(this.dir(folder), file), ...["info.json", "tracks.json", "film.js"].map((what) => path.join(this.dir(folder), META, `${file}.${what}`))]) await notes?.file(from);
     const real = await this.realPath(rec);
     const linked = (await this.infoFile(rec))?.linked ?? null;
     if (!real && !linked) throw new LibraryError(404, `The library has no recording "${rec}".`);
+    if (linked) await notes?.file(linked);
     const info = real ? await this.info(rec, real) : ((await this.infoFile(rec)) as Info);
     // Its film script follows what its prep made: the one a recording learned before it was kept gets it here, and a regions track that came since.
-    if (real && info.kind === "video") await this.filmScript(rec).catch((error: unknown) => this.o.warn?.(`The film of ${rec} wasn't written: ${error instanceof Error ? error.message : String(error)}`));
-    const prepared = await this.prepView(rec, { path: rec, folder, file, kind: info.kind, seconds: info.seconds, width: info.width, height: info.height, voice: info.voice });
+    if (real && info.kind === "video") await this.filmScript(rec).catch((error: unknown) => {
+        notes?.passing();
+        this.o.warn?.(`The film of ${rec} wasn't written: ${error instanceof Error ? error.message : String(error)}`);
+      });
+    const prepared = await this.prepView(rec, { path: rec, folder, file, kind: info.kind, seconds: info.seconds, width: info.width, height: info.height, voice: info.voice }, notes);
     return {
       path: rec,
       folder,
@@ -454,9 +480,11 @@ export class Library {
    * or running, else failed in the record, else a transcript beside it, else none) and every step as `Recording.prep`.
    * A step's state is the live job's while it is queued or running, and the record's otherwise.
    */
-  private async prepView(rec: string, known?: RecordingInfo): Promise<{ transcript: TranscriptState; prep: RecordingPrep | null }> {
+  private async prepView(rec: string, known?: RecordingInfo, notes?: Notes): Promise<{ transcript: TranscriptState; prep: RecordingPrep | null }> {
+    for (const what of ["prep", "transcript"] as const) await notes?.file(this.metaOf(rec, what));
     const record = await this.readSidecar<PrepRecord>(this.metaOf(rec, "prep"));
     const job = this.prep?.lane.liveFor(rec) ?? null;
+    if (job) notes?.passing();
     const live = job?.steps.find((s) => s.capability === WORDS);
     const kept = record ? Object.values(record.steps).find((s) => s.capability === WORDS) : undefined;
     let transcript: TranscriptState;
@@ -469,7 +497,7 @@ export class Library {
     const ids = [...new Set([...(job?.steps.map((s) => s.id) ?? []), ...Object.keys(saved?.steps ?? {})])];
     if (ids.length === 0) return { transcript, prep: null };
     // A step the record says is done, that the prep would run again now (its params, module, inputs or the owner's bar changed), is stale.
-    const stale = !job && saved && known ? await this.staleSteps(rec, known, saved) : null;
+    const stale = !job && saved && known ? await this.staleSteps(rec, known, saved, notes) : null;
     const steps = ids.map((id): RecordingPrep["steps"][number] => {
       const j = job?.steps.find((s) => s.id === id);
       const r = saved?.steps[id];
@@ -488,15 +516,22 @@ export class Library {
    * again). Worked out once for what it depends on (the record's size and time, the recipe, the file, the owner's
    * edits, the size and time of each output the record names) and kept; none when the prep can't be asked or planned.
    */
-  private async staleSteps(rec: string, known: RecordingInfo, record: PrepRecord): Promise<Map<string, string | null> | null> {
+  private async staleSteps(rec: string, known: RecordingInfo, record: PrepRecord, notes?: Notes): Promise<Map<string, string | null> | null> {
     const runner = this.prep?.runner;
     if (!runner?.preview || !Object.values(record.steps).some((s) => s.state === "done")) return null;
     try {
+      const said = this.prep!.recipes.madeFrom?.(record.recipe);
+      if (said) {
+        await notes?.file(said.file);
+        notes?.value("recipe", said.now);
+      } else notes?.passing();
+      await notes?.file(this.o.store.path(editsFile(rec)));
       const recipe: PrepRecipe | null = (await this.prep!.recipes.get(record.recipe)) ?? null;
       if (!recipe) return null;
       const at = async (file: string) => stat(file).then((s) => `${s.size}:${s.mtimeMs}`, () => "none");
       // Each recorded output too: a sidecar made again, or changed by hand, moves what the steps that read it are keyed on.
       const meta = path.dirname(this.metaOf(rec, "prep"));
+      for (const o of Object.values(record.steps).flatMap((s) => Object.values(s.outputs ?? {}))) if (typeof o.file === "string" && path.basename(o.file) === o.file) await notes?.file(path.join(meta, o.file));
       const outputs = await Promise.all(
         Object.values(record.steps)
           .flatMap((s) => Object.values(s.outputs ?? {}))
@@ -512,6 +547,7 @@ export class Library {
       this.staled.set(rec, { from, steps });
       return steps;
     } catch {
+      notes?.passing();
       return null;
     }
   }
@@ -581,12 +617,11 @@ export class Library {
 
   /** What `.meta/folder.json` says, as written; nothing for none, or one that isn't JSON. */
   private bindingOf = (folder: string): Promise<{ prep?: unknown; project?: unknown; madeBy?: unknown }> =>
-    readFile(this.bindingFile(folder), "utf8")
-      .then((t) => {
-        const o = JSON.parse(t) as unknown;
-        return o && typeof o === "object" ? (o as { prep?: unknown; project?: unknown; madeBy?: unknown }) : {};
-      })
-      .catch(() => ({}));
+    this.keptBindings.get(folder, async (notes) => {
+      await notes.file(this.bindingFile(folder));
+      const said = await readFile(this.bindingFile(folder), "utf8").then((t) => JSON.parse(t) as unknown, () => null).catch(() => null);
+      return said && typeof said === "object" ? said : {};
+    });
 
   /** `.meta/folder.json` written whole (staged, then renamed) with what is set of `prep` and `project`, and what set it now (352); taken away when neither is. */
   private async writeBinding(folder: string, binding: { prep?: unknown; project?: unknown; madeBy?: unknown }): Promise<void> {

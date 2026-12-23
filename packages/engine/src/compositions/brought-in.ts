@@ -43,9 +43,13 @@ export async function projectScenes(io: CompositionFolders, name: string, record
 
 /** The shots a brought-in project's index.html and the scenes it hosts load, by their `.hyper/shots/<shot>.js` (or `shots/<shot>/`). */
 export async function shotsPlayed(io: CompositionFolders, name: string): Promise<Set<string>> {
-  const index = (await io.store.readText(io.rel(name, "index.html"))) ?? "";
+  return playedIn((await io.store.readText(io.rel(name, "index.html"))) ?? "", (file) => io.store.readText(io.rel(name, file)));
+}
+
+/** The same, from its index.html's text, the files it hosts read with `text`. */
+export async function playedIn(index: string, text: (file: string) => Promise<string | null>): Promise<Set<string>> {
   const files = [...index.matchAll(/data-composition-src="([^"]+)"/g)].map((m) => m[1]!).filter((src) => !/^[a-z]+:|^\/|\.\./.test(src));
-  const html = [index, ...(await Promise.all(files.map((f) => io.store.readText(io.rel(name, f)))))].join("\n");
+  const html = [index, ...(await Promise.all(files.map((f) => text(f))))].join("\n");
   return new Set([...html.matchAll(/(?:\.hyper\/shots\/([a-z0-9-]+)\.js|shots\/([a-z0-9-]+)\/(?:clip\.mp4|still\.png))/g)].map((m) => (m[1] ?? m[2])!));
 }
 
@@ -54,9 +58,12 @@ export async function projectShots(io: CompositionFolders, name: string): Promis
   const listed = async (rel: string) => readdir(io.store.path(io.rel(name, rel))).catch(() => [] as string[]);
   const names = new Set([...(await listed(".hyper/shots")).filter((f) => f.endsWith(".js")).map((f) => f.slice(0, -3)), ...(await listed("shots"))]);
   const isStill = (shot: string) =>
-    existsSync(io.store.path(io.rel(name, `shots/${shot}/still.png`))) || String(manifestOf(io, name, shot)?.recipe ?? "").endsWith("UiShotCommand.cs");
+    existsSync(io.store.path(io.rel(name, `shots/${shot}/still.png`))) || isStillShot(manifestOf(io, name, shot));
   return [...names].map((shot) => ({ shot, media: isStill(shot) ? "still" : "clip" }));
 }
+
+/** Whether a shot's manifest says it is a picture, not a clip. */
+export const isStillShot = (manifest: Record<string, unknown> | null): boolean => String(manifest?.recipe ?? "").endsWith("UiShotCommand.cs");
 
 /** A brought-in project's shot's manifest, from its `.hyper/shots/<shot>.js`. */
 export function manifestOf(io: CompositionFolders, name: string, shot: string): Record<string, unknown> | null {

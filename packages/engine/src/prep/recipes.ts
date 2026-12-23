@@ -145,6 +145,12 @@ export class PrepRecipes {
     ];
   }
 
+  /** What `get(id)` answers from, for one that keeps what it made of it: the prep's file, and as text what is no file. */
+  madeFrom(id: string): { file: string; now: () => string } | null {
+    if (!SHOT_SEGMENT.test(id)) return null;
+    return { file: this.store.path(this.rel(id)), now: () => JSON.stringify(this.builtins[id] ?? (activeConfiguration().ownPreps ?? []).find((r) => r.id === id) ?? null) };
+  }
+
   /** One prep, or null: a built-in, else the store's, else the active configuration's. */
   async get(id: string): Promise<PrepRecipe | null> {
     if (this.builtins[id]) return this.builtins[id]!;

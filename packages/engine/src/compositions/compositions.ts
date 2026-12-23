@@ -1,8 +1,10 @@
 import path from "node:path";
+import { mapLimit } from "../map-limit";
 import { hostMedia } from "../media";
+import { Remembered } from "../remembered";
 import { type VoiceWordsAnswer, voiceWordsIn } from "./voice-words";
 import type { CameraAction, RecipeSpec } from "@homestudio/contract";
-import type { AddAlternative, ChooseAlternative, FootageCandidates, GroupScenes, LinkedChoice, SceneChoices, SwapAnswer, SwapFootage, CompositionDelivery, CompositionDeliveryEdit, SentVideo } from "@homestudio/contract/api";
+import type { AddAlternative, ChooseAlternative, FootageCandidates, GroupScenes, LinkedChoice, LinkedFootage, ProjectTake, SceneChoices, SwapAnswer, SwapFootage, CompositionDelivery, CompositionDeliveryEdit, SentVideo } from "@homestudio/contract/api";
 import type { CommentEdit, CommentWho, NewComment, AudioClipEdit, AudioPeaks, AudioTrackEdit, CaptionEdit, CaseRef, SetAnchor, WordCut, WordEdit, ClipCopyEdit, ElementTimes, NewAudioClip, NarrationBrief, Transcript, TranscriptState, CompositionAboutEdit, CompositionDetail, CompositionFormat, CutRecut, CutRange, CompositionSource, CompositionSummary, Cue, CueElementCopy, CueElementEdit, FramingEdit, FramingScene, NewComposition, RangeCut, RecordingSpan, SceneData, SceneVariables, SetSceneJoint } from "@homestudio/contract/api";
 import type { CompositionLines, LineEdit, Script, StudioState } from "@homestudio/contract/api";
 import type { ResolvedProducer } from "../config";
@@ -79,6 +81,8 @@ import { mountOverlay, type NewOverlay, removeOverlay } from "./root";
  */
 export class Compositions {
   private readonly io: CompositionFolders;
+  private readonly listedKept: detail.ListedKept = new Remembered();
+  private readonly shipsKept = new Remembered<Record<string, string>>();
 
   constructor(
     store: Store,
@@ -114,8 +118,24 @@ export class Compositions {
   // The list, and a composition as the page shows it (`detail.ts`).
 
   /** Each with its project (gig-stress-test 347): its own, else its footage's library folder's, else its producer's. */
-  list(): Promise<CompositionSummary[]> {
-    return detail.list(this.io, async (folder) => (this.library ? (await this.library.folderBinding(folder)).project : null));
+  async list(): Promise<CompositionSummary[]> {
+    return (await this.listed()).map((c) => c.summary);
+  }
+
+  /** The list with what else the lists need of each (its cuts, its takes, its authored scenes), kept in memory until its files change (781). */
+  listed(): Promise<detail.Listed[]> {
+    return detail.listed(this.io, this.listedKept, async (folder) => (this.library ? (await this.library.folderBinding(folder)).project : null));
+  }
+
+  /** The filmed takes a listed composition plays, each with whether its clip is there now. */
+  takes(listed: detail.Listed): Promise<ProjectTake[]> {
+    return detail.takesNow(this.io, listed);
+  }
+
+  /** What a listed composition's scenes play now, as a render's lineage compares it: its newest edit, and the cases its scenes name. */
+  async sceneFootage(listed: detail.Listed): Promise<{ head: string | null; slots: Map<string, LinkedFootage[]> }> {
+    const [head, slots] = await Promise.all([this.io.edits.head(listed.summary.name), detail.sceneFootage(this.io, listed)]);
+    return { head, slots };
   }
 
   read(name: string): Promise<CompositionDetail> {
@@ -154,10 +174,16 @@ export class Compositions {
     return delivery.appendSent(this.io, name, videos);
   }
 
-  /** What every composition ships, by name then format: what the exports list marks its renders with. */
-  async ships(): Promise<Map<string, Record<string, string>>> {
-    const names = (await this.list()).map((c) => c.name);
-    const read = await Promise.all(names.map(async (name) => [name, (await delivery.read(this.io, name)).ships] as const));
+  /** What each of these compositions ships, by name then format: what the exports list marks its renders with. */
+  async ships(names: string[]): Promise<Map<string, Record<string, string>>> {
+    const read = await mapLimit(names, 16, async (name) => {
+      const ships = await this.shipsKept.get(name, async (notes) => {
+        await notes.file(this.io.store.path(this.io.rel(name, delivery.FILE)));
+        return (await delivery.read(this.io, name)).ships;
+      });
+      return [name, ships] as const;
+    });
+    this.shipsKept.only(new Set(names));
     return new Map(read.filter(([, ships]) => Object.keys(ships).length > 0));
   }
 

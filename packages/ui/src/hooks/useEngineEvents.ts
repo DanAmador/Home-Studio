@@ -60,6 +60,8 @@ export function useEngineEvents(): boolean {
 
   useEffect(() => {
     // Each burst of one kind of event reads its lists once per wait, not once per event.
+    // The projects show their compositions, footage, takes and renders, so each of those changing asks for them.
+    const projectList = throttled(() => void queryClient.invalidateQueries({ queryKey: ["projects"] }));
     const jobLists = throttled(() => {
       void queryClient.invalidateQueries({ queryKey: ["jobs"] });
       void queryClient.invalidateQueries({ queryKey: ["exports"] });
@@ -74,7 +76,7 @@ export function useEngineEvents(): boolean {
       void queryClient.invalidateQueries({ queryKey: ["cuts"] });
     });
     const workerRow = throttled(() => void queryClient.invalidateQueries({ queryKey: ["workers"] }), 1000);
-    const throttles = [jobLists, libraryLists, runLists, workerRow];
+    const throttles = [projectList, jobLists, libraryLists, runLists, workerRow];
     // The first hello is the page's own start: its reads are fresh. Any later one is a reconnect.
     let connectedBefore = false;
     const listen = (source: EventSource) => {
@@ -102,6 +104,7 @@ export function useEngineEvents(): boolean {
         void queryClient.invalidateQueries({ queryKey: ["composition", event.name], exact: true });
         // A composition Claude made (`cut_bits`) is in the lists too.
         void queryClient.invalidateQueries({ queryKey: ["compositions"], exact: true });
+        projectList();
         void queryClient.invalidateQueries({ queryKey: ["framing", event.name] });
         // What an element plays, and so the shots it can swap to, changed.
         void queryClient.invalidateQueries({ queryKey: ["footage-candidates", event.name] });
@@ -132,6 +135,7 @@ export function useEngineEvents(): boolean {
       on("library", () => {
         // A folder bound to a prep says so on the library (prep-recipes#163): `prep, bindings` goes with them.
         libraryLists();
+        projectList();
       });
       // A workflow run moved (workflows map, #255): the page reads that run again.
       on("workflow", (event) => {
@@ -148,6 +152,8 @@ export function useEngineEvents(): boolean {
       on("shots-changed", (event) => {
         if (event.type !== "shots-changed") return;
         for (const key of ["shots", "shot", "data"]) queryClient.invalidateQueries({ queryKey: [key, event.producer] });
+        // A clip that came or went: a take it is says so.
+        projectList();
       });
       // A record run as it goes (HomeStudio#95); one done wrote a recipe, so the producer's recipes are read again.
       on("record", (event) => {
@@ -173,6 +179,7 @@ export function useEngineEvents(): boolean {
           if (event.job.state === "done") {
             void queryClient.invalidateQueries({ queryKey: ["renders", event.job.composition] });
             void queryClient.invalidateQueries({ queryKey: ["cuts"] });
+            projectList();
           }
         }
         if (event.type === "job" && event.job.kind === "film") {
@@ -186,6 +193,7 @@ export function useEngineEvents(): boolean {
             for (const name of compositionsPlaying(queryClient, producer, landedShots(event.job))) void queryClient.invalidateQueries({ queryKey: ["composition", name], exact: true });
             void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] === "composition" && q.queryKey[2] === "outdated" });
             void queryClient.invalidateQueries({ queryKey: ["shots", producer] });
+            projectList();
             void queryClient.invalidateQueries({ queryKey: ["footage-candidates"] });
             for (const key of ["shot", "data"]) void queryClient.invalidateQueries({ queryKey: [key, producer, shot] });
           }

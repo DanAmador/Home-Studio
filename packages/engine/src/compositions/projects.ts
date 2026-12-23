@@ -2,8 +2,7 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import * as z from "zod/v4";
-import { leavesOf } from "@homestudio/contract/scenes";
-import { PROJECT_KINDS, type CompositionSummary, type MadeBy, type NewProjectRequest, type ProjectEdit, type ProjectKind, type ProjectPick, type ProjectPicksRequest, type ProjectRequest, type ProjectsAnswer, type ProjectSource, type ProjectSummary, type ProjectTake, type ProjectWorkflow } from "@homestudio/contract/api";
+import { PROJECT_KINDS, type CompositionSummary, type MadeBy, type NewProjectRequest, type ProjectEdit, type ProjectKind, type ProjectPick, type ProjectPicksRequest, type ProjectRequest, type ProjectsAnswer, type ProjectSource, type ProjectSummary, type ProjectWorkflow } from "@homestudio/contract/api";
 import { LibraryError, type Library } from "../library";
 import { madeByNow } from "../made-by";
 import type { ToolDeclaration } from "../operations";
@@ -147,30 +146,21 @@ export class ProjectPicks {
   }
 }
 
-/** The filmed takes a composition plays (ticket 566): its leaf scenes with a producer's shot, and whether each one's clip is there. A composition that can't be read has none. */
-async function takesOf(compositions: Compositions, name: string): Promise<ProjectTake[]> {
-  const detail = await compositions.read(name).catch(() => null);
-  if (!detail) return [];
-  const present = new Map(detail.footage.map((f) => [f.shot, f.present]));
-  return leavesOf(detail.shotsInOrder)
-    .map((l) => l.scene)
-    .filter((s) => s.producer && s.shot && !s.recording && !s.composition && !s.authored)
-    .map((s) => ({ composition: name, slot: s.slot, shot: `${s.producer}/${s.shot}`, present: present.get(s.slot) ?? false }));
-}
-
 /** A project with no kind chosen reads as what it holds: cuts make a show, a producer's footage a tutorial, else blank. */
 const guessKind = (_compositions: number, cuts: number, fromProducer: boolean): ProjectKind => (cuts > 0 ? "show" : fromProducer ? "tutorial" : "blank");
 
 /** Every project, the one with the latest work first, Loose last. */
 export async function projects(deps: ProjectsDeps): Promise<ProjectsAnswer> {
   // The three reads wait on nothing of one another.
-  const [all, storedFile, library] = await Promise.all([deps.compositions.list(), deps.picks.read(), deps.library ? deps.library.list() : null]);
+  const [listed, storedFile, library] = await Promise.all([deps.compositions.listed(), deps.picks.read(), deps.library ? deps.library.list() : null]);
   const byName = new Map<string | null, { list: CompositionSummary[]; folders: ProjectSummary["folders"]; from: Set<ProjectSource> }>();
   const of = (name: string | null) => byName.get(name) ?? byName.set(name, { list: [], folders: [], from: new Set() }).get(name)!;
   const stored = storedFile.projects;
   for (const name of Object.keys(stored)) of(name);
   const recordings = new Map<string, boolean>();
-  for (const c of all) {
+  // Each one's own files are read once for all of it: its summary, its takes and its cuts.
+  const whole = new Map(listed.map((l) => [l.summary.name, l]));
+  for (const { summary: c } of listed) {
     const p = of(c.project);
     p.list.push(c);
     if (c.projectFrom) p.from.add(c.projectFrom);
@@ -189,10 +179,10 @@ export async function projects(deps: ProjectsDeps): Promise<ProjectsAnswer> {
     for (const renders of await Promise.all(list.map((c) => listRenders(deps.rendersRoot, c.name))))
       for (const r of renders) if ((r.file !== null || (r.files?.length ?? 0) > 0) && r.startedAt > (lastRender ?? "")) lastRender = r.startedAt;
     // The filmed takes its compositions play: a scene with a producer's shot, each with whether its clip is on disk.
-    const takes = (await Promise.all(list.map((c) => takesOf(deps.compositions, c.name)))).flat();
+    const takes = (await Promise.all(list.map((c) => deps.compositions.takes(whole.get(c.name)!)))).flat();
     const entry = name === null ? undefined : stored[name];
     // A cut is a range in a composition's cuts.json, or a composition cut from a span that no range made.
-    const ranged = (await Promise.all(list.map((c) => deps.compositions.ranges(c.name).then((r) => r.length, () => 0)))).reduce((n, k) => n + k, 0);
+    const ranged = list.reduce((n, c) => n + whole.get(c.name)!.cuts.length, 0);
     const producers = [...new Set(list.filter((c) => c.projectFrom === "producer").map((c) => c.producers[0]!))];
     let defaultBrand = producers.map((id) => deps.producerOf(id)?.brand).find((b): b is string => !!b);
     if (!defaultBrand && deps.producerBrand) {

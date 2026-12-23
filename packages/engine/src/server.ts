@@ -1557,17 +1557,17 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
   // Exports: every render of every composition as one list, with the jobs that have no folder yet or ended without one.
   const exportSources = async (): Promise<ExportSources> => {
     const view = renders.view();
+    const listed = new Map((await compositions.listed()).map((c) => [c.summary.name, c]));
     return {
       root: rendersRoot,
-      titles: new Map((await compositions.list()).map((c) => [c.name, c.title])),
-      ships: await compositions.ships(),
-      cutNames: async (name) => new Map((await compositions.ranges(name)).map((r) => [r.id, r.name])),
+      titles: new Map([...listed].map(([name, c]) => [name, c.summary.title])),
+      ships: await compositions.ships([...listed.keys()]),
+      cutNames: async (name) => new Map((listed.get(name)?.cuts ?? []).map((r) => [r.id, r.name])),
       jobs: [...view.live, ...view.ended],
       lineage: shotLineages(producerOf, (id) => producerFiles.context(id)),
       footage: async (name) => {
-        if (!existsSync(path.join(compositions.folder(name), "composition.json"))) return null;
-        const detail = await compositions.read(name);
-        return { head: detail.history?.head ?? null, slots: new Map(placedLeaves(detail.shotsInOrder).map((scene) => [scene.slot, scene.footage ?? []])) };
+        const c = listed.get(name);
+        return c ? compositions.sceneFootage(c) : null;
       },
     };
   };

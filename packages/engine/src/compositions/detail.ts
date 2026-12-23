@@ -1,22 +1,27 @@
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { madeByOfEdit } from "../made-by";
-import type { ClipCopy, CompositionDetail, CompositionShot, CompositionSummary, CompositionVariable, Cue, CueElement, Mark } from "@homestudio/contract/api";
-import { isHolding } from "@homestudio/contract/scenes";
+import type { ClipCopy, CompositionDetail, CompositionShot, CompositionSummary, CompositionVariable, Cue, CueElement, LinkedFootage, Mark, ProjectTake } from "@homestudio/contract/api";
+import { isHolding, leavesOf } from "@homestudio/contract/scenes";
 import { openComposition } from "@hyperframes/sdk";
 import { cameraTrackOf } from "@homestudio/runtime/camera-track";
 import { clipCopyOf } from "../brief";
+import { mapLimit } from "../map-limit";
+import { clipRefOf, resolveRef } from "../refs";
+import type { Notes, Remembered } from "../remembered";
 import { shotFile } from "../shots";
 import { aboutOf, cutOf } from "./about";
-import { RANGES } from "./ranges";
+import { cutsIn, RANGES } from "./ranges";
 import { roleOf } from "./role";
 import { audioOf, filesOf } from "./audio";
-import { manifestOf, projectScenes } from "./brought-in";
+import { isStillShot, manifestOf, playedIn, projectScenes } from "./brought-in";
 import { cueElementOf, cueOfElement, jointOf } from "./cues";
 import { footageOf } from "./footage";
 import { caseReads, linksIn, namedRefs, withCases } from "./linked-footage";
 import { playerDocumentOf } from "./player";
 import { type CompositionFolders, type CompositionRecord, formatsOf, hashOf, playingOfRecord, r3, redoable, type ShotRecord, undoable } from "./record";
 import { playOfHtml } from "./retime";
+import { sceneRefOf } from "./scene-shots";
 import { sceneElementsOf } from "./scene-elements";
 import { isSceneHost, madeOf, overlaysIn, sceneFile, sceneSecondsOf, startsOf } from "./root";
 import { withAnchors } from "./anchors";
@@ -26,21 +31,78 @@ type Doc = Awaited<ReturnType<typeof openComposition>>;
 
 /** Compositions as the page shows them: the list, and one composition's detail read from its files. */
 
-/** `folderProject` is the project a library folder is set in, or null when it names none (its own name is its project then). */
-export async function list(io: CompositionFolders, folderProject: (folder: string) => Promise<string | null> = async () => null): Promise<CompositionSummary[]> {
-  const out: CompositionSummary[] = [];
-  const footage = new Map<string, Footage>();
-  for (const name of await io.folders()) {
-    const record = await io.record(name).catch(() => null);
-    if (!record) continue;
-    const index = await io.store.readText(io.rel(name, "index.html"));
-    const root = index ? /data-width="(\d+)"[^>]*data-height="(\d+)"/.exec(index) : null;
-    // The root's own length when it says one: scenes may overlap, so adding them up overshoots.
-    const length = index ? /id="root"[^>]*data-duration="([\d.]+)"/.exec(index) : null;
-    const { title, about, meta } = aboutOf(index ?? "", name);
-    footage.set(name, await footageIn(io, name, record));
-    const hasCuts = (await io.store.readText(io.rel(name, RANGES)).catch(() => null)) !== null;
-    out.push({
+/** A filmed take a composition plays, as its files say it: where its clip is looked for, since that is no file of the composition's. */
+interface Take {
+  slot: string;
+  /** `<producer>/<shot>`. */
+  shot: string;
+  /** The reference its scene plays, else the composition's own copy (`file`, in the composition's folder); neither for one its scenes don't play. */
+  ref: string | null;
+  file: string | null;
+}
+
+/** What the lists need of a composition, read from its own files alone: what `Remembered` keeps of it. */
+export interface Listed {
+  /** Its project is its own (`meta:project`) here: the footage's and the producer's depend on more than its files. */
+  summary: CompositionSummary;
+  footage: Footage;
+  /** The ranges its `cuts.json` holds: each one's id and name. */
+  cuts: { id: string; name: string }[];
+  takes: Take[];
+  /** Its authored scenes, each with its file: what a render's lineage asks the footage of. */
+  authored: { slot: string; file: string }[];
+}
+
+/** The compositions' own files as read, by name, until they change (`remembered.ts`). */
+export type ListedKept = Remembered<Listed | null>;
+
+/** Every composition by name, from memory where its files are unchanged. `folderProject` is the project a library folder is set in, or null when it names none (its own name is its project then). */
+export async function listed(io: CompositionFolders, kept: ListedKept, folderProject: (folder: string) => Promise<string | null> = async () => null): Promise<Listed[]> {
+  const names = await io.folders();
+  const all = (await mapLimit(names, 16, (name) => kept.get(name, (notes) => readListed(io, name, notes)))).filter((c) => c !== null);
+  kept.only(new Set(names));
+  const footage = new Map(all.map((c) => [c.summary.name, c.footage]));
+  const projects = new Map<string, string>();
+  const projectOf = async (folder: string) => projects.get(folder) ?? projects.set(folder, (await folderProject(folder).catch(() => null)) ?? folder).get(folder)!;
+  for (const { summary: c } of all) {
+    const folder = folderOf(footage, c.name);
+    const producer = c.producers[0];
+    const [project, from] = c.project ? [c.project, "meta" as const] : folder ? [await projectOf(folder), "folder" as const] : producer ? [io.producerOf(producer)?.name ?? producer, "producer" as const] : [null, undefined];
+    c.project = project;
+    if (from) c.projectFrom = from;
+  }
+  return all.sort((a, b) => a.summary.name.localeCompare(b.summary.name));
+}
+
+/** One composition as the lists have it; null for a folder with no `composition.json` that reads. */
+async function readListed(io: CompositionFolders, name: string, notes: Notes): Promise<Listed | null> {
+  const texts = new Map<string, Promise<string | null>>();
+  const text: ReadText = (file) =>
+    texts.get(file) ??
+    texts.set(
+      file,
+      (async () => {
+        await notes.file(io.store.path(io.rel(name, file)));
+        return io.store.readText(io.rel(name, file));
+      })(),
+    ).get(file)!;
+  // A file that wouldn't read now is asked for again at the next list, not taken for what it says.
+  const failed = <T>(instead: T) => () => {
+    notes.passing();
+    return instead;
+  };
+  await notes.file(io.store.path(io.rel(name, "composition.json")));
+  const record = await io.record(name).catch(() => null);
+  if (!record) return null;
+  const index = await text("index.html");
+  const root = index ? /data-width="(\d+)"[^>]*data-height="(\d+)"/.exec(index) : null;
+  // The root's own length when it says one: scenes may overlap, so adding them up overshoots.
+  const length = index ? /id="root"[^>]*data-duration="([\d.]+)"/.exec(index) : null;
+  const { title, about, meta } = aboutOf(index ?? "", name);
+  const ranges = await text(RANGES).catch(failed(null));
+  const leaves = await leavesIn(name, record, index ?? "", io, text).catch(failed([]));
+  return {
+    summary: {
       name,
       title,
       about,
@@ -51,20 +113,95 @@ export async function list(io: CompositionFolders, folderProject: (folder: strin
       seconds: length ? Number(length[1]) : r3(record.shots.reduce((n, s) => n + s.seconds, 0)),
       shots: record.shots.length,
       updatedAt: record.createdAt,
-      role: roleOf(record, meta, hasCuts),
+      role: roleOf(record, meta, ranges !== null),
       ...withCut(meta),
+    },
+    footage: await footageIn(record, text),
+    cuts: cutsIn(ranges),
+    takes: await takesIn(io, name, record, leaves, text, notes).catch(failed([])),
+    authored: leaves.filter((l) => l.scene.authored).map((l) => ({ slot: l.scene.slot, file: l.file })),
+  };
+}
+
+/** A composition's file as text, read once for its entry and noted as one its entry is made from. */
+type ReadText = (file: string) => Promise<string | null>;
+
+/** Its leaf scenes as the page orders them (`read`), each with its file; none when none is filmed or authored, which is all the lists ask of them. */
+async function leavesIn(name: string, record: CompositionRecord, html: string, io: CompositionFolders, text: ReadText): Promise<{ scene: ShotRecord; file: string }[]> {
+  if (!record.source && !leavesOf(record.shots).some(({ scene }) => scene.authored || isTake(scene))) return [];
+  const out: { scene: ShotRecord; file: string }[] = [];
+  const level = async (doc: Doc, scenesOf: (hosts: Map<string | undefined, { attributes: Readonly<Record<string, string>> }>) => Promise<ShotRecord[]>) => {
+    const elements = doc.getElements();
+    const hosts = new Map(elements.filter((e) => isSceneHost(e.attributes)).map((e) => [e.attributes["data-composition-id"], e]));
+    const startOf = startsOf(elements.map((e) => e.attributes));
+    const placed = (await scenesOf(hosts)).map((scene) => {
+      const host = hosts.get(scene.slot)?.attributes;
+      return { scene, start: host ? startOf(host.id ?? scene.slot) : 0, file: sceneFile(scene.slot, host) };
     });
-  }
-  const projects = new Map<string, string>();
-  const projectOf = async (folder: string) => projects.get(folder) ?? projects.set(folder, (await folderProject(folder).catch(() => null)) ?? folder).get(folder)!;
-  for (const c of out) {
-    const folder = folderOf(footage, c.name);
-    const producer = c.producers[0];
-    const [project, from] = c.project ? [c.project, "meta" as const] : folder ? [await projectOf(folder), "folder" as const] : producer ? [io.producerOf(producer)?.name ?? producer, "producer" as const] : [null, undefined];
-    c.project = project;
-    if (from) c.projectFrom = from;
-  }
-  return out.sort((a, b) => a.name.localeCompare(b.name));
+    for (const { scene, file } of placed.sort((a, b) => a.start - b.start)) {
+      if (isHolding(scene)) await level(await openComposition((await text(file)) ?? ""), async () => scene.scenes);
+      else out.push({ scene, file });
+    }
+  };
+  await level(await openComposition(html), async (hosts) => {
+    if (!record.source) return record.shots;
+    // A scene hosted since it was brought in names its shot in its own file.
+    await playedIn(html, text);
+    return projectScenes(io, name, record, hosts);
+  });
+  return out;
+}
+
+/** A scene that plays a shot a producer filmed. */
+const isTake = (s: ShotRecord): boolean => !!s.producer && !!s.shot && !s.recording && !s.composition && !s.authored;
+
+/** The filmed takes among its leaves, each with where its clip is looked for, as `footageOf` finds it. */
+async function takesIn(io: CompositionFolders, name: string, record: CompositionRecord, leaves: { scene: ShotRecord; file: string }[], text: ReadText, notes: Notes): Promise<Take[]> {
+  const takes = leaves.filter((l) => isTake(l.scene));
+  if (takes.length === 0) return [];
+  const own = (slot: string, media: string) => `shots/${slot}/${media === "still" ? "still.png" : "clip.mp4"}`;
+  const used = record.source ? await playedIn((await text("index.html")) ?? "", text) : null;
+  return Promise.all(
+    takes.map(async ({ scene: s, file }): Promise<Take> => {
+      const take = { slot: s.slot, shot: `${s.producer}/${s.shot}`, ref: null, file: null };
+      if (!used) {
+        const html = (await text(file)) ?? "";
+        const ref = clipRefOf(html) ?? sceneRefOf(html);
+        return ref ? { ...take, ref } : { ...take, file: own(s.slot, "clip") };
+      }
+      if (!used.has(s.slot)) return take;
+      const noted = (record.footage ?? []).find((f) => f.shot === s.slot);
+      if (noted) return { ...take, file: own(s.slot, noted.media) };
+      for (const f of [`.hyper/shots/${s.slot}.js`, own(s.slot, "still")]) await notes.file(io.store.path(io.rel(name, f)));
+      const still = existsSync(io.store.path(io.rel(name, own(s.slot, "still")))) || isStillShot(manifestOf(io, name, s.slot));
+      return { ...take, file: own(s.slot, still ? "still" : "clip") };
+    }),
+  );
+}
+
+/** Its filmed takes, each with whether its clip is there now (ticket 566). */
+export function takesNow(io: CompositionFolders, { summary: { name }, takes }: Listed): Promise<ProjectTake[]> {
+  return Promise.all(
+    takes.map(async ({ slot, shot, ref, file }) => ({
+      composition: name,
+      slot,
+      shot,
+      present: ref ? (await resolveRef(io.refRoots, ref)) !== null : file !== null && existsSync(io.store.path(io.rel(name, file))),
+    })),
+  );
+}
+
+/** The cases each authored scene's elements name now, by slot (the other scenes name none), without the whole detail. */
+export async function sceneFootage(io: CompositionFolders, { summary: { name }, authored }: Listed): Promise<Map<string, LinkedFootage[]>> {
+  const reads = caseReads(io);
+  return new Map(
+    await Promise.all(
+      authored.map(async ({ slot, file }) => {
+        const html = (await io.store.readText(io.rel(name, file))) ?? "";
+        return [slot, await withCases(io, name, linksIn(html, await namedRefs(io, html, reads)), reads)] as const;
+      }),
+    ),
+  );
 }
 
 /** The library folders a composition's scenes play recordings of, and the compositions it holds. */
@@ -77,7 +214,7 @@ interface Footage {
  * Where a composition's footage comes from (gig-stress-test 347): the library folders of the recordings its scenes play, at
  * any depth, those an authored scene of no producer names (`refs/library/<folder>/…` in its own file), and the compositions put inside it.
  */
-async function footageIn(io: CompositionFolders, name: string, record: CompositionRecord): Promise<Footage> {
+async function footageIn(record: CompositionRecord, text: ReadText): Promise<Footage> {
   const folders: string[] = [];
   const holds: string[] = [];
   const authored: string[] = [];
@@ -92,7 +229,7 @@ async function footageIn(io: CompositionFolders, name: string, record: Compositi
   walk(record.shots);
   if (folders.length === 0)
     for (const slot of authored) {
-      const html = (await io.store.readText(io.rel(name, `compositions/${slot}.html`)).catch(() => null)) ?? "";
+      const html = (await text(`compositions/${slot}.html`).catch(() => null)) ?? "";
       for (const m of html.matchAll(/refs\/library\/([a-z0-9][a-z0-9-]*)\//g)) folders.push(m[1]!);
     }
   return { folders: [...new Set(folders)], holds: [...new Set(holds)] };

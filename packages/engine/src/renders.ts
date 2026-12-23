@@ -17,6 +17,8 @@ import { missingRefs } from "./refs";
 import { noRoom, writeFailure } from "./disk";
 import { AAC, encode, encodeTimeout, execTimed, ffprobeOf, hostMedia, loudness, MediaError, probeArgs } from "./media";
 import { replaceFile } from "./replace-file";
+import { mapLimit } from "./map-limit";
+import { type Notes, Remembered } from "./remembered";
 
 /** Renders a composition's folder to an mp4. HomeStudio's is the HyperFrames CLI; tests give a fake. */
 export interface Renderer {
@@ -905,20 +907,30 @@ export const FORMAT_DIR = /^\d+x\d+(\.[a-z]{2,3}(-[a-z0-9]{1,8})*)?$/;
 export async function listRenders(root: string, composition: string): Promise<RenderRecord[]> {
   const dir = path.join(root, composition);
   if (!SHOT_SEGMENT.test(composition) || !existsSync(dir)) return [];
-  const records: RenderRecord[] = [];
-  const read = async (folder: string, format: string | null) => {
-    try {
-      const record = JSON.parse(await readFile(path.join(folder, "render.json"), "utf8")) as RenderRecord;
-      // One written by hand can leave facts out (a trailer's, 2026-12-18): it lists with what it has, and never takes the pages that read every render down with it.
-      const startedAt = record.startedAt ?? (await stat(path.join(folder, "render.json"))).mtime.toISOString();
-      records.push({ ...record, format: record.format ?? format, startedAt, shots: record.shots ?? [], bytes: record.bytes ?? 0, renderSeconds: record.renderSeconds ?? 0, commits: record.commits ?? { homestudio: null, producers: {} } });
-    } catch {
-      /* no record: running, or half-written */
-    }
-  };
+  const kept = remembered.get(dir) ?? remembered.set(dir, new Remembered()).get(dir)!;
+  const folders: [string, string | null][] = [];
   for (const name of await readdir(dir)) {
-    if (!FORMAT_DIR.test(name)) await read(path.join(dir, name), null);
-    else for (const id of await readdir(path.join(dir, name)).catch(() => [] as string[])) await read(path.join(dir, name, id), name);
+    if (!FORMAT_DIR.test(name)) folders.push([path.join(dir, name), null]);
+    else for (const id of await readdir(path.join(dir, name)).catch(() => [] as string[])) folders.push([path.join(dir, name, id), name]);
   }
+  const records = (await mapLimit(folders, 4, ([folder, format]) => kept.get(folder, (notes) => readRender(folder, format, notes)))).filter((r) => r !== null);
+  kept.only(new Set(folders.map(([folder]) => folder)));
   return records.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+}
+
+/** Each render as read, by its composition's folder then its own, until its `render.json` changes. */
+const remembered = new Map<string, Remembered<RenderRecord | null>>();
+
+async function readRender(folder: string, format: string | null, notes: Notes): Promise<RenderRecord | null> {
+  const file = path.join(folder, "render.json");
+  await notes.file(file);
+  try {
+    const record = JSON.parse(await readFile(file, "utf8")) as RenderRecord;
+    // One written by hand can leave facts out (a trailer's, 2026-12-18): it lists with what it has, and never takes the pages that read every render down with it.
+    const startedAt = record.startedAt ?? (await stat(file)).mtime.toISOString();
+    return { ...record, format: record.format ?? format, startedAt, shots: record.shots ?? [], bytes: record.bytes ?? 0, renderSeconds: record.renderSeconds ?? 0, commits: record.commits ?? { homestudio: null, producers: {} } };
+  } catch {
+    // No record: running, or half-written.
+    return null;
+  }
 }
