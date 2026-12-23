@@ -51,11 +51,12 @@ describe("Claude's use", () => {
     const r = rig((_, n) => ({ ok: true, output: n === 2 ? "not a list" : GOOD }));
     const run = await r.go();
     expect(run.state).toBe("done");
-    expect(r.seen.turns).toBe(4); // three pieces and one retry
-    expect(run.claude.used).toBe(4);
+    expect(r.seen.turns).toBe(5); // the names, three pieces and one retry
+    expect(run.claude.used).toBe(5);
     expect((run.claude as { model?: string }).model).toBe("stub-model");
     const asked = run.items.find((i) => i.id === "check@run")!.asked as unknown as { attempt: number; model: string }[];
-    expect(asked.map((a) => a.attempt)).toEqual([1, 1, 2, 1]);
+    // In the order they ended: the retry of the first piece ends after its neighbours.
+    expect(asked.map((a) => a.attempt)).toEqual([1, 1, 1, 1, 2]);
     expect(asked[0]!.model).toBe("stub-model");
     await r.c.stop();
   });
@@ -66,11 +67,11 @@ describe("Claude's use", () => {
     const run = await r.go();
     expect(run.state).toBe("failed");
     const before = r.seen.turns;
-    expect(before).toBe(2 + 3); // two pieces, then three tries at the third
+    expect(before).toBe(1 + 2 + 3); // the names, two pieces, and three tries at the third
     broken = false;
     const again = await r.go(run.id);
     expect(again.state).toBe("done");
-    expect(r.seen.turns - before).toBe(1); // the two finished pieces are kept, only the third is asked
+    expect(r.seen.turns - before).toBe(1); // the names and the two finished pieces are kept, only the third is asked
     await r.c.stop();
   });
 
@@ -80,6 +81,25 @@ describe("Claude's use", () => {
     expect(run.state).toBe("failed");
     expect(run.items.find((i) => i.id === "check@run")!.error).toContain("timed out");
     expect(r.seen.turns).toBe(1);
+    await r.c.stop();
+  });
+
+  it("lets one question's timeout end only its own try, and sends none that still waited (783)", async () => {
+    // The names are answered; of the pieces, the second never is, the others answer after it has timed out.
+    const aborted: number[] = [];
+    const r = rig(
+      (turn, n) =>
+        new Promise<TurnAnswer>((resolve) => {
+          turn.signal.addEventListener("abort", () => (aborted.push(n), resolve({ ok: false, error: "aborted" })));
+          if (n === 1) resolve({ ok: true, output: GOOD });
+          else if (!turn.prompt.includes("\nWords: w50:")) setTimeout(() => resolve({ ok: true, output: GOOD }), 100);
+        }),
+      300,
+    );
+    const run = await r.go();
+    expect(run.state).toBe("failed");
+    expect(run.items.find((i) => i.id === "check@run")!.error).toContain("timed out");
+    expect(aborted).toEqual([3]);
     await r.c.stop();
   });
 

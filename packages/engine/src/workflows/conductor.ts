@@ -1027,6 +1027,9 @@ export class Conductor {
     const model = agent?.sessions.model;
     const kept = `workflow-asks/${run.id}-${item.id}.json`;
     const finished = (await this.options.store.readJson<Record<string, unknown>>(kept)) ?? {};
+    // A step may ask several questions together (783): the file is written one at a time, and a timeout ends only its own try.
+    let keeping = Promise.resolve();
+    let gaveUp: TurnAnswer | null = null;
     const ask: Ask | null = agent
       ? async (prompt, schema) => {
           const full = fenced(prompt);
@@ -1036,23 +1039,33 @@ export class Conductor {
           let last: TurnAnswer = { ok: false, error: "The agent gave no answer." };
           for (let attempt = 1; attempt <= ASK_TRIES; attempt++) {
             const release = await takeSession();
+            // Another question of this step timed out while this one waited: the step is failing, so it isn't sent.
+            if (gaveUp) {
+              release();
+              return gaveUp;
+            }
+            const attempted = new AbortController();
+            const stop = () => attempted.abort();
+            turn.signal.addEventListener("abort", stop);
+            if (turn.signal.aborted) stop();
             const startedAt = now();
             let timedOut = false;
-            const timer = setTimeout(() => ((timedOut = true), turn.abort()), agent.timeoutMs ?? AGENT_TIMEOUT_MS);
+            const timer = setTimeout(() => ((timedOut = true), stop()), agent.timeoutMs ?? AGENT_TIMEOUT_MS);
             try {
-              last = await agent.sessions.run({ sessionId: randomUUID(), first: true, prompt: full, cwd: tmpdir(), schema, mcpUrl: agent.mcpUrl, tools: { allowed: [], denied: [] }, onLine: () => undefined, signal: turn.signal });
+              last = await agent.sessions.run({ sessionId: randomUUID(), first: true, prompt: full, cwd: tmpdir(), schema, mcpUrl: agent.mcpUrl, tools: { allowed: [], denied: [] }, onLine: () => undefined, signal: attempted.signal });
             } catch (error) {
               last = { ok: false, error: messageOf(error) };
             } finally {
               clearTimeout(timer);
+              turn.signal.removeEventListener("abort", stop);
+              if (timedOut) gaveUp = last = { ok: false, error: `The agent timed out after ${Math.round((agent.timeoutMs ?? AGENT_TIMEOUT_MS) / 60_000)} minutes: it was not asked again, and gave no answer in that time.` };
               release();
             }
-            if (timedOut) last = { ok: false, error: `The agent timed out after ${Math.round((agent.timeoutMs ?? AGENT_TIMEOUT_MS) / 60_000)} minutes: it was not asked again, and gave no answer in that time.` };
             const entry: WorkflowAsk & { model?: string; attempt: number } = { prompt: full, ...(last.ok ? { answer: last.output } : { error: last.error }), startedAt, endedAt: now(), attempt, ...(model ? { model } : {}) };
             asked.push(entry);
             if (last.ok && fits(last.output, schema)) {
               finished[key] = last.output;
-              await this.options.store.writeJson(kept, finished);
+              await (keeping = keeping.then(() => this.options.store.writeJson(kept, finished)));
               return last;
             }
             if (timedOut || over()) break;

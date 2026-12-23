@@ -53,6 +53,19 @@ export const PICKING = {
   tail_s: { type: "number", minimum: 0, default: 3, description: "Seconds to keep after the closing peak, for {tail_s}." },
 };
 
+/**
+ * The answers to questions asked together, in the order asked whatever order they came in. Every one is waited for, so a failed one
+ * leaves no session running behind its step and the others' answers are kept for Run again; then the first failure, in that order, is thrown.
+ * No limit here: the conductor's session slots are the only one.
+ */
+export async function together<T>(asks: Promise<T>[]): Promise<T[]> {
+  const settled = await Promise.allSettled(asks);
+  return settled.map((s) => {
+    if (s.status === "rejected") throw s.reason;
+    return s.value;
+  });
+}
+
 export const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
 export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));

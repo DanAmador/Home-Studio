@@ -5,11 +5,11 @@ import { vote } from "../../compositions/two-models";
 import { r3, said } from "./pick-units";
 import type { StepDef } from "../nodes";
 
-import { claudeReads, port, schema } from "./shared";
+import { claudeReads, port, schema, together } from "./shared";
 
 /**
  * The check-words node's own run (comedy-pass 506): Claude reads the voice's words in pieces of `piece_words` (PIECE, so a 40 minute talk is
- * about ten calls), each with the cast (the run's `cast`), the `city` and the kind of `show` as plain text and the names the earlier pieces found, and answers the sure fixes (a
+ * about ten calls), each with the cast (the run's `cast`), the `city` and the kind of `show` as plain text, and answers the sure fixes (a
  * word id and what it should say) and the unsure ones (what it may be, no change). Each sure fix is a word edit through `edit_word`, made by
  * the run, one Undo each; the words of a phrase that became one word are hidden from the captions (`edit_captions`). The unsure ones go on
  * the `unsure` output for the run's report, the made ones on `fixed`.
@@ -21,6 +21,8 @@ import { claudeReads, port, schema } from "./shared";
  * `unsure`; else its entry says what was heard (`heardAgain`). Where no two windows agree, Claude's guess for an unsure word (its `maybe`)
  * is a vote too (539): a window whose words in that word's place agree with it (the vote's rule) makes those words the fix, "heard again:
  * 1 of 3 windows and Claude's reading". With no prompt the composition passes through.
+ * The pieces are asked together (783), so a name is spelled one way by asking for the names first: one short question over the whole
+ * transcript (NAMES_PROMPT), whose list every piece is told; a voice of one piece needs none. Answers are applied in transcript order.
  * ponytail: a piece's answer is trusted for ids it was shown only; a word is read once, at the piece it falls in, with CONTEXT words either
  * side shown as context and not to be changed; a voice clip played twice is read once.
  */
@@ -63,6 +65,17 @@ Rules for the fixes:
 - Two transcribers heard the recording, and where they disagree it is listed under "Disagreements": the words shown are one transcriber's ("kept"), and what the other heard is beside them. Settle each by sense, as above: when the other reading is the one that makes the line fit, it is sure, written whole on the first kept id with every other kept id in "hide" (a kept id left shown is captioned beside the other reading, the line twice); when the kept words fit, change nothing. Where one of them heard nothing, the kept words stay unless the line shows they were not said. A disagreement you cannot settle is unsure, on its first id.
 {before}Words: {words}
 {after}{disputes}Answer JSON only: {"sure": [{"id": wordId, "text": "what it should say", "hide": [wordId], "slur": false, "why": "one line"}], "unsure": [{"id": wordId, "heard": "what it says", "maybe": "your guess or null", "why": "one line"}], "names": ["each person, place or phrase of the show this part names, spelled as it should be"]}`;
+
+/** The one question asked before the pieces (783): the whole transcript's names, so that pieces asked together spell each the same way. */
+export const NAMES_PROMPT = `Below is an automatic transcript of a whole recording. The transcriber hears names, places and unusual words wrongly. List the names it holds, so that each is spelled one way when the transcript is corrected: every person, place and phrase of the show that it names, spelled as it should be, one spelling each.
+Show: {show}
+City: {city}
+Cast (the people in the room, spelled as they should be): {cast}
+Spell a name of the cast as the cast does. List only names the cast or the words themselves give: never invent one, and leave out a name you can only guess at.
+Transcript: {words}
+Answer JSON only: {"names": ["name"]}`;
+
+export const NAMES_ANSWER = { type: "object", properties: { names: { type: "array", items: { type: "string" } } }, required: ["names"], additionalProperties: false };
 
 export const WORDS_ANSWER = {
   type: "object",
@@ -202,14 +215,27 @@ export async function run(inputs: Inputs, params: Record<string, unknown>, { cal
   const line = (ws: Word[]) => ws.map((w) => `${w.id}:${w.text}`).join(" ");
   const pieces: { at: number; words: Word[] }[] = [];
   for (let at = 0; at < words.length; at += size) pieces.push({ at, words: words.slice(at, at + size) });
-  const found = new Set<string>();
+  // The names come first (783): the pieces are asked together, so none can be told what another found.
+  let names = "";
+  if (pieces.length > 1 && prompt.includes("{names}")) {
+    const p = NAMES_PROMPT.replace("{show}", () => show)
+      .replace("{city}", () => city)
+      .replace("{cast}", () => cast)
+      .replace("{words}", () => words.map((w) => w.text).join(" "));
+    const answer = await ask(p, NAMES_ANSWER);
+    if (!answer.ok) throw new Error(`Claude's list of the names failed: ${answer.error}`);
+    const out = answer.output as { names?: unknown } | null;
+    if (!out || !Array.isArray(out.names)) throw new Error(`Claude's list of the names isn't a list. Claude said: ${said(answer.output)}`);
+    const found = [...new Set(out.names.map((n) => text(n)).filter(Boolean))];
+    if (found.length > 0) names = `Names found so far (one spelling each): ${found.join(", ")}\n`;
+  }
   const asked = async ({ at, words: ws }: (typeof pieces)[number]): Promise<{ sure: Fix[]; unsure: Record<string, unknown>[] }> => {
     const [b, a] = [words.slice(Math.max(0, at - CONTEXT), at), words.slice(at + ws.length, at + ws.length + CONTEXT)];
     const p = prompt
       .replace("{show}", () => show)
       .replace("{city}", () => city)
       .replace("{cast}", () => cast)
-      .replace("{names}", () => (found.size > 0 ? `Names found so far (one spelling each): ${[...found].join(", ")}\n` : ""))
+      .replace("{names}", () => names)
       .replace("{before}", () => (b.length > 0 ? `Before: ${line(b)}\n` : ""))
       .replace("{after}", () => (a.length > 0 ? `After: ${line(a)}\n` : ""))
       .replace("{disputes}", () => {
@@ -222,14 +248,11 @@ export async function run(inputs: Inputs, params: Record<string, unknown>, { cal
       .replace("{words}", () => line(ws));
     const answer = await ask(p, WORDS_ANSWER);
     if (!answer.ok) throw new Error(`Claude's check of the words from ${ws[0]!.id} failed: ${answer.error}`);
-    const out = answer.output as { sure?: unknown; unsure?: unknown; names?: unknown } | null;
+    const out = answer.output as { sure?: unknown; unsure?: unknown } | null;
     if (!out || !Array.isArray(out.sure) || !Array.isArray(out.unsure)) throw new Error(`Claude's check of the words from ${ws[0]!.id} isn't a list of fixes. Claude said: ${said(answer.output)}`);
-    for (const n of Array.isArray(out.names) ? out.names : []) if (typeof n === "string" && n.trim()) found.add(n.trim());
     return { sure: out.sure as Fix[], unsure: out.unsure as Record<string, unknown>[] };
   };
-  const answers: Awaited<ReturnType<typeof asked>>[] = [];
-  // One after the other: each piece is told the names the pieces before it found, so a name comes back spelled one way.
-  for (const piece of pieces) answers.push(await asked(piece));
+  const answers = await together(pieces.map(asked));
 
   const fixed: Ref[] = [];
   const unsure: Ref[] = [];
@@ -341,9 +364,9 @@ const checkWords: StepDef = {
   name: "Ask Claude: check the words",
   summary: "Fixes misheard names, places and words in the transcript.",
   stage: "find",
-  version: "1.5.1",
+  version: "1.6.0",
   about:
-    `Fixes misheard names, places and words in the transcript. Claude reads the voice's words in pieces of ${PIECE}, with the cast, the city and the kind of show, and says which were heard wrongly: a name, a place, an odd word, or a real word that sounds like the one said where the line around it shows which (the other half of a pair, the answer to a question, the topic). Each sure fix is a word edit the run makes (one Undo each, the captions show it), a phrase heard as several words goes on the first and hides the rest; where two transcribers heard the words differently, each disagreement is listed beside its words and settled the same way, by sense (a fix that takes the other reading hides the rest of the kept words); a slur that is likely a mis-heard name is replaced by the name, else hidden, and flagged. Each line holding a word Claude is unsure of is then heard again, three times on windows of different padding: where at least two hear the same words and they differ from the line's, those words are made the fix the same way, its why saying how many windows agreed, and the word comes off \`unsure\`; where no two agree, a window that hears Claude's guess for the word counts as the second vote (its why "1 of 3 windows and Claude's reading"). The other unsure ones, with Claude's guess and what the windows heard, go on the \`unsure\` output for the run's report and change nothing. With an empty prompt it passes the composition through.`,
+    `Fixes misheard names, places and words in the transcript. Claude reads the voice's words in pieces of ${PIECE}, with the cast, the city and the kind of show, and says which were heard wrongly (the pieces are asked at the same time; for a voice of more than one, a short question over the whole transcript first lists its names, so each is spelled one way): a name, a place, an odd word, or a real word that sounds like the one said where the line around it shows which (the other half of a pair, the answer to a question, the topic). Each sure fix is a word edit the run makes (one Undo each, the captions show it), a phrase heard as several words goes on the first and hides the rest; where two transcribers heard the words differently, each disagreement is listed beside its words and settled the same way, by sense (a fix that takes the other reading hides the rest of the kept words); a slur that is likely a mis-heard name is replaced by the name, else hidden, and flagged. Each line holding a word Claude is unsure of is then heard again, three times on windows of different padding: where at least two hear the same words and they differ from the line's, those words are made the fix the same way, its why saying how many windows agreed, and the word comes off \`unsure\`; where no two agree, a window that hears Claude's guess for the word counts as the second vote (its why "1 of 3 windows and Claude's reading"). The other unsure ones, with Claude's guess and what the windows heard, go on the \`unsure\` output for the run's report and change nothing. With an empty prompt it passes the composition through.`,
   takes: [port("composition", "composition", "The composition whose voice's words to check.")],
   makes: [
     port("composition", "composition", "The same composition, its words corrected."),

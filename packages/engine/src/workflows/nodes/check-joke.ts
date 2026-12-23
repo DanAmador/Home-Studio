@@ -5,7 +5,7 @@ import { fixedWords } from "./fixed-words";
 import { r3, said } from "./pick-units";
 import type { StepDef } from "../nodes";
 
-import { claudeReads, port, schema } from "./shared";
+import { claudeReads, port, schema, together } from "./shared";
 
 /**
  * The check-joke node's own run (comedy-pass 504): Claude reads each unit's words as sentences, with the room's laughs written between
@@ -22,7 +22,7 @@ import { claudeReads, port, schema } from "./shared";
  * Each unit gets the four marks (premise, punchline, laugh, laugh end) and the score, which cut-bits writes on its cut (the Cuts lane draws
  * the marks); one scored WEAK or less stays, marked `weak` with why. With no prompt the units pass through.
  * ponytail: a unit the answer leaves out, or whose premise or last laugh isn't one shown, keeps its edges; the run counts one Claude call
- * for the item, and more than BATCH units make one more call per BATCH.
+ * for the item, and more than BATCH units make one more call per BATCH. No call needs another's answer, so they are asked together (783).
  */
 
 /** The most units one Claude call reads. */
@@ -236,27 +236,34 @@ export async function run(inputs: Inputs, params: Record<string, unknown>, { cal
     return { ref, start: typeof d.start === "number" ? d.start : from, to: Number(d.to), words: [] as Word[], laughs: [] as Laugh[] };
   });
   const out = new Map<Ref, Ref>();
+  // Read batch by batch, so the laughs are numbered in order; asked together.
+  const reads: { batch: typeof units; question: string }[] = [];
+  let n = 0;
   for (let b = 0; b < units.length; b += BATCH) {
     const batch = units.slice(b, b + BATCH);
     const blocks: string[] = [];
-    let n = 0;
     for (const u of batch) {
       if (!(u.to > u.start)) continue;
       u.words = (await wordsIn(u.start - before, u.to + after + 5)).map((w) => (fixed.has(w.id) ? { ...w, text: fixed.get(w.id)! } : w));
       u.laughs = (await laughsIn(u.start - before, u.to + after)).map((l) => ({ ...l, id: `L${++n}` }));
       blocks.push(`Clip ${u.ref.id} (${r3(u.start)} to ${r3(u.to)} s):\n${write(u.words, u.laughs, u.start, u.to, u.to + after)}`);
     }
-    if (blocks.length === 0) continue;
-    const answer = await ask(prompt.replace("{units}", () => blocks.join("\n\n")), JOKE_ANSWER);
-    if (!answer.ok) throw new Error(`Claude's check of the jokes failed: ${answer.error}`);
-    const found = (answer.output as { clips?: unknown } | null)?.clips;
-    if (!Array.isArray(found)) throw new Error(`Claude's check isn't a list of clips. Claude said: ${said(answer.output)}`);
-    const verdicts = new Map((found as Verdict[]).map((v) => [String(v?.clip), v]));
+    if (blocks.length > 0) reads.push({ batch, question: prompt.replace("{units}", () => blocks.join("\n\n")) });
+  }
+  const answers = await together(
+    reads.map(async ({ batch, question }) => {
+      const answer = await ask(question, JOKE_ANSWER);
+      if (!answer.ok) throw new Error(`Claude's check of the jokes failed: ${answer.error}`);
+      const found = (answer.output as { clips?: unknown } | null)?.clips;
+      if (!Array.isArray(found)) throw new Error(`Claude's check isn't a list of clips. Claude said: ${said(answer.output)}`);
+      return { batch, verdicts: new Map((found as Verdict[]).map((v) => [String(v?.clip), v])) };
+    }),
+  );
+  for (const { batch, verdicts } of answers)
     for (const u of batch) {
       const v = verdicts.get(u.ref.id);
       if (v) out.set(u.ref, moved(u, v, breath, snap));
     }
-  }
   return { units: given.map((ref) => out.get(ref) ?? ref) };
 }
 
@@ -324,7 +331,7 @@ const checkJoke: StepDef = {
   name: "Ask Claude: check the joke",
   summary: "Marks each joke's setup, punchline and last laugh, then scores it.",
   stage: "find",
-  version: "1.2.0",
+  version: "1.2.1",
   about:
     `Marks each joke's setup, punchline and last laugh, then scores it. Claude reads each unit's words with the room's laughs written between them (soft ones too) and names its premise, punchline, the laugh after the punchline, the joke's last laugh and a 1 to 5 score, at most ${BATCH} units a call. Each unit then starts just before its premise's sentence and ends a breath after its last laugh, never mid-word, with the four marks and the score, which its cut shows; one scored 1 or 2 stays, marked weak. Crowd work (a line from the room or to someone in it, and the comeback) is told from a written joke and marked \`crowdWork\`: it keeps the whole exchange from the first line to the room, is scored on the exchange and the comeback's laugh, and is weak only at 1. Given the composition, the words it corrected are the ones Claude reads. With an empty prompt it passes the units through.`,
   takes: [port("units", "bit", "The units to check, from Pick units or Check reads alone.", true), port("tracks", "tracks", "What the prep learned of their recording: its words and its sound classes."), { ...port("composition", "composition", "The composition whose voice reads the recording (Check the words ran on it): its corrected words, a hand fix included, are the words Claude reads. Left out, the recording's words as first heard."), optional: true }],

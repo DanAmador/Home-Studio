@@ -1,4 +1,11 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
+import type { AgentSessions } from "../src/agent/session";
+import { EventHub } from "../src/events";
+import { Store } from "../src/store";
+import { Conductor } from "../src/workflows/conductor";
 import type { Ask, CallTool } from "../src/workflows/nodes";
 import { BUILTINS } from "../src/workflows/nodes/builtins";
 import { run, WORDS_PROMPT } from "../src/workflows/nodes/check-words";
@@ -20,10 +27,12 @@ function rig(answer: (prompt: string) => unknown, words = TEXT, disputes?: unkno
   };
   const ask: Ask = async (prompt) => {
     prompts.push(prompt);
-    return { ok: true, output: answer(prompt) } as never;
+    const output = answer(prompt) as { names?: unknown };
+    return { ok: true, output: namesAsked(prompt) ? { names: [], ...output } : output } as never;
   };
   return { calls, prompts, ctx: { call, ask, file: async () => "" } };
 }
+const namesAsked = (p: string) => p.startsWith("Below is an automatic transcript of a whole recording.");
 const sure = (id: string, text: string, extra: Record<string, unknown> = {}) => ({ id, text, hide: [], slur: false, why: "r", ...extra });
 
 describe("the check-words node", () => {
@@ -58,18 +67,94 @@ describe("the check-words node", () => {
     const many = Array.from({ length: 130 }, (_, i) => `word${i}`);
     const r = rig(() => ({ sure: [], unsure: [] }), many);
     await run({ composition: stack }, { prompt: WORDS_PROMPT, piece_words: 50 }, r.ctx);
-    expect(r.prompts).toHaveLength(3);
-    expect(r.prompts[1]).toContain("Before: w25:word25");
-    expect(r.prompts[1]).toContain("Words: w50:word50");
-    expect(r.prompts[1]).toContain("After: w100:word100");
+    const pieces = r.prompts.filter((p) => !namesAsked(p));
+    expect(pieces).toHaveLength(3);
+    expect(pieces[1]).toContain("Before: w25:word25");
+    expect(pieces[1]).toContain("Words: w50:word50");
+    expect(pieces[1]).toContain("After: w100:word100");
   });
 
-  it("tells each piece the names the pieces before it found", async () => {
-    const many = Array.from({ length: 80 }, (_, i) => `word${i}`);
-    const r = rig(() => ({ sure: [], unsure: [], names: ["Tamsin"] }), many);
+  it("asks for the names first, over the whole transcript, and tells every piece the same list", async () => {
+    const many = Array.from({ length: 130 }, (_, i) => `word${i}`);
+    // The names answer is one Claude really gave to NAMES_PROMPT (claude-sonnet-5-6, 2026-12-23), on a made-up transcript with "Tamzin", "Keira" and "Nathen" in it.
+    const REAL = { names: ["Tamsin", "Kira", "Nathan", "Hauptbahnhof"] };
+    // A piece answering with a name of its own changes nothing for the others.
+    const r = rig((p) => (namesAsked(p) ? REAL : { sure: [], unsure: [], names: ["Nobody"] }), many);
     await run({ composition: stack }, { prompt: WORDS_PROMPT, piece_words: 50 }, r.ctx);
-    expect(r.prompts[0]).not.toContain("Names found so far (one");
-    expect(r.prompts[1]).toContain("Names found so far (one spelling each): Tamsin");
+    expect(r.prompts.filter(namesAsked)).toHaveLength(1);
+    expect(r.prompts[0]).toContain(`Transcript: ${many.join(" ")}\n`);
+    expect(r.prompts).toHaveLength(4);
+    for (const p of r.prompts.slice(1)) expect(p).toContain("\nNames found so far (one spelling each): Tamsin, Kira, Nathan, Hauptbahnhof\n");
+    // A voice of one piece needs no list: it is asked once, as before.
+    const one = rig(() => ({ sure: [], unsure: [] }));
+    await run({ composition: stack }, { prompt: WORDS_PROMPT }, one.ctx);
+    expect(one.prompts).toHaveLength(1);
+    expect(one.prompts[0]).not.toContain("Names found so far (one");
+  });
+
+  it("has three questions under way at once through the conductor, and never four", async () => {
+    let [open, peak, turns] = [0, 0, 0];
+    const sessions: AgentSessions = {
+      model: "stub",
+      resumeCommand: () => "",
+      run: async (turn) => {
+        turns++;
+        peak = Math.max(peak, ++open);
+        await new Promise((go) => setTimeout(go, 20));
+        open--;
+        return { ok: true, output: namesAsked(turn.prompt) ? { names: [] } : { sure: [], unsure: [], names: [] } };
+      },
+    };
+    const many = Array.from({ length: 400 }, (_, i) => `word${i}`);
+    const c = new Conductor({ store: new Store(mkdtempSync(path.join(tmpdir(), "check-words-"))), nodes: () => BUILTINS, call: async (tool) => (tool === "narration_brief" ? voice(many) : {}), hub: new EventHub(), job: async () => null, cancelJob: () => undefined, exists: () => true, compositionHead: async () => null, agent: { sessions, mcpUrl: "http://x/mcp" } });
+    const { id } = await c.run({ id: "w", name: "W", inputs: { composition: "composition" }, nodes: [{ id: "check", node: "check-words", params: { piece_words: 50 } }] }, { input: { composition: stack } });
+    await expect.poll(async () => (await c.get(id))!.state, { timeout: 10_000 }).toBe("done");
+    expect(turns).toBe(9); // the names, then eight pieces
+    expect(peak).toBe(3);
+    await c.stop();
+  });
+
+  it("fixes the words the same whatever order the answers come in", async () => {
+    const many = Array.from({ length: 150 }, (_, i) => `word${i}`);
+    const answer = (p: string) => {
+      if (namesAsked(p)) return { names: [] };
+      const at = Number(/\nWords: w(\d+):/.exec(p)![1]);
+      return { sure: [sure(`w${at}`, `Fixed${at}`)], unsure: [{ id: `w${at + 1}`, heard: "x", maybe: null, why: "odd" }] };
+    };
+    const go = async (wait: (nth: number) => number) => {
+      const r = rig(answer, many);
+      const answered: number[] = [];
+      let n = 0;
+      const ask: Ask = async (p) => {
+        const nth = n++;
+        await new Promise((done) => setTimeout(done, wait(nth)));
+        answered.push(nth);
+        return { ok: true, output: answer(p) } as never;
+      };
+      const out = await run({ composition: stack }, { prompt: WORDS_PROMPT, piece_words: 50 }, { ...r.ctx, ask });
+      return { out, edits: r.calls, answered };
+    };
+    const inOrder = await go((nth) => nth * 10);
+    const reversed = await go((nth) => (4 - nth) * 10);
+    expect(reversed.answered).toEqual([0, 3, 2, 1]);
+    expect(reversed.out).toEqual(inOrder.out);
+    expect(reversed.edits).toEqual(inOrder.edits);
+    expect(reversed.edits.filter((c) => c.tool === "edit_word").map((c) => c.args.id)).toEqual(["w0", "w50", "w100"]);
+  });
+
+  it("waits for every piece when one fails, then fails with the first in transcript order", async () => {
+    const many = Array.from({ length: 150 }, (_, i) => `word${i}`);
+    const r = rig(() => ({}), many);
+    let finished = 0;
+    const ask: Ask = async (p) => {
+      if (namesAsked(p)) return { ok: true, output: { names: [] } } as never;
+      const at = Number(/\nWords: w(\d+):/.exec(p)![1]);
+      await new Promise((done) => setTimeout(done, 150 - at));
+      finished++;
+      return at === 100 ? ({ ok: true, output: { sure: [], unsure: [] } } as never) : ({ ok: false, error: `boom ${at}` } as never);
+    };
+    await expect(run({ composition: stack }, { prompt: WORDS_PROMPT, piece_words: 50 }, { ...r.ctx, ask })).rejects.toThrow("from w0 failed: boom 0");
+    expect(finished).toBe(3);
   });
 
   it("lists a fix whose edit fails instead of failing the run, and passes through with no prompt", async () => {
@@ -90,7 +175,7 @@ describe("the check-words node", () => {
     expect(WORDS_PROMPT).toContain('"conversations about pottying and cocaine" → "partying"');
     expect(WORDS_PROMPT).toMatch(/both halves when both were/);
     expect(WORDS_PROMPT).toMatch(/never make a line more sensible than it was said/);
-    expect(BUILTINS.find((b) => b.id === "check-words")!.version).toBe("1.5.1");
+    expect(BUILTINS.find((b) => b.id === "check-words")!.version).toBe("1.6.0");
   });
 
   it("lists where two transcribers disagree in the piece their words are in, and settles them with the same fixes (516)", async () => {
@@ -101,10 +186,11 @@ describe("the check-words node", () => {
     ];
     const r = rig(() => ({ sure: [sure("w3", "cell phone", { hide: ["w4"] })], unsure: [] }), many, disputes);
     await run({ composition: stack }, { prompt: WORDS_PROMPT, piece_words: 50 }, r.ctx);
-    expect(r.prompts[0]).toContain('Disagreements:\nTwo transcribers disagree here: kept "word3 word4" (w3–w4), the other heard "cell phone"\n');
-    expect(r.prompts[0]).not.toContain("w60)");
-    expect(r.prompts[1]).toContain('Two transcribers disagree here: kept "word60" (w60), the other heard nothing');
-    expect(r.prompts[1]).not.toContain("(w3–w4)");
+    const [first, second] = r.prompts.filter((p) => !namesAsked(p));
+    expect(first).toContain('Disagreements:\nTwo transcribers disagree here: kept "word3 word4" (w3–w4), the other heard "cell phone"\n');
+    expect(first).not.toContain("w60)");
+    expect(second).toContain('Two transcribers disagree here: kept "word60" (w60), the other heard nothing');
+    expect(second).not.toContain("(w3–w4)");
     expect(r.calls.filter((c) => c.tool !== "narration_brief").map((c) => c.args)).toEqual([
       { name: "show", file: "show.m4a", id: "w3", text: "cell phone" },
       { name: "show", hide: { "c1:w4": true } },
