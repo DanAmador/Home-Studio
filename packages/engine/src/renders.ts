@@ -9,6 +9,7 @@ import path from "node:path";
 import type { Job, RenderJob, RenderQuality, RenderRange, RenderRecord, RenderRequest } from "@homestudio/contract/api";
 import type { QueueRecord } from "./films";
 import { HYPERFRAMES_CLI, hyperframesEnv } from "./compositions/check";
+import { browserNeverRan, refuseBrowser, wakeBrowser } from "./render-browser";
 import { type RangeDress, writeRangeRoot } from "./compositions/render-range";
 import { SHOT_SEGMENT } from "./experiments";
 import { RENDERER } from "./workers";
@@ -39,35 +40,47 @@ const PROGRESS = /(\d{1,3})%\s+(.+?)\s*$/;
 
 /**
  * `hyperframes render`, the pinned CLI. It runs in its own process group, so cancelling stops its
- * Chrome workers too. Progress is its `NN%  <phase>` lines; a failure says its last lines.
+ * Chrome workers too. Progress is its `NN%  <phase>` lines; a failure says its last lines. When the computer's own browser
+ * won't run, it renders once more with the Chrome HyperFrames downloads.
  */
 export function hyperframesRenderer(cli = HYPERFRAMES_CLI): Renderer {
+  const attempt = (folder: string, entry: string, output: string, quality: RenderQuality, onProgress: (percent: number, phase: string) => void, signal: AbortSignal) =>
+    new Promise<void>((resolve, reject) => {
+      const child = startHyperframes(["render", "-c", entry, "-o", output, "-q", quality], { cwd: folder, stdio: ["ignore", "pipe", "pipe"], env: hyperframesEnv() });
+      let tail = "";
+      const read = (chunk: Buffer) => {
+        const text = chunk.toString().replace(ANSI, "");
+        tail = (tail + text).slice(-4000);
+        for (const line of text.split(/[\r\n]/)) {
+          const m = PROGRESS.exec(line);
+          if (m && line.includes("Downloading Chrome")) onProgress(0, `Downloading Chrome, ${m[1]}%`);
+          else if (m) onProgress(Math.min(100, Number(m[1])), m[2]!);
+        }
+      };
+      child.stdout.on("data", read);
+      child.stderr.on("data", read);
+      const stop = () => stopTree(child, { group: true, signal: "SIGTERM" });
+      signal.addEventListener("abort", stop, { once: true });
+      child.on("error", reject);
+      child.on("exit", (code) => {
+        signal.removeEventListener("abort", stop);
+        if (signal.aborted) reject(new Error("Cancelled."));
+        else if (code === 0) resolve();
+        else reject(new Error(`hyperframes render ended with ${code}: ${tail.trim().split("\n").slice(-6).join("\n")}`, { cause: tail }));
+      });
+    });
   return {
     version: cli.split("@")[1] ?? cli,
-    render: (folder, entry, output, quality, onProgress, signal) =>
-      new Promise((resolve, reject) => {
-        const child = startHyperframes(["render", "-c", entry, "-o", output, "-q", quality], { cwd: folder, stdio: ["ignore", "pipe", "pipe"], env: hyperframesEnv() });
-        let tail = "";
-        const read = (chunk: Buffer) => {
-          const text = chunk.toString().replace(ANSI, "");
-          tail = (tail + text).slice(-4000);
-          for (const line of text.split(/[\r\n]/)) {
-            const m = PROGRESS.exec(line);
-            if (m) onProgress(Math.min(100, Number(m[1])), m[2]!);
-          }
-        };
-        child.stdout.on("data", read);
-        child.stderr.on("data", read);
-        const stop = () => stopTree(child, { group: true, signal: "SIGTERM" });
-        signal.addEventListener("abort", stop, { once: true });
-        child.on("error", reject);
-        child.on("exit", (code) => {
-          signal.removeEventListener("abort", stop);
-          if (signal.aborted) reject(new Error("Cancelled."));
-          else if (code === 0) resolve();
-          else reject(new Error(`hyperframes render ended with ${code}: ${tail.trim().split("\n").slice(-6).join("\n")}`));
-        });
-      }),
+    render: async (folder, entry, output, quality, onProgress, signal) => {
+      await wakeBrowser();
+      if (signal.aborted) throw new Error("Cancelled.");
+      try {
+        await attempt(folder, entry, output, quality, onProgress, signal);
+      } catch (error) {
+        if (signal.aborted || !(error instanceof Error && browserNeverRan(String(error.cause))) || !refuseBrowser()) throw error;
+        await attempt(folder, entry, output, quality, onProgress, signal);
+      }
+    },
   };
 }
 

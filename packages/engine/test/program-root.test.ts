@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -9,9 +9,10 @@ import { runtimeScript } from "@homestudio/runtime/bundle";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { hyperframesTools } from "../src/compositions/check";
 import { loadOrCreateConfig, userConfigDir } from "../src/config";
-import { bundledChrome } from "../src/media/where";
+import { installedBrowser } from "../src/media/where";
 import { isPackaged, programFile, programRoot } from "../src/program-root";
 import { stopTree } from "../src/processes";
+import { browserNeverRan, browserToUse, refuseBrowser, wakeBrowser } from "../src/render-browser";
 
 /** HomeStudio run from one program folder (765): the app bundled to `main.mjs`, its files beside it, and no source tree. */
 
@@ -180,24 +181,46 @@ describe("where the program's files are", () => {
 
 describe("what HyperFrames is told to use", () => {
   const bare = { ffmpeg: "ffmpeg", ffprobe: "ffprobe", from: "missing" } as const;
-  it("is the engine's own ffmpeg and the Chrome in the program folder, unless a setting names another", async () => {
-    const root = await tmp("tools");
-    expect(bundledChrome(root)).toBeNull();
-    const program = `chrome-headless-shell${process.platform === "win32" ? ".exe" : ""}`;
-    const chromes: string[] = [];
-    for (const version of ["mac_arm-99.0.1.1", "mac_arm-152.0.7977.30"]) {
-      const at = path.join(root, "vendor/chrome/chrome-headless-shell", version, "chrome-headless-shell-mac-arm64");
-      await mkdir(at, { recursive: true });
-      await writeFile(path.join(at, program), "");
-      await chmod(path.join(at, program), 0o755);
-      chromes.push(path.join(at, program));
-    }
-    const chrome = bundledChrome(root);
-    expect(chrome).toBe(chromes[1]);
-    const media = { ffmpeg: path.join(root, "ffmpeg"), ffprobe: path.join(root, "ffprobe"), from: "bundled" } as const;
+  it("is the engine's own ffmpeg and the browser on this computer, unless a setting names another", () => {
+    const media = { ffmpeg: path.resolve("/a/ffmpeg"), ffprobe: path.resolve("/a/ffprobe"), from: "bundled" } as const;
+    const chrome = path.resolve("/a/chrome");
     expect(hyperframesTools({}, media, chrome)).toEqual({ HYPERFRAMES_FFMPEG_PATH: media.ffmpeg, HYPERFRAMES_FFPROBE_PATH: media.ffprobe, HYPERFRAMES_BROWSER_PATH: chrome });
     expect(hyperframesTools({ HYPERFRAMES_BROWSER_PATH: "/my/chrome" }, media, chrome)).toMatchObject({ HYPERFRAMES_BROWSER_PATH: "/my/chrome" });
     // Nothing found: HyperFrames looks for itself.
     expect(hyperframesTools({}, bare, null)).toEqual({});
+  });
+
+  it("finds Chrome first, Edge on Windows without it, and says when there is neither", () => {
+    const windows = { ProgramFiles: "C:\\Program Files", "ProgramFiles(x86)": "C:\\Program Files (x86)", LOCALAPPDATA: "C:\\Users\\me\\AppData\\Local" };
+    const chrome = "C:\\Users\\me\\AppData\\Local\\Google\\Chrome\\Application\\chrome.exe";
+    const edge = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
+    const having = (...files: string[]) => (file: string) => files.includes(file);
+    expect(installedBrowser(windows, "win32", having(edge, chrome))).toEqual({ name: "Google Chrome", file: chrome });
+    expect(installedBrowser(windows, "win32", having(edge))).toEqual({ name: "Microsoft Edge", file: edge });
+    expect(installedBrowser(windows, "win32", having())).toBeNull();
+    const mac = "/Users/me/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+    expect(installedBrowser({ HOME: "/Users/me" }, "darwin", having(mac))?.file).toBe(mac);
+  });
+
+  it("names no browser from source, where HyperFrames keeps the Chrome it was tested with", () => {
+    expect(browserToUse({})).toBeNull();
+    expect(refuseBrowser({})).toBe(false);
+  });
+
+  it.skipIf(process.platform === "linux")("leaves a browser that won't start alone, so HyperFrames downloads its own", async () => {
+    const root = await tmp("browser");
+    const file = path.join(root, process.platform === "win32" ? "Google/Chrome/Application/chrome.exe" : "Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+    const env = { HOMESTUDIO_HOME: root, HOME: root, ProgramFiles: root };
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, "not a program", { mode: 0o644 });
+    expect(browserToUse(env)?.file).toBe(file);
+    await wakeBrowser(env);
+    expect(browserToUse(env)).toBeNull();
+  });
+
+  it("tells a browser that never ran from a composition that is wrong", () => {
+    expect(browserNeverRan("✗  Chrome cannot start\n Failed to run")).toBe(true);
+    expect(browserNeverRan("Error: Failed to launch the browser process!")).toBe(true);
+    expect(browserNeverRan("Composition has no timeline")).toBe(false);
   });
 });

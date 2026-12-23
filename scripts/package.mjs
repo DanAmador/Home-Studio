@@ -1,6 +1,6 @@
-// Makes the download: one folder with HomeStudio, its Node, its ffmpeg and its Chrome in it, and the zip of that folder.
+// Makes the download: one folder with HomeStudio, its Node and its ffmpeg in it, and the zip of that folder.
 //   pnpm package --platform darwin-arm64|win32-x64     (this machine's, when left out)
-//   pnpm package --tamper node|ffmpeg|chrome           (spoils that download on purpose: the checksum must stop it)
+//   pnpm package --tamper node|ffmpeg                  (spoils that download on purpose: the checksum must stop it)
 // Everything fetched is named in scripts/pins.json with its sha256 and checked on every run, also when it was kept from the
 // last one (dist/.downloads). The npm packages come through pnpm's lockfile, which carries their checksums. The Mac zip is
 // made on a Mac (its exec bits); the Windows zip can be made on either.
@@ -56,7 +56,7 @@ async function main() {
     // Every part runs to its end before the folder is cleared, whichever failed.
     const parts = await Promise.allSettled([bundle(out), cues(out), screens(out), modules(work, out), ownFiles(out, version), ...files.map((file, i) => unpack(file, path.join(work, `unpacked-${i}`), out))]);
     for (const part of parts) if (part.status === "rejected") throw part.reason;
-    await checkFolder(out, parts[0].value, pins);
+    await checkFolder(out, parts[0].value);
     await writeZip(work, name);
   } finally {
     await rm(work, { recursive: true, force: true, maxRetries: 5 });
@@ -101,11 +101,10 @@ const tar = (...args) => run(process.platform === "win32" ? path.join(process.en
 
 const walk = async (dir) => (await readdir(dir, { recursive: true, withFileTypes: true })).map((entry) => ({ entry, file: path.join(entry.parentPath, entry.name) }));
 
-/** Unpacks an archive: `take` puts the files whose path ends so at their places, `into` puts the whole of it in a folder. */
-async function unpack({ archive, take = {}, into, url }, at, out) {
+/** Unpacks an archive: `take` puts the files whose path ends so at their places. */
+async function unpack({ archive, take, url }, at, out) {
   await mkdir(at);
   await tar("-xf", archive, "-C", at);
-  if (into) await cp(at, path.join(out, into), { recursive: true });
   const files = await walk(at);
   for (const [ending, to] of Object.entries(take)) {
     const found = files.find(({ entry, file }) => entry.isFile() && `/${path.relative(at, file).split(path.sep).join("/")}`.endsWith(`/${ending}`)) ?? fail(`${url} holds no ${ending}.`);
@@ -170,11 +169,38 @@ async function screens(out) {
   await pnpm(["run", "check:ui-build", path.join(out, "ui")], { cwd: repo });
 }
 
+/** Takes every other package of this checkout out of a lockfile: a flat install lays out all it lists, the screens' packages too. */
+async function onlyTheseImporters(file, keep) {
+  let importers = false;
+  let on = true;
+  const kept = [];
+  for (const line of (await readFile(file, "utf8")).split("\n")) {
+    if (/^\S/.test(line)) [importers, on] = [line === "importers:", true];
+    const importer = importers && /^  (\S+):/.exec(line)?.[1].replaceAll("'", "");
+    if (importer) on = keep.includes(importer);
+    if (on) kept.push(line);
+  }
+  const left = kept.filter((line) => keep.some((name) => line === `  ${name}:` || line === `  ${name}: {}`)).length;
+  if (left !== keep.length) fail(`pnpm-lock.yaml lists ${left} of the ${keep.length} packages the download needs: its layout changed.`);
+  await writeFile(file, kept.join("\n"));
+}
+
+/** Has the root ask for a package too, so the flat folder's top one is the engine's version and not the one HyperFrames brings, which goes under it. */
+async function rootAsksFor(stage, name, version) {
+  const [lock, manifest] = [path.join(stage, "pnpm-lock.yaml"), path.join(stage, "package.json")];
+  const text = await readFile(lock, "utf8");
+  if (!text.includes("\n  .: {}\n")) fail("the root package.json has dependencies of its own now: add them to what rootAsksFor writes.");
+  await writeFile(lock, text.replace("\n  .: {}\n", `\n  .:\n    dependencies:\n      ${name}:\n        specifier: ${version}\n        version: ${version}\n`));
+  await writeFile(manifest, JSON.stringify({ ...JSON.parse(await readFile(manifest, "utf8")), dependencies: { [name]: version } }));
+}
+
 /** node_modules for `platform`: the lockfile's versions, laid out flat with real files, since an unzip on Windows drops links. */
 async function modules(work, out) {
   const stage = path.join(work, "stage");
   const names = ["engine", "runtime", "contract", "prep-modules", "adapter-command"];
   for (const file of ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", ...names.map((p) => `packages/${p}/package.json`)]) await cp(path.join(repo, file), path.join(stage, file));
+  await onlyTheseImporters(path.join(stage, "pnpm-lock.yaml"), [".", ...names.map((p) => `packages/${p}`)]);
+  await rootAsksFor(stage, "esbuild", JSON.parse(await readFile(path.join(packages, "engine/package.json"), "utf8")).dependencies.esbuild);
   const flat = ["--config.node-linker=hoisted", "--config.package-import-method=clone-or-copy"];
   await pnpm(["install", "--frozen-lockfile", "--prefer-offline", "--prod", "--ignore-scripts", ...flat, `--os=${os}`, `--cpu=${cpu}`], { cwd: stage, maxBuffer: 64 << 20, env: { ...process.env, CI: "1" } });
   for (const p of names) {
@@ -216,8 +242,8 @@ async function ownFiles(out, version) {
   await writeFile(path.join(out, launcher), os === "win32" ? text.replace(/\r?\n/g, "\r\n") : text, { mode: 0o755 });
 }
 
-/** What would only show on a friend's machine: a link, a package nothing brought, a Chrome HyperFrames doesn't expect. */
-async function checkFolder(out, imports, pins) {
+/** What would only show on a friend's machine: a link, a package nothing brought. */
+async function checkFolder(out, imports) {
   const all = await walk(out);
   const links = all.filter(({ entry }) => entry.isSymbolicLink());
   if (links.length) fail(`the folder holds links, which an unzip on Windows drops: ${links.slice(0, 5).map(({ file }) => path.relative(out, file)).join(", ")}`);
@@ -227,11 +253,6 @@ async function checkFolder(out, imports, pins) {
   const missing = [...needed].filter((id) => !id.startsWith("node:") && !builtinModules.includes(id) && !existsSync(path.join(out, "node_modules", id, "package.json")));
   if (missing.length) fail(`the program asks for packages the folder lacks: ${missing.join(", ")}`);
   for (const file of [`runtime/node${exe}`, `vendor/ffmpeg/${platform}/ffmpeg${exe}`, `vendor/ffmpeg/${platform}/ffprobe${exe}`]) if (!existsSync(path.join(out, file))) fail(`the folder lacks ${file}.`);
-  if (!all.some(({ entry, file }) => entry.name === `chrome-headless-shell${exe}` && entry.isFile() && file.includes(pins.chrome.version))) fail(`the folder lacks Chrome ${pins.chrome.version}.`);
-  // HyperFrames names the Chrome it was tested with: a new HyperFrames moves the pin.
-  const cli = path.join(out, "node_modules/hyperframes/dist");
-  const texts = await Promise.all((await readdir(cli)).filter((f) => f.endsWith(".js")).map((f) => readFile(path.join(cli, f), "utf8")));
-  if (!texts.some((text) => text.includes(pins.chrome.version))) fail(`the installed HyperFrames doesn't name Chrome ${pins.chrome.version}: pins.json is behind it.`);
   say(`${all.filter(({ entry }) => entry.isFile()).length} files, no links`);
 }
 

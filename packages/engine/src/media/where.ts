@@ -62,19 +62,24 @@ export function findMedia(root: string, env: NodeJS.ProcessEnv = process.env, pl
   return { ffmpeg: "ffmpeg", ffprobe: "ffprobe", from: "missing" };
 }
 
+/** A browser HyperFrames can draw with, already on this computer. */
+export interface InstalledBrowser {
+  name: string;
+  file: string;
+}
+
 /**
- * The Chrome bundled with the app, which HyperFrames draws with: `@puppeteer/browsers install chrome-headless-shell` puts
- * it in `vendor/chrome/chrome-headless-shell/<system>-<version>/chrome-headless-shell-<system>/`. The newest one there;
- * null when the app carries none.
+ * The Chrome installed on this computer, else on Windows the Edge that comes with it; null when there is neither. The
+ * downloads carry no browser of their own: without one of these, HyperFrames downloads a small Chrome with the first render.
  */
-export function bundledChrome(root: string, platform: NodeJS.Platform = process.platform): string | null {
-  const dir = path.join(root, "vendor", "chrome", "chrome-headless-shell");
-  const folders = (at: string) => (existsSync(at) ? readdirSync(at, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name) : []);
-  const newest = folders(dir).sort((a, b) => b.localeCompare(a, "en", { numeric: true }));
-  for (const version of newest)
-    for (const inner of folders(path.join(dir, version))) {
-      const file = path.join(dir, version, inner, `chrome-headless-shell${platform === "win32" ? ".exe" : ""}`);
-      if (isFile(file)) return file;
-    }
-  return null;
+export function installedBrowser(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform, there: (file: string) => boolean = isFile): InstalledBrowser | null {
+  const places: InstalledBrowser[] = [];
+  if (platform === "darwin") {
+    for (const root of [...(env.HOME ? [path.posix.join(env.HOME, "Applications")] : []), "/Applications"]) places.push({ name: "Google Chrome", file: `${root}/Google Chrome.app/Contents/MacOS/Google Chrome` });
+  } else if (platform === "win32") {
+    const roots = [env.ProgramW6432, env.ProgramFiles, env["ProgramFiles(x86)"], env.LOCALAPPDATA].filter((root): root is string => Boolean(root));
+    for (const root of roots) places.push({ name: "Google Chrome", file: path.win32.join(root, "Google", "Chrome", "Application", "chrome.exe") });
+    for (const root of roots) places.push({ name: "Microsoft Edge", file: path.win32.join(root, "Microsoft", "Edge", "Application", "msedge.exe") });
+  }
+  return places.find(({ file }) => there(file)) ?? null;
 }

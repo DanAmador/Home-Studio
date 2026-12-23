@@ -20,10 +20,10 @@ HomeStudio runs ffmpeg and ffprobe as separate programs (it never links them). T
 
 ## Node.js and Chrome
 
-The Mac and Windows downloads carry both, unchanged from their makers and pinned by checksum in `scripts/pins.json`. HomeStudio starts them as separate programs.
+The Mac and Windows downloads carry Node.js, unchanged from its makers and pinned by checksum in `scripts/pins.json`. They carry no browser. HomeStudio starts both as separate programs.
 
 - **Node.js** 22.24.0, in `runtime/`: the OpenJS Foundation and Node.js contributors, MIT, <https://nodejs.org>. Its licence and those of the libraries inside it are in `runtime/LICENSE.txt`.
-- **Chrome Headless Shell** 152.0.7977.30, in `vendor/chrome/`: Google and the Chromium authors, from [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/). Chromium is under a BSD 3-clause licence; its licence and those of the libraries inside it are in `LICENSE.headless_shell` beside the program.
+- **Chrome**: exports are drawn with the Google Chrome, or on Windows the Microsoft Edge, already on the computer. When there is none that starts, HyperFrames downloads **Chrome Headless Shell** into `~/.cache/hyperframes/chrome`: Google and the Chromium authors, from [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/). Chromium is under a BSD 3-clause licence; its licence and those of the libraries inside it are in `LICENSE.headless_shell` beside the program.
 
 ## Models
 

@@ -1,8 +1,8 @@
 import { hyperframesBin, runHyperframes as runCli } from "../hyperframes-cli";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { bundledChrome, hostMedia } from "../media/where";
-import { programRoot } from "../program-root";
+import { hostMedia } from "../media/where";
+import { browserToUse } from "../render-browser";
 
 const require = createRequire(import.meta.url);
 
@@ -29,12 +29,12 @@ export const HYPERFRAMES_CLI = `hyperframes@${installedCoreVersion()}`;
 export const HYPERFRAMES_NPX = `${process.execPath} ${hyperframesBin()}`;
 
 /**
- * The ffmpeg, ffprobe and Chrome HyperFrames is to use, by its own variables: the ones the engine runs or carries. Without
- * them it looks on the PATH only, and downloads a Chrome of its own. What the engine didn't find is left out, so HyperFrames
+ * The ffmpeg, ffprobe and browser HyperFrames is to use, by its own variables: the engine's own ffmpeg, and the Chrome or Edge
+ * on this computer. Without them it looks on the PATH only, and downloads a Chrome of its own. What the engine didn't find is left out, so HyperFrames
  * looks for itself; a variable already set in the engine's environment wins.
  */
-export function hyperframesTools(env: NodeJS.ProcessEnv = process.env, media = hostMedia(), chrome = bundledChrome(programRoot(env))): Record<string, string> {
-  const set = { HYPERFRAMES_FFMPEG_PATH: media.ffmpeg, HYPERFRAMES_FFPROBE_PATH: media.ffprobe, HYPERFRAMES_BROWSER_PATH: chrome };
+export function hyperframesTools(env: NodeJS.ProcessEnv = process.env, media = hostMedia(), browser = browserToUse(env)?.file ?? null): Record<string, string> {
+  const set = { HYPERFRAMES_FFMPEG_PATH: media.ffmpeg, HYPERFRAMES_FFPROBE_PATH: media.ffprobe, HYPERFRAMES_BROWSER_PATH: browser };
   return Object.fromEntries(Object.entries(set).flatMap(([name, found]) => (env[name] ? [[name, env[name]]] : found && path.isAbsolute(found) ? [[name, found]] : [])));
 }
 
@@ -54,6 +54,7 @@ export const OUTSIDE_ADDRESSES: Record<string, string> = {
   "cdn.jsdelivr.net": "Only a hand-written composition may name it; the app ships the animation library itself",
   "huggingface.co": "Speech, laugh and framing models, downloaded once",
   "github.com": "Speaker models, downloaded once",
+  "storage.googleapis.com": "A small Chrome that draws the videos, downloaded once and only when no Chrome or Edge on this computer can",
   "claude.com": "Claude",
   "developers.openai.com": "Codex: only the link Setup shows for installing it",
   "api.github.com": "GitHub releases: only when you tick the version notice in Settings",

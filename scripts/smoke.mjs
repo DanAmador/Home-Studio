@@ -1,9 +1,10 @@
 // Proves a download (`pnpm package`) needs nothing but itself: unpacks it as a friend would, starts it from its launcher with
-// an empty home folder and only the system's own programs on the PATH, passes Setup, opens the page in its own Chrome, renders
-// 5 seconds and looks at the video. Leaves nothing behind.
+// an empty home folder and only the system's own programs on the PATH, passes Setup, opens the page in this machine's
+// Chrome, renders 5 seconds with it and looks at the video. Leaves nothing behind.
 //   node scripts/smoke.mjs [the zip]      (this machine's newest in dist/, when left out)
 //   --twice                               unpacks a second fresh program folder and verifies it keeps the config and skips Setup
 //   --picture page.png                    keeps a picture of the page it opened
+//   --no-browser                          (Windows) hides Chrome and Edge from it: it must download its own, once
 //   --keep                                leaves the temp folder, to look into a failure
 // Of packages it uses only what is inside the zip: it runs from a bare PATH too, without this checkout's node_modules.
 import { execFile, spawn } from "node:child_process";
@@ -25,10 +26,10 @@ const SIZE = { width: 1280, height: 720 };
 const COLOUR = [24, 160, 88];
 const system32 = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32");
 const PATH = windows ? system32 : "/usr/bin:/bin";
-/** What a program leaves in a home folder when it goes and fetches what the download should have held. */
+/** What a program leaves in a home folder when it goes and fetches what the download, or this machine, already has. */
 const FETCHED = [".cache/hyperframes", ".cache/puppeteer", ".npm"];
 
-const { values: asked, positionals } = parseArgs({ allowPositionals: true, options: { picture: { type: "string" }, keep: { type: "boolean" }, twice: { type: "boolean" } } });
+const { values: asked, positionals } = parseArgs({ allowPositionals: true, options: { picture: { type: "string" }, keep: { type: "boolean" }, twice: { type: "boolean" }, "no-browser": { type: "boolean" } } });
 const started = Date.now();
 const say = (line) => console.log(`smoke: ${((Date.now() - started) / 1000).toFixed(0).padStart(3)} s  ${line}`);
 const fail = (line) => {
@@ -58,7 +59,16 @@ function bareEnv(home, temp, port) {
   const env = { PATH, HOMESTUDIO_PORT: String(port), HOMESTUDIO_NO_OPEN: "1" };
   if (!windows) return { ...env, HOME: home, TMPDIR: temp, LANG: "en_US.UTF-8" };
   const local = path.join(home, "AppData", "Local");
-  return { ...env, USERPROFILE: home, LOCALAPPDATA: local, APPDATA: path.join(home, "AppData", "Roaming"), TEMP: temp, TMP: temp, SystemRoot: path.dirname(system32), ComSpec: path.join(system32, "cmd.exe"), PATHEXT: ".COM;.EXE;.BAT;.CMD" };
+  return { ...env, USERPROFILE: home, LOCALAPPDATA: local, APPDATA: path.join(home, "AppData", "Roaming"), TEMP: temp, TMP: temp, SystemRoot: path.dirname(system32), ComSpec: path.join(system32, "cmd.exe"), PATHEXT: ".COM;.EXE;.BAT;.CMD", ...(asked["no-browser"] ? {} : programFolders()) };
+}
+
+/** Where Windows keeps its programs, which every Windows machine says: how HomeStudio finds Chrome and Edge. */
+const programFolders = () => Object.fromEntries(["ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"].flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : [])));
+
+/** This machine's Chrome, to look at the page with. */
+function machineChrome() {
+  const places = windows ? Object.values(programFolders()).map((root) => path.join(root, "Google/Chrome/Application/chrome.exe")) : ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"];
+  return places.find((file) => existsSync(file)) ?? fail("this machine has no Chrome to open the page with.");
 }
 
 /** Starts the launcher as a double click does; its output is kept for a failure. */
@@ -120,10 +130,10 @@ async function ask(base, method, url, body) {
   return JSON.parse(text);
 }
 
-/** Opens the page in the download's Chrome, through the puppeteer-core the download renders with; answers the words on it. */
+/** Opens the page in this machine's Chrome, through the puppeteer-core the download renders with; answers the words on it. */
 async function openPage(folder, chrome, env, url) {
   const module = createRequire(path.join(folder, "package.json"))("puppeteer-core");
-  const browser = await (module.default ?? module).launch({ executablePath: chrome, headless: "shell", env, defaultViewport: { width: 1440, height: 900 }, timeout: 120_000 });
+  const browser = await (module.default ?? module).launch({ executablePath: chrome, headless: true, env, defaultViewport: { width: 1440, height: 900 }, timeout: 120_000 });
   try {
     const page = await browser.newPage();
     const errors = [];
@@ -195,9 +205,7 @@ async function main() {
     if (savedConfig.updateNotice !== true) fail(`expected updateNotice: true in ${configFile}, got ${JSON.stringify(savedConfig.updateNotice)}`);
     say(`past Setup, version ${answered.version}, config saved in user config folder`);
 
-    const programs = await readdir(path.join(folder, "vendor/chrome"), { recursive: true, withFileTypes: true });
-    const chrome = programs.find((entry) => entry.isFile() && entry.name === `chrome-headless-shell${exe}`) ?? fail("the download holds no Chrome.");
-    const drawn = await openPage(folder, path.join(chrome.parentPath, chrome.name), env, `${base}/`);
+    const drawn = await openPage(folder, machineChrome(), env, `${base}/`);
     say(`the page opens: "${drawn.slice(0, 80)}"`);
 
     await ask(base, "POST", "/api/compositions", { name: "smoke", shots: [], ...SIZE });
@@ -225,9 +233,18 @@ async function main() {
     if (pixel.length !== 3 || COLOUR.some((value, i) => Math.abs(value - pixel[i]) > 12)) fail(`the picture is the colour ${[...pixel]}, not ${COLOUR}: Chrome didn't draw the card.`);
     say(`rendered ${seconds.toFixed(2)} s, ${picture.width}x${picture.height} ${picture.codec_name}, the right picture`);
 
-    const fetched = FETCHED.filter((dir) => existsSync(path.join(home, dir)));
+    const browser = setup.programs.find((program) => program.id === "browser") ?? fail("Setup says nothing of a browser.");
+    if (browser.ok === Boolean(asked["no-browser"])) fail(`Setup is wrong about the browser: ${browser.detail}`);
+    say(`Setup said of the browser: ${browser.detail}`);
+    const own = path.join(home, ".cache/hyperframes/chrome");
+    if (asked["no-browser"]) {
+      if (!existsSync(own)) fail("it rendered with no browser to be found and none downloaded.");
+      await rm(own, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+      say("it downloaded its own Chrome and rendered with it");
+    }
+    const fetched = asked["no-browser"] ? [] : FETCHED.filter((dir) => existsSync(path.join(home, dir)));
     if (fetched.length) fail(`the download went and fetched something: ${fetched.join(", ")} in the home folder.`);
-    say(`nothing was fetched into the home folder (${(await readdir(home)).join(", ") || "empty"})`);
+    if (!asked["no-browser"]) say(`nothing was fetched into the home folder (${(await readdir(home)).join(", ") || "empty"})`);
 
     if (asked.twice) {
       const firstConfigRaw = await readFile(configFile, "utf8");

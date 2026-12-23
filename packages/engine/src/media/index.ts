@@ -16,7 +16,7 @@ import { replaceFile } from "../replace-file";
  * runner for output read whole; stopTree (../processes.ts) stops a tree.
  */
 export { execTimed, TimedOut } from "./run";
-export { bundledChrome, ffprobeOf, findMedia, hostMedia, type MediaTools } from "./where";
+export { ffprobeOf, findMedia, hostMedia, installedBrowser, type MediaTools } from "./where";
 
 /** A media call that failed or ran out of time, with what ffmpeg said last, in words. */
 export class MediaError extends Error {

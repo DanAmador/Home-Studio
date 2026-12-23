@@ -45,6 +45,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm package --platform ${{ matrix.platform }}
       - run: node scripts/smoke.mjs dist/HomeStudio-*-${{ matrix.name }}.zip
+      # The machine with neither Chrome nor Edge: the first export downloads a small Chrome.
+      - name: With no browser on the machine
+        if: runner.os == 'Windows'
+        run: node scripts/smoke.mjs --no-browser dist/HomeStudio-*-${{ matrix.name }}.zip
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}

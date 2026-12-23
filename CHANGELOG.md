@@ -2,6 +2,10 @@
 
 One version covers the whole program. It is written in the root `package.json`, shown in Settings and at the top of Copy diagnostics. Newest first.
 
+## Unreleased
+
+- A smaller download: it no longer carries Chrome, or the packages only the building of the screens needs. Exports are drawn with the Google Chrome on your computer, or Microsoft Edge on Windows. With neither, the first export downloads a small Chrome, once.
+
 ## 0.1.0
 
 **To get it:** take the zip for your computer (`mac-arm64` for a Mac with an Apple chip, `win-x64` for Windows), unzip it, and double-click `HomeStudio.command` on a Mac or `HomeStudio.cmd` on Windows. Leave the window it opens running. The zips are not signed, so the first start is stopped with a warning: on a Mac, allow it in System Settings, Privacy & Security, "Open Anyway"; on Windows, "More info", then "Run anyway".

@@ -13,7 +13,7 @@ Get the latest release zip from [GitHub Releases](https://github.com/DanAmador/H
 - **Windows (64-bit):** `HomeStudio-<version>-win-x64.zip`
 - **Mac (Apple Silicon):** `HomeStudio-<version>-mac-arm64.zip`
 
-Everything needed to run (Node, ffmpeg, and a headless browser for rendering) is bundled inside the zip. Nothing else to install.
+Node and ffmpeg are bundled inside the zip, so there is nothing else to install. Exports are drawn with the Google Chrome on your computer, or Microsoft Edge on Windows. If you have neither, your first export downloads a small Chrome (about 120 MB, once).
 
 > **Optional AI agent:** Importing, transcribing, editing captions, and exporting all work offline without an AI account. The steps that use an AI agent (finding clips, translating, splitting a set into bits) send your transcript — plus cropped still images of the people on stage so it can check who is speaking — to an AI CLI you already have installed and signed in: [Claude Code](https://claude.com/claude-code) or [Codex](https://developers.openai.com/codex) (Antigravity is supported too). Your video files are never uploaded.
 

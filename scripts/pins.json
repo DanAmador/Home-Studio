@@ -61,24 +61,5 @@
         }
       ]
     }
-  },
-  "chrome": {
-    "version": "152.0.7977.30",
-    "files": {
-      "darwin-arm64": [
-        {
-          "url": "https://storage.googleapis.com/chrome-for-testing-public/152.0.7977.30/mac-arm64/chrome-headless-shell-mac-arm64.zip",
-          "sha256": "1db16c16e72bedfa747ed01c207a3fe8ee7370c35f2094279eb8878c996e8c79",
-          "into": "vendor/chrome/chrome-headless-shell/mac_arm-152.0.7977.30"
-        }
-      ],
-      "win32-x64": [
-        {
-          "url": "https://storage.googleapis.com/chrome-for-testing-public/152.0.7977.30/win64/chrome-headless-shell-win64.zip",
-          "sha256": "5d7df999a6e4a65a1b16b25b61064f7337b8aa8ee2ed1b4e07bfdd24f6e4275e",
-          "into": "vendor/chrome/chrome-headless-shell/win64-152.0.7977.30"
-        }
-      ]
-    }
   }
 }
