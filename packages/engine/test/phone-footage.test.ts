@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir, userInfo } from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { RenderRecord } from "@homestudio/contract/api";
+import type { JobsView, RenderRecord } from "@homestudio/contract/api";
 import { resolveConfig } from "../src/config";
 import { probeFile } from "../src/library";
 import { encode, sound } from "../src/media";
@@ -257,31 +257,26 @@ describe.skipIf(!asked)("phone footage rendered through the real renderer (716)"
       { id: "uhd4k", clip: uhd4kClip, w: 1920, h: 1080, dur: 1.0, beep: 0.45 },
     ] as const;
 
-    for (const c of cases) {
-      const dir = path.join(made.shots, c.id);
-      await mkdir(dir, { recursive: true });
-      await encode("ffmpeg", ["-v", "error", "-y", "-i", c.clip, "-c", "copy", path.join(dir, "clip.mp4")], { timeoutMs: 30_000 });
-      await writeFile(path.join(dir, "manifest.json"), JSON.stringify({ recipe: `${c.id}.ts`, parameters: {}, commit: "test", fps: 30, width: c.w, height: c.h, frames: Math.round(c.dur * 30), filmedAt: "2026-11-18T10:00:00.000Z" }));
-      await writeFile(path.join(dir, "data.json"), "[]");
-    }
-
-    const config = resolveConfig({ port: 80, store, producers: [{ id: "p", adapter: "fake", path: made.project, shotsDir: made.shots }] }, made.project, {});
-    engine = await createEngine({ config, adapters: { fake: { create: () => new FakeProducer({ active: 0, peak: 0, log: [] }, "p") } }, commitOf: async () => null });
+    const config = resolveConfig({ port: 80, store, cacheDir: path.join(root, "cache"), producers: [{ id: "p", adapter: "fake", path: made.project, shotsDir: made.shots }] }, made.project, {});
+    engine = await createEngine({ config, adapters: { fake: { create: () => new FakeProducer({ active: 0, peak: 0, log: [] }, "p") } }, commitOf: async () => null, transcriber: async () => ({ model: "none", words: [] }) });
     const call = (method: "GET" | "POST", url: string, payload?: unknown) => engine!.app.inject({ method, url, payload: payload as never });
 
     for (const c of cases) {
-      expect((await call("POST", "/api/compositions", { name: c.id, shots: [{ producer: "p", shot: c.id }] })).statusCode).toBe(201);
-      expect((await call("POST", "/api/renders", { composition: c.id, quality: "draft", requestedBy: "ui" })).statusCode).toBe(202);
+      // As a phone's clip comes in: a recording, whose voice plays beside its picture. A filmed shot has no sound of its own.
+      const added = await call("POST", `/api/library/recordings?folder=phone&name=${c.id}.mp4`, await readFile(c.clip));
+      expect(added.statusCode, added.body).toBe(201);
+      const composed = await call("POST", "/api/compositions", { name: c.id, shots: [], width: c.w, height: c.h });
+      expect(composed.statusCode, composed.body).toBe(201);
+      const placed = await call("POST", `/api/compositions/${c.id}/recordings`, { recording: `phone/${c.id}.mp4` });
+      expect(placed.statusCode, placed.body).toBe(201);
+      const queued = await call("POST", "/api/renders", { composition: c.id, quality: "draft", requestedBy: "ui" });
+      expect(queued.statusCode, queued.body).toBe(202);
     }
 
     for (const c of cases) {
-      await vi.waitFor(
-        async () => {
-          const rows = (await call("GET", `/api/renders?composition=${c.id}`)).json() as RenderRecord[];
-          expect(rows.length).toBeGreaterThanOrEqual(1);
-        },
-        { timeout: 240_000, interval: 2000 },
-      );
+      const job = async () => ((await call("GET", "/api/jobs")).json() as JobsView).ended.find((j) => j.kind === "render" && j.composition === c.id);
+      await vi.waitFor(async () => expect(await job(), c.id).toBeDefined(), { timeout: 240_000, interval: 500 });
+      expect(await job(), c.id).toMatchObject({ state: "done", error: null });
       const done = ((await call("GET", `/api/renders?composition=${c.id}`)).json() as RenderRecord[])[0]!;
       const mp4 = path.join(store, "renders", c.id, done.format ?? "", done.id, done.file ?? "render.mp4");
       const info = await probeVideo(mp4);
