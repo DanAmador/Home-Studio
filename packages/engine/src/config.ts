@@ -393,16 +393,28 @@ export function userConfigDir(env: NodeJS.ProcessEnv = process.env, platform: No
  * recording's prep files.
  */
 export function systemCacheDir(store: string, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string {
+  const resolved = path.resolve(store);
+  const tag = createHash("sha256").update(resolved).digest("hex").slice(0, 8);
+  return path.join(systemCacheRoot(env, platform), `${path.basename(resolved) || "store"}-${tag}`);
+}
+
+/** HomeStudio's folder in the system's cache folder: every store's cache is in it, and the models they share. */
+export function systemCacheRoot(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string {
   const base =
     platform === "darwin"
       ? path.join(homedir(), "Library", "Caches")
       : platform === "win32"
         ? env.LOCALAPPDATA && path.isAbsolute(env.LOCALAPPDATA) ? env.LOCALAPPDATA : path.join(homedir(), "AppData", "Local")
         : env.XDG_CACHE_HOME && path.isAbsolute(env.XDG_CACHE_HOME) ? env.XDG_CACHE_HOME : path.join(homedir(), ".cache");
-  const resolved = path.resolve(store);
-  const tag = createHash("sha256").update(resolved).digest("hex").slice(0, 8);
-  return path.join(base, "HomeStudio", `${path.basename(resolved) || "store"}-${tag}`);
+  return path.join(base, "HomeStudio");
 }
+
+/**
+ * The one folder of model files, handed to every module (a request's `models`). Every HomeStudio on this computer shares it,
+ * whichever release or store: a model is downloaded once. A cache put elsewhere (`cacheDir`, HOMESTUDIO_CACHE) keeps its own.
+ */
+export const modelsDir = (cacheDir: string, env: NodeJS.ProcessEnv = process.env): string =>
+  path.join(path.dirname(path.resolve(cacheDir)) === systemCacheRoot(env) ? systemCacheRoot(env) : cacheDir, "models");
 
 /** Where a cache was before 696, which the engine moves out of on start: the store's `.cache` and the program folder's `.homestudio/cache`. */
 export const oldCacheDirs = (config: Pick<Config, "store" | "root" | "cacheDir">): string[] =>

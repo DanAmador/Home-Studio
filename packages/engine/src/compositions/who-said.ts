@@ -5,7 +5,7 @@ import { placedLeaves } from "@homestudio/contract/scenes";
 import type { Segment } from "@homestudio/contract/tracks";
 import { BUILTIN_MODULES } from "../prep/builtins";
 import { stopTree } from "../processes";
-import { modelsDir } from "../prep/runner";
+import { modelsDir } from "../config";
 import { META } from "../tracks/body";
 import { FACES_TRACK, heardOf, tracksOf, voiceOf, WHO_SAID_TRACK, writeRegions, writeSegments } from "./plan-shots";
 import { CompositionError, type CompositionFolders, r3 } from "./record";

@@ -80,6 +80,7 @@ export const NO_TOOL: Record<string, string> = {
   "DELETE /api/trash": OWNER.trash,
   "POST /api/trash/restore": OWNER.trash,
   "POST /api/storage/:id/clear": OWNER.storage,
+  "POST /api/models/:id/download": OWNER.storage,
   "POST /api/workflows/:id/presets": OWNER.runPreset,
   "DELETE /api/connections/youtube": OWNER.account,
   "PATCH /api/connections/youtube": OWNER.account,

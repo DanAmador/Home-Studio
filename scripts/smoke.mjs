@@ -59,7 +59,9 @@ function bareEnv(home, temp, port) {
   const env = { PATH, HOMESTUDIO_PORT: String(port), HOMESTUDIO_NO_OPEN: "1" };
   if (!windows) return { ...env, HOME: home, TMPDIR: temp, LANG: "en_US.UTF-8" };
   const local = path.join(home, "AppData", "Local");
-  return { ...env, USERPROFILE: home, LOCALAPPDATA: local, APPDATA: path.join(home, "AppData", "Roaming"), TEMP: temp, TMP: temp, SystemRoot: path.dirname(system32), ComSpec: path.join(system32, "cmd.exe"), PATHEXT: ".COM;.EXE;.BAT;.CMD", ...(asked["no-browser"] ? {} : programFolders()) };
+  // What Windows itself tells every program.
+  const own = Object.fromEntries(["SystemDrive", "windir", "ProgramData", "ALLUSERSPROFILE", "PUBLIC", "OS", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE"].flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : [])));
+  return { ...env, ...own, USERPROFILE: home, LOCALAPPDATA: local, APPDATA: path.join(home, "AppData", "Roaming"), TEMP: temp, TMP: temp, SystemRoot: path.dirname(system32), ComSpec: path.join(system32, "cmd.exe"), PATHEXT: ".COM;.EXE;.BAT;.CMD", ...(asked["no-browser"] ? {} : programFolders()) };
 }
 
 /** Where Windows keeps its programs, which every Windows machine says: how HomeStudio finds Chrome and Edge. */
@@ -131,9 +133,9 @@ async function ask(base, method, url, body) {
 }
 
 /** Opens the page in this machine's Chrome, through the puppeteer-core the download renders with; answers the words on it. */
-async function openPage(folder, chrome, env, url) {
+async function openPage(folder, chrome, url) {
   const module = createRequire(path.join(folder, "package.json"))("puppeteer-core");
-  const browser = await (module.default ?? module).launch({ executablePath: chrome, headless: true, env, defaultViewport: { width: 1440, height: 900 }, timeout: 120_000 });
+  const browser = await (module.default ?? module).launch({ executablePath: chrome, headless: true, defaultViewport: { width: 1440, height: 900 }, timeout: 120_000 });
   try {
     const page = await browser.newPage();
     const errors = [];
@@ -205,7 +207,11 @@ async function main() {
     if (savedConfig.updateNotice !== true) fail(`expected updateNotice: true in ${configFile}, got ${JSON.stringify(savedConfig.updateNotice)}`);
     say(`past Setup, version ${answered.version}, config saved in user config folder`);
 
-    const drawn = await openPage(folder, machineChrome(), env, `${base}/`);
+    const { models } = await ask(base, "GET", "/api/models");
+    if (!models.length || models.some((model) => model.here)) fail(`the studio should offer its models, none of them here yet: ${JSON.stringify(models)}`);
+    say(`the studio offers its ${models.length} models`);
+
+    const drawn = await openPage(folder, machineChrome(), `${base}/`);
     say(`the page opens: "${drawn.slice(0, 80)}"`);
 
     await ask(base, "POST", "/api/compositions", { name: "smoke", shots: [], ...SIZE });

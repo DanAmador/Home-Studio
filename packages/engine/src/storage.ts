@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { lstat, mkdir, readdir, readlink, rm, symlink } from "node:fs/promises";
 import path from "node:path";
 import type { StorageRow, StorageRowId } from "@homestudio/contract/api";
+import { modelsDir } from "./config";
 import { moveFile } from "./replace-file";
 
 /** Snapshots kept per composition: the newest five, the rest go as a new one is taken (696). */
@@ -51,7 +52,7 @@ const rows: Record<StorageRowId, { label: string; about: string }> = {
   caches: { label: "Caches", about: "Thumbnails, checks and temp files. Clear removes them; they are made again when needed." },
   snapshots: { label: "Snapshots", about: "Pictures taken of compositions to look at a moment. The newest five of each are kept; Clear removes them all." },
   proxies: { label: "Prep files", about: "Sound and proxies prep made from your recordings. Clear removes them; a later prep makes them again." },
-  models: { label: "Models", about: "Speech and vision models prep downloads. Clear removes them; the next prep that needs one downloads it again." },
+  models: { label: "Models", about: "Speech and vision models, shared by every HomeStudio on this computer. Clear removes them; the next prep that needs one downloads it again." },
   old: { label: "Old caches", about: "Caches from before they moved to the system's cache folder, left in the program's folder or the store. Clear removes them." },
 };
 
@@ -94,7 +95,8 @@ export class Storage {
       case "proxies":
         return [path.join(this.o.cacheDir, "prep")];
       case "models":
-        return [path.join(this.o.cacheDir, "models")];
+        // The shared folder, and what this cache still holds from before models were shared.
+        return [...new Set([modelsDir(this.o.cacheDir), path.join(this.o.cacheDir, "models")])].filter((dir, i) => i === 0 || existsSync(dir));
       case "old":
         return this.oldEntries();
     }
@@ -147,7 +149,7 @@ export async function moveOldCaches(cacheDir: string, oldCaches: string[], log: 
       }
     }
     const from = path.join(old, "models");
-    const into = path.join(cacheDir, "models");
+    const into = modelsDir(cacheDir);
     for (const name of await readdir(from).catch(() => [] as string[])) {
       if (name.startsWith(".") || name.endsWith(".part")) continue;
       const src = path.join(from, name);
@@ -163,4 +165,29 @@ export async function moveOldCaches(cacheDir: string, oldCaches: string[], log: 
     // An emptied models folder goes, so the old cache holds only what the Old caches row clears.
     if ((await readdir(from).catch(() => ["?"])).length === 0) await rm(from, { recursive: true, force: true });
   }
+}
+
+/**
+ * Moves the models a store's own cache holds (from before they were shared) into the folder every store shares, file by file, so
+ * none is downloaded again. One the shared folder already has stays where it is, for Storage's Clear.
+ */
+export async function shareModels(cacheDir: string): Promise<void> {
+  const from = path.join(cacheDir, "models");
+  const into = modelsDir(cacheDir);
+  if (from === into) return;
+  const move = async (rel: string): Promise<void> => {
+    for (const entry of await readdir(path.join(from, rel), { withFileTypes: true }).catch(() => [])) {
+      const at = path.join(rel, entry.name);
+      if (entry.isDirectory()) {
+        await move(at);
+        continue;
+      }
+      const dest = path.join(into, at);
+      if (await lstat(dest).catch(() => null)) continue;
+      await mkdir(path.dirname(dest), { recursive: true });
+      await moveFile(path.join(from, at), dest).catch(() => undefined);
+    }
+    if ((await readdir(path.join(from, rel)).catch(() => ["?"])).length === 0) await rm(path.join(from, rel), { recursive: true, force: true });
+  };
+  await move("");
 }

@@ -27,7 +27,7 @@ The Mac and Windows downloads carry Node.js, unchanged from its makers and pinne
 
 ## Models
 
-None is stored in this repository. Each is downloaded on first use into the store's `models` folder (all of them also at Setup), and only the step that needs it fetches it.
+None is stored in this repository. Each is downloaded on first use, or from the studio's Settings, into the one `models` folder in HomeStudio's cache, and only the step that needs it fetches it.
 
 | Model | Used for | Authors | Licence | From |
 |---|---|---|---|---|

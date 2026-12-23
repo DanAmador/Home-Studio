@@ -649,7 +649,7 @@ export interface ModelDownloadFile {
   unpack?: { entry: string; bytes: number; sha256: string };
 }
 
-/** A model the first run downloads: what it is for, where from, how big, and the checksum its file(s) must have. */
+/** A model the studio downloads: what it is for, where from, how big, and the checksum its file(s) must have. */
 export interface ModelDownload {
   id: string;
   name: string;
@@ -659,7 +659,7 @@ export interface ModelDownload {
   bytes: number;
   sha256?: string;
   sha1?: string;
-  /** Where it is kept: the store's models folder (primary file for multi-file models). */
+  /** Where it is kept: the shared models folder (primary file for multi-file models). */
   file: string;
   /** Every file belonging to this model. */
   files?: ModelDownloadFile[];
@@ -787,6 +787,12 @@ async function fileMatches(file: string, bytes: number, sha256?: string, sha1?: 
   if (info?.isFile() !== true || info.size !== bytes) return false;
   if (sha256) return (await hashOf(file, "sha256")) === sha256;
   if (sha1) return (await hashOf(file, "sha1")) === sha1;
+  return true;
+}
+
+/** Every file of `m` is in place at its size: enough to say it is here, since only a download whose checksum held is put in place. */
+export async function modelIsThere(m: ModelDownload): Promise<boolean> {
+  for (const f of filesOf(m)) if ((await stat(f.file).catch(() => null))?.size !== (f.unpack?.bytes ?? f.bytes)) return false;
   return true;
 }
 

@@ -40,7 +40,7 @@ xattr -dr com.apple.quarantine ~/Downloads/HomeStudio-*-mac-arm64
 
 ## First run & user's guide
 
-On your first start, a **Setup** page checks the bundled tools, lets you pick an installed AI agent (optional), and downloads four local models (~840 MB total, resumable): Parakeet for English speech, speaker separation, audience laugh detection, and people framing. An optional Whisper large-v3 download (~3.1 GB) is also listed if you transcribe German. Click **Open HomeStudio** when ready.
+On your first start, a **Setup** page checks the bundled tools and lets you pick an installed AI agent (optional). Click **Open HomeStudio** when ready. The studio then offers a one-time download of four local models (~840 MB, resumable): Parakeet for English speech, speaker separation, audience laugh detection, and people framing. An optional Whisper large-v3 (~3.1 GB) for German is in **Settings → Models**. Every HomeStudio on the computer shares them, so a newer release downloads nothing again.
 
 Full step-by-step guides (also served inside the running app at `/guide/`):
 

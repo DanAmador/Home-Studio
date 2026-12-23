@@ -4,8 +4,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { resolveConfig } from "../../engine/src/config";
-import { loadConfiguration } from "../../engine/src/configuration";
-import { modelDownloads } from "../../engine/src/compositions/transcript";
 import { createSetupServer, SETUP_PAGE } from "../src/setup-page";
 
 const dirs: string[] = [];
@@ -124,8 +122,8 @@ function makeDom() {
     createElement: (tag: string) => new El(tag),
     createTextNode: (text: string) => new Node(text),
   };
-  const ids = ["net", "live", "programs", "agents", "agentnote", "downloads", "updates", "go", "gonote"] as const;
-  const els = Object.fromEntries(ids.map((id) => [id, body.appendChild(new El(id === "programs" || id === "agents" || id === "downloads" ? "ul" : id === "updates" ? "input" : "p")) as El])) as Record<(typeof ids)[number], El>;
+  const ids = ["programs", "agents", "agentnote", "updates", "go", "gonote"] as const;
+  const els = Object.fromEntries(ids.map((id) => [id, body.appendChild(new El(id === "programs" || id === "agents" ? "ul" : id === "updates" ? "input" : "p")) as El])) as Record<(typeof ids)[number], El>;
   return { doc, els };
 }
 
@@ -155,55 +153,15 @@ async function mount(getSetup: () => unknown, getAgents: () => unknown[] = () =>
 }
 
 describe("Setup page", () => {
-  it("lists comedian's real model downloads with sizes, Whisper optional for German, and no sha1 text", async () => {
-    const models = await mkdtemp(path.join(tmpdir(), "hs-setup-"));
-    dirs.push(models);
-    const downloads = modelDownloads(models, loadConfiguration("comedian")).map((d) => ({
-      id: d.id,
-      name: d.name,
-      why: d.why,
-      optional: Boolean(d.optional),
-      bytes: d.bytes,
-      here: false,
-      running: false,
-      done: 0,
-      error: null,
-    }));
-    expect(downloads.length).toBe(5);
-    const { els } = await mount(() => ({
-      online: true,
-      programs: [{ id: "ffmpeg", name: "ffmpeg", ok: true, detail: "Included with HomeStudio" }],
-      downloads,
-    }));
+  it("lists the programs, keeps the keyboard's place while it polls, and leaves the models to the studio", async () => {
+    const { doc, els, tick } = await mount(
+      () => ({ programs: [{ id: "ffmpeg", name: "ffmpeg", ok: true, detail: "Included with HomeStudio" }] }),
+      () => [{ id: "codex", kind: "codex", name: "Codex", signedIn: true, chosen: false, note: null }],
+    );
     expect(els.programs.textContent).toContain("Found ffmpeg — Included with HomeStudio");
-    expect(els.downloads.textContent).not.toMatch(/sha1/i);
-    expect(SETUP_PAGE).not.toMatch(/sha1/i);
-    expect(els.downloads.textContent).toContain("Parakeet");
-    expect(els.downloads.textContent).toContain("Speakers");
-    expect(els.downloads.textContent).toContain("Audience laughs");
-    expect(els.downloads.textContent).toContain("People framing");
-    expect(els.downloads.textContent).toContain("Whisper large-v3 (3.1 GB, optional) Only for German.");
-    for (const d of downloads) {
-      const btn = els.downloads.querySelector(`[data-download="${d.id}"]`);
-      expect(btn?.textContent).toBe("Download");
-    }
-  });
-
-  it("keeps keyboard focus on the Download button after 5 seconds of 1 s polling", async () => {
-    const setup = {
-      online: true,
-      programs: [{ id: "ffmpeg", name: "ffmpeg", ok: true, detail: "Included with HomeStudio" }],
-      downloads: [
-        { id: "parakeet", name: "Parakeet (English speech)", why: "Turns speech into words and captions.", optional: false, bytes: 670_478_772, here: false, running: false, done: 0, error: null },
-        { id: "whisper-large-v3", name: "Whisper large-v3", why: "Only for German.", optional: true, bytes: 3_095_033_483, here: false, running: false, done: 0, error: null },
-      ],
-    };
-    const { doc, els, tick } = await mount(() => setup);
-    const btn = els.downloads.querySelector('[data-download="parakeet"]')!;
-    expect(btn).toBeTruthy();
+    expect(SETUP_PAGE).not.toMatch(/download/i);
+    const btn = els.agents.querySelector('[data-agent="codex"]')!;
     btn.focus();
-    expect(doc.activeElement).toBe(btn);
-    // Simulate 5 seconds of 1-second polling.
     for (let s = 1; s <= 5; s++) {
       await tick();
       expect(doc.activeElement, `focus lost at ${s} s`).toBe(btn);
@@ -211,7 +169,7 @@ describe("Setup page", () => {
   });
 
   it("shows a Sign in button for an unsigned-in agent with no terminal command to type", async () => {
-    const setup = { online: true, programs: [], downloads: [] };
+    const setup = { programs: [] };
     const agent = { signedIn: true, note: null, chosen: false };
     const { els, requests } = await mount(
       () => setup,
@@ -233,22 +191,11 @@ describe("Setup page", () => {
     expect((await mount(() => setup)).els.agents.textContent).toContain("None found");
   });
 
-  it("offers Retry after a failed download and announces progress politely", async () => {
-    let state = { id: "parakeet", name: "Parakeet", why: "w", optional: false, bytes: 670_000_000, here: false, running: true, done: 200_000_000, error: null as string | null };
-    const { els, tick } = await mount(() => ({ online: true, programs: [], downloads: [state] }));
-    expect(SETUP_PAGE).toContain('aria-live=polite');
-    expect(els.live.textContent).toContain("Parakeet 25 percent downloaded");
-    state = { ...state, running: false, error: "the network dropped" };
-    await tick();
-    expect(els.downloads.querySelector('[data-download="parakeet"]')?.textContent).toBe("Retry");
-    expect(els.live.textContent).toContain("Parakeet failed: the network dropped");
-  });
-
   it("includes a ticked update-notice checkbox and sends its state on continue (770)", async () => {
     expect(SETUP_PAGE).toMatch(/<input id=updates type=checkbox checked>/);
     expect(SETUP_PAGE).toContain("GitHub's latest release");
     expect(SETUP_PAGE).toContain("sends nothing about you");
-    const { els, requests, storage } = await mount(() => ({ online: true, programs: [], downloads: [] }));
+    const { els, requests, storage } = await mount(() => ({ programs: [] }));
     await els.go.onclick?.({ target: els.go });
     const req1 = requests.find((r) => r.url === "/api/setup/continue");
     expect(req1?.body).toBe(JSON.stringify({ updateNotice: true }));

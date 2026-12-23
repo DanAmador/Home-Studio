@@ -5,6 +5,7 @@ import type { AgentsView, ProducerSummary, StorageRow, StorageRowId, Worker } fr
 import { Button } from "@/components/ui/button";
 import { AgentSignInButton } from "@/components/AgentReason";
 import { DestinationRows } from "@/components/Destinations";
+import { ModelRows } from "@/components/Models";
 import { Slot } from "@/lib/extensions";
 import { useWorkers } from "@/hooks/useWorkers";
 import { api } from "@/lib/api";
@@ -351,6 +352,10 @@ export function SettingsView({ producers, producer, live }: { producers: Produce
       </Section>
 
       <AgentSection />
+
+      <Section id="settings-models" title="Models" hint="What hears words, tells speakers apart and finds people. Downloaded once, and shared by every HomeStudio on this computer.">
+        <ModelRows />
+      </Section>
 
       {!simple && (
         <>

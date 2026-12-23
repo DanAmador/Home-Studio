@@ -4245,6 +4245,11 @@ export interface StorageRow {
   where: string;
 }
 
+/** `GET /api/models`: the models the configuration's steps run on. `done` counts bytes of a download under way. */
+export interface ModelsView {
+  models: { id: string; name: string; why: string; optional: boolean; bytes: number; here: boolean; running: boolean; done: number; error: string | null }[];
+}
+
 /** `GET /api/storage`: each row, what the store's disk has free (null when it can't be asked) and the cache's folder. */
 export interface StorageView {
   rows: StorageRow[];

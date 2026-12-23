@@ -1,3 +1,4 @@
+import { modelsDir } from "../config";
 import { hostMedia } from "../media";
 import { startProgram, stopTree } from "../processes";
 import { createHash, randomUUID } from "node:crypto";
@@ -240,9 +241,6 @@ interface Run {
   /** The file the record on disk was written beside, whatever its recipe; null for a record from before it was kept, or none. */
   known: { size: number; mtimeMs: number } | null;
 }
-
-/** The store's one folder of model files, shared by every module (a request's `models`). */
-export const modelsDir = (cacheDir: string): string => path.join(cacheDir, "models");
 
 export class PrepRunner {
   private readonly builtins: Record<string, PrepBuiltin>;

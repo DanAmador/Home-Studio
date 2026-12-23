@@ -2,6 +2,7 @@ import { Suspense, useEffect, useState, useSyncExternalStore, type CSSProperties
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Header, LiveContext } from "@/components/Header";
 import { Notice, TryAgainNotice } from "@/components/Notice";
+import { ModelsNotice } from "@/components/Models";
 import { PageBoundary } from "@/components/PageBoundary";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -113,6 +114,7 @@ export function App() {
     <LiveContext.Provider value={live}>
       {silent && <EngineSilent onRetry={recover} />}
       {!studio && <Header producers={list} producer={def.producer && !devlogs ? open!.id : null} />}
+      {!studio && <ModelsNotice />}
       <main style={studio ? NO_HEADER : undefined}>
         {/* Keyed by page, so leaving a failed one clears its message. */}
         <PageBoundary key={def.key?.(route) ?? def.page}>

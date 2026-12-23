@@ -1,6 +1,7 @@
 import type { CameraAction } from "@homestudio/contract";
 import type {
   StorageRowId,
+  ModelsView,
   StorageView,
   ProgramsView,
   RunPreset,
@@ -384,6 +385,9 @@ export const api = {
   version: () => get<{ version: string; storeVersion: number; updateNotice?: boolean }>("version"),
   /** Settings' Storage panel (696): what takes room, by kind, and the disk's free space. */
   storage: () => get<StorageView>("storage"),
+  /** The models the steps run on, and their downloads. */
+  models: () => get<ModelsView>("models"),
+  downloadModel: (id: string) => post<ModelsView>(`models/${encodeURIComponent(id)}/download`, {}),
   /** Clears one Storage row; answers the bytes freed. */
   clearStorage: (id: StorageRowId) => post<{ freed: number }>(`storage/${id}/clear`, {}),
   producers: () => get<ProducerSummary[]>("producers"),

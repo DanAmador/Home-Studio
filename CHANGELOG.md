@@ -5,6 +5,7 @@ One version covers the whole program. It is written in the root `package.json`, 
 ## Unreleased
 
 - A smaller download: it no longer carries Chrome, or the packages only the building of the screens needs. Exports are drawn with the Google Chrome on your computer, or Microsoft Edge on Windows. With neither, the first export downloads a small Chrome, once.
+- The models are downloaded in the studio: one press in a line at the top, or each on its own in Settings, Models. Every HomeStudio on the computer shares them, so a newer release downloads nothing again.
 
 ## 0.1.0
 

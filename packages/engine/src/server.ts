@@ -10,7 +10,7 @@ import Fastify, { type FastifyInstance, type FastifyPluginAsync, type FastifyRep
 import type { CatalogResponse, CheckRequest, CheckResponse, DescribeResponse, Producer, ShotManifest } from "@homestudio/contract";
 import type { Problem, RecordRequest } from "@homestudio/contract";
 import { placedLeaves } from "@homestudio/contract/scenes";
-import type { ConfigurationBundle, ConfigurationImportAnswer, ConfigurationSummary, ProducerCheckLine, ProducerCheckResult, ProgramsView, StorageRowId, StorageView, ConversationMessage, Export, ExportsView, FilmJob, FilmJobRequest, HoldRequest, Job, JobsView, ProducerSummary, RecordRun, RenderJob, RenderQuality, RenderRecord, RenderRequest, Requester, ReviewRequest, ShotMarks, VerifyAllReport, VerifyAllStarted, Worker } from "@homestudio/contract/api";
+import type { ConfigurationBundle, ConfigurationImportAnswer, ConfigurationSummary, ProducerCheckLine, ProducerCheckResult, ModelsView, ProgramsView, StorageRowId, StorageView, ConversationMessage, Export, ExportsView, FilmJob, FilmJobRequest, HoldRequest, Job, JobsView, ProducerSummary, RecordRun, RenderJob, RenderQuality, RenderRecord, RenderRequest, Requester, ReviewRequest, ShotMarks, VerifyAllReport, VerifyAllStarted, Worker } from "@homestudio/contract/api";
 import type { Adapters } from "./adapter";
 import type { KeepAwake } from "./awake";
 import { pluginFolders } from "./agent/claude-cli";
@@ -24,8 +24,9 @@ import { determinismReport, reportMarkdown } from "./determinism";
 import { AgentLane } from "./agent/lane";
 import { registerAgent, registerAgents } from "./agent/routes";
 import type { AgentSessions } from "./agent/session";
-import { AGENT_TIMEOUT_MS, ConfigError, oldCacheDirs, type Config, type ResolvedProducer } from "./config";
-import { moveOldCaches, Storage } from "./storage";
+import { AGENT_TIMEOUT_MS, ConfigError, modelsDir, oldCacheDirs, type Config, type ResolvedProducer } from "./config";
+import { ModelShelf } from "./models";
+import { moveOldCaches, shareModels, Storage } from "./storage";
 import { ContractViolation, ProducerUnavailable } from "./errors";
 import { EventHub, StatusBoard, watchShots } from "./events";
 import { sendFile } from "./files";
@@ -89,7 +90,7 @@ import { prepWorkflows } from "./workflows/prep-workflows";
 import { registerWorkflows } from "./workflows/routes";
 import { PrepLane } from "./prep/lane";
 import { PrepRecipes } from "./prep/recipes";
-import { modelsDir, type PrepBuiltin, PrepRunner } from "./prep/runner";
+import { type PrepBuiltin, PrepRunner } from "./prep/runner";
 import { registerPrep } from "./prep/routes";
 import { registerLinesRoutes } from "./lines-routes";
 import { registerTrackRoutes, relayEdits } from "./tracks/routes";
@@ -103,7 +104,7 @@ import { keepOutOfLog, registerConnections, type ConnectionRouteOptions } from "
 import { registerNesting } from "./compositions/nesting-routes";
 import { registerAlternatives } from "./compositions/alternatives-routes";
 import { sherpaParakeet } from "./compositions/parakeet";
-import { speechTranscriber, type Transcriber, whisperDtw } from "./compositions/transcript";
+import { modelDownloads, speechTranscriber, type Transcriber, whisperDtw } from "./compositions/transcript";
 import { adoptLegacyModels } from "./legacy-models";
 import { setScratchRoot } from "./scratch";
 import { moveFile } from "./replace-file";
@@ -310,6 +311,7 @@ export async function createEngine(options: EngineOptions): Promise<Engine> {
   log.write("info", `engine starting on port ${options.config.port}`);
   // The caches from before 696 (the store's .cache, the program folder's) move to the system's cache folder before anything writes there.
   await moveOldCaches(options.config.cacheDir, oldCacheDirs(options.config), (m) => log.write("info", m)).catch((error: unknown) => log.write("warn", "The old caches weren't moved", error));
+  await shareModels(options.config.cacheDir).catch((error: unknown) => log.write("warn", "The models weren't moved to the shared folder", error));
   // Whatever a route throws that nobody expected: written down in full, answered in one general sentence. A refusal (4xx) keeps its own words.
   app.setErrorHandler((error: Error & { statusCode?: number }, req, reply) => {
     const status = error.statusCode && error.statusCode >= 400 && error.statusCode < 600 ? error.statusCode : 500;
@@ -1426,6 +1428,13 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
     cacheDir: config.cacheDir,
     oldCaches: oldCacheDirs(config),
     busy: () => (renders.running() ? "a render is running" : preps.running() ? "a prep is running" : null),
+  });
+  // The models the steps run on, downloaded from Settings or the notice under the header, into the folder every store shares.
+  const models = new ModelShelf(modelDownloads(modelsDir(config.cacheDir), config.configuration));
+  app.get("/api/models", async (): Promise<ModelsView> => models.view());
+  app.post<{ Params: { id: string } }>("/api/models/:id/download", async (req, reply) => {
+    if (!models.download(req.params.id)) return reply.code(404).send({ error: "not_found", message: `No model "${req.params.id}".` });
+    return models.view();
   });
   app.get("/api/storage", async (): Promise<StorageView> => ({ rows: await storage.rows(), free: freeBytes(config.store), cacheDir: config.cacheDir }));
   app.post<{ Params: { id: StorageRowId } }>(

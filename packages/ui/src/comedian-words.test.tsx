@@ -41,6 +41,7 @@ const comedianAnswers: Answers = {
   "/api/prep/preps": { preps: [] },
   "/api/connections": { youtube: { configured: false, connected: false }, hubspot: { configured: false, connected: false } },
   "/api/storage": { free: 50_000_000_000, cacheDir: "/tmp/cache", rows: [] },
+  "/api/models": { models: [{ id: "parakeet", name: "Parakeet (English speech)", why: "Turns speech into words and captions.", optional: false, bytes: 670_478_772, here: false, running: false, done: 0, error: null }] },
   "/api/version": { version: "0.1.0", storeVersion: 1 },
   "/api/trash": { items: [] },
 };
