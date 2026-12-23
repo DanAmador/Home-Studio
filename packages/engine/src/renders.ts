@@ -909,7 +909,9 @@ export async function listRenders(root: string, composition: string): Promise<Re
   const read = async (folder: string, format: string | null) => {
     try {
       const record = JSON.parse(await readFile(path.join(folder, "render.json"), "utf8")) as RenderRecord;
-      records.push({ ...record, format: record.format ?? format });
+      // One written by hand can leave facts out (a trailer's, 2026-12-18): it lists with what it has, and never takes the pages that read every render down with it.
+      const startedAt = record.startedAt ?? (await stat(path.join(folder, "render.json"))).mtime.toISOString();
+      records.push({ ...record, format: record.format ?? format, startedAt, shots: record.shots ?? [], bytes: record.bytes ?? 0, renderSeconds: record.renderSeconds ?? 0, commits: record.commits ?? { homestudio: null, producers: {} } });
     } catch {
       /* no record: running, or half-written */
     }

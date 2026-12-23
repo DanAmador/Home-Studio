@@ -165,6 +165,18 @@ describe("RenderLane", () => {
     expect((await listRenders(renders, "cover-demo")).map((r) => r.id).sort()).toEqual(["20261005-121900", "20261005-121900-2"]);
   });
 
+  it("lists a record written by hand without its date, and the ones beside it", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "homestudio-hand-"));
+    for (const [id, more] of [["a", {}], ["b", { startedAt: "2026-01-01T00:00:00.000Z" }]] as const) {
+      await mkdir(path.join(root, "trailer", id), { recursive: true });
+      await writeFile(path.join(root, "trailer", id, "render.json"), JSON.stringify({ id, composition: "trailer", ...more }));
+    }
+    const listed = await listRenders(root, "trailer");
+    expect(listed.map((r) => r.id)).toEqual(["a", "b"]);
+    expect(listed[0]).toMatchObject({ shots: [], bytes: 0, startedAt: expect.stringMatching(/^\d{4}-/) });
+    await rm(root, { recursive: true, force: true });
+  });
+
   it("runs one render at a time, in order", async () => {
     const { lane, fake } = await setup();
     lane.enqueue({ composition: "cover-demo", label: "one" });
