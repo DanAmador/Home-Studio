@@ -79,7 +79,7 @@ describe("Settings", () => {
   });
 
   it("holds Accounts, Producers and Engine", () => {
-    for (const title of ["Accounts", "AI agent", "Producers", "Engine"]) expect(html).toContain(`>${title}</h3>`);
+    for (const title of ["Accounts", "AI agent", "Models", "Producers", "Engine"]) expect(html).toContain(`>${title}</h3>`);
   });
 
   it("shows YouTube's Connect on the page itself, nothing to open first", () => {
@@ -175,9 +175,9 @@ describe("Settings", () => {
   };
   const sections = (out: string) => [...out.matchAll(/<h3[^>]*>([^<]+)<\/h3>/g)].map((m) => m[1]);
 
-  it("holds 4 sections for a comedian, with no ids, paths or developer links, and the owner tools switch off (759)", () => {
+  it("holds 5 sections for a comedian, with no ids, paths or developer links, and the owner tools switch off (759)", () => {
     const out = comedian(false);
-    expect(sections(out)).toEqual(["Accounts", "AI agent", "Storage", "Version"]);
+    expect(sections(out)).toEqual(["Accounts", "AI agent", "Models", "Storage", "Version"]);
     expect(out).toContain("Owner tools");
     expect(out).not.toMatch(/ checked/);
     expect(out).not.toContain("HomeStudio-1a2b3c4d");
@@ -203,9 +203,9 @@ describe("Settings", () => {
     expect(comedian(true)).toContain("small-one · middle-one · big-one");
   });
 
-  it("holds 9 sections with owner tools on (759)", () => {
+  it("holds 10 sections with owner tools on (759)", () => {
     const out = comedian(true);
-    expect(sections(out)).toEqual(["Accounts", "AI agent", "Producers", "Plug-ins", "Engine", "Configuration", "Storage", "Version", "Owner pages"]);
+    expect(sections(out)).toEqual(["Accounts", "AI agent", "Models", "Producers", "Plug-ins", "Engine", "Configuration", "Storage", "Version", "Owner pages"]);
     expect(out).toContain("HomeStudio-1a2b3c4d");
     expect(out).toContain('href="#/:runs"');
   });

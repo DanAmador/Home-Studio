@@ -94,7 +94,7 @@ export function ModelsNotice() {
       <span className="ml-auto flex shrink-0 items-center gap-2">
         {idle.length > 0 && (
           <Button size="xs" onClick={() => void download(idle.map((m) => m.id))}>
-            {error ? "Retry" : "Download"} ({formatBytes(total(idle, (m) => m.bytes))})
+            {`${error ? "Retry" : "Download"} (${formatBytes(total(idle, (m) => m.bytes))})`}
           </Button>
         )}
         <Button

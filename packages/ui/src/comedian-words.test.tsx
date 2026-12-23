@@ -74,6 +74,8 @@ describe("comedian screens use plain words", () => {
   it("Projects (populated and empty first-run guide)", async () => {
     studio = await openStudio(comedianAnswers, "#/");
     await studio.until(() => visibleText().includes("e2e-show"), "Projects list");
+    await studio.until(() => visibleText().includes("needs a one-time download"), "the models notice");
+    expect(visibleText()).toMatch(/Download \(6\d\d(\.\d)? MB\)/);
     assertPlain("Projects");
     await studio.close();
 
