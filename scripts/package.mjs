@@ -191,6 +191,8 @@ async function modules(work, out) {
   for (const { entry, file } of await walk(all)) if (entry.isFile() && /\.(map|d\.[cm]?ts)$/.test(entry.name)) await rm(file);
   // Each package's own .bin folder holds only shims.
   for (const { entry, file } of await walk(all)) if (entry.isDirectory() && entry.name === ".bin") await rm(file, { recursive: true, force: true });
+  // Its tests carry a file named with a snowman, which crashes Windows' tar as it zips.
+  await rm(path.join(all, "@fastify/send/test"), { recursive: true, force: true });
   await rename(all, path.join(out, "node_modules"));
 }
 
@@ -219,6 +221,8 @@ async function checkFolder(out, imports, pins) {
   const all = await walk(out);
   const links = all.filter(({ entry }) => entry.isSymbolicLink());
   if (links.length) fail(`the folder holds links, which an unzip on Windows drops: ${links.slice(0, 5).map(({ file }) => path.relative(out, file)).join(", ")}`);
+  const odd = all.filter(({ entry }) => /[^\x20-\x7e]/.test(entry.name));
+  if (odd.length) fail(`the folder holds names outside plain ASCII, which crash Windows' tar as it zips: ${odd.slice(0, 5).map(({ file }) => path.relative(out, file)).join(", ")}`);
   const needed = new Set([...imports, "onnxruntime-node", "sherpa-onnx-node", "hyperframes", "gsap"]);
   const missing = [...needed].filter((id) => !id.startsWith("node:") && !builtinModules.includes(id) && !existsSync(path.join(out, "node_modules", id, "package.json")));
   if (missing.length) fail(`the program asks for packages the folder lacks: ${missing.join(", ")}`);
