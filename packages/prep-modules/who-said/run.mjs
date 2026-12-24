@@ -8,11 +8,13 @@
 //                voice: { audio, words, speakers }      (the voice's file, all its words [{ id, text, start, end }] and its
 //                                                         diarization segments, both files, seconds of the voice)
 //                offset                                 (a second of the picture is the voice's second plus this)
-//                params, out, cache, models, scratch, tools: { ffmpeg, ffprobe, agent } }
+//                params, out, cache, models, scratch, tools: { ffmpeg, ffprobe, agent },
+//                only }                                 ("study": the sound, faces and scores of that stretch, kept in the
+//                                                         cache in fixed pieces of the recording (pieces.mjs), and no answer)
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { closeSync, existsSync, openSync, readSync, statSync } from "node:fs";
-import { copyFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,7 +23,8 @@ import { wavFormat } from "../wav.mjs";
 import { speakerModels } from "../speakers-sherpa/models.mjs";
 import { sherpaPackage } from "../speakers-sherpa/speakers.mjs";
 import { samplesOf, segmentsOf as speakingSegments } from "../speaking-light-asd/speaking.mjs";
-import { applyAnswer, DEFAULTS, faceOf, OFF, groupsOf, labelAt, linesOf, nearestVoice, promptFor, segmentsOf, stretchesOf, sureStretches, voicesOf, vote } from "./who-said.mjs";
+import { FACE_PIECE, piecesIn, runsOf, SCORE_PIECE, scoreSpan, stitch } from "./pieces.mjs";
+import { applyAnswer, DEFAULTS, faceOf, OFF, groupsOf, labelAt, linesOf, nearestVoice, promptFor, r3, segmentsOf, stretchesOf, sureStretches, voicesOf, vote } from "./who-said.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const asdDir = path.join(here, "..", "speaking-light-asd");
@@ -49,17 +52,156 @@ function run(command, args, input, out) {
   });
 }
 
-/** Writes a file whole or not at all. */
 /** The program the runner named in the request; none is a fault (the runner finds ffmpeg once, from the config), never a name looked up on the PATH. */
 function need(tools, name) {
   if (!tools?.[name]) throw new Error(`The request names no ${name} (tools.${name}); the prep runner gives it.`);
   return tools[name];
 }
 
+/** Writes a file whole or not at all; a part file a process, so two at once don't write into each other. */
 async function keep(file, text) {
-  await writeFile(`${file}.part`, text);
-  await rename(`${file}.part`, file);
+  const part = `${file}.${process.pid}.part`;
+  await writeFile(part, text);
+  await rename(part, file);
 }
+
+/** How long a film is, in seconds; NaN where ffprobe can't say. */
+async function secondsOf(tools, video, scratch) {
+  const out = path.join(scratch, "seconds.txt");
+  await run(need(tools, "ffprobe"), ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", video], "", out).catch(() => undefined);
+  return Number.parseFloat(await readFile(out, "utf8").catch(() => ""));
+}
+
+/**
+ * The study of `from`..`to` of the picture: the faces in it and Light-ASD's scores of them against the voice's sound, each piece
+ * of the recording's own time it touches read from the cache, or made and kept there. A piece's file is written in the scratch
+ * folder and moved in whole, so a study stopped half way keeps the pieces it finished. Answers the people track's body, the
+ * face reader's lines and the scores over that stretch.
+ */
+async function study({ picture, voice, offset, params, cache, scratch, tools, storeModels, wav, audioSeen }) {
+  const models = params.modelDir || path.join(storeModels, "light-asd");
+  const python = path.join(models, "venv", "bin", "python");
+  const weights = path.join(models, "repo", "weight", params.weights || "pretrain_AVA_CVPR.model");
+  for (const file of [python, weights]) if (!existsSync(file)) throw new Error(`${file} is missing: modelDir needs Light-ASD's checkout (repo/) and a Python with torch (venv/).`);
+  const reader = path.join(cache, "faces");
+  if (!existsSync(reader)) {
+    say({ progress: { phase: "building the face reader" } });
+    const built = path.join(scratch, "faces");
+    await run("swiftc", ["-O", "-o", built, path.join(asdDir, "faces.swift")]);
+    await rename(built, reader);
+  }
+  const film = JSON.parse(await readFile(picture.regions, "utf8"));
+  const sampleFps = params.sampleFps ?? 10;
+  const seen = statSync(picture.video);
+  const { from, to } = picture;
+
+  // The faces: a piece is keyed by the film and its own samples, so a people track mended elsewhere leaves it standing.
+  const faces = new Map();
+  const faceOfPiece = (n) => {
+    if (!faces.has(n)) {
+      const samples = samplesOf(film, n * FACE_PIECE, (n + 1) * FACE_PIECE, sampleFps);
+      const key = hash("face-piece", picture.video, seen.size, seen.mtimeMs, samples);
+      faces.set(n, { n, samples, key, file: path.join(cache, `face-piece-${key}.jsonl`) });
+    }
+    return faces.get(n);
+  };
+  let end = null;
+  const seconds = async () => (end ??= await secondsOf(tools, picture.video, scratch));
+  const readFaces = async (ns) => {
+    const missing = ns.map(faceOfPiece).filter((p) => !existsSync(p.file));
+    if (!missing.length) return;
+    // Past the film's end there is nothing to read, and the reader refuses to try.
+    const last = (await seconds()) - 0.05;
+    const looked = new Map(missing.map((p) => [p.n, p.samples.filter((s) => !(s.t > last))]));
+    const peopled = missing.filter((p) => looked.get(p.n).some((s) => Object.keys(s.people).length));
+    for (const p of missing) if (!peopled.includes(p)) await keep(p.file, looked.get(p.n).map((s) => `${JSON.stringify({ t: s.t, faces: {} })}\n`).join(""));
+    for (const ns of runsOf(peopled.map((p) => p.n), SCORE_PIECE / FACE_PIECE)) {
+      const samples = ns.flatMap((n) => looked.get(n));
+      say({ progress: { phase: "faces", detail: `${samples.length} samples` } });
+      const found = path.join(scratch, "faces.jsonl");
+      await run(reader, [], JSON.stringify({ video: picture.video, samples }), found);
+      const lines = linesIn(await readFile(found, "utf8"));
+      for (const n of ns) await keep(faceOfPiece(n).file, lines.filter((l) => piecesIn(l.t, l.t + 0.001, FACE_PIECE)[0] === n).map((l) => `${JSON.stringify(l)}\n`).join(""));
+    }
+  };
+  const linesOfPieces = async (ns) => (await Promise.all(ns.map((n) => readFile(faceOfPiece(n).file, "utf8")))).flatMap(linesIn);
+
+  const grow = params.grow ?? 1.4;
+  const level = params.level ?? true;
+  const pieces = [];
+  for (const n of piecesIn(from, to, SCORE_PIECE)) {
+    const whole = scoreSpan(n);
+    const under = piecesIn(whole.from, whole.to, FACE_PIECE);
+    const file = path.join(cache, `asd-piece-${hash("asd-piece", n, whole, under.map((k) => faceOfPiece(k).key), voice.audio, audioSeen.size, audioSeen.mtimeMs, offset, grow, level, weights)}.json`);
+    // A voice that goes on past the end of the film: nobody to see there.
+    if (!existsSync(file) && (await seconds()) <= n * SCORE_PIECE) await keep(file, JSON.stringify({ fps: 25, start: n * SCORE_PIECE, frames: 0, people: {} }));
+    if (!existsSync(file)) {
+      await readFaces(under);
+      const span = scoreSpan(n, await seconds());
+      const [q, samplesFile, facesFile, scored] = ["asd.json", "samples.json", "asd-faces.jsonl", "scores.json"].map((f) => path.join(scratch, f));
+      await writeFile(samplesFile, JSON.stringify({ video: picture.video, samples: under.flatMap((k) => faceOfPiece(k).samples) }));
+      await writeFile(facesFile, (await linesOfPieces(under)).map((l) => `${JSON.stringify(l)}\n`).join(""));
+      await writeFile(
+        q,
+        JSON.stringify({
+          repo: path.join(models, "repo"),
+          weights,
+          video: picture.video,
+          start: span.from,
+          // Half a frame over, so a length that is whole frames isn't cut one short.
+          seconds: span.to - span.from + 0.02,
+          // Read in one go: a second read inside the piece would put an edge of every window there.
+          chunk: SCORE_PIECE * 2,
+          wav,
+          // The wav's second the picture's second 0 is.
+          offset: -offset,
+          faces: facesFile,
+          samples: samplesFile,
+          out: scored,
+          grow,
+          level,
+          threads: params.threads ?? 4,
+          ffmpeg: need(tools, "ffmpeg"),
+          ffprobe: need(tools, "ffprobe"),
+        }),
+      );
+      say({ progress: { phase: "scoring faces against the voice" } });
+      await run(python, ["-I", path.join(asdDir, "asd.py"), q]);
+      await rename(scored, file);
+    }
+    pieces.push({ n, file });
+  }
+  // The faces of the stretch itself: there already where its scores were made now, and mended where only the scores were left.
+  const own = piecesIn(from, to, FACE_PIECE);
+  await readFaces(own);
+  const lines = (await linesOfPieces(own)).filter((l) => l.t >= from - 1e-6 && l.t < to - 1e-6);
+  const scored = stitch(await Promise.all(pieces.map(async ({ n, file }) => ({ n, scored: JSON.parse(await readFile(file, "utf8")) }))), from, to);
+  return { film, lines, scored };
+}
+
+/** The voice's whole sound, 16 kHz mono, once per file. ponytail: about 2 MB a minute in the cache, kept. */
+async function soundOf(voice, cache, scratch, tools) {
+  const audioSeen = statSync(voice.audio);
+  const wav = path.join(cache, `voice-${hash(voice.audio, audioSeen.size, audioSeen.mtimeMs)}.wav`);
+  if (!existsSync(wav)) {
+    say({ progress: { phase: "sound" } });
+    await run(need(tools, "ffmpeg"), ["-nostdin", "-v", "error", "-y", "-i", voice.audio, "-ac", "1", "-ar", String(RATE), "-c:a", "pcm_s16le", "-f", "wav", path.join(scratch, "voice.wav")]);
+    await rename(path.join(scratch, "voice.wav"), wav);
+  }
+  return { wav, audioSeen };
+}
+
+/** The speaker-embedding model, loaded. */
+async function voiceModel(params, storeModels) {
+  const model = params.embeddingModel || (await speakerModels(storeModels, ["embedding"])).embedding;
+  if (!existsSync(model)) throw new Error(`The speaker-embedding model ${model} is missing.`);
+  const pkg = sherpaPackage(params.sherpaDir || "");
+  const sherpa = createRequire(path.join(pkg, "package.json"))(pkg);
+  return new sherpa.SpeakerEmbeddingExtractor({ model, numThreads: params.threads ?? 4, debug: 0 });
+}
+
+/** The face reader's lines, parsed. */
+const linesIn = (text) => text.split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l));
 
 /** Where a WAV's samples begin: past its data chunk's header. */
 function dataAt(fd) {
@@ -85,11 +227,19 @@ async function main() {
   const chunks = [];
   for await (const chunk of process.stdin) chunks.push(chunk);
   const request = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-  const { picture, voice, offset, params = {}, out, cache, models: storeModels, scratch, tools = {} } = request;
+  const { picture, voice, params = {}, out, cache, models: storeModels, scratch, tools = {} } = request;
+  // To the millisecond, so the same sync worked out through two scenes finds the same pieces.
+  const offset = r3(request.offset);
   const o = { ...DEFAULTS, ...Object.fromEntries(Object.entries(params).filter(([k]) => k in DEFAULTS)) };
   await mkdir(cache, { recursive: true });
   await mkdir(scratch, { recursive: true });
   const notes = [];
+  if (request.only === "study") {
+    const { wav, audioSeen } = await soundOf(voice, cache, scratch, tools);
+    await study({ picture, voice, offset, params, cache, scratch, tools, storeModels, wav, audioSeen });
+    say({ done: { notes } });
+    return;
+  }
   // All the voice's words (the voices are learned over the whole of it); the step labels those in the picture's stretch.
   const allWords = JSON.parse(await readFile(voice.words, "utf8"))
     .filter((w) => Number.isFinite(w.start) && Number.isFinite(w.end) && w.end > w.start - 1e-9)
@@ -102,84 +252,30 @@ async function main() {
     return;
   }
 
-  // The voice's whole sound, 16 kHz mono, once per file. ponytail: about 2 MB a minute in the cache, kept.
-  const audioSeen = statSync(voice.audio);
-  const wav = path.join(cache, `voice-${hash(voice.audio, audioSeen.size, audioSeen.mtimeMs)}.wav`);
-  if (!existsSync(wav)) {
-    say({ progress: { phase: "sound" } });
-    await run(need(tools, "ffmpeg"), ["-nostdin", "-v", "error", "-y", "-i", voice.audio, "-ac", "1", "-ar", String(RATE), "-c:a", "pcm_s16le", "-f", "wav", `${wav}.part`]);
-    await rename(`${wav}.part`, wav);
-  }
+  const { wav, audioSeen } = await soundOf(voice, cache, scratch, tools);
 
-  // Faces, then Light-ASD against the voice's sound: each cached by what it read.
-  const models = params.modelDir || path.join(storeModels, "light-asd");
-  const python = path.join(models, "venv", "bin", "python");
-  const weights = path.join(models, "repo", "weight", params.weights || "pretrain_AVA_CVPR.model");
-  for (const need of [python, weights]) if (!existsSync(need)) throw new Error(`${need} is missing: modelDir needs Light-ASD's checkout (repo/) and a Python with torch (venv/).`);
-  const faces = path.join(cache, "faces");
-  if (!existsSync(faces)) {
-    say({ progress: { phase: "building the face reader" } });
-    await run("swiftc", ["-O", "-o", faces, path.join(asdDir, "faces.swift")]);
-  }
-  const film = JSON.parse(await readFile(picture.regions, "utf8"));
-  const sampleFps = params.sampleFps ?? 10;
-  const samples = samplesOf(film, picture.from, picture.to, sampleFps);
-  const seen = statSync(picture.regions);
-  const faceKey = hash("faces", picture.video, picture.from, picture.to, sampleFps, seen.size, seen.mtimeMs);
-  const facesFile = path.join(cache, `faces-${faceKey}.jsonl`);
-  const samplesFile = path.join(scratch, "samples.json");
-  const ask = JSON.stringify({ video: picture.video, samples });
-  await writeFile(samplesFile, ask);
-  if (!existsSync(facesFile)) {
-    say({ progress: { phase: "faces", detail: `${samples.length} samples` } });
-    await run(faces, [], ask, `${facesFile}.part`);
-    await rename(`${facesFile}.part`, facesFile);
-  }
+  // Faces, then Light-ASD against the voice's sound, from the pieces of the recording kept in the cache.
+  const { film, lines: faceLines, scored } = await study({ picture, voice, offset, params, cache, scratch, tools, storeModels, wav, audioSeen });
   // The faces found, for the step to keep as the picture's faces track (446): framing a person from their face.
-  if (request.facesOut) await copyFile(facesFile, request.facesOut);
-  const grow = params.grow ?? 1.4;
-  const level = params.level ?? true;
-  const scoresFile = path.join(cache, `asd-${hash("asd", faceKey, voice.audio, audioSeen.size, offset, grow, level, weights)}.json`);
-  if (!existsSync(scoresFile)) {
-    const q = path.join(scratch, "asd.json");
-    await writeFile(
-      q,
-      JSON.stringify({
-        repo: path.join(models, "repo"),
-        weights,
-        video: picture.video,
-        start: picture.from,
-        seconds: picture.to - picture.from,
-        wav,
-        // The wav's second the picture's second 0 is.
-        offset: -offset,
-        faces: facesFile,
-        samples: samplesFile,
-        out: `${scoresFile}.part`,
-        grow,
-        level,
-        threads: params.threads ?? 4,
-        ffmpeg: need(tools, "ffmpeg"),
-        ffprobe: need(tools, "ffprobe"),
-      }),
-    );
-    say({ progress: { phase: "scoring faces against the voice" } });
-    await run(python, ["-I", path.join(asdDir, "asd.py"), q]);
-    await rename(`${scoresFile}.part`, scoresFile);
-  }
-  const scored = JSON.parse(await readFile(scoresFile, "utf8"));
+  if (request.facesOut) await writeFile(request.facesOut, faceLines.map((l) => `${JSON.stringify(l)}\n`).join(""));
 
   // Voice prints: a group of words, and a single word, of `voiceLeast` seconds or more.
   const labels = words.map((w) => labelAt(diar, w.start, w.end));
   const groups = groupsOf(words, labels, o);
-  const embeddingModel = params.embeddingModel || (await speakerModels(storeModels, ["embedding"])).embedding;
-  if (!existsSync(embeddingModel)) throw new Error(`The speaker-embedding model ${embeddingModel} is missing.`);
-  const pkg = sherpaPackage(params.sherpaDir || "");
-  const sherpa = createRequire(path.join(pkg, "package.json"))(pkg);
-  const extractor = new sherpa.SpeakerEmbeddingExtractor({ model: embeddingModel, numThreads: params.threads ?? 4, debug: 0 });
+  // The voices, learned over the whole recording: every stretch the face model is sure of (the picture's speaking track, and
+  // in this stretch the scores against the voice's own sound), outside `holdOut`, embedded and clustered. A voice is a person
+  // wherever they stand; each is lined up with the boxes its stretches were seen in.
+  const holdOut = Array.isArray(params.holdOut) && params.holdOut.length === 2 ? params.holdOut : null;
+  const span = [picture.from, picture.to];
+  const speaking = picture.speaking ? JSON.parse(await readFile(picture.speaking, "utf8")).filter((s) => s.end <= span[0] || s.start >= span[1]) : [];
+  const own = speakingSegments(scored, { threshold: 0, margin: 0.3, smooth: 0.3, minSeconds: 0.3 });
+  const stretches = sureStretches([...speaking, ...own], allWords, offset, { sureLead: o.sureLead, holdOut });
   const fd = openSync(wav, "r");
   const size = statSync(wav).size;
   const data = dataAt(fd);
+  // The voice model is loaded only where something is long enough to be heard by it.
+  const heard = stretches.length > 0 || groups.some((g) => g.end - g.start >= o.voiceLeast);
+  const extractor = heard ? await voiceModel(params, storeModels) : null;
   const embed = (a, b) => {
     const stream = extractor.createStream();
     stream.acceptWaveform({ sampleRate: RATE, samples: samplesFrom(fd, data, a, b, size) });
@@ -195,14 +291,6 @@ async function main() {
     for (let i = g.from; i < g.to; i++) embeddings[i] = g.to - g.from > 1 && words[i].end - words[i].start >= o.voiceLeast ? embed(words[i].start, words[i].end) : whole;
   }
 
-  // The voices, learned over the whole recording: every stretch the face model is sure of (the picture's speaking track, and
-  // in this stretch the scores against the voice's own sound), outside `holdOut`, embedded and clustered. A voice is a person
-  // wherever they stand; each is lined up with the boxes its stretches were seen in.
-  const holdOut = Array.isArray(params.holdOut) && params.holdOut.length === 2 ? params.holdOut : null;
-  const span = [picture.from, picture.to];
-  const speaking = picture.speaking ? JSON.parse(await readFile(picture.speaking, "utf8")).filter((s) => s.end <= span[0] || s.start >= span[1]) : [];
-  const own = speakingSegments(scored, { threshold: 0, margin: 0.3, smooth: 0.3, minSeconds: 0.3 });
-  const stretches = sureStretches([...speaking, ...own], allWords, offset, { sureLead: o.sureLead, holdOut });
   say({ progress: { phase: "learning the voices", detail: `${stretches.length} sure stretches` } });
   const items = stretches.flatMap((x) => {
     const value = embed(x.start, x.end);
@@ -274,7 +362,7 @@ async function main() {
 
   const segments = segmentsOf(words, decided);
   const perWord = words.map((w, i) => ({ id: w.id, start: w.start, end: w.end, text: w.text, label: labels[i], ...decided[i], faceScore: faceScores[i], heard: embeddings[i] ? nearestVoice(embeddings[i], learned.voices) : null }));
-  await keep(out, JSON.stringify({ segments, words: perWord, scores: scoresFile, voices, between: learned.between, stretches: stretches.length, notes }));
+  await keep(out, JSON.stringify({ segments, words: perWord, voices, between: learned.between, stretches: stretches.length, notes }));
   const talk = Object.fromEntries([...people, OFF].map((p) => [p, segments.filter((s) => s.label === p).length]));
   say({
     done: {

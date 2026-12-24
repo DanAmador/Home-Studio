@@ -24,7 +24,7 @@ import * as detail from "./detail";
 import * as elements from "./elements";
 import { followSpeakers, type FollowAnswer, type FollowOptions, refollowRange } from "./follow-speakers";
 import { planShotsIn, type PlanAnswer, type PlanOptions } from "./plan-shots";
-import { whoSaidIn, type WhoSaidAnswer, type WhoSaidOptions, type WhoSaidTools } from "./who-said";
+import { Studies, whoSaidIn, type WhoSaidAnswer, type WhoSaidOptions, type WhoSaidTools } from "./who-said";
 import { makeTracksContinuous } from "./continuous";
 import * as footage from "./footage";
 import * as group from "./group";
@@ -745,8 +745,8 @@ export class Compositions {
 
   /** Who said each word over a stretch, from the faces, the voices and the conversation, as its voices' `who-said` track (two-new-shows 443). */
   whoSaid(name: string, span: { from?: number; to?: number }, opts: WhoSaidOptions): Promise<WhoSaidAnswer> {
-    if (!this.whoSaidTools) throw new CompositionError(409, "The who-said step isn't set up on this engine.");
-    return whoSaidIn(this.io, name, span, opts, this.whoSaidTools);
+    if (!this.studies) throw new CompositionError(409, "The who-said step isn't set up on this engine.");
+    return whoSaidIn(this.io, name, span, opts, this.studies);
   }
 
   /** A stretch's voice words, as transcribed or as heard (inspects-runs 460): read only. */
@@ -754,11 +754,12 @@ export class Compositions {
     return voiceWordsIn(this.io, name, span, heard);
   }
 
-  private whoSaidTools: WhoSaidTools | null = null;
+  private studies: Studies | null = null;
 
-  /** What the who-said step runs with: the agent, the cache, ffmpeg. */
-  whoSaidWith(tools: WhoSaidTools): void {
-    this.whoSaidTools = tools;
+  /** What the who-said step runs with: the agent, the cache, ffmpeg. Answers the studying it does, for the engine to stop as it closes. */
+  whoSaidWith(tools: WhoSaidTools): Studies {
+    this.studies?.stop();
+    return (this.studies = new Studies(tools));
   }
 
   removeCue(name: string, slot: string, id: string): Promise<CompositionDetail> {

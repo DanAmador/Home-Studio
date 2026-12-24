@@ -424,7 +424,7 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
   adoptLegacyModels(modelsDir(config.cacheDir), config.root);
   const transcriber = options.transcriber ?? speechTranscriber(path.join(config.cacheDir, "transcribe"), config.ffmpeg, sherpaParakeet({ models: modelsDir(config.cacheDir), scratchRoot: path.join(config.cacheDir, "transcribe"), ffmpeg: config.ffmpeg }), undefined, whisperDtw(modelsDir(config.cacheDir)));
   compositions.transcribeWith(transcriber, (name, file, transcript) => hub.emit({ type: "transcript", name, file, transcript }));
-  compositions.whoSaidWith({ agent: config.agent ? [config.agent.command, "--model", config.agent.model] : null, agentEnv: config.agent?.env, cacheDir: config.cacheDir, ffmpeg: config.ffmpeg, ffprobe: config.ffprobe });
+  const studies = compositions.whoSaidWith({ busy: () => yieldTo() !== null, warn: (message) => app.log.warn(message), agent: config.agent ? [config.agent.command, "--model", config.agent.model] : null, agentEnv: config.agent?.env, cacheDir: config.cacheDir, ffmpeg: config.ffmpeg, ffprobe: config.ffprobe });
   compositions.beatsWith((name, file) => hub.emit({ type: "beats", name, file }));
   const picks = new ProjectPicks(store);
   // The library of recordings (HomeStudio#112): kept once in the store, referred to by compositions, prepped when they come in (wired to the prep below).
@@ -502,6 +502,13 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
   const prepCatalog = new PrepCatalog({ builtin: [BUILTIN_MODULES], folders: options.prep?.moduleFolders ?? [], log: (m) => app.log.warn(m) });
   await prepCatalog.scan();
   const ffprobe = config.ffprobe;
+  /** What the work nobody waits for (preps, the studying of faces) stands aside for: a render or a film running now. */
+  const yieldTo = (): string | null => {
+    const render = renders.running();
+    if (render) return `the render of ${render.composition}`;
+    const film = queue.view().lanes.films.find((j) => j.state === "checking" || j.state === "filming");
+    return film ? `the film of ${film.shot}` : null;
+  };
   const prepRunner = new PrepRunner({
     library,
     // A damaged prep record is read as none and said in the engine's log (prep-recipes#180).
@@ -519,12 +526,7 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
     agentEnv: config.agent?.env,
     // A query a step reads is evaluated at the owner's own params for it (HomeStudio#162), so a moved bar marks the step stale.
     edits: (rec) => readEdits(store, rec),
-    yieldTo: () => {
-      const render = renders.running();
-      if (render) return `the render of ${render.composition}`;
-      const film = queue.view().lanes.films.find((j) => j.state === "checking" || j.state === "filming");
-      return film ? `the film of ${film.shot}` : null;
-    },
+    yieldTo,
   });
   const prepRecipes = new PrepRecipes(store, { [DEFAULT_PREP.id]: DEFAULT_PREP, ...options.prep?.recipes });
   // The library page reads a recording's steps and transcript from the prep, so it reads again when a step changes state, never for progress.
@@ -1819,6 +1821,7 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
     queue.stop();
     renders.stop();
     preps.stop();
+    studies.stop();
     conversations.stopAll();
     commentPasses.close();
     recordRuns.stopAll();
