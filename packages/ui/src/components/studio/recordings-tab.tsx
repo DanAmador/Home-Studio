@@ -7,7 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/components/ui/input";
 import { ask, tell } from "@/lib/dialogs";
 import { api, explain, retryReach } from "@/lib/api";
-import { asksMoreThanRecording, projectScope, bitsStep, cutWorkflowFor, distinctNames, folderFor, isRecordingFile, lengthWords, recordingInputs, searchFolders, sizeWords, staleSteps, thumbnailOf } from "@/lib/library";
+import { asksMoreThanRecording, projectScope, bitsStep, cutWorkflowFor, distinctNames, folderFor, hasFiles, isRecordingFile, lengthWords, recordingInputs, searchFolders, sizeWords, staleSteps, thumbnailOf } from "@/lib/library";
 import { queuedWords } from "@/lib/prep";
 import { cn } from "@/lib/utils";
 import { RunSheet } from "@/components/workflows/RunDialog";
@@ -31,8 +31,6 @@ import { hasTracks, RecordingTracksPreview } from "./track-bands";
  */
 
 type Run = (work: () => Promise<CompositionDetail>) => Promise<CompositionDetail | null>;
-
-const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
 
 /** Files brought in under a folder, one after the other; each, with `place`, put on the composition as a scene when it has come in. */
 export function useBringIn(composition: string, run: Run) {

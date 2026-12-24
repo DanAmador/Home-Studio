@@ -188,7 +188,7 @@ function NewProject({ onDone }: { onDone: () => void }) {
 
 /** The five steps from nothing to exported shorts, shown on a fresh store (empty or with only the sample project). */
 export const FIRST_RUN_STEPS = [
-  ["New project", "A name and a folder from disk. Prep starts by itself."],
+  ["New project", "A name. Then drop your videos in."],
   ["Add your videos", "Add your videos; several cameras are lined up for you."],
   ["Find clips", "Press Find clips. Its clips land on your show."],
   ["Review the clips", "Play each one, move its edges, approve or reject."],
@@ -196,7 +196,7 @@ export const FIRST_RUN_STEPS = [
 ] as const;
 
 const OWNER_FIRST_RUN_STEPS = [
-  ["New project", "A name and a folder from disk. Prep starts by itself."],
+  ["New project", "A name. Then drop your videos in."],
   ["Make the source", "Several devices in the folder are synced into one source; one file is the source as it is."],
   ["Find clips", "Press Find clips and pick the Stand-up, Every moment or Comedy show preset. Its clips land on the source."],
   ["Review the clips", "Play each one, move its edges, approve or reject."],

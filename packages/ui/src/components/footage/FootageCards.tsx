@@ -5,14 +5,13 @@ import type { ProjectPick, ProjectSummary, Recording } from "@homestudio/contrac
 import { MadeBy } from "@/components/MadeBy";
 import { Button, Card, Cards, Progress, Status } from "@/components/parts";
 import { api, ApiError, explain } from "@/lib/api";
-import { lengthWords, thumbnailOf } from "@/lib/library";
+import { hasFiles, lengthWords, thumbnailOf } from "@/lib/library";
 import { useOwnerTools } from "@/lib/owner-tools";
 import { libraryHref } from "@/lib/route";
 import { cn } from "@/lib/utils";
 import { addFiles, dismiss, projectFolder, useAdding } from "./adding";
 import { cardState } from "./state";
 
-const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
 const COPIES = "No file window can open here, so videos are picked in the browser and copied in. Press Choose files.";
 
 /**

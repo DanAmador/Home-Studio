@@ -46,6 +46,9 @@ export function sizeWords(bytes: number): string {
   return `${n >= 10 ? Math.round(n) : Math.round(n * 10) / 10} ${units[i]}`;
 }
 
+/** Whether a drag carries files from the computer, not something of the page. */
+export const hasFiles = (e: { dataTransfer: DataTransfer | null }) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
+
 /** What adding a folder from disk did, in a line: how many went in, how many were copies of another, how many were left out. */
 export function broughtWords(done: Pick<FolderBrought, "folder" | "added" | "duplicates" | "refused">): string {
   const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
