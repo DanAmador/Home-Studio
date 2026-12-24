@@ -66,6 +66,7 @@ import { registerCuts } from "./compositions/cuts";
 import { seedSample } from "./sample-project";
 import { ProjectPicks, registerProjects } from "./compositions/projects";
 import { registerLibrary } from "./library-routes";
+import type { FileWindow } from "./pick-files";
 import { Thumbnails } from "./thumbs";
 import { sceneLanded } from "./compositions/scene-shots";
 import { registerThemes, themeSummary } from "./themes";
@@ -258,6 +259,8 @@ export interface EngineOptions {
   carousel?: Pick<CarouselDeps, "snap" | "pose">;
   /** Transcribes a voice: Parakeet through sherpa-onnx, German again by Whisper, unless a test or shell gives its own. */
   transcriber?: Transcriber;
+  /** The file window `Choose files` opens (789); a test passes a fake one. */
+  fileWindow?: FileWindow;
   /**
    * Prep (HomeStudio map prep-recipes): what learns things about a library recording. `moduleFolders` are the owner's
    * (and a shell's or producer's) folders of prep modules, read beside the repo's own `packages/prep-modules`;
@@ -1045,7 +1048,7 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
   // "Write it for me" runs in the store's root: a compose job may hold the composition's folder, and this turn needs nothing in it.
   registerCompositions(app, compositions, { get sessions() { return live.sessions; }, cwd: store.root, mcpUrl: `http://${config.host}:${config.port}/mcp`, get timeoutMs() { return agentTimeout(); } }, (name) => conductor.dropComposition(name));
   registerConnections(app, { store, port: config.port, compositions, ...options.connections });
-  registerLibrary(app, library, compositions);
+  registerLibrary(app, library, compositions, options.fileWindow);
   registerPrep(app, { lane: preps, recipes: prepRecipes, catalog: prepCatalog, library, files, commit: () => commitOf(config.root), recipeOf: (folder) => library.prepOfFolder(folder) });
   const recipeQueries = async (rec: string) => (await prepRecipes.get(await library.recipeOfRecording(rec)))?.queries ?? [];
   registerTrackRoutes(app, { library, store, recipeQueries, retitled: (rec, changes) => retitleShorts(compositions, rec, changes) });

@@ -46,8 +46,8 @@ describe("adding footage to a project", () => {
     await api("projects", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "My show" }) });
     const before = await api<{ projects: { name: string }[] }>("projects-list");
     const screen = await newScreen(browser);
-    await openScreen(screen, url, "#/:compositions?project=My+show&tab=footage", "Add videos");
-    await screen.page.getByRole("button", { name: "Add videos" }).click();
+    await openScreen(screen, url, "#/:compositions?project=My+show&tab=footage", "Choose files");
+    await screen.page.getByRole("button", { name: "Add a whole folder" }).click();
     await screen.page.getByLabel("Folder path").fill(folder);
     await screen.page.getByRole("button", { name: "Go", exact: true }).click();
     await screen.page.getByText("show.mp4", { exact: true }).waitFor();

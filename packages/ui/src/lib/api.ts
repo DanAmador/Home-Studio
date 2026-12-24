@@ -62,6 +62,7 @@ import type {
   JobsView,
   CasesFromShots,
   FootageOutdated,
+  FilesPicked,
   FootageAnswer,
   FootageParametersRequest,
   SceneFootage,
@@ -340,18 +341,21 @@ function reportFailed(error: unknown) {
   failedListeners.forEach((l) => l({ id: ++failedCount, title, detail, raw }));
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+/** For a request that waits on the owner (a file window): no time limit, as far as a timer goes. */
+const NO_LIMIT_MS = 2 ** 31 - 1;
+
+async function request<T>(path: string, init?: RequestInit, ms?: number): Promise<T> {
   const write = !!init?.method && init.method !== "GET";
   try {
-    return await requestOnce<T>(path, init);
+    return await requestOnce<T>(path, init, ms);
   } catch (e) {
     if (write) reportFailed(e);
     throw e;
   }
 }
 
-async function requestOnce<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetchWithin(`/api/${path}`, init?.method && init.method !== "GET" ? WRITE_LIMIT_MS : READ_LIMIT_MS, init);
+async function requestOnce<T>(path: string, init?: RequestInit, ms = init?.method && init.method !== "GET" ? WRITE_LIMIT_MS : READ_LIMIT_MS): Promise<T> {
+  const res = await fetchWithin(`/api/${path}`, ms, init);
   if (!res.ok) {
     let message = `${res.status} ${res.statusText}`;
     let code: string | null = null;
@@ -378,6 +382,27 @@ function get<T>(path: string, params: Record<string, string> = {}): Promise<T> {
 const send = <T>(method: "POST" | "PUT" | "PATCH", path: string, body: unknown, signal?: AbortSignal) =>
   request<T>(path, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal });
 const post = <T>(path: string, body: unknown, signal?: AbortSignal) => send<T>("POST", path, body, signal);
+/** A file sent as the body, saying how much of it has gone (0 to 1): `fetch` can't say. No time limit, since a long show takes as long as it takes. */
+const upload = <T>(path: string, file: File, onProgress: (sent: number) => void) =>
+  new Promise<T>((resolve, reject) => {
+    const sending = new XMLHttpRequest();
+    sending.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    sending.onerror = () => reject(new TypeError("Failed to fetch"));
+    sending.onload = () => {
+      let body: unknown;
+      try {
+        body = JSON.parse(sending.responseText);
+      } catch {
+        /* not JSON */
+      }
+      if (sending.status >= 200 && sending.status < 300 && body) return resolve(body as T);
+      const said = body as Partial<ErrorAnswer> | undefined;
+      reject(new ApiError(sending.status, said?.message ?? `${sending.status} ${sending.statusText}`, said?.error ?? null));
+    };
+    sending.open("POST", `/api/${path}`);
+    sending.setRequestHeader("content-type", file.type || "application/octet-stream");
+    sending.send(file);
+  });
 /** The holding scene an add or a reorder acts in (`Within`): sent only when there is one, the top level otherwise. */
 const inside = (within: string | undefined): Within => (within === undefined ? {} : { in: within });
 
@@ -489,8 +514,12 @@ export const api = {
   deleteComposition: (name: string) => request<void>(`compositions/${encodeURIComponent(name)}`, { method: "DELETE" }),
   /** The library of recordings (HomeStudio#112): its folders, a file dropped in (streamed as the body), one taken out, and one put on a composition by reference. */
   library: (q?: string) => get<LibraryListing>("library", q ? { q } : {}),
-  uploadRecording: (folder: string, file: File) =>
-    request<Recording>(`library/recordings?${new URLSearchParams({ folder, name: file.name }).toString()}`, { method: "POST", headers: { "content-type": file.type || "application/octet-stream" }, body: file }),
+  uploadRecording: (folder: string, file: File, onProgress?: (sent: number) => void) => {
+    const to = `library/recordings?${new URLSearchParams({ folder, name: file.name }).toString()}`;
+    return onProgress ? upload<Recording>(to, file, onProgress) : request<Recording>(to, { method: "POST", headers: { "content-type": file.type || "application/octet-stream" }, body: file });
+  },
+  /** The computer's own file window, opened by the engine: what is picked is linked where it is. Answers once the owner has closed it. */
+  pickFiles: (folder: string, project: string) => request<FilesPicked>("library/pick-files", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ folder, project }) }, NO_LIMIT_MS),
   /** The sub-folders of a folder on the engine's machine, or with no path where footage usually is (the Add a folder picker). */
   browseFolders: (path?: string) => get<FolderBrowse>("library/browse", path ? { path } : {}),
   /** A directory on the engine's machine linked, where it is, into one library folder: nothing crosses the browser. */

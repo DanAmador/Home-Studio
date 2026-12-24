@@ -106,7 +106,7 @@ describe("comedian screens use plain words", () => {
     await studio.close();
 
     studio = await openStudio(comedianAnswers, "#/:compositions?project=e2e-show&tab=footage");
-    await studio.until(() => visibleText().includes("Add videos"), "Project Footage tab");
+    await studio.until(() => visibleText().includes("Choose files"), "Project Footage tab");
     assertPlain("Project (Footage tab)");
     await studio.close();
 

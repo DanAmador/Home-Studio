@@ -3613,6 +3613,14 @@ export interface FolderBrought {
   refused: { file: string; why: string }[];
 }
 
+/** What the owner's own file window brought in (`POST /api/library/pick-files`): what they picked, linked where it is. */
+export interface FilesPicked {
+  /** False where no window can open: the page offers the browser's picker, which copies. */
+  window: boolean;
+  added: Recording[];
+  refused: { file: string; why: string }[];
+}
+
 /** `PATCH /api/library/recordings/:folder/:file`: renamed in its folder, moved to another, or both. A recording a composition plays stays where it is. */
 export interface RecordingMove {
   name?: string;

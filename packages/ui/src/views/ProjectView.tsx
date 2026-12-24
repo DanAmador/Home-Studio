@@ -1,7 +1,7 @@
 import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, Clapperboard, ExternalLink, Film, History, Play, X } from "lucide-react";
-import { type Export, type LibraryFolder, type ProducerSummary, type ProjectKind, type ProjectPick, type ProjectsAnswer, type ProjectSummary, type ProjectWorkflow, type ShotSummary, type SourceCuts, type ValueKind, type Workflow, type WorkflowValue, type WorkflowValues, withPreset } from "@homestudio/contract/api";
+import { type Export, type LibraryFolder, type ProducerSummary, type Recording, type ProjectKind, type ProjectPick, type ProjectsAnswer, type ProjectSummary, type ProjectWorkflow, type ShotSummary, type SourceCuts, type ValueKind, type Workflow, type WorkflowValue, type WorkflowValues, withPreset } from "@homestudio/contract/api";
 import { cutRecordingsOf, laneSpans, runCutCounts } from "@/components/cuts/board";
 export { emptyLine } from "@/lib/projects";
 import { emptyLine, kindsOffered } from "@/lib/projects";
@@ -11,6 +11,7 @@ import { projectKindOf, projectTabs, Slot, type ProjectNext, type ProjectState }
 import { MadeBy } from "@/components/MadeBy";
 import { ExportActions } from "@/components/ExportActions";
 import { FolderPicker } from "@/components/FolderPicker";
+import { FootageCards } from "@/components/footage/FootageCards";
 import { RunsList } from "@/components/RunsList";
 import { Button, Field, Notice, Page, Row, Rows, Status, Tabs } from "@/components/parts";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -114,8 +115,6 @@ export function ProjectView({ name, producers, compositions, children }: { name:
   const tab = projectTabOf(params);
   const queryClient = useQueryClient();
   const [running, setRunning] = useState(false);
-  const [addingVideos, setAddingVideos] = useState(false);
-  const [brought, setBrought] = useState<string | null>(null);
   const projects = useQuery({ queryKey: ["projects"], queryFn: api.projects, retry: retryReach });
   const stored = projects.data?.projects.find((x) => x.name === name);
   const kinds = kindsOffered(useConfiguration().kinds, stored?.kind);
@@ -135,9 +134,8 @@ export function ProjectView({ name, producers, compositions, children }: { name:
   const mine = (exports.data?.exports ?? []).filter((e) => p.compositions.includes(e.composition));
   const folderNames = new Set(p.folders.map((f) => f.name));
   const pickedPaths = new Set(p.picks.flatMap((k) => (k.kind === "recording" ? [k.recording] : [])));
-  const projectRecordings = (library.data?.folders ?? [])
-    .flatMap((f) => (folderNames.has(f.name) ? f.recordings : f.recordings.filter((r) => pickedPaths.has(r.path))))
-    .filter((r) => r.kind !== "image" && !r.missing);
+  const footage = (library.data?.folders ?? []).flatMap((f) => (folderNames.has(f.name) ? f.recordings : f.recordings.filter((r) => pickedPaths.has(r.path))));
+  const projectRecordings = footage.filter((r) => r.kind !== "image" && !r.missing);
   const prepStates = projectRecordings.map((r) => prepWords(r).text);
   const preparing = prepStates.filter((w) => w === "Getting ready").length;
   const unprepared = prepStates.filter((w) => w === "Needs a refresh").length;
@@ -219,7 +217,7 @@ export function ProjectView({ name, producers, compositions, children }: { name:
   const finds = next.key === "find";
   const findWord = activeWorkflow?.name ?? "Find clips";
   // On the tab a step leads to, that tab's own buttons are the step: a link to where you are would do nothing.
-  const here = !finds && next.key !== "footage" && projectTabOf(parseHash(next.href).params) === tab;
+  const here = !finds && projectTabOf(parseHash(next.href).params) === tab;
   const waiting = preparing || unprepared;
   return (
     <Page
@@ -232,10 +230,6 @@ export function ProjectView({ name, producers, compositions, children }: { name:
           ) : !known || here ? null : finds ? (
             <Button look="main" disabled={!activeWorkflow} onClick={() => setRunning(true)}>
               {findWord}
-            </Button>
-          ) : next.key === "footage" ? (
-            <Button look="main" onClick={() => setAddingVideos(true)}>
-              {next.word}
             </Button>
           ) : (
             <Button look="main" asChild>
@@ -321,21 +315,10 @@ export function ProjectView({ name, producers, compositions, children }: { name:
           }}
         />
       )}
-      {addingVideos && (
-        <AddVideos
-          project={name}
-          onClose={() => setAddingVideos(false)}
-          onBrought={(said) => {
-            setBrought(said);
-            setAddingVideos(false);
-            if (tab !== "footage") go(projectHref(name, "footage"));
-          }}
-        />
-      )}
       <Tabs aria-label="Project" items={tabs} value={tab} onChange={(id) => go(projectHref(name, id))}>
         {tab === "compositions" && children}
-        {/* While the page's own button is Add videos, the tab doesn't say it a second time. */}
-        {tab === "footage" && <Footage p={p} producers={producers} filmers={filmers} brought={brought} onAddVideos={!known || (next.key === "footage" && !Actions) ? null : () => setAddingVideos(true)} />}
+        {/* While the next step is adding videos, Choose files here is the page's one main button. */}
+        {tab === "footage" && <Footage p={p} producers={producers} filmers={filmers} footage={footage} folders={library.data?.folders} error={library.error} onRetry={() => void library.refetch()} main={known && next.key === "footage" && !Actions} />}
         {ownTabs.map((t) => tab === t.id && <t.View key={t.id} producers={filmers} loading={!projects.data} />)}
         {tab === "runs" && <RunsList project={name} />}
         {tab === "exports" && <Exports list={mine} error={exports.error} onRetry={() => void exports.refetch()} name={name} open={params.get("export")} />}
@@ -350,8 +333,8 @@ export function ProjectView({ name, producers, compositions, children }: { name:
   );
 }
 
-/** Add videos: a folder on this computer, brought into the project where it stands. `onBrought` is told what came in. */
-function AddVideos({ project, onBrought, onClose }: { project: string; onBrought: (said: string) => void; onClose: () => void }) {
+/** Add a whole folder: a folder on this computer, brought into the project where it stands. `onBrought` is told what came in. */
+function AddFolder({ project, onBrought, onClose }: { project: string; onBrought: (said: string) => void; onClose: () => void }) {
   const queryClient = useQueryClient();
   const [folderPath, setFolderPath] = useState("");
   const [browsePath, setBrowsePath] = useState("");
@@ -376,7 +359,7 @@ function AddVideos({ project, onBrought, onClose }: { project: string; onBrought
   return (
     <Dialog open onOpenChange={(open) => !open && !importFolder.isPending && onClose()}>
       <DialogContent className="sm:max-w-2xl">
-        <DialogHeader><DialogTitle>Add videos</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>Add a whole folder</DialogTitle></DialogHeader>
         <p>Choose the folder containing your videos. The files stay where they are.</p>
         <form onSubmit={(e) => { e.preventDefault(); setBrowsePath(folderPath.trim()); }} className="flex items-end gap-2">
           <Field label="Folder path" value={folderPath} onChange={(e) => setFolderPath(e.target.value)} placeholder="Paste a folder path" />
@@ -390,32 +373,38 @@ function AddVideos({ project, onBrought, onClose }: { project: string; onBrought
   );
 }
 
-function Footage({ p, producers, filmers, brought, onAddVideos }: { p: Pick<ProjectSummary, "name" | "folders" | "picks">; producers: ProducerSummary[]; filmers: ProducerSummary[]; /** What Add videos just brought in. */ brought: string | null; /** Null while the page's main button is Add videos. */ onAddVideos: (() => void) | null }) {
+function Footage({ p, producers, filmers, footage, folders, error, onRetry, main }: { p: Pick<ProjectSummary, "name" | "folders" | "picks">; producers: ProducerSummary[]; filmers: ProducerSummary[]; /** Its recordings, as the library has them. */ footage: Recording[]; folders: LibraryFolder[] | undefined; error: unknown; onRetry: () => void; main: boolean }) {
   const queryClient = useQueryClient();
   const { simple } = useOwnerTools();
   const [adding, setAdding] = useState(false);
+  const [addingFolder, setAddingFolder] = useState(false);
+  const [brought, setBrought] = useState<string | null>(null);
   const change = useMutation({
     mutationFn: (c: { add?: ProjectPick[]; remove?: ProjectPick[] }) => api.projectPicks(p.name!, c),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["projects"] }),
   });
+  const remove = (k: ProjectPick) => change.mutate({ remove: [k.kind === "recording" ? { kind: "recording", recording: k.recording } : { kind: "shot", producer: k.producer, shot: k.shot }] });
+  // Picks no card stands for: shots, and recordings the library no longer has.
+  const carded = new Set(footage.map((r) => r.path));
+  const others = p.picks.filter((k) => k.kind === "shot" || (folders && !carded.has(k.recording)));
   return (
     <section aria-label="Footage" className="space-y-4">
-      {(onAddVideos || !simple) && (
+      {!simple && (
         <div className="flex flex-wrap gap-2">
-          {onAddVideos && <Button onClick={onAddVideos}>Add videos</Button>}
-          {!simple && <Button onClick={() => setAdding(true)}>Add from Library</Button>}
+          <Button onClick={() => setAdding(true)}>Add from Library</Button>
         </div>
       )}
       {brought && <p role="status">{brought}</p>}
       {change.isError && <p role="alert" className="text-destructive">{explain(change.error).detail}</p>}
-      {p.folders.length + p.picks.length === 0 ? (
-        <p className="text-muted-foreground">{emptyLine("footage", p.name ?? "", simple)}</p>
-      ) : (
+      {error ? (
+        <Notice error title="The videos couldn't be read." action={<Button onClick={onRetry}>Try again</Button>}>
+          {explain(error).detail}
+        </Notice>
+      ) : null}
+      <FootageCards project={p.name!} recordings={footage} folders={folders} picks={p.picks} main={main} onRemove={remove} removing={change.isPending} onAddFolder={() => setAddingFolder(true)} />
+      {others.length > 0 && (
         <Rows aria-label="Footage">
-          {p.folders.map((f) => (
-            <Row key={`folder:${f.name}`} title={f.name} href={libraryHref({ source: `folder:${f.name}` })} status={<Status is="quiet">{`Folder, ${n(f.recordings, "file")}`}</Status>} />
-          ))}
-          {p.picks.map((k) => (
+          {others.map((k) => (
             <Row
               key={pickName(k)}
               title={pickName(k)}
@@ -423,7 +412,7 @@ function Footage({ p, producers, filmers, brought, onAddVideos }: { p: Pick<Proj
               actions={
                 <>
                   {!simple && <MadeBy madeBy={k.madeBy} verb="Picked" />}
-                  <Button look="bare" aria-label={`Remove ${pickName(k)}`} disabled={change.isPending} onClick={() => change.mutate({ remove: [k.kind === "recording" ? { kind: "recording", recording: k.recording } : { kind: "shot", producer: k.producer, shot: k.shot }] })}>
+                  <Button look="bare" aria-label={`Remove ${pickName(k)}`} disabled={change.isPending} onClick={() => remove(k)}>
                     <X aria-hidden className="size-3.5" /> Remove
                   </Button>
                 </>
@@ -431,6 +420,16 @@ function Footage({ p, producers, filmers, brought, onAddVideos }: { p: Pick<Proj
             />
           ))}
         </Rows>
+      )}
+      {addingFolder && (
+        <AddFolder
+          project={p.name!}
+          onClose={() => setAddingFolder(false)}
+          onBrought={(said) => {
+            setBrought(said);
+            setAddingFolder(false);
+          }}
+        />
       )}
       {filmers.length > 0 && <Slot name="project.footage" props={{ producers: filmers }} />}
       {adding && <AddFromLibrary p={p} producers={producers} onAdd={(add) => change.mutate({ add }, { onSuccess: () => setAdding(false) })} pending={change.isPending} onClose={() => setAdding(false)} />}

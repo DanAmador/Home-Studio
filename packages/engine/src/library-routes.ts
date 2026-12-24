@@ -1,11 +1,12 @@
-import { readdir } from "node:fs/promises";
+import { readdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import type { FastifyInstance, FastifyReply } from "fastify";
-import type { BringFolder, BringIn, NewRecordingScene, ProjectRequest, RecordingMove, Requester } from "@homestudio/contract/api";
+import type { BringFolder, BringIn, FilesPicked, NewRecordingScene, ProjectRequest, RecordingMove, Requester } from "@homestudio/contract/api";
 import { CompositionError, type Compositions } from "./compositions/compositions";
 import { browseOf } from "./browse";
 import { sendFile } from "./files";
 import { INBOX, Library, LibraryError } from "./library";
+import { fromThisMachine, openFileWindow, type FileWindow } from "./pick-files";
 import * as z from "zod/v4";
 import type { ToolDeclaration } from "./operations";
 
@@ -13,8 +14,9 @@ import type { ToolDeclaration } from "./operations";
  * The library's routes (HomeStudio#112): what is in it, a recording dropped in (its bytes as the body),
  * moved in from a path on this machine or linked, its thumbnail, waveform and words, renamed, moved,
  * taken out; and a recording put on a composition by reference. Two are tools: `library` and `add_recording`.
+ * The owner's own file window links what they pick (789): no tool, and only for a request from this machine.
  */
-export function registerLibrary(app: FastifyInstance, library: Library, compositions: Compositions): void {
+export function registerLibrary(app: FastifyInstance, library: Library, compositions: Compositions, fileWindow: FileWindow = openFileWindow): void {
   const fail = (reply: FastifyReply, error: unknown) => {
     if (error instanceof LibraryError || error instanceof CompositionError) return reply.code(error.status).send({ error: error.status === 404 ? "not_found" : error.status === 409 ? "conflict" : error.status === 507 ? "no_room" : "bad_request", message: error.message });
     throw error;
@@ -78,6 +80,35 @@ export function registerLibrary(app: FastifyInstance, library: Library, composit
   // A directory's files linked where they are, one library folder for all: what was added, what was a copy, what was refused and why.
   app.post<{ Body: BringFolder & { requestedBy?: Requester } }>("/api/library/folders/from-path", { schema: { body: folderBody }, config: { tool: TOOLS.bringFolder } }, async (req, reply) =>
     run(reply, () => library.bringFolder(req.body.path, req.body.folder, req.body.recursive === true, req.body.requestedBy)),
+  );
+
+  // The owner's own file window: what they pick is linked where it is into `folder`, which is put in `project` as the first file lands.
+  let choosing = false;
+  const pickBody = { type: "object", required: ["folder", "project"], additionalProperties: false, properties: { folder: { type: "string", minLength: 1, maxLength: 100 }, project: { type: "string", minLength: 1, maxLength: 100 } } } as const;
+  app.post<{ Body: { folder: string; project: string } }>("/api/library/pick-files", { schema: { body: pickBody } }, async (req, reply) =>
+    run(reply, async (): Promise<FilesPicked | FastifyReply> => {
+      if (!fromThisMachine(req)) return reply.code(403).send({ error: "forbidden", message: "A file window opens only for this computer's own screen." });
+      if (choosing) throw new LibraryError(409, "A file window is open already: look for it behind this one.");
+      choosing = true;
+      const picked = await fileWindow().finally(() => (choosing = false));
+      const out: FilesPicked = { window: picked !== null, added: [], refused: [] };
+      const { folder, project } = req.body;
+      const held = new Set((await library.list()).folders.find((f) => f.name === folder)?.recordings.map((r) => r.linked));
+      let inProject = false;
+      for (const file of picked ?? []) {
+        try {
+          // Picked a second time, it is there already.
+          if (held.has(await realpath(file))) continue;
+          const made = await library.bringPath(file, folder, undefined, true, "ui");
+          if (!inProject) await library.setFolderProject(made.folder, project);
+          inProject = true;
+          out.added.push(made);
+        } catch (error) {
+          out.refused.push({ file: path.basename(file), why: error instanceof Error ? error.message : String(error) });
+        }
+      }
+      return out;
+    }),
   );
 
   // The folder picker's list (555): the sub-folders of a path, or where footage usually lives. Read-only; the engine listens on 127.0.0.1 only, so it lists what this user's own account can read.

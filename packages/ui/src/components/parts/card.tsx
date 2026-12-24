@@ -12,7 +12,7 @@ export function Cards({ children, ...props }: { children: ReactNode; "aria-label
 }
 
 /** One thing you know by its picture: a project, a recording or a composition. The whole card opens it. `children` is its one line below: a `Status` or a `Progress`. It stands in `Cards`. */
-export function Card({ title, picture, time, children, ...opens }: Opens & { title: string; /** The picture's address. */ picture?: string; /** Its length, already written out. */ time?: string; children?: ReactNode }) {
+export function Card({ title, picture, time, children, actions, ...opens }: Opens & { title: string; /** The picture's address. */ picture?: string; /** Its length, already written out. */ time?: string; children?: ReactNode; /** Its own buttons, under that line. */ actions?: ReactNode }) {
   return (
     <li className="relative min-w-0 type-body">
       <div className="relative mb-2.5 aspect-video overflow-hidden rounded-lg bg-card">
@@ -24,6 +24,8 @@ export function Card({ title, picture, time, children, ...opens }: Opens & { tit
         {title}
       </Opener>
       {children}
+      {/* Above the opener's hit area, so they can be pressed. */}
+      {actions && <div className="relative z-10 mt-1 flex flex-wrap items-center gap-1">{actions}</div>}
     </li>
   );
 }
