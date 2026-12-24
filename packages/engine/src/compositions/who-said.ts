@@ -6,6 +6,7 @@ import type { Segment } from "@homestudio/contract/tracks";
 import { BUILTIN_MODULES } from "../prep/builtins";
 import { startProgram, stopTree } from "../processes";
 import { modelsDir } from "../config";
+import { gate } from "../map-limit";
 import { META } from "../tracks/body";
 import { FACES_TRACK, heardOf, tracksOf, voiceOf, WHO_SAID_TRACK, writeRegions, writeSegments } from "./plan-shots";
 import { CompositionError, type CompositionFolders, r3 } from "./record";
@@ -147,8 +148,7 @@ export class Studies {
   #now: { video: string; piece: number; done: Promise<void>; stop: AbortController } | null = null;
   #timer: NodeJS.Timeout | null = null;
   #stopped = false;
-  #answering = 0;
-  #queue: (() => void)[] = [];
+  #place = gate(ANSWERS);
 
   constructor(readonly tools: WhoSaidTools) {}
 
@@ -175,14 +175,11 @@ export class Studies {
 
   /** `run`, once fewer than ANSWERS others are at it. */
   async answer<T>(run: () => Promise<T>): Promise<T> {
-    if (this.#answering >= ANSWERS) await new Promise<void>((go) => this.#queue.push(go));
-    else this.#answering++;
+    const give = await this.#place();
     try {
       return await run();
     } finally {
-      const next = this.#queue.shift();
-      if (next) next();
-      else this.#answering--;
+      give();
     }
   }
 
