@@ -1,6 +1,6 @@
 import { lazy } from "react";
 import { describe, expect, it } from "vitest";
-import { compositionHref, showCutHref, compositionsListHref, cutsHref, exportsHref, homeHref, hrefTo, libraryHref, parseHash, producerProjectName, projectHref, projectTabOf, projectWorkflowsHref, recipesHref, workflowsHref, runCutsHref, runExportsHref, runHref, runsHref, navTabs, pageOf, PAGES, pluginRoute, registerPage, tabOf, type PageDef } from "./route";
+import { compositionHref, showCutHref, compositionsListHref, cutsHref, exportsHref, partsHref, homeHref, hrefTo, libraryHref, parseHash, producerProjectName, projectHref, projectTabOf, projectWorkflowsHref, recipesHref, workflowsHref, runCutsHref, runExportsHref, runHref, runsHref, navTabs, pageOf, PAGES, pluginRoute, registerPage, tabOf, type PageDef } from "./route";
 
 describe("parseHash", () => {
   it("reads a producer's shots", () => {
@@ -98,6 +98,11 @@ describe("parseHash", () => {
     expect(workflowsHref()).toBe("#/:workflows");
     expect(workflowsHref("comedian-set", "r-1")).toBe("#/:workflows/comedian-set?run=r-1");
     expect(parseHash(workflowsHref("a", "b"))).toMatchObject({ page: "workflows", workflowId: "a" });
+  });
+
+  it("reads the shared parts, which light no tab", () => {
+    expect(parseHash(partsHref)).toEqual({ producer: null, page: "parts", params: new URLSearchParams() });
+    expect(tabOf(parseHash("#/:parts"))).toBeNull();
   });
 
   it("keeps the query", () => {

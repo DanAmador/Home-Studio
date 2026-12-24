@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import type { Browser, Page } from "playwright-core";
 import type { AxeResults } from "axe-core";
-import { compositionHref, projectClipsHref, projectHref, projectsHref } from "../src/lib/route";
+import { compositionHref, partsHref, projectClipsHref, projectHref, projectsHref } from "../src/lib/route";
 import { SETUP_PAGE } from "../../app/src/setup-page";
 import { SEED } from "./studio";
 import { launch, newScreen, openScreen } from "./screen";
@@ -35,6 +35,7 @@ const PAGES: [name: string, href: string, mustShow: string | RegExp][] = [
   ["the project page", projectHref(SEED.project), SEED.title],
   ["Clips", projectClipsHref(SEED.project), SEED.title],
   ["the studio", compositionHref(SEED.composition, SEED.project), SEED.words[1]],
+  ["the shared parts", partsHref, "Who is on stage"],
 ];
 
 describe.each(["everything", "comedian"])("no serious or critical axe issue (%s)", (configuration) => {

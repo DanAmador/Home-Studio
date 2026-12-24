@@ -11,7 +11,7 @@ import { useWorkers } from "@/hooks/useWorkers";
 import { api } from "@/lib/api";
 import { isNewer, latestRelease, NOTICE_KEY, RELEASES_PAGE_URL } from "@/lib/version";
 import { loadModule } from "@/lib/modules";
-import { compositionsListHref, connectHref, exportsHref, libraryHref, runsHref, workflowsHref } from "@/lib/route";
+import { compositionsListHref, connectHref, exportsHref, libraryHref, partsHref, runsHref, workflowsHref } from "@/lib/route";
 import { formatBytes } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useConfiguration } from "@/lib/configuration";
@@ -414,6 +414,8 @@ export function SettingsView({ producers, producer, live }: { producers: Produce
           <>
             <br />
             Claude or another AI assistant: <a href={connectHref} className="text-primary underline-offset-4 hover:underline">Connect an assistant →</a>
+            <br />
+            Building a page: <a href={partsHref} className="text-primary underline-offset-4 hover:underline">Shared parts →</a>
           </>
         )}
       </p>

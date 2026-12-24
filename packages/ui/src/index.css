@@ -106,7 +106,35 @@
   --glow-1: oklch(0.8 0.165 75 / 7%);
   --glow-2: oklch(0.78 0.12 205 / 5%);
   --grain: 0.05;
+  /* The five text sizes (786): 12, 14, 16, 22 and 32 px. A page takes one by its class (type-small to type-title), never a size of its own. */
+  --type-small: 0.75rem;
+  --type-body: 0.875rem;
+  --type-lead: 1rem;
+  --type-heading: 1.375rem;
+  --type-title: 2rem;
   color-scheme: dark;
+}
+
+/* Not named text-*: cn() would read those as a text colour and drop them beside text-muted-foreground. */
+@utility type-small {
+  font-size: var(--type-small);
+  line-height: 1.4;
+}
+@utility type-body {
+  font-size: var(--type-body);
+  line-height: 1.4;
+}
+@utility type-lead {
+  font-size: var(--type-lead);
+  line-height: 1.5;
+}
+@utility type-heading {
+  font-size: var(--type-heading);
+  line-height: 1.25;
+}
+@utility type-title {
+  font-size: var(--type-title);
+  line-height: 1.15;
 }
 
 @layer base {

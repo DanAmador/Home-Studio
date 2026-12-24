@@ -32,6 +32,8 @@ export type Route = { producer: string | null; params: URLSearchParams } & (
   | { page: "run"; run: string }
   /** `#/:connect`: the setup for each AI tool, and whether one has connected (ships 469). It belongs to no producer. */
   | { page: "connect" }
+  /** `#/:parts`: the ten shared parts, live (786). It belongs to no producer. */
+  | { page: "parts" }
   /** `#/:projects`: every project, one card each (gig-stress-test 347). It belongs to no producer. */
   | { page: "projects" }
   /** A page a plug-in brings: it names itself in `plugin` (its entry's `plugin`), and `path` is what its address holds after the first segment. */
@@ -47,6 +49,7 @@ const PRODUCERS = ":producers";
 const PROJECTS = ":projects";
 const RUNS = ":runs";
 const CONNECT = ":connect";
+const PARTS = ":parts";
 const CUTS = "cuts";
 
 /** A hand-typed `%` that isn't an escape makes decodeURIComponent throw; the segment is then read as typed. */
@@ -196,6 +199,8 @@ export function workflowsHref(id?: string | null, run?: string | null): string {
 
 /** `#/:connect`: the setup for each AI tool, and whether one has connected. */
 export const connectHref = `#/${CONNECT}`;
+/** The shared parts, live. */
+export const partsHref = `#/${PARTS}`;
 
 /** `#/:runs`: every workflow run. */
 export const runsHref = (): string => `#/${RUNS}`;
@@ -271,6 +276,12 @@ export const PAGES: PageDef[] = [
     page: "connect",
     match: (producer, _rest, params) => (producer === CONNECT ? none(params, { page: "connect" }) : null),
     view: view(() => import("@/views/ConnectView").then((m) => () => createElement(m.ConnectView))),
+    tab: null,
+  },
+  {
+    page: "parts",
+    match: (producer, _rest, params) => (producer === PARTS ? none(params, { page: "parts" }) : null),
+    view: view(() => import("@/views/PartsView").then((m) => () => createElement(m.PartsView))),
     tab: null,
   },
   {
