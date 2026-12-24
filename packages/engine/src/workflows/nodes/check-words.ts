@@ -193,12 +193,15 @@ export async function run(inputs: Inputs, params: Record<string, unknown>, { cal
   const brief = (await call("narration_brief", { name: stack.id })) as NarrationBrief;
   const seen = new Set<string>();
   const words: Word[] = [];
+  /** The words someone corrected by hand (790), `file/id`: no fix changes or hides one. */
+  const mine = new Set<string>();
   for (const v of brief.voices)
     for (const w of v.words) {
       const id = w.id.slice(w.id.indexOf(":") + 1);
       if (seen.has(`${v.file}/${id}`)) continue;
       seen.add(`${v.file}/${id}`);
       words.push({ id, file: v.file, clipId: w.id, text: w.text });
+      if (w.byHand) mine.add(`${v.file}/${id}`);
     }
   if (words.length === 0) return { composition: stack, fixed: [], unsure: [] };
   // Where two transcribers heard the words differently (516), each read once, by its file's word ids.
@@ -257,7 +260,8 @@ export async function run(inputs: Inputs, params: Record<string, unknown>, { cal
   const fixed: Ref[] = [];
   const unsure: Ref[] = [];
   /** The words a fix changed or hid, `file/id`: the line heard again leaves them as they are. */
-  const touched = new Set<string>();
+  const touched = new Set<string>(mine);
+  const settledByHand = (w: Word) => mine.has(`${w.file}/${w.id}`);
   const note = (list: Ref[], w: Word, data: Record<string, unknown>) => list.push({ kind: "words", id: `${w.file}:${w.id}`, data: { word: w.clipId, file: w.file, heard: w.text, ...data } });
   for (const [i, a] of answers.entries()) {
     const shown = new Map(pieces[i]!.words.map((w) => [w.id, w]));
@@ -265,12 +269,12 @@ export async function run(inputs: Inputs, params: Record<string, unknown>, { cal
     for (const f of a.sure) {
       const w = shown.get(text(f.id));
       const to = text(f.text);
-      if (!w || done.has(w.id) || to === "" || to.length > 100) continue;
+      if (!w || settledByHand(w) || done.has(w.id) || to === "" || to.length > 100) continue;
       done.add(w.id);
       const asked = (Array.isArray(f.hide) ? f.hide : []).map((h) => text(h));
       const d = disputes.find((x) => x.file === w.file && x.kept[0] === w.id && x.kept.length > 1);
       if (d && takesOther(d, d.kept.map((id) => words.find((x) => x.file === w.file && x.id === id)?.text ?? "").join(" "), to)) asked.push(...d.kept.slice(1));
-      const hide = [...new Set(asked)].map((h) => shown.get(h)).filter((h): h is Word => !!h && h !== w);
+      const hide = [...new Set(asked)].map((h) => shown.get(h)).filter((h): h is Word => !!h && h !== w && !settledByHand(h));
       const slur = f.slur === true || SLUR.test(w.text);
       try {
         if (to !== w.text) await call("edit_word", { name: stack.id, file: w.file, id: w.id, text: to });
@@ -283,10 +287,10 @@ export async function run(inputs: Inputs, params: Record<string, unknown>, { cal
     }
     for (const u of a.unsure) {
       const w = shown.get(text(u.id));
-      if (w && !done.has(w.id)) note(unsure, w, { maybe: typeof u.maybe === "string" ? u.maybe : null, why: text(u.why) });
+      if (w && !done.has(w.id) && !settledByHand(w)) note(unsure, w, { maybe: typeof u.maybe === "string" ? u.maybe : null, why: text(u.why) });
     }
     // A slur Claude left as it was never reaches a caption: hidden, and listed.
-    for (const w of pieces[i]!.words.filter((x) => SLUR.test(x.text) && !done.has(x.id))) {
+    for (const w of pieces[i]!.words.filter((x) => SLUR.test(x.text) && !done.has(x.id) && !settledByHand(x))) {
       await call("edit_captions", { name: stack.id, hide: { [w.clipId]: true } });
       note(fixed, w, { text: null, hidden: [w.clipId], slur: true, why: "a slur Claude left as it was, hidden" });
       touched.add(`${w.file}/${w.id}`);
@@ -364,7 +368,7 @@ const checkWords: StepDef = {
   name: "Ask Claude: check the words",
   summary: "Fixes misheard names, places and words in the transcript.",
   stage: "find",
-  version: "1.6.0",
+  version: "1.7.0",
   about:
     `Fixes misheard names, places and words in the transcript. Claude reads the voice's words in pieces of ${PIECE}, with the cast, the city and the kind of show, and says which were heard wrongly (the pieces are asked at the same time; for a voice of more than one, a short question over the whole transcript first lists its names, so each is spelled one way): a name, a place, an odd word, or a real word that sounds like the one said where the line around it shows which (the other half of a pair, the answer to a question, the topic). Each sure fix is a word edit the run makes (one Undo each, the captions show it), a phrase heard as several words goes on the first and hides the rest; where two transcribers heard the words differently, each disagreement is listed beside its words and settled the same way, by sense (a fix that takes the other reading hides the rest of the kept words); a slur that is likely a mis-heard name is replaced by the name, else hidden, and flagged. Each line holding a word Claude is unsure of is then heard again, three times on windows of different padding: where at least two hear the same words and they differ from the line's, those words are made the fix the same way, its why saying how many windows agreed, and the word comes off \`unsure\`; where no two agree, a window that hears Claude's guess for the word counts as the second vote (its why "1 of 3 windows and Claude's reading"). The other unsure ones, with Claude's guess and what the windows heard, go on the \`unsure\` output for the run's report and change nothing. With an empty prompt it passes the composition through.`,
   takes: [port("composition", "composition", "The composition whose voice's words to check.")],

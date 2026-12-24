@@ -243,13 +243,13 @@ export async function writeRanges(io: CompositionFolders, name: string, ranges: 
 }
 
 /**
- * The parts of `span` that no cut the owner approved plays, the cut `id` itself aside: what a run's step for that cut may change of the
- * show both play, so a clip kept while the run goes on stays as it was kept (785). Scraps under a frame or two are left out. Pure.
+ * The parts of `span` that no cut the owner approved or changed by hand (790) plays, the cut `id` itself aside: what a run's step for that
+ * cut may change of the show both play, so a clip kept or changed while the run goes on stays as it was left (785). Scraps under a frame or two are left out. Pure.
  */
 export function unkept(ranges: readonly CutRange[], id: string, span: { from: number; to: number }): { from: number; to: number }[] {
   let parts = [span];
   for (const r of ranges)
-    if (r.state === "approved" && r.id !== id) parts = parts.flatMap((p) => [{ from: p.from, to: Math.min(p.to, r.from) }, { from: Math.max(p.from, r.to), to: p.to }].filter((x) => x.to - x.from > 0.05));
+    if (r.id !== id && (r.state === "approved" || (r.edited && r.state !== "rejected"))) parts = parts.flatMap((p) => [{ from: p.from, to: Math.min(p.to, r.from) }, { from: Math.max(p.from, r.to), to: p.to }].filter((x) => x.to - x.from > 0.05));
   return parts.sort((a, b) => a.from - b.from);
 }
 
@@ -450,6 +450,7 @@ export function splitAt(range: CutRange, t: number, newId = newCutId()): [CutRan
     ...(range.edited ? { edited: { ...range.edited } } : {}),
     ...(range.formats ? { formats: [...range.formats] } : {}),
     ...(range.followed ? { followed: structuredClone(range.followed) } : {}),
+    ...(range.framed ? { framed: range.framed } : {}),
     ...(range.sounds ? { sounds: { ...range.sounds } } : {}),
     ...(range.pictures ? { pictures: { ...range.pictures } } : {}),
     ...(range.look ? { look: structuredClone(range.look) } : {}),
@@ -554,18 +555,25 @@ export function touch(range: CutRange, by: MadeBy): void {
 /** Proposed, never promoted or folded back from a composition (350), and no one but its run changed it: a re-run of its workflow may replace it. */
 export const untouched = (range: CutRange): boolean => range.state === "proposed" && !range.edited && !range.promoted && !range.foldedFrom;
 
+/** Two cuts are the same clip when they share this much of the shorter one (790). */
+const SAME_CLIP = 0.5;
+
 /** The step a run's item is of: its id up to `@`. */
 const stepOf = (item: string | undefined) => item?.split("@")[0];
 
 /**
  * A run marking `range` on a source that has `ranges` (349): the ranges of the same workflow's step marked by its earlier runs (or by
- * this item before a restart) that no one touched go, and `range` is added; but when one of the same item (the same unit, as item
- * ids are stable from run to run) was touched, it is kept and nothing is added. Answers what went and what was kept.
+ * this item before a restart) that no one touched go, and `range` is added; but when one someone touched covers the same moment (790),
+ * it is kept and nothing is added. Item ids are often a place in a list (`more-1`), so a touched cut of the same item elsewhere in the
+ * show is another clip, and one of another item over the same moment is this one. Answers what went and what was kept.
  */
 export function mark(ranges: CutRange[], range: CutRange): { replaced: string[]; kept?: string } {
   const by = range.madeBy;
   const ours = ranges.filter((r) => r.madeBy.by === "run" && r.madeBy.workflow === by.workflow && stepOf(r.madeBy.item) === stepOf(by.item) && (r.madeBy.run !== by.run || r.madeBy.item === by.item));
-  const kept = ours.find((r) => r.madeBy.item === by.item && !untouched(r));
+  const shared = (r: CutRange) => Math.min(r.to, range.to) - Math.max(r.from, range.from);
+  const kept = ours
+    .filter((r) => !untouched(r) && shared(r) > 0 && (r.madeBy.item === by.item || shared(r) >= SAME_CLIP * Math.min(r.to - r.from, range.to - range.from)))
+    .sort((a, b) => shared(b) - shared(a))[0];
   const gone = ours.filter(untouched);
   for (const r of gone) ranges.splice(ranges.indexOf(r), 1);
   if (!kept) ranges.push(range);

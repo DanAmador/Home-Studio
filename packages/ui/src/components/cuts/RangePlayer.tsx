@@ -9,6 +9,8 @@ import { playedAtTime, playedDuration, skipOutTime, sourceTimeAtPlayed } from ".
 
 /** How close to its end a playing cut is taken back to its start: about a frame. */
 const END_SLACK = 0.05;
+/** The picture is never higher than this, in px, so the clip and its two buttons are on screen together (790). */
+const TALLEST = 430;
 
 /** What the board's keys reach of the player: the one showing (Space plays or pauses it), and the cut to start playing once it is taken to its start (↓ picks and plays). */
 export interface RangeKeys {
@@ -20,9 +22,10 @@ export interface RangeKeys {
  * A range of a source composition played on its own: the source's player (9:16 when it has it) opening where the cut plays from
  * and stopping at its end, taken back to its start for the next play. Nothing is copied: it is the source itself, held to the cut.
  * `onSeek` hands over how to play from a moment, in the source's seconds (the panel's words and marks seek with it); `onTime` says where
- * it is, in the source's seconds, so the board's timeline draws its line there.
+ * it is, in the source's seconds, so the board's timeline draws its line there. One not in `front` (790) opens its cut and waits, unseen:
+ * the clip after the one watched, its picture ready before it is asked for. `onReady` says a player has its picture.
  */
-export function RangePlayer({ source, range, onSeek, onTime, keys }: { source: string; range: Pick<SourceRange, "from" | "to" | "out"> & { id: string; start?: number }; onSeek: (seek: ((t: number) => void) | null) => void; onTime?: (t: number) => void; keys?: MutableRefObject<RangeKeys> }) {
+export function RangePlayer({ source, range, front = true, onReady, onSeek, onTime, keys }: { front?: boolean; onReady?: () => void; source: string; range: Pick<SourceRange, "from" | "to" | "out"> & { id: string; start?: number }; onSeek: (seek: ((t: number) => void) | null) => void; onTime?: (t: number) => void; keys?: MutableRefObject<RangeKeys> }) {
   const detail = useQuery({ queryKey: ["composition", source], queryFn: () => api.composition(source), retry: retryReach });
   const player = useRef<PlayerElement | null>(null);
   const opens = skipOutTime(range.start ?? range.from, range.out);
@@ -45,10 +48,28 @@ export function RangePlayer({ source, range, onSeek, onTime, keys }: { source: s
   const rangeKey = useRef(playKey);
   rangeKey.current = playKey;
   const playIfAsked = (p: PlayerElement) => {
-    if (!keys || keys.current.playOn !== rangeKey.current) return;
+    if (!inFront.current || !keys || keys.current.playOn !== rangeKey.current) return;
     keys.current.playOn = null;
     p.play();
   };
+  const inFront = useRef(front);
+  inFront.current = front;
+  // What the keys and a click on a word reach: the player in front.
+  const takeOver = (p: PlayerElement) => {
+    if (!inFront.current) return;
+    if (keys) keys.current.player = p;
+    onSeek((t) => {
+      p.seek(t);
+      p.play();
+    });
+    playIfAsked(p);
+  };
+  useEffect(() => {
+    const p = player.current;
+    if (!p) return;
+    if (front) takeOver(p);
+    else p.pause();
+  }, [front]);
   // Gone (another source's cut picked, or none): the keys reach no player.
   useEffect(
     () => () => {
@@ -92,10 +113,11 @@ export function RangePlayer({ source, range, onSeek, onTime, keys }: { source: s
   const src = detail.data && format ? `${detail.data.src}?v=${detail.data.player?.version ?? detail.data.updatedAt}&format=${format.id}` : null;
 
   if (!src || !format) {
-    return <div className="grid aspect-[9/16] place-items-center rounded-lg bg-muted/40 text-xs text-muted-foreground">{detail.isError ? "This cut can’t be played here." : "Opening the cut…"}</div>;
+    return <div className="mx-auto grid aspect-[9/16] w-full max-w-[242px] place-items-center rounded-[10px] bg-card type-small text-muted-foreground">{detail.isError ? "This cut can’t be played here." : "Opening the cut…"}</div>;
   }
   return (
-    <div>
+    // As wide as leaves its picture 430 px high at most, in any shape.
+    <div className="mx-auto" style={{ maxWidth: Math.round((TALLEST * format.width) / format.height) }}>
     <HfPlayer
       bare
       key={`${source}:${format.id}`}
@@ -136,15 +158,11 @@ export function RangePlayer({ source, range, onSeek, onTime, keys }: { source: s
         setPlaying(!p.paused);
         p.addEventListener("play", () => setPlaying(true));
         p.addEventListener("pause", () => setPlaying(false));
-        if (keys) keys.current.player = p;
-        playIfAsked(p);
-        onSeek((t) => {
-          p.seek(t);
-          p.play();
-        });
+        takeOver(p);
+        onReady?.();
       }}
     />
-    <div className="mt-1.5 flex items-center gap-2 text-xs tabular-nums text-muted-foreground">
+    <div className="mt-1.5 flex items-center gap-2 type-small tabular-nums text-muted-foreground">
       <button type="button" onClick={toggle} aria-label={playing ? "Pause" : "Play"} className="grid size-6 shrink-0 place-items-center rounded hover:bg-muted">
         {playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
       </button>
@@ -167,7 +185,7 @@ export function RangePlayer({ source, range, onSeek, onTime, keys }: { source: s
           <div className="h-full bg-primary" style={{ width: `${(done / span) * 100}%` }} />
         </div>
       </div>
-      <span data-testid="cut-clock">{clock(done)} / {clock(span)}</span>
+      <span data-testid="cut-clock">{clock(done)} / {clock(Math.round(span))}</span>
       <button type="button" onClick={toggleMute} aria-label={muted ? "Unmute" : "Mute"} className="grid size-6 shrink-0 place-items-center rounded hover:bg-muted">
         {muted ? <VolumeX className="size-3.5" /> : <Volume2 className="size-3.5" />}
       </button>

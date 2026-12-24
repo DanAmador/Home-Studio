@@ -536,6 +536,7 @@ export function inputsOf(run: Run, nodes: NodeEntry[], item: Item): { inputs: In
   const step = (id: string) => run.nodes.find((n) => n.id === id);
   const inputs: Inputs = {};
   const leftOut: string[] = [];
+  const none: string[] = [];
   for (const take of wired(s, node(s.node).takes, run.input)) {
     const given = item.inputs[take.name];
     if (given) {
@@ -577,10 +578,15 @@ export function inputsOf(run: Run, nodes: NodeEntry[], item: Item): { inputs: In
     if (!ok(feeder)) return { skip: `${feeder.id} ${feeder.state}.` };
     const value = feeder.outputs?.[source.port];
     // An optional take whose feeder made the other kind (Format makes the composition or the cut it was given, 497) is left out, as a run input left out is.
-    if (!value && take.optional) continue;
-    if (!value) return { skip: `${feeder.id} made no "${source.port}".` };
+    if (!value) {
+      none.push(`${feeder.id} made no "${source.port}".`);
+      if (take.optional) continue;
+      return { skip: none.at(-1)! };
+    }
     inputs[take.name] = value;
   }
+  // Given nothing at all, it has nothing to work on: a clip changed by hand is kept by Mark cuts, and nothing below runs for it (790).
+  if (none.length > 0 && Object.keys(inputs).length === 0) return { skip: none[0]! };
   return leftOut.length > 0 ? { inputs, leftOut } : { inputs };
 }
 

@@ -32,6 +32,52 @@ export function spanCounts(spans: readonly LaneSpan[], stateOf: (cut: SourceCut)
   return counts;
 }
 
+/** Where a clip stands for the person reviewing (790): each clip is in one pile, so the four counts make the Clips tab's number. */
+export type Pile = "review" | "kept" | "rejected" | "exported";
+export const PILES: readonly { id: Pile; label: string }[] = [
+  { id: "review", label: "To review" },
+  { id: "kept", label: "Kept" },
+  { id: "rejected", label: "Rejected" },
+  { id: "exported", label: "Exported" },
+];
+
+/** A state's pile. One changed since its export is kept: it waits for a new export, not for a yes. */
+export const pileOf = (state: RangeState): Pile => (state === "proposed" ? "review" : state === "rejected" ? "rejected" : state === "rendered" ? "exported" : "kept");
+
+/** A clip as the review page shows it: its span, whose it is, how it stands (`raw` is the engine's word, `state` what the owner just said) and what it is called. */
+export interface Clip {
+  key: string;
+  source: string;
+  span: LaneSpan;
+  raw: RangeState;
+  state: RangeState;
+  title: string;
+  /** Its own length, what was taken out left out. */
+  seconds: number;
+  exporting: boolean;
+  failed: boolean;
+}
+
+/** How many clips stand in each pile: the review page's only count, over the same clips its lists show. */
+export function pileCounts(clips: readonly { state: RangeState }[]): Record<Pile, number> {
+  const counts: Record<Pile, number> = { review: 0, kept: 0, rejected: 0, exported: 0 };
+  for (const c of clips) counts[pileOf(c.state)] += 1;
+  return counts;
+}
+
+/** The clips in the order they were first shown: what a run finds meanwhile goes to the end, so nothing moves under the clip being watched. */
+export function keepOrder<T extends { key: string }>(before: readonly string[], clips: readonly T[]): T[] {
+  const place = new Map(before.map((key, i) => [key, i]));
+  return [...clips].sort((a, b) => (place.get(a.key) ?? before.length) - (place.get(b.key) ?? before.length));
+}
+
+/** The clip to show once `key` leaves its list: the one that takes its place, the last when it was the last, none when it was alone. */
+export function afterLeaving<T extends { key: string }>(list: readonly T[], key: string): T | null {
+  const at = list.findIndex((c) => c.key === key);
+  const rest = list.filter((c) => c.key !== key);
+  return rest[Math.min(Math.max(at, 0), rest.length - 1)] ?? null;
+}
+
 /** A run's cuts by state, counted as its board's header counts them (its lane's spans): the one reading the project card, the Next line and the board share. */
 export function runCutCounts(run: { sources: readonly { ranges: readonly SourceRange[]; cuts: readonly SourceCut[] }[] } | undefined): Record<CutState | "stale", number> {
   return spanCounts((run?.sources ?? []).flatMap((b) => laneSpans(b.ranges, b.cuts)), (c) => c.state);
@@ -39,11 +85,6 @@ export function runCutCounts(run: { sources: readonly { ranges: readonly SourceR
 
 /** A render item that is still to end: the cut needs no other render. */
 const RENDERING: ReadonlySet<WorkflowItemState> = new Set(["planned", "queued", "running", "parked"]);
-
-/** What "Export approved" asks a render of: the approved cuts (the engine says one is `rendered` by any finished render of its current state) with no render going, their run's or another. */
-export function toRender<C extends Pick<SourceCut, "name" | "state" | "renders">>(cuts: readonly C[], going: ReadonlySet<string> = new Set()): C[] {
-  return cuts.filter((c) => c.state === "approved" && !going.has(c.name) && !c.renders.some((r) => RENDERING.has(r.state)));
-}
 
 /** A cut whose finished render is of an older cut: it was edited (re-cut) since, and no render of it as it is now is done. */
 export const renderStale = (cut: Pick<SourceCut, "renders" | "state">): boolean => cut.state !== "rendered" && cut.renders.some((r) => r.stale);
@@ -196,13 +237,6 @@ export function markedWords(words: readonly SourceWord[], from: number, to: numb
   return pieces;
 }
 
-/** Each mark name's tone (0–4, the chart colours), by where it first appears over the cuts: one name keeps one colour on the board. */
-export function markTones(cuts: readonly Pick<SourceCut, "unit">[]): Map<string, number> {
-  const tones = new Map<string, number>();
-  for (const c of cuts) for (const m of c.unit?.marks ?? []) if (!tones.has(m.name)) tones.set(m.name, tones.size % 5);
-  return tones;
-}
-
 /** The cut before or after one, in time order, or the first when none is picked; null past either end. */
 export function neighbour(cuts: readonly Pick<SourceCut, "name">[], current: string | null, step: 1 | -1): string | null {
   if (cuts.length === 0) return null;
@@ -283,16 +317,6 @@ export function caughtUp(held: ReadonlyMap<string, { state: CutState; from: CutS
   return [...held].filter(([name, h]) => now.get(name) !== h.from).map(([name]) => name);
 }
 
-/** What "Approve all proposed" approves: each proposed cut, by its run's Review (`review`) or, no run holding it, by a render at 9:16 (`render`). */
-export function toApprove<C extends Pick<SourceCut, "name" | "review" | "run">>(cuts: readonly C[], shown: (c: C) => CutState): { cut: C; by: "review" | "render" }[] {
-  return cuts.filter((c) => shown(c) === "proposed").map((cut) => ({ cut, by: cut.review && cut.run ? ("review" as const) : ("render" as const) }));
-}
-
-/** What "Approve all proposed" approves among a board's ranges: each proposed range, in its source. */
-export function rangesToApprove<E extends { source: string; range: Pick<SourceRange, "state"> }>(ranges: readonly E[]): E[] {
-  return ranges.filter((e) => e.range.state === "proposed");
-}
-
 /** A range's identity across shows: its source and id together, since copying a show copies its cut ids. */
 export const rangeRef = (source: string, id: string): string => `${source}/${id}`;
 
@@ -303,20 +327,8 @@ export function goingRangeExportsOf(exports: readonly Pick<Export, "composition"
   );
 }
 
-/** What "Export approved" asks a render of among a board's ranges: the approved ranges (including one whose older render is stale) with no render going. */
-export function rangesToExport<E extends { source: string; range: Pick<SourceRange, "id" | "state" | "approved" | "renders"> }>(entries: readonly E[], goingExports: ReadonlySet<string> = new Set()): E[] {
-  return entries.filter((e) => (e.range.state === "approved" || (e.range.state === "stale" && e.range.approved === true)) && !goingExports.has(e.range.id) && !goingExports.has(rangeRef(e.source, e.range.id)) && !e.range.renders.some((r) => r.state === "queued" || r.state === "rendering"));
-}
-
 /** A Continue refused because its item isn't parked any more: it was approved (or rejected) already, by another click or tab. */
 export const alreadyDone = (error: unknown): boolean => error instanceof Error && "status" in error && (error as { status: number }).status === 409 && /isn't parked/.test(error.message);
-
-/** `Approved 4 cuts` and, when some were already, `· 1 was approved already`. */
-export function approvedLine(approved: number, already: number): string {
-  const head = approved > 0 || already === 0 ? `Approved ${approved} ${approved === 1 ? "cut" : "cuts"}` : "";
-  const tail = already > 0 ? `${already} ${already === 1 ? "was" : "were"} approved already` : "";
-  return [head, tail].filter(Boolean).join(" · ").replace(/^./, (c) => c.toUpperCase());
-}
 
 /** The dropped unit a restored cut was made from, by the cut's name: its run, item, unit and title. */
 export function restoredFrom<D extends Pick<SourceDropped, "restored">>(dropped: readonly D[], cut: string): D | null {
@@ -510,25 +522,6 @@ export function rangeTitle(range: Pick<SourceRange, "name" | "from" | "to" | "st
   const said = words.filter((w) => (w.start + w.end) / 2 >= from && (w.start + w.end) / 2 < range.to).map((w) => w.text.trim()).filter(Boolean);
   if (said.length === 0) return range.name;
   return `“${said.slice(0, TITLE_WORDS).join(" ")}${said.length > TITLE_WORDS ? "…" : ""}”`;
-}
-
-/**
- * Builds a cut span and name from two word ids in `words` (either order): `from` is the earlier word's start,
- * `to` is the later word's end, and `name` is `rangeTitle` without outer quotes. Returns null when either id is missing
- * or the span is empty.
- */
-export function cutFromWords(words: readonly SourceWord[], first: string, last: string): { from: number; to: number; name: string } | null {
-  const a = words.findIndex((w) => w.id === first);
-  const b = words.findIndex((w) => w.id === last);
-  if (a < 0 || b < 0) return null;
-  const lo = Math.min(a, b);
-  const hi = Math.max(a, b);
-  const from = Math.round(Math.min(words[lo]!.start, words[hi]!.start) * 1000) / 1000;
-  const to = Math.round(Math.max(words[lo]!.end, words[hi]!.end) * 1000) / 1000;
-  if (!(to > from)) return null;
-  const raw = rangeTitle({ name: "cut", from, to }, words);
-  const name = raw.startsWith("“") && raw.endsWith("”") ? raw.slice(1, -1) : raw;
-  return { from, to, name };
 }
 
 export type SoundGroupName = "Laughter" | "Applause" | "Crowd" | "Speech" | "Music" | (string & {});

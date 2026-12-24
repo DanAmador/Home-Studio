@@ -371,16 +371,75 @@ async function markFollowed(io: CompositionFolders, name: string, span: { from?:
  * A cut's edges moved (507): when the cut was followed before, the follow runs again over the old span and the new together, with the
  * options it was followed with, so the key that put back what was on at its old end is replaced (the new end gets its own) and the
  * camera never snaps wide inside the clip. Inside the change that moved the edges (no queue of its own), so it is one Undo. A cut
- * never followed is left alone; so is one where nobody can be followed now (409), its edges moved all the same.
+ * never followed is left alone; so is one where nobody can be followed now (409), its edges moved all the same. One framed by hand (790)
+ * keeps its framing: what it gained is framed so too, what it let go of goes back.
  */
 export async function refollowRange(io: CompositionFolders, name: string, range: CutRange, old: { from: number; to: number }): Promise<void> {
-  if (!range.followed) return;
+  const now = { from: range.start ?? range.from, to: range.to };
+  const moved = async (span: { from: number; to: number }, by: number) => {
+    if (span.to - span.from > 0.05) await shiftFraming(io, name, span, by);
+  };
+  if (!range.followed) {
+    if (!range.framed) return;
+    const beyond = (a: typeof now, b: typeof now) => [{ from: a.from, to: Math.min(a.to, b.from) }, { from: Math.max(a.from, b.to), to: a.to }];
+    for (const part of beyond(now, old)) await moved(part, range.framed);
+    for (const part of beyond(old, now)) await moved(part, -range.framed);
+    return;
+  }
   const span = { from: Math.min(old.from, range.from), to: Math.max(old.to, range.to) };
   try {
     await followKeysIn(io, name, span, range.followed);
+    if (range.framed) await moved(now, range.framed);
   } catch (error) {
     if (!(error instanceof CompositionError && error.status === 409)) throw error;
   }
+}
+
+/**
+ * The picture framed further right (`by` over 0, a share of the picture's width) or left over a stretch (790): every fixed framing there
+ * moves across, its size as it was, and the whole picture becomes the part of it a narrower frame shows, moved. What was on before comes
+ * back where the stretch ends. Inside a change of its own caller. Answers whether anything moved: a wide frame shows all there is.
+ */
+export async function shiftFraming(io: CompositionFolders, name: string, span: { from: number; to: number }, by: number): Promise<boolean> {
+  await io.writable(name);
+  const detail = await io.read(name);
+  const film = filmData(io);
+  const shapes = detail.formats.filter((f) => f.kind !== "stills").map((f) => f.width / f.height);
+  let hit = false;
+  for (const scene of placedLeaves(detail.shotsInOrder)) {
+    const lo = r3(Math.max(span.from, scene.start) - scene.start);
+    const hi = r3(Math.min(span.to, scene.start + scene.seconds) - scene.start);
+    if (!scene.recording || !(hi - lo > 0.01)) continue;
+    const data = await film({ kind: "recording", recording: scene.recording });
+    // One nothing has prepped has its shape in the scene's own data.
+    const own = data ? null : /"width":(\d+),"height":(\d+)/.exec((await io.store.readText(io.rel(name, `shots/${scene.slot}/data.js`))) ?? "");
+    const picture = data ? data.width / data.height : own ? Number(own[1]) / Number(own[2]) : 16 / 9;
+    const home = rest(Math.min(...shapes) / picture);
+    let some = false;
+    const shifted = (k: CameraAction): CameraAction => {
+      const crop = k.crop && !k.who ? k.crop : k.do === "wide" && home.w < 1 ? home : null;
+      if (!crop) return k;
+      const x = r3(Math.min(1 - crop.w, Math.max(0, crop.x + by)));
+      if (Math.abs(x - crop.x) < 5e-4) return k;
+      some = true;
+      const { who: _who, ...rest } = k;
+      return { ...rest, do: "frame", size: k.do === "wide" ? "close" : (k.size ?? "close"), crop: inPicture({ ...crop, x }) };
+    };
+    const near = (a: number, b: number) => Math.abs(a - b) < 2e-3;
+    const old = scene.camera ?? [];
+    const inside = old.filter((k) => (k.t > lo || near(k.t, lo)) && k.t < hi && !near(k.t, hi));
+    const outside = old.filter((k) => !inside.includes(k));
+    const on = (t: number): CameraAction => old.filter((k) => k.t <= t || near(k.t, t)).at(-1) ?? { t: 0, do: "wide" };
+    const hold = (k: CameraAction, t: number): CameraAction => ({ ...k, t, blend: 0, blur: undefined });
+    const opening = inside.some((k) => near(k.t, lo)) ? [] : [hold(on(lo), lo)];
+    const after = hi < scene.seconds - 1e-3 && !old.some((k) => near(k.t, hi)) ? [hold(on(hi), hi)] : [];
+    const keys = [...opening, ...inside].map(shifted);
+    if (!some) continue;
+    hit = true;
+    await writeCameraTrack(io, name, scene.slot, [...outside, ...keys, ...after].map((k) => JSON.parse(JSON.stringify(k)) as CameraAction).sort((a, b) => a.t - b.t));
+  }
+  if (hit) await freshRuntime(io, name);
+  return hit;
 }
 
 async function followKeysIn(io: CompositionFolders, name: string, span: { from?: number; to?: number }, opts: FollowOptions): Promise<{ keys: FollowAnswer["keys"]; from: number; to: number }> {

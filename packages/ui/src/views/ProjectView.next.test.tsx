@@ -46,7 +46,7 @@ describe("the project page's main button is the next step", () => {
   it("has no main button on the tab it leads to, where the clip's own buttons are", async () => {
     page = await openStudio(show("proposed", true), `${PAGE}&tab=cuts`);
     const { host, until } = page;
-    await until(() => host.textContent!.includes("Keep all") || host.textContent!.includes("Approve all"), "the clips");
+    await until(() => host.textContent!.includes("To review"), "the clips");
     expect(mains(host).map(textOf)).not.toContain("Review 1 clip");
   });
 

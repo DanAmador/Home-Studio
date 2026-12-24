@@ -258,32 +258,31 @@ describe("the four core paths", () => {
     await openScreen(screen, url, "#/:exports", /1 compositions? · \d+ exported/, "exports");
   });
 
-  it("review clips: separate cut board redirects to the Clips tab, approving a clip and clicking Export approved starts one render", async () => {
+  it("review clips: separate cut board redirects to the Clips tab, keeping a clip and clicking Export kept starts one render", async () => {
     const screen = await newScreen(browser);
     const { page } = screen;
-    await openScreen(screen, url, `#/:compositions/${SEED.composition}/cuts`, SEED.cut);
+    await openScreen(screen, url, `#/:compositions/${SEED.composition}/cuts`, "To review");
     await page.waitForFunction((project) => window.location.hash.includes(`project=${project}`) && window.location.hash.includes("tab=cuts"), SEED.project);
-    await expectScreen(screen, "proposed");
+    await expectScreen(screen, "To review");
     await page.getByRole("button", { name: "Play" }).first().waitFor();
-    await page.getByRole("button", { name: /^Approve( A)?$/ }).first().waitFor();
+    await page.getByRole("button", { name: /^Keep( A)?$/ }).first().waitFor();
     await page.getByRole("button", { name: /^Reject( R)?$/ }).first().waitFor();
-    await page.getByRole("button", { name: /^Export approved/ }).waitFor();
     if (process.env.HOMESTUDIO_TICKET_760_SHOT) await page.screenshot({ path: process.env.HOMESTUDIO_TICKET_760_SHOT });
-    await page.getByRole("button", { name: /^Approve( A)?$/ }).first().click();
+    await page.getByRole("button", { name: /^Keep( A)?$/ }).first().click();
     type Cuts = { ranges: { id: string; name: string; state: string }[] };
     const approved = await eventually(() => api<Cuts>(`compositions/${SEED.composition}/cuts`), (c) => c.ranges.some((r) => r.name === SEED.cut && r.state === "approved"), "Approving the clip");
     const approvedId = approved.ranges.find((r) => r.name === SEED.cut)!.id;
-    await expectScreen(screen, "approved", "cuts");
+    await expectScreen(screen, "All reviewed. 1 kept.", "cuts");
     type ExportsRes = { exports: { id: string; composition: string; cut?: string | null }[] };
     const before = await api<ExportsRes>("exports?limit=50");
     const beforeCutExports = before.exports.filter((e) => e.composition === SEED.composition && e.cut === approvedId).length;
-    const exportBtn = page.getByRole("button", { name: /^Export approved · 1$/ });
+    const exportBtn = page.getByRole("button", { name: "Export 1 kept" });
     await exportBtn.waitFor();
     await exportBtn.click();
     const after = await eventually(
       () => api<ExportsRes>("exports?limit=50"),
       (res) => res.exports.filter((e) => e.composition === SEED.composition && e.cut === approvedId).length === beforeCutExports + 1,
-      "Export approved starting one render",
+      "Export kept starting one render",
     );
     expect(after.exports.filter((e) => e.composition === SEED.composition && e.cut === approvedId).length).toBe(beforeCutExports + 1);
   });
@@ -316,33 +315,23 @@ describe("the four core paths", () => {
     const screen = await newScreen(browser);
     const { page } = screen;
     // Redirecting from the copy's cut board with ?cut=<sharedId> must qualify it and pick the copy's clip, not the original's.
-    await openScreen(screen, url, `#/:compositions/${copyName}/cuts?cut=${encodeURIComponent(sharedId)}`, SEED.cut);
+    await openScreen(screen, url, `#/:compositions/${copyName}/cuts?cut=${encodeURIComponent(sharedId)}`, "To review");
     await page.waitForFunction(
       ({ project, qualified }) => window.location.hash.includes(`project=${project}`) && window.location.hash.includes("tab=cuts") && window.location.hash.includes(qualified),
       { project: SEED.project, qualified: encodeURIComponent(`${copyName}/${sharedId}`) },
     );
 
-    const sections = page.locator('section[aria-label^="Cuts of "]');
-    await expect.poll(async () => sections.count()).toBe(2);
-    const origSection = sections.filter({ has: page.locator(`h2 a[href$="/${SEED.composition}"]`) });
-    const copySection = sections.filter({ has: page.locator(`h2 a[href$="/${copyName}"]`) });
-    await copySection.getByRole("button", { name: /^Approve( A)?$/ }).waitFor();
-
-    // Switching to the original show's clip and back to the copy's clip must update ?cut= and target the picked show.
-    await origSection.locator('ol[aria-label="Ranges in order"] button').first().click();
-    await page.waitForFunction(
-      (qualified) => window.location.hash.includes(qualified),
-      encodeURIComponent(`${SEED.composition}/${sharedId}`),
-    );
-    await origSection.getByRole("button", { name: /^Approve( A)?$/ }).waitFor();
-    await copySection.locator('ol[aria-label="Ranges in order"] button').first().click();
-    await page.waitForFunction(
-      (qualified) => window.location.hash.includes(qualified),
-      encodeURIComponent(`${copyName}/${sharedId}`),
-    );
-    await copySection.getByRole("button", { name: /^Approve( A)?$/ }).waitFor();
+    // One list over both shows: picking the original show's clip and then the copy's updates ?cut= and what Keep acts on.
+    const rows = page.getByRole("list", { name: "To review" }).getByRole("button");
+    await expect.poll(async () => rows.count()).toBe(2);
+    const watched = (ref: string) => page.waitForFunction((qualified) => window.location.hash.includes(qualified), encodeURIComponent(ref));
+    const other = rows.and(page.locator(":not([aria-current])"));
+    await other.click();
+    await watched(`${SEED.composition}/${sharedId}`);
+    await other.click();
+    await watched(`${copyName}/${sharedId}`);
     if (process.env.HOMESTUDIO_TICKET_760_MULTI_SHOT) await page.screenshot({ path: process.env.HOMESTUDIO_TICKET_760_MULTI_SHOT });
-    await copySection.getByRole("button", { name: /^Approve( A)?$/ }).click();
+    await page.getByRole("button", { name: /^Keep( A)?$/ }).click();
 
     await eventually(() => api<Cuts>(`compositions/${copyName}/cuts`), (c) => c.ranges.some((r) => r.id === sharedId && r.state === "approved"), "Approving the copy's clip");
     const origAfterApprove = await api<Cuts>(`compositions/${SEED.composition}/cuts`);
@@ -352,14 +341,14 @@ describe("the four core paths", () => {
     const before = await api<ExportsRes>("exports?limit=50");
     const beforeCopyExports = before.exports.filter((e) => e.composition === copyName && e.cut === sharedId).length;
     const beforeOrigExports = before.exports.filter((e) => e.composition === SEED.composition && e.cut === sharedId).length;
-    const exportBtn = page.getByRole("button", { name: /^Export approved · 1$/ });
+    const exportBtn = page.getByRole("button", { name: "Export 1 kept" });
     await exportBtn.waitFor();
     await exportBtn.click();
 
     const after = await eventually(
       () => api<ExportsRes>("exports?limit=50"),
       (res) => res.exports.filter((e) => e.composition === copyName && e.cut === sharedId).length === beforeCopyExports + 1,
-      "Export approved starting one render for the copy",
+      "Export kept starting one render for the copy",
     );
     expect(after.exports.filter((e) => e.composition === copyName && e.cut === sharedId).length).toBe(beforeCopyExports + 1);
     expect(after.exports.filter((e) => e.composition === SEED.composition && e.cut === sharedId).length).toBe(beforeOrigExports);
@@ -388,7 +377,7 @@ describe("the four core paths", () => {
       );
     const screen = await newScreen(browser);
     const { page } = screen;
-    const section = page.getByRole("region", { name: `Cuts of ${recording}` });
+    const section = page.getByRole("region", { name: "Clips", exact: true });
 
     // "Cut from recordings" on Compositions, which names the recording and no clip.
     await openScreen(screen, url, "#/:compositions", "Cut from recordings");
@@ -398,14 +387,14 @@ describe("the four core paths", () => {
     await openScreen(screen, url, "#/:compositions", "Cut from recordings");
     await page.locator(`main a[href*="cut=jab-2"]`).first().click();
     await onClips(page, "jab-2");
-    await section.getByRole("button", { name: /^Approve( A)?$/ }).waitFor();
+    await section.getByRole("button", { name: /^Keep( A)?$/ }).waitFor();
     await openScreen(screen, url, "#/:compositions/jab-2", `All cuts of ${recording}`);
     await page.getByRole("link", { name: `All cuts of ${recording}` }).click();
     await onClips(page, "jab-2");
-    await section.getByRole("button", { name: /^Approve( A)?$/ }).waitFor();
+    await section.getByRole("button", { name: /^Keep( A)?$/ }).waitFor();
     await expectScreen(screen, "Jab two", "recording-cuts");
-    // The recording is the third source on the tab: the page has scrolled to it, so the clip the link named is on screen.
-    await expect.poll(() => section.evaluate((el) => { const top = el.getBoundingClientRect().top; return top >= 0 && top < window.innerHeight / 2; })).toBe(true);
+    // The clip the link named is the one watched, whichever source it is of.
+    await page.getByRole("heading", { name: "Jab two" }).waitFor();
     if (process.env.HOMESTUDIO_TICKET_760_RECORDING_SHOT) await page.screenshot({ path: process.env.HOMESTUDIO_TICKET_760_RECORDING_SHOT });
 
     // The tab's count holds them: one clip of the show, one of its copy, two of the recording.
@@ -414,7 +403,7 @@ describe("the four core paths", () => {
     type ExportsRes = { exports: { composition: string }[] };
     const rendersOf = async (name: string) => (await api<ExportsRes>("exports?limit=50")).exports.filter((e) => e.composition === name).length;
     expect(await rendersOf("jab-2")).toBe(0);
-    await section.getByRole("button", { name: /^Approve( A)?$/ }).click();
+    await section.getByRole("button", { name: /^Keep( A)?$/ }).click();
     await eventually(() => rendersOf("jab-2"), (n) => n === 1, "Approving the recording's clip starting one render");
     expect(await rendersOf("jab-1")).toBe(0);
   });

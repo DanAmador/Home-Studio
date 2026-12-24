@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CompositionDetail, SourceCut, SourceRange } from "@homestudio/contract/api";
-import { runCutCounts, spanCounts, alreadyDone, approvedLine, at, boardCuts, cutFromWords, cutPanelOf, goingRangeExportsOf, laneSpans, madeByWords, markedCut, matchCutParam, mergeCurves, rangeRef, rangeRenders, rangesToApprove, rangesToExport, caughtUp, clipsProjectOf, countsLine, cutRecordingsOf, rendersOf, cutSourcesOf, endAfterNextMark, markedWords, markTones, neighbour, nextSpan, openingSpan, packRows, placeSpans, playFromWord, wordAt, rangeTitle, referenceOf, renderStale, restoredFrom, shownState, runProgressLine, soundGroups, soundGroupsFor, sourceWords, stateCounts, toApprove, toRender } from "./board";
+import { runCutCounts, spanCounts, alreadyDone, at, boardCuts, cutPanelOf, goingRangeExportsOf, laneSpans, madeByWords, markedCut, matchCutParam, mergeCurves, rangeRef, rangeRenders, caughtUp, clipsProjectOf, countsLine, cutRecordingsOf, rendersOf, cutSourcesOf, endAfterNextMark, markedWords, neighbour, nextSpan, openingSpan, packRows, placeSpans, playFromWord, wordAt, rangeTitle, referenceOf, renderStale, restoredFrom, shownState, runProgressLine, soundGroups, soundGroupsFor, sourceWords, stateCounts } from "./board";
 
 const cut = (name: string, from: number, to: number, over: Partial<SourceCut> = {}): SourceCut => ({ name, title: name, from, to, seconds: to - from, unit: null, state: "proposed", renders: [], ...over });
 
@@ -19,19 +19,6 @@ describe("state counts", () => {
     expect(counts).toEqual({ proposed: 1, approved: 2, rejected: 1, rendered: 0 });
     expect(countsLine(counts)).toBe("4 cuts · 1 proposed · 2 approved · 1 rejected");
     expect(countsLine(stateCounts([cut("a", 0, 1)]))).toBe("1 cut · 1 proposed");
-  });
-
-  it("asks a render only of approved cuts with none going (a finished one makes the engine call the cut rendered), and a stale one is asked again", () => {
-    const cuts = [
-      cut("failed", 0, 1, { state: "approved", renders: [{ item: "r@a", state: "failed" }] }),
-      cut("going", 1, 2, { state: "approved", renders: [{ item: "r@b", state: "queued" }] }),
-      cut("none", 2, 3, { state: "approved" }),
-      cut("stale", 3, 4, { state: "approved", renders: [{ state: "done", render: "old", stale: true }] }),
-      cut("rendered", 4, 5, { state: "rendered", renders: [{ state: "done", render: "now" }] }),
-      cut("proposed", 5, 6),
-    ];
-    expect(toRender(cuts).map((c) => c.name)).toEqual(["failed", "none", "stale"]);
-    expect(toRender(cuts, new Set(["none"])).map((c) => c.name)).toEqual(["failed", "stale"]);
   });
 
   it("calls a render out of date when the cut has one and none of its current state", () => {
@@ -183,13 +170,6 @@ describe("markedWords", () => {
     expect(pieces.map((p) => (p.kind === "word" ? p.word.id : p.marks.map((m) => m.name).join("+")))).toEqual(["w1", "w2", "w3", "reaction", "w4", "applause"]);
   });
 
-  it("gives each mark name one tone over the board, in the order they first appear", () => {
-    expect([...markTones(tutorial.cuts)]).toEqual([
-      ["setup", 0],
-      ["payoff", 1],
-    ]);
-  });
-
   it("ends after the next mark past the playhead: its word's end, or a moment's time and a breath", () => {
     const marks = [{ name: "payoff", at: 62, word: "w4" }, { name: "reaction", at: 70 }];
     expect(endAfterNextMark(marks, words, 40, 1000)).toBe(63);
@@ -264,43 +244,11 @@ describe("states that stay true (340)", () => {
     expect(shownState(run("a", 0), new Set(["a"]))).toBe("proposed");
   });
 
-  it("approves every proposed cut, a run's by its Review and a restored one by rendering it", () => {
-    const cuts = [run("a", 0), run("b", 20, { state: "rejected" }), restored, run("c", 70, { state: "approved" })];
-    expect(toApprove(cuts, (c) => c.state).map(({ cut: c, by }) => [c.name, by])).toEqual([["a", "review"], ["mom", "render"]]);
-    // What the board shows counts: a held approval is not asked again.
-    expect(toApprove(cuts, (c) => (c.name === "a" ? "approved" : c.state)).map(({ cut: c }) => c.name)).toEqual(["mom"]);
-  });
-
-  it("approves proposed ranges and exports approved ranges without a render going, never a rejected one", () => {
-    const r = (id: string, over: Partial<SourceRange> = {}): { source: string; range: SourceRange } => ({
-      source: "panel-show",
-      range: { id, name: id, from: 0, to: 10, seconds: 10, state: "proposed", madeBy: { by: "person", at: "" }, renders: [], ...over },
-    });
-    const entries = [
-      r("prop"),
-      r("app", { state: "approved", approved: true }),
-      r("stale-app", { state: "stale", approved: true, renders: [{ state: "done", render: "old", format: "9x16", from: 0, to: 8, stale: true }] }),
-      r("stale-unapp", { state: "stale", renders: [{ state: "done", render: "old", format: "9x16", from: 0, to: 8, stale: true }] }),
-      r("queued", { state: "approved", approved: true, renders: [{ state: "queued", job: "j1", format: "9x16", from: 0, to: 10 }] }),
-      r("rendering", { state: "approved", approved: true, renders: [{ state: "rendering", job: "j2", format: "9x16", from: 0, to: 10 }] }),
-      r("failed", { state: "approved", approved: true, renders: [{ state: "failed", job: "j3", format: "9x16", from: 0, to: 10 }] }),
-      r("done", { state: "rendered", approved: true, renders: [{ state: "done", render: "now", format: "9x16", from: 0, to: 10 }] }),
-      r("rej", { state: "rejected" }),
-    ];
-    expect(rangesToApprove(entries).map((e) => e.range.id)).toEqual(["prop"]);
-    expect(rangesToExport(entries).map((e) => e.range.id)).toEqual(["app", "stale-app", "failed"]);
-    expect(rangesToExport(entries, new Set(["failed"])).map((e) => e.range.id)).toEqual(["app", "stale-app"]);
-  });
-
-  it("says a second approve was approved already, never the engine's raw refusal", () => {
+  it("knows a second approve was approved already from the engine's raw refusal", () => {
     const refusal = Object.assign(new Error("set/finish/review@offsets:x/bit:bits-13 isn't parked in run r1: the parked items are …"), { status: 409 });
     expect(alreadyDone(refusal)).toBe(true);
     expect(alreadyDone(Object.assign(new Error("No workflow run"), { status: 404 }))).toBe(false);
     expect(alreadyDone(new Error("isn't parked"))).toBe(false);
-    expect(approvedLine(4, 0)).toBe("Approved 4 cuts");
-    expect(approvedLine(1, 0)).toBe("Approved 1 cut");
-    expect(approvedLine(3, 1)).toBe("Approved 3 cuts · 1 was approved already");
-    expect(approvedLine(0, 2)).toBe("2 were approved already");
   });
 
   it("names the run and unit a restored cut came from, and lays a run's sources' cuts in one order", () => {
@@ -460,15 +408,6 @@ describe("rangeTitle", () => {
     expect(rangeTitle({ name: "en-x-more-3", from: 9, to: 30 }, null)).toBe("en-x-more-3");
   });
 
-  it("builds a cut span and unquoted name from selected word ids, handling single word, reversed ids, and missing ids", () => {
-    expect(cutFromWords(words, "w1", "w4")).toEqual({ from: 11, to: 14.5, name: "like, ooh, that sounds" });
-    expect(cutFromWords(words, "w0", "w8")).toEqual({ from: 10, to: 18.5, name: "Luxembourg's like, ooh, that sounds sexy and…" });
-    expect(cutFromWords(words, "w2", "w2")).toEqual({ from: 12, to: 12.5, name: "ooh," });
-    expect(cutFromWords(words, "w4", "w1")).toEqual({ from: 11, to: 14.5, name: "like, ooh, that sounds" });
-    expect(cutFromWords(words, "w1", "w99")).toBeNull();
-    expect(cutFromWords(words, "w99", "w1")).toBeNull();
-    expect(cutFromWords([], "w0", "w1")).toBeNull();
-  });
 });
 
 describe("soundGroups and mergeCurves (570)", () => {
@@ -586,10 +525,6 @@ describe("multi-show shared clip ids (760)", () => {
       { composition: "show-a", state: "done", cut: "r2" },
     ]);
     expect([...going]).toEqual(["show-a/r1"]);
-    const entries = [
-      { source: "show-a", range: mkRange("r1", 10, 20, { state: "approved" }) },
-      { source: "show-b", range: mkRange("r1", 10, 20, { state: "approved" }) },
-    ];
-    expect(rangesToExport(entries, going).map((e) => rangeRef(e.source, e.range.id))).toEqual(["show-b/r1"]);
+    expect(going.has(rangeRef("show-b", "r1"))).toBe(false);
   });
 });

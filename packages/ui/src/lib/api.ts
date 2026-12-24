@@ -820,6 +820,9 @@ export const api = {
   /** A source's cuts as ranges of it (348), each change one edit of the source that Undo takes back; each answers the range and every range of the source. */
   addCutRange: (source: string, body: CutRangeAdd) => post<CutRangeAnswer>(`compositions/${encodeURIComponent(source)}/cuts/ranges`, body),
   moveCutRange: (source: string, id: string, body: CutRangeEdges) => post<CutRangeAnswer>(`compositions/${encodeURIComponent(source)}/cuts/ranges/${encodeURIComponent(id)}/edges`, body),
+  /** A clip's title and its framing (a share of the picture's width, over 0 to the right), changed by hand (790). */
+  renameCutRange: (source: string, id: string, name: string) => send<CutRangeAnswer>("PUT", `compositions/${encodeURIComponent(source)}/cuts/ranges/${encodeURIComponent(id)}/name`, { name }),
+  frameCutRange: (source: string, id: string, by: number) => post<CutRangeAnswer>(`compositions/${encodeURIComponent(source)}/cuts/ranges/${encodeURIComponent(id)}/frame`, { by }),
   setCutRangeState: (source: string, id: string, state: RangeSetState) => send<CutRangeAnswer>("PUT", `compositions/${encodeURIComponent(source)}/cuts/ranges/${encodeURIComponent(id)}/state`, { state }),
   /** Take words out inside one cut alone (549), without touching the show. */
   takeOutWords: (source: string, id: string, body: CutTakeOut) => post<CutRangeAnswer>(`compositions/${encodeURIComponent(source)}/cuts/ranges/${encodeURIComponent(id)}/out`, body),

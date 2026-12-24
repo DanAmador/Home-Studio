@@ -175,7 +175,7 @@ describe("the check-words node", () => {
     expect(WORDS_PROMPT).toContain('"conversations about pottying and cocaine" → "partying"');
     expect(WORDS_PROMPT).toMatch(/both halves when both were/);
     expect(WORDS_PROMPT).toMatch(/never make a line more sensible than it was said/);
-    expect(BUILTINS.find((b) => b.id === "check-words")!.version).toBe("1.6.0");
+    expect(BUILTINS.find((b) => b.id === "check-words")!.version).toBe("1.7.0");
   });
 
   it("lists where two transcribers disagree in the piece their words are in, and settles them with the same fixes (516)", async () => {

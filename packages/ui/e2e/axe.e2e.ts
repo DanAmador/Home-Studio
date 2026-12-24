@@ -33,7 +33,7 @@ async function serious(page: Page): Promise<string[]> {
 const PAGES: [name: string, href: string, mustShow: string | RegExp][] = [
   ["Projects", projectsHref, SEED.project],
   ["the project page", projectHref(SEED.project), SEED.title],
-  ["Clips", projectClipsHref(SEED.project), SEED.title],
+  ["Clips", projectClipsHref(SEED.project), "To review"],
   ["the studio", compositionHref(SEED.composition, SEED.project), SEED.words[1]],
   ["the shared parts", partsHref, "Who is on stage"],
 ];

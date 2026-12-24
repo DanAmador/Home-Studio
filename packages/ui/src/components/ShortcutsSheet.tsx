@@ -7,12 +7,12 @@ export const TIPS: { area: string; tips: { name: string; text: string }[] }[] = 
   {
     area: "Cuts",
     tips: [
-      { name: "Undo the reject", text: "The cut is proposed again, and its run waits on you for it." },
+      { name: "Undo", text: "Z takes your last decision back: the clip waits for your review again." },
       { name: "Export from the source", text: "Exports from the source, in the source's shape (9:16 when it has it), named after it. Exports shows it going." },
       { name: "Remove the cut", text: "Its exports stay in Exports; Undo brings it back." },
-      { name: "Cut this as a kept cut", text: "Makes a new proposed cut you can play and approve." },
-      { name: "Approve all proposed", text: "A run's cut goes on with its run; a restored one exports at 9:16." },
-      { name: "Approve / Reject", text: "A approves the picked cut, R rejects it. In a run, a rejected cut is dropped by the run; otherwise it stays on the lane, struck through." },
+      { name: "Cut this as a kept cut", text: "Makes a new clip you can review and keep." },
+      { name: "Keep all", text: "A run's cut goes on with its run; a restored one exports at 9:16." },
+      { name: "Keep / Reject", text: "A keeps the clip you watch, R rejects it, and the next one comes up; ↑ ↓ play the one before or after, Space plays or stops. In a run, a rejected cut is dropped by the run; otherwise it stays under Rejected." },
       { name: "Add marked range", text: "Mark a range with I and O, or ⇧ drag on the ruler, then add it as a cut." },
       { name: "Run Recording → cuts", text: "Marks the recording's best moments as cuts (Comedian set for a stand-up set) and opens the Clips tab." },
     ],

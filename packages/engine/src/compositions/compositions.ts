@@ -22,7 +22,7 @@ import * as broughtIn from "./brought-in";
 import * as comments from "./comments";
 import * as detail from "./detail";
 import * as elements from "./elements";
-import { followSpeakers, type FollowAnswer, type FollowOptions, refollowRange } from "./follow-speakers";
+import { followSpeakers, type FollowAnswer, type FollowOptions, refollowRange, shiftFraming } from "./follow-speakers";
 import { planShotsIn, type PlanAnswer, type PlanOptions } from "./plan-shots";
 import { Studies, whoSaidIn, type WhoSaidAnswer, type WhoSaidOptions, type WhoSaidTools } from "./who-said";
 import { makeTracksContinuous } from "./continuous";
@@ -736,6 +736,11 @@ export class Compositions {
   /** A followed cut's edges moved: the follow runs again over its old and new span, inside the change that moved them (507). */
   refollow(name: string, range: CutRange, old: { from: number; to: number }): Promise<void> {
     return refollowRange(this.io, name, range, old);
+  }
+
+  /** The framing of a stretch moved left or right by a share of the picture, inside the change that says so (790). */
+  shiftFraming(name: string, span: { from: number; to: number }, by: number): Promise<boolean> {
+    return shiftFraming(this.io, name, span, by);
   }
 
   /** The camera's shot list over a stretch, planned from who stands where, who speaks and the reactions, as its recordings' `shots` track (two-new-shows 441). */

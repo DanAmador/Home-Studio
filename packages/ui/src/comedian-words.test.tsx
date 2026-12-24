@@ -116,7 +116,7 @@ describe("comedian screens use plain words", () => {
     await studio.close();
 
     studio = await openStudio(comedianAnswers, "#/:compositions?project=e2e-show&tab=cuts");
-    await studio.until(() => visibleText().includes("Keep all"), "Project Clips tab");
+    await studio.until(() => visibleText().includes("To review"), "Project Clips tab");
     assertPlain("Project (Clips tab)");
   });
 

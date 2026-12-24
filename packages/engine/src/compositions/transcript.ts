@@ -1,3 +1,4 @@
+import { editing } from "./edits";
 import { runFile, startProgram, stopTree } from "../processes";
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync } from "node:fs";
@@ -96,7 +97,7 @@ export const transcriptPath = (io: CompositionFolders, name: string, file: strin
  */
 interface WordEdits {
   file: string;
-  edits: Record<string, { was: Said; text?: string; start?: number; end?: number }>;
+  edits: Record<string, { was: Said; text?: string; start?: number; end?: number; byHand?: true }>;
   /** Edits not found again after transcribing again. */
   lost?: { text: string; start: number; end: number; edit: WordEdit }[];
 }
@@ -126,6 +127,7 @@ function withEdits(t: Transcript, edits: WordEdits | null): Transcript {
     if (!e || !sameWord(e.was, w)) return w;
     const out: TranscriptWord = { ...w };
     if (e.text !== undefined) Object.assign(out, { text: e.text, heard: w.text });
+    if (e.byHand) out.byHand = true;
     if (e.start !== undefined || e.end !== undefined) Object.assign(out, { start: e.start ?? w.start, end: e.end ?? w.end, retimed: true });
     return out;
   });
@@ -321,7 +323,7 @@ export async function narrationOf(io: CompositionFolders, name: string, audio: C
     const from = c.mediaStart;
     const to = c.mediaStart + c.duration;
     const at = (s: number) => r3(c.start + (Math.min(to, Math.max(from, s)) - from));
-    const words = (t?.words ?? []).filter((w) => (w.start + w.end) / 2 >= from && (w.start + w.end) / 2 < to).map((w) => ({ id: `${c.wordsOf}:${w.id}`, text: w.text, start: at(w.start), end: at(w.end), confidence: w.confidence, ...(w.heard !== undefined ? { heard: w.heard } : {}), ...(w.retimed ? { retimed: true } : {}), anchored: anchored.get(`${c.wordsOf}:${w.id}`) ?? [] }));
+    const words = (t?.words ?? []).filter((w) => (w.start + w.end) / 2 >= from && (w.start + w.end) / 2 < to).map((w) => ({ id: `${c.wordsOf}:${w.id}`, text: w.text, start: at(w.start), end: at(w.end), confidence: w.confidence, ...(w.heard !== undefined ? { heard: w.heard } : {}), ...(w.byHand ? { byHand: w.byHand } : {}), ...(w.retimed ? { retimed: true } : {}), anchored: anchored.get(`${c.wordsOf}:${w.id}`) ?? [] }));
     const sentences: NarrationVoice["sentences"] = [];
     let first = 0;
     words.forEach((w, i) => {
@@ -379,8 +381,11 @@ export function editWord(io: CompositionFolders, name: string, file: string, id:
       if (Math.abs(v - was[k]) < 0.0005) delete e[k];
       else e[k] = v;
     }
+    // Whose correction it is (790): a run's check of the words leaves one made by hand alone.
+    if (text !== undefined && editing.getStore()?.by !== "run") e.byHand = true;
     const next: WordEdits = { ...edits, edits: { ...edits.edits } };
-    if (e.text === undefined && e.start === undefined && e.end === undefined) delete next.edits[id];
+    // One put back by hand to what was heard is kept as said, so no run corrects it again.
+    if (e.text === undefined && e.start === undefined && e.end === undefined && !e.byHand) delete next.edits[id];
     else next.edits[id] = e;
     await writeEdits(io, name, next);
     const what = text !== undefined && text !== w.text ? `"${w.text}" (${id} of ${file}) corrected to "${text}"` : `"${w.text}" (${id} of ${file}) retimed to ${start}–${end} s`;
@@ -424,7 +429,7 @@ export async function keepEdits(io: CompositionFolders, name: string, file: stri
   if (!edits) return { lost: 0, ids };
   const next: WordEdits = { file, edits: {} };
   const lost: NonNullable<WordEdits["lost"]> = [];
-  const pending = [...Object.entries(edits.edits).map(([id, e]) => ({ id, was: e.was, edit: editOf(e) })), ...(edits.lost ?? []).map((l) => ({ id: null, was: { text: l.text, start: l.start, end: l.end }, edit: l.edit }))];
+  const pending = [...Object.entries(edits.edits).map(([id, e]) => ({ id, was: e.was, edit: editOf(e), byHand: e.byHand })), ...(edits.lost ?? []).map((l) => ({ id: null, was: { text: l.text, start: l.start, end: l.end }, edit: l.edit, byHand: undefined }))];
   for (const p of pending) {
     const to = p.id ? ids.get(p.id) : undefined;
     const found =
@@ -434,7 +439,7 @@ export async function keepEdits(io: CompositionFolders, name: string, file: stri
         : made.words
             .filter((w) => norm(w.text) === norm(p.was.text) && Math.abs(mid(w) - mid(p.was)) <= 1 && !next.edits[w.id])
             .sort((a, b) => Math.abs(mid(a) - mid(p.was)) - Math.abs(mid(b) - mid(p.was)))[0]);
-    if (found) next.edits[found.id] = { was: { text: found.text, start: found.start, end: found.end }, ...p.edit };
+    if (found) next.edits[found.id] = { was: { text: found.text, start: found.start, end: found.end }, ...p.edit, ...(p.byHand ? { byHand: true } : {}) };
     else lost.push({ ...p.was, edit: p.edit });
   }
   if (lost.length) next.lost = lost;

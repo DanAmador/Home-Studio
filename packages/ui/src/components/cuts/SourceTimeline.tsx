@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import type { CompositionDetail, CutState, SourceCut, SourceCuts, SourceDropped, SourceRange } from "@homestudio/contract/api";
 import { Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -52,7 +52,7 @@ function DroppedBlock({ drop: d, opened, onToggle, fps }: { drop: SourceDropped 
       aria-label={`Dropped ${d.title ?? d.unit}: ${d.reason}`}
       title={`${d.title ?? d.unit}\n${d.reason}`}
       className={cn(
-        "tc absolute overflow-hidden rounded-[4px] border border-dashed border-destructive/60 bg-destructive/10 px-1 text-[12px] leading-[14px] text-muted-foreground outline-none hover:bg-destructive/20 focus-visible:ring-2 focus-visible:ring-ring",
+        "tc absolute overflow-hidden rounded-[4px] border border-dashed border-destructive/60 bg-destructive/10 px-1 type-small leading-[14px] text-muted-foreground outline-none hover:bg-destructive/20 focus-visible:ring-2 focus-visible:ring-ring",
         opened && "ring-2 ring-destructive",
       )}
       style={{ left, width, top: 3, height: 18 }}
@@ -70,7 +70,6 @@ function DroppedBlock({ drop: d, opened, onToggle, fps }: { drop: SourceDropped 
 export function SourceTimeline({
   seconds,
   cuts,
-  states,
   picked,
   onPick,
   dropped,
@@ -80,21 +79,17 @@ export function SourceTimeline({
   ranges = [],
   pickedRange = null,
   onPickRange,
-  titleOf = (r) => r.name,
   source,
   detail,
   board,
   onSeek,
 }: {
   seconds: number;
-  /** What a range is called on screen (`rangeTitle`); its name when unsaid. */
-  titleOf?: (range: SourceRange) => string;
   cuts: readonly SourceCut[];
   /** The source's cuts as ranges of it (348), on the same lane; the cuts above are the promoted ones. */
   ranges?: readonly SourceRange[];
   pickedRange?: string | null;
   onPickRange?: (id: string) => void;
-  states: ReadonlyMap<string, CutState>;
   picked: string | null;
   onPick: (name: string) => void;
   /** The units the runs dropped, as the engine lists them with their spans in the source's seconds. */
@@ -122,13 +117,6 @@ export function SourceTimeline({
   const unplaced = useMemo(() => dropped.filter((d) => d.from === null || d.to === null), [dropped]);
   const packedDrops = useMemo(() => packRows(droppedWithSpan, (d) => ({ from: d.from, to: d.to })), [droppedWithSpan]);
   const [opened, setOpened] = useState<string | null>(null);
-
-  const list = useRef<HTMLOListElement>(null);
-  useEffect(() => {
-    if (!pickedRange || !list.current) return;
-    const el = list.current.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (el) el.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [pickedRange]);
 
   const open = dropped.find((d) => d.unit === opened) ?? null;
 
@@ -207,11 +195,11 @@ export function SourceTimeline({
   const timelineContent = (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2 px-1">
-        <div className="tc text-xs text-muted-foreground">
+        <div className="tc type-small text-muted-foreground">
           {at(seconds)}
         </div>
         <div className="flex items-center gap-1">
-          <span className="text-xs text-muted-foreground mr-1">Zoom</span>
+          <span className="type-small text-muted-foreground mr-1">Zoom</span>
           <Button size="icon-xs" variant="ghost" onClick={() => set(zoom / 1.4)} disabled={zoom <= 1} aria-label="Zoom out" title="Zoom out (⌘ scroll)">
             <Minus className="size-3" />
           </Button>
@@ -268,7 +256,7 @@ export function SourceTimeline({
             <Row
               key={row}
               h={24}
-              label={row === 0 ? <div className="flex h-full items-center px-3 text-[12px] text-muted-foreground">Dropped</div> : <span />}
+              label={row === 0 ? <div className="flex h-full items-center px-3 type-small text-muted-foreground">Dropped</div> : <span />}
               group={row === 0 ? "Dropped" : `Dropped, row ${row + 1}`}
               className="border-dashed"
             >
@@ -285,69 +273,14 @@ export function SourceTimeline({
     <section aria-label="Source timeline" className="space-y-1.5 rounded-xl border bg-card/40 p-3">
       {localStudio ? <StudioProvider value={localStudio}>{timelineContent}</StudioProvider> : timelineContent}
 
-      {/* Ranges in order: expands to page height */}
-      {ranges.length > 0 && (
-        <ol ref={list} aria-label="Ranges in order" className="relative flex flex-wrap gap-1.5 pt-1.5">
-          {ranges.map((r) => (
-            <li key={r.id}>
-              <button
-                type="button"
-                onClick={() => onPickRange?.(r.id)}
-                aria-pressed={pickedRange === r.id}
-                className={cn(
-                  "tc flex max-w-[16rem] items-center gap-1.5 rounded-md border px-2 py-1 text-[12px] outline-none transition-colors hover:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring",
-                  pickedRange === r.id ? "border-foreground bg-muted/60" : "bg-background/40",
-                )}
-              >
-                <StateDot state={r.state} />
-                <span className="truncate">{titleOf(r)}</span>
-                <span className="shrink-0 text-muted-foreground">{at(r.seconds)}</span>
-                <span className="sr-only">{RANGE_LOOK[r.state].word}</span>
-              </button>
-            </li>
-          ))}
-        </ol>
-      )}
-
-      {/* Promoted cuts in order */}
-      {cuts.length > 0 && (
-        <ol aria-label="Cuts in order" className="flex flex-wrap gap-1.5 pt-1.5">
-          {cuts.map((c, i) => {
-            const state = states.get(c.name) ?? c.state;
-            return (
-              <li key={c.name}>
-                <button
-                  type="button"
-                  onClick={() => onPick(c.name)}
-                  aria-pressed={picked === c.name}
-                  className={cn(
-                    "tc flex items-center gap-1.5 rounded-md border px-2 py-1 text-[12px] outline-none transition-colors hover:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring",
-                    picked === c.name ? "border-foreground bg-muted/60" : "bg-background/40",
-                  )}
-                >
-                  <StateDot state={state} />
-                  <b className="font-semibold">{i + 1}</b>
-                  {c.unit?.group && <span className="text-muted-foreground">{c.unit.group}</span>}
-                  <span>
-                    {at(c.from)}–{at(c.to)}
-                  </span>
-                  <span className="text-muted-foreground">{at(c.seconds)}</span>
-                  <span className="sr-only">{STATE_LOOK[state].word}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ol>
-      )}
-
       {/* Dropped unit details */}
       {(open || unplaced.length > 0) && (
         <ul className="space-y-1.5 pt-1">
           {(open ? [open] : unplaced).map((d) => (
-            <li key={`${d.run}/${d.unit}`} className="flex flex-wrap items-baseline gap-x-2 gap-y-1 rounded-lg border border-dashed border-destructive/40 bg-background/50 px-2.5 py-1.5 text-xs">
+            <li key={`${d.run}/${d.unit}`} className="flex flex-wrap items-baseline gap-x-2 gap-y-1 rounded-lg border border-dashed border-destructive/40 bg-background/50 px-2.5 py-1.5 type-small">
               <span className="font-medium">{d.title ?? d.unit}</span>
               {d.from !== null && d.to !== null && (
-                <span className="tc text-[12px] text-muted-foreground">
+                <span className="tc type-small text-muted-foreground">
                   {at(d.from)}–{at(d.to)}
                 </span>
               )}

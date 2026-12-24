@@ -148,7 +148,8 @@ export function ProjectView({ name, producers, compositions, children }: { name:
   const projectBoards = [...bySource.values()];
   const clipSourceNames = [...new Set([...ownSources, ...runBoards.map((b) => b.source)])];
   // The board picks its first clip once, so it waits until every source is known: one read late would lose the clip a link names.
-  const clipSourcesKnown = !projects.isPending && !summaries.isPending && !runs.isPending && runCuts.every((q) => !q.isPending);
+  // Answered once is known for good: a run whose clips can't be read is pending again each time it is asked, which would close and open the board without end.
+  const clipSourcesKnown = projects.isFetched && summaries.isFetched && runs.isFetched && runCuts.every((q) => q.isFetched);
   const boardCounts = runCutCounts({ sources: projectBoards });
   const cutsTotal = projectBoards.reduce((s, b) => s + laneSpans(b.ranges, b.cuts).length, 0);
   const cutsLoaded = projects.data && !summaries.isPending ? cutLists.every((q) => !q.isPending) : false;
@@ -174,7 +175,7 @@ export function ProjectView({ name, producers, compositions, children }: { name:
       preparing,
       unprepared,
       proposed: boardCounts.proposed,
-      approved: boardCounts.approved,
+      approved: boardCounts.approved + boardCounts.stale,
       exports: doneExports,
       runId: latestRunId,
       shots: readsShots ? (filmProducers.length === 0 ? 0 : shotsLoaded ? allShots.length : null) : undefined,

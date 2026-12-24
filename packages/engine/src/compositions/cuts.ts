@@ -5,7 +5,7 @@ import path from "node:path";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { madeByOfEdit } from "../made-by";
 import * as z from "zod/v4";
-import type { CompositionDetail, CompositionSummary, CutBringBack, CutRange, CutRangeAdd, CutRangeAnswer, CutRangeEdges, CutRangePromoted, CutRecut, CutRestore, CutSplit, CutsFoldBack, CutState, CutTakeOut, CutUnit, MadeBy, RangeSetState, RenderJob, RenderRequest, SourceCut, SourceCuts, SourceDropped, SourceRange, WorkflowRun } from "@homestudio/contract/api";
+import type { CompositionDetail, CompositionSummary, CutBringBack, CutRange, CutRangeAdd, CutRangeAnswer, CutRangeEdges, CutRangePromoted, CutRecut, CutFrame, CutRename, CutRestore, CutSplit, CutsFoldBack, CutState, CutTakeOut, CutUnit, MadeBy, RangeSetState, RenderJob, RenderRequest, SourceCut, SourceCuts, SourceDropped, SourceRange, WorkflowRun } from "@homestudio/contract/api";
 import { QueryError } from "@homestudio/contract/tracks";
 import { BrandError } from "../brands";
 import { cutBits, placeStackSpan, planStackSpan, stackReach, stackReference, type CutBitsDeps, type StackTimeline } from "../cut-bits";
@@ -864,6 +864,44 @@ export function registerCuts(app: FastifyInstance, deps: CutsDeps): void {
       return fail(reply, error);
     }
   });
+  // The small changes a review makes by hand (790): what the cut is called, and its framing a little left or right.
+  const nameBody = { type: "object", required: ["name"], additionalProperties: false, properties: { name: { type: "string", minLength: 1, maxLength: 200, pattern: "\\S" }, ...runFields } } as const;
+  app.put<Ranged & { Body: CutRename }>("/api/compositions/:name/cuts/ranges/:id/name", { schema: { body: nameBody }, config: { tool: RANGE_TOOLS.rename } }, async (req, reply) => {
+    try {
+      const { name: source, id } = req.params;
+      const { name, ...at } = req.body;
+      let label = "";
+      await deps.compositions.changeRanges(source, () => label, (ranges) => {
+        const range = rangeIn(ranges, id, source);
+        const was = range.name;
+        range.name = name.replace(/\s+/g, " ").trim();
+        touch(range, madeByNow(at));
+        label = `cut "${was}" renamed to "${range.name}"`;
+      });
+      return await answerOf(deps, source, id);
+    } catch (error) {
+      return fail(reply, error);
+    }
+  });
+  const frameBody = { type: "object", required: ["by"], additionalProperties: false, properties: { by: { type: "number", minimum: -1, maximum: 1 }, ...runFields } } as const;
+  app.post<Ranged & { Body: CutFrame }>("/api/compositions/:name/cuts/ranges/:id/frame", { schema: { body: frameBody }, config: { tool: RANGE_TOOLS.frame } }, async (req, reply) => {
+    try {
+      const { name: source, id } = req.params;
+      const { by, ...at } = req.body;
+      let label = "";
+      await deps.compositions.changeRanges(source, () => label, async (ranges) => {
+        const range = rangeIn(ranges, id, source);
+        if (!(await deps.compositions.shiftFraming(source, { from: range.start ?? range.from, to: range.to }, by))) throw new CompositionError(409, `The picture of "${range.name}" can't go further ${by < 0 ? "left" : "right"}.`);
+        range.framed = r3((range.framed ?? 0) + by);
+        if (range.framed === 0) delete range.framed;
+        touch(range, madeByNow(at));
+        label = `cut "${range.name}" framed further ${by < 0 ? "left" : "right"}`;
+      });
+      return await answerOf(deps, source, id);
+    } catch (error) {
+      return fail(reply, error);
+    }
+  });
   const joinBody = { type: "object", additionalProperties: false, properties: runFields } as const;
   app.post<Ranged & { Body: { run?: string; item?: string; node?: string } | undefined }>("/api/compositions/:name/cuts/ranges/:id/join", { schema: { body: joinBody }, config: { tool: RANGE_TOOLS.join } }, async (req, reply) => {
     try {
@@ -1040,6 +1078,20 @@ const RANGE_TOOLS = {
       id: "The cut's id, from `cuts`' `ranges`.",
       at: "Where to split: a word id (`w<n>`) or a show second.",
     },
+    omit: ["run", "item", "node"],
+  },
+  rename: {
+    name: "rename_cut", set: "cut",
+    title: "Rename a cut",
+    description: `Gives a range cut another name (\`title\`), which its file is called when it's exported. ${MADE} ${UNDONE}`,
+    input: { name: sourceArg, id: idArg, title: z.string().min(1).max(200).describe("What the cut is called.") },
+    request: ({ name, id, title }: Record<string, unknown>) => ({ params: { name, id }, body: { name: title } }),
+  },
+  frame: {
+    name: "frame_cut", set: "cut",
+    title: "Frame a cut left or right",
+    description: `Moves the picture a range cut shows further left (\`by\` under 0) or right, as a share of the filmed picture's width (0.05 is a nudge), over the cut alone: its zoom and who it follows stay. Refused (409) when there's no more picture that way. ${MADE} ${UNDONE}`,
+    args: { id: "The cut's id, from `cuts`' `ranges`.", by: "How far, a share of the picture's width: under 0 is left." },
     omit: ["run", "item", "node"],
   },
   join: {

@@ -49,6 +49,8 @@ export interface CutWordEditorProps {
   onUndo?: () => Promise<unknown> | void;
   onMakeCut?: (first: CutWord, last: CutWord) => void;
   label?: string;
+  /** How to use it, in a line of its own under a plain label. */
+  hint?: string;
   busy?: boolean;
 }
 
@@ -83,6 +85,7 @@ export function CutWordEditor({
   onUndo,
   onMakeCut,
   label = "What is said",
+  hint,
   busy = false,
 }: CutWordEditorProps) {
   const isCutMode = cut !== null;
@@ -640,7 +643,7 @@ export function CutWordEditor({
             if (target) void onMoveToWord(edge, target);
           }
         }}
-        className="mx-0.5 inline-flex h-5 w-2 cursor-ew-resize items-center justify-center rounded-sm bg-primary/80 align-middle text-[12px] font-bold text-primary-foreground outline-none hover:bg-primary focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+        className="mx-0.5 inline-flex h-5 w-2 cursor-ew-resize items-center justify-center rounded-sm bg-primary/80 align-middle type-small font-bold text-primary-foreground outline-none hover:bg-primary focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
       >
         <span aria-hidden className="h-3 w-px bg-primary-foreground/80" />
       </button>
@@ -652,10 +655,11 @@ export function CutWordEditor({
   return (
     <section aria-label="Its words" className="space-y-1.5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <p className="legend">{label}</p>
+        <p className={hint ? "type-body" : "legend"}>{label}</p>
+        {hint && <p className="type-small text-muted-foreground">{hint}</p>}
       </div>
       {text.words.length === 0 ? (
-        <p className="text-xs text-muted-foreground">No words in this span.</p>
+        <p className="type-small text-muted-foreground">No words in this span.</p>
       ) : (
         <div className="space-y-1.5">
           <div
@@ -663,7 +667,7 @@ export function CutWordEditor({
             onPointerEnter={() => (over.current = true)}
             onPointerLeave={() => (over.current = false)}
             onKeyDown={handleBoxKeyDown}
-            className="relative max-h-80 overflow-y-auto rounded-lg border bg-background/40 p-3 text-[15px] leading-8"
+            className="relative max-h-80 overflow-y-auto rounded-lg border bg-background/40 p-3 type-body leading-7"
           >
             {lines.map((line) => {
               const meta = line.who ? speakerMeta?.get(line.who) : undefined;
@@ -672,7 +676,7 @@ export function CutWordEditor({
                   {line.who && (
                     <span
                       data-speaker={line.who}
-                      className="tc mr-1.5 inline-flex -translate-y-0.5 items-center gap-1 align-middle text-[12px] font-medium not-italic"
+                      className="tc mr-1.5 inline-flex -translate-y-0.5 items-center gap-1 align-middle type-small font-medium not-italic"
                       style={meta ? { color: meta.color } : undefined}
                       title={meta ? `${meta.name}: ${line.who}` : line.who}
                     >
@@ -786,12 +790,12 @@ export function CutWordEditor({
                       <Fragment key={`${w.file}:${w.pin}:${idx}`}>
                         {isCutMode && idx === text.from && renderEdgeHandle("start")}
                         {beforeMoments && (
-                          <span className="tc mx-0.5 rounded px-1 align-middle text-[12px] uppercase leading-4 tracking-wide ring-1 ring-chart-1">
+                          <span className="tc mx-0.5 rounded px-1 align-middle type-small uppercase leading-4 tracking-wide ring-1 ring-chart-1">
                             {beforeMoments.map((m) => m.name).join(" · ")}
                           </span>
                         )}
                         {wMarks && wMarks.length > 0 && (
-                          <span className="tc mr-1 rounded px-1 align-middle text-[12px] uppercase leading-4 tracking-wide ring-1 ring-chart-1">
+                          <span className="tc mr-1 rounded px-1 align-middle type-small uppercase leading-4 tracking-wide ring-1 ring-chart-1">
                             {wMarks.map((m) => m.name).join(" · ")}
                           </span>
                         )}
@@ -818,7 +822,7 @@ export function CutWordEditor({
               );
             })}
             {marks?.tailMoments && marks.tailMoments.length > 0 && (
-              <span className="tc mx-0.5 rounded px-1 align-middle text-[12px] uppercase leading-4 tracking-wide ring-1 ring-chart-1">
+              <span className="tc mx-0.5 rounded px-1 align-middle type-small uppercase leading-4 tracking-wide ring-1 ring-chart-1">
                 {marks.tailMoments.map((m) => m.name).join(" · ")}
               </span>
             )}
@@ -828,9 +832,9 @@ export function CutWordEditor({
             <div
               role="toolbar"
               aria-label="Selection actions"
-              className="flex flex-wrap items-center gap-1.5 rounded-md border bg-card/60 px-2.5 py-1.5 text-xs"
+              className="flex flex-wrap items-center gap-1.5 rounded-md border bg-card/60 px-2.5 py-1.5 type-small"
             >
-              <span className="tc mr-auto truncate text-[12px] text-muted-foreground">
+              <span className="tc mr-auto truncate type-small text-muted-foreground">
                 {selectedWords.length} {selectedWords.length === 1 ? "word" : "words"}
               </span>
               {editableCut && (onTakeOut || onMoveToWord) && (
@@ -936,7 +940,7 @@ export function WordField({
         }
       }}
       onBlur={() => end(() => onDone(value, 0))}
-      className="rounded-sm border border-primary bg-background px-1 py-0 text-[15px] leading-6 outline-none ring-2 ring-primary/30"
+      className="rounded-sm border border-primary bg-background px-1 py-0 type-body leading-6 outline-none ring-2 ring-primary/30"
     />
   );
 }

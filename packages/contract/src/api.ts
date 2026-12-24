@@ -2518,6 +2518,8 @@ export interface CutRange {
   foldedFrom?: { composition: string; from: number; to: number };
   /** The camera follow's options when its span was followed (507): moving its edges follows the new span again with them. Absent: never followed. */
   followed?: Record<string, unknown>;
+  /** How far its framing was moved by hand (790), a share of the filmed picture's width: under 0 left, over 0 right. Its edges moving keep it. */
+  framed?: number;
   /** Clean sound (510): the cleaned voice file its render plays in place of each of the source's (`audio/<file>`, by the source's). Absent: the sound as recorded. */
   sounds?: Record<string, string>;
   /** Better picture (511): the cleaned picture its render's footage plays in place of each recording's (`refs/library/…`, by `<folder>/<file>`). Absent: the picture as recorded. */
@@ -2632,6 +2634,22 @@ export interface CutBringBack {
 /** `POST …/cuts/ranges/:id/split` (549): splits one cut into two at a word (`w<n>`, `<clip>:w<n>`) or a show second. */
 export interface CutSplit {
   at: string | number;
+  run?: string;
+  item?: string;
+  node?: string;
+}
+
+/** `PUT …/cuts/ranges/:id/name` (790): what the cut is called. */
+export interface CutRename {
+  name: string;
+  run?: string;
+  item?: string;
+  node?: string;
+}
+
+/** `POST …/cuts/ranges/:id/frame` (790): its picture moved left (under 0) or right by a share of the filmed picture's width. */
+export interface CutFrame {
+  by: number;
   run?: string;
   item?: string;
   node?: string;
@@ -3289,6 +3307,8 @@ export interface TranscriptWord {
   heard?: string;
   /** Its edges were moved by the owner. */
   retimed?: boolean;
+  /** Corrected by someone, not by a run (790): a run's check of the words leaves it as it is. */
+  byHand?: true;
 }
 
 /**
@@ -3313,7 +3333,7 @@ export interface NarrationVoice {
   transcript: TranscriptState["state"];
   /** `id` is `<clip>:<word id>`, the clip its words are named by (`AudioClip.wordsOf`). */
   /** `heard` is what Parakeet heard when the owner corrected the word; `retimed` says the owner moved its edges (HomeStudio#73). */
-  words: { id: string; text: string; start: number; end: number; confidence: number | null; heard?: string; retimed?: boolean; anchored: string[] }[];
+  words: { id: string; text: string; start: number; end: number; confidence: number | null; heard?: string; retimed?: boolean; byHand?: true; anchored: string[] }[];
   /** Ended by a word ending in . ? ! or …; `words` are its first and last word's ids. */
   sentences: { text: string; start: number; end: number; words: [string, string] }[];
   /** The silences it plays, between the words either side (null at its edges). */

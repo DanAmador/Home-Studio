@@ -26,7 +26,7 @@ it("captures the comedian studio and clip picker", async () => {
     await page.getByRole("menuitem", { name: "Find clips" }).click();
     await expectScreen(screen, "Their names, with a comma between them.", "project-find-clips");
     await page.keyboard.press("Escape");
-    await openScreen(screen, url, `#/:compositions?project=${SEED.project}&tab=cuts`, "Keep all", "clips-tab");
+    await openScreen(screen, url, `#/:compositions?project=${SEED.project}&tab=cuts`, "To review", "clips-tab");
   } finally {
     await browser.close();
     await configure(config.id);
