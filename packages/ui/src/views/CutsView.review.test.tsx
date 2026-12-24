@@ -13,7 +13,7 @@ import "@/views/CutsView";
 const CUTS = "/api/compositions/e2e-cut/cuts";
 const RUNS = "/api/workflow-runs?project=e2e-show";
 const recorded = answers[CUTS];
-type Range = Omit<(typeof recorded.ranges)[number], "state"> & { state: string };
+type Range = Omit<(typeof recorded.ranges)[number], "state"> & { state: string; review?: { run: string; item: string } };
 
 // jsdom's frames have no `sandbox`, which the video player sets as it is made.
 Object.defineProperty(HTMLIFrameElement.prototype, "sandbox", { configurable: true, value: { add() {} } });
@@ -27,9 +27,12 @@ afterEach(async () => {
 /** The recorded clip as `names`, one after another, each a real range of the show. */
 const clipsCalled = (...names: string[]): Range[] => names.map((name, i) => ({ ...recorded.ranges[0]!, id: `r${i}`, name, from: i, to: i + 1 }));
 
+/** The same, each held by a run that waits on it. */
+const clipsWaitedOn = (...names: string[]): Range[] => clipsCalled(...names).map((r) => ({ ...r, review: { run: "run-1", item: `finish/review@${r.id}` } }));
+
 /** Opens the Clips tab on an engine that keeps the clips' states; `refuse` answers the next decision with an error. */
 async function review(ranges: Range[], change: Answers = {}) {
-  const engine = { ranges, told: [] as string[], refuse: false, runs: change[RUNS] ?? [] };
+  const engine = { ranges, told: [] as string[], waiting: new Set(ranges.filter((r) => r.review).map((r) => r.id)), refuse: false, runs: change[RUNS] ?? [] };
   const first: Answers = {
     [CUTS]: { ...recorded, ranges },
     [RUNS]: [],
@@ -50,6 +53,18 @@ async function review(ranges: Range[], change: Answers = {}) {
         engine.told.push(`${set[1]} ${state}`);
         engine.ranges = engine.ranges.map((r) => (r.id === set[1] ? { ...r, state } : r));
         return json({ range: engine.ranges.find((r) => r.id === set[1]) });
+      }
+      // A run's Review answered, as the conductor does it: Continue keeps the clip and goes on to the export, a drop rejects it, and an
+      // undrop has the run wait on it again. A clip names its Review only while the run waits on it.
+      if (/\/workflow-runs\/[^/]+\/continue$/.test(pathname)) {
+        const { item, drop, undrop } = JSON.parse(String(init!.body)) as { item: string; drop?: boolean; undrop?: boolean };
+        const id = item.split("@")[1]!;
+        if (engine.waiting.has(id) === !!undrop) return json({ error: "conflict", message: undrop ? `${item} isn't rejected in run run-1.` : `${item} isn't parked in run run-1.` }, 409);
+        engine.told.push(`${id} run ${undrop ? "undrop" : drop ? "drop" : "continue"}`);
+        if (undrop) engine.waiting.add(id);
+        else engine.waiting.delete(id);
+        engine.ranges = engine.ranges.map((r) => (r.id === id ? { ...r, state: undrop ? "proposed" : drop ? "rejected" : "approved", review: undrop ? { run: "run-1", item } : undefined } : r));
+        return json({});
       }
       if (pathname === CUTS) return json({ ...recorded, ranges: engine.ranges });
       if (pathname + search === RUNS) return json(engine.runs);
@@ -91,6 +106,42 @@ describe("reviewing clips one after another", () => {
     await p.until(() => p.engine.told.at(-1) === "r0 proposed", "the engine told to take it back");
     expect(p.engine.ranges.map((r) => r.state)).toEqual(["proposed", "proposed", "proposed"]);
     expect(p.rows().length).toBe(3);
+  });
+
+  it("offers no Undo after Keep on a clip its run waits on: the run has gone on to export it", async () => {
+    const p = await review(clipsWaitedOn("the first bit", "the second bit"));
+    await p.until(() => p.watched() === "the first bit", "the first clip");
+    await p.pressed("a");
+    expect(p.watched()).toBe("the second bit");
+    expect(p.section.textContent).toContain("Kept “the first bit”");
+    expect([...p.section.querySelectorAll("button")].map(nameOf)).not.toContain("Undo");
+    await p.until(() => p.engine.told.length > 0, "the run told");
+    await p.pressed("z");
+    expect(p.watched()).toBe("the second bit");
+    expect(p.engine.told).toEqual(["r0 run continue"]);
+    expect(p.counts()).toMatchObject({ "To review": 1, Kept: 1 });
+  });
+
+  it.each([["at once", false], ["once the clips are read again", true]])("Undo after Reject has the run wait on the clip again, and Keep %s goes on with it", async (_when, wait) => {
+    const p = await review(clipsWaitedOn("the first bit", "the second bit"));
+    await p.until(() => p.watched() === "the first bit", "the first clip");
+    const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 100))));
+    await p.pressed("r");
+    await p.until(() => p.engine.told.includes("r0 run drop"), "the run told");
+    // The page has read the clip as rejected, with no Review of its own any more.
+    await settle();
+    await p.click("Undo");
+    expect(p.watched()).toBe("the first bit");
+    if (wait) {
+      await p.until(() => p.engine.told.includes("r0 run undrop"), "the run told to take it back");
+      await settle();
+      expect(p.counts()).toMatchObject({ "To review": 2, Rejected: 0 });
+    }
+    await p.pressed("a");
+    await p.until(() => p.engine.told.length === 3, "the run told to go on");
+    expect(p.engine.told).toEqual(["r0 run drop", "r0 run undrop", "r0 run continue"]);
+    await settle();
+    expect(p.counts()).toMatchObject({ "To review": 1, Kept: 1, Rejected: 0 });
   });
 
   it("every count agrees after each decision", async () => {

@@ -144,6 +144,23 @@ describe("Find clips, clip by clip (785)", { timeout: 120_000 }, () => {
     await r.c.stop();
   });
 
+  it("takes a no back: the clip waits on the same Review again, and a yes then goes on to its render (790)", async () => {
+    const r = rig(await newStore());
+    const { id } = await r.start();
+    await r.wait(id, (x) => parked(x).length === 3 && settled(x));
+    const item = parked((await r.c.get(id))!).find((i) => nameOf(i) === "Opener")!.id;
+    const state = async () => (await cuts()).find((x) => x.name === "Opener")!.state;
+    await r.c.continue(id, item, undefined, true);
+    expect(await state()).toBe("rejected");
+    await r.c.undrop(id, item);
+    expect(await state()).toBe("proposed");
+    expect(parked((await r.c.get(id))!).map((i) => i.id)).toContain(item);
+    await r.c.continue(id, item);
+    expect(await state()).toBe("approved");
+    await r.wait(id, (x) => x.items.some((i) => i.node === "finish/render" && i.state === "done"));
+    await r.c.stop();
+  });
+
   it("takes the run up where it was when the engine starts again: the waiting cut still waits, and no step already done runs again", async () => {
     const store = await newStore();
     const g = gate();

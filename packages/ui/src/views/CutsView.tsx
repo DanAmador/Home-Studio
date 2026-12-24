@@ -1,7 +1,7 @@
 import { isTyping } from "@/components/recipe-editor/controls";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type SourceCuts, stillFinding } from "@homestudio/contract/api";
+import { type SourceCuts, type SourceRange, stillFinding } from "@homestudio/contract/api";
 import { Button, Notice, Page, Switch } from "@/components/parts";
 import { afterLeaving, alreadyDone, at, type Clip, clipsProjectOf, goingRangeExportsOf, keepOrder, laneSpans, matchCutParam, nextSpan, type Pile, pileCounts, pileOf, PILES, rangeRef, rangeRenders, type RangeState, renderGoing, rendersOf, shownState, studioHref } from "@/components/cuts/board";
 import { ClipEdit, type MakeEdit } from "@/components/cuts/ClipEdit";
@@ -282,17 +282,28 @@ function CutsBoard({ source, run: runScope, projectScope = null, projectSources 
     const undropped = c.state === "rejected" ? api.continueWorkflowRun(review.run, { item: review.item, undrop: true }) : Promise.resolve();
     return undropped.then(() => api.continueWorkflowRun(review.run, { item: review.item }));
   };
-  const decide = (c: Clip, to: "approved" | "rejected") => {
+  // The Reviews Undo gave back to their run: a clip says its own again only once the clips are read, and may be decided before that.
+  const givenBack = useRef(new Map<string, NonNullable<SourceRange["review"]>>());
+  const withReview = (c: Clip): Clip => {
+    const review = givenBack.current.get(c.key);
+    givenBack.current.delete(c.key);
+    return review && c.span.kind === "range" && !c.span.range.review ? { ...c, span: { ...c.span, range: { ...c.span.range, review } } } : c;
+  };
+  const decide = (decided: Clip, to: "approved" | "rejected") => {
+    const c = withReview(decided);
+    // Deciding a clip its run waits on answers the run: a rejection is taken back there, and after Keep the run has gone on to its export.
+    const answered = c.span.kind === "range" && c.state === "proposed" ? c.span.range.review : undefined;
     const word = to === "approved" ? "Kept" : "Rejected";
     const undo = () => {
       hold(c, c.state);
       setPile(pile);
       show(c.key);
       setSaid({ text: `“${c.title}” is back` });
-      tell(() => (c.span.kind === "range" ? api.setCutRangeState(c.source, c.span.range.id, back(c.state)) : send(c, "proposed"))).catch((e) => failed(c, "bring back", e));
+      if (answered) givenBack.current.set(c.key, answered);
+      tell(() => (answered ? api.continueWorkflowRun(answered.run, { item: answered.item, undrop: true }) : c.span.kind === "range" ? api.setCutRangeState(c.source, c.span.range.id, back(c.state)) : send(c, "proposed"))).catch((e) => failed(c, "bring back", e));
     };
-    // A clip of its own that its run went on with, or that is exporting, can't be taken back from here.
-    const undoable = c.span.kind === "range" || (to === "rejected" && !!c.span.cut.review && !!c.span.cut.run);
+    // One its run went on with, or that is exporting, can't be taken back from here.
+    const undoable = c.span.kind === "range" ? !answered || to === "rejected" : to === "rejected" && !!c.span.cut.review && !!c.span.cut.run;
     hold(c, to);
     show(c.key === clip?.key ? (next?.key ?? null) : chosen);
     setSaid({ text: `${word} “${c.title}”`, ...(undoable ? { undo } : {}) });
@@ -340,7 +351,10 @@ function CutsBoard({ source, run: runScope, projectScope = null, projectSources 
     for (const c of waiting) hold(c, "approved");
     setSaid({ text: `Kept ${waiting.length} ${waiting.length === 1 ? "clip" : "clips"}` });
     show(null);
-    for (const c of waiting) tell(() => send(c, "approved")).catch((e) => !alreadyDone(e) && failed(c, "keep", e));
+    for (const c of waiting) {
+      const held = withReview(c);
+      tell(() => send(held, "approved")).catch((e) => !alreadyDone(e) && failed(c, "keep", e));
+    }
   };
 
   // The keys: ↑ ↓ (J K, ← →) pick and play the clip before or after, Space plays or stops, A keeps, R rejects, Z takes the last one back.
