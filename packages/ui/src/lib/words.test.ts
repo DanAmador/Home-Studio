@@ -19,9 +19,9 @@ describe("Ticket 557: One word for each thing on every screen", () => {
     expect(text).not.toContain("no render yet");
     expect(text).not.toContain("last render");
     expect(text).not.toContain("not rendered yet");
-    // The card says its export once (3542651): "last export …" or "not exported yet"; the picture's own "no export yet" went then.
-    expect(text).toContain("last export");
-    expect(text).toContain("not exported yet");
+    // The card's one line (787): "Exported 2 days ago" or "Not exported yet".
+    expect(text).toContain("`Exported ${");
+    expect(text).toContain("Not exported yet");
   });
 
   it("ExportsControls shows Draft and Final and does not mention range in export again title", () => {

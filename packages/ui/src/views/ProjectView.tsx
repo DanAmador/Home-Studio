@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, Clapperboard, ExternalLink, Film, Folder, Play, Plus, X } from "lucide-react";
+import { Check, ChevronDown, Clapperboard, ExternalLink, Film, History, Play, X } from "lucide-react";
 import { type Export, type LibraryFolder, type ProducerSummary, type ProjectKind, type ProjectPick, type ProjectsAnswer, type ProjectSummary, type ProjectWorkflow, type ShotSummary, type SourceCuts, type ValueKind, type Workflow, type WorkflowValue, type WorkflowValues, withPreset } from "@homestudio/contract/api";
 import { cutRecordingsOf, laneSpans, runCutCounts } from "@/components/cuts/board";
 export { emptyLine } from "@/lib/projects";
@@ -13,10 +13,9 @@ import { MadeBy } from "@/components/MadeBy";
 import { ExportActions } from "@/components/ExportActions";
 import { FolderPicker } from "@/components/FolderPicker";
 import { RunsList } from "@/components/RunsList";
-import { Button } from "@/components/ui/button";
+import { Button, Field, Notice, Page, Row, Rows, Status, Tabs } from "@/components/parts";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { postsToYouTube, workflowGroups } from "@/components/workflows/graph";
 import { useWorkflowForm } from "@/components/workflows/form";
 import { RunSheet } from "@/components/workflows/RunDialog";
@@ -26,18 +25,15 @@ import { api, explain, retryReach } from "@/lib/api";
 import { cutNameOf, shapeOf, STATE_WORD, uploadsOf } from "@/lib/exports";
 import { formatDuration, relativeTime } from "@/lib/format";
 import { broughtWords, prepWords, recordingInputs } from "@/lib/library";
-import { runName } from "@/lib/made-by";
-import { exportsHref, libraryHref, PROJECT_TABS, projectExportsHref, projectHref, projectTabOf, projectWorkflowsHref, runHref, useRoute, workflowsHref, type BuiltInProjectTab } from "@/lib/route";
+import { exportsHref, libraryHref, parseHash, projectExportsHref, projectHref, projectTabOf, projectWorkflowsHref, useRoute, workflowsHref } from "@/lib/route";
 import { cn } from "@/lib/utils";
 
 const ProjectCutsBoard = lazy(() => import("@/views/CutsView").then((m) => ({ default: m.ProjectCutsBoard })));
 
 const n = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
-/** The Footage tab's count: `1 folder · 2 picked`, `0` with nothing in it. */
-export function footageCount(p: Pick<ProjectSummary, "folders" | "picks">): string {
-  return [...(p.folders.length ? [n(p.folders.length, "folder")] : []), ...(p.picks.length ? [`${p.picks.length} picked`] : [])].join(" · ") || "0";
-}
+/** The Footage tab's count: its folders' files and its picks. */
+export const footageCount = (p: Pick<ProjectSummary, "folders" | "picks">): number => p.folders.reduce((sum, f) => sum + f.recordings, 0) + p.picks.length;
 
 /** A pick as a row names it: a recording's `<folder>/<file>`, a shot's `<producer>/<id>`. */
 export const pickName = (k: ProjectPick): string => (k.kind === "recording" ? k.recording : `${k.producer}/${k.shot}`);
@@ -52,8 +48,6 @@ export function notYetIn(p: Pick<ProjectSummary, "folders" | "picks">, folders: 
   ].filter((k) => !held.has(pickName(k)));
 }
 
-const TAB_WORD: Record<BuiltInProjectTab, string> = { compositions: "Compositions", footage: "Footage", runs: "Runs", exports: "Exports", cuts: "Clips" };
-
 export type { ProjectNext, ProjectState };
 
 /** What follows exporting: Upload when nothing is posted yet (one clip opens on its own row), else open the exports. */
@@ -64,13 +58,14 @@ function afterExport(s: ProjectState, name: string): ProjectNext {
 }
 
 /**
- * The project's next step, worked out from its kind and what it holds. A show (and a blank project): footage, prep, find, review, export, upload.
+ * The project's next step, worked out from its kind and what it holds. A show (and a blank project): clips waiting or kept come first,
+ * whatever its footage says (its clips may be cut from footage no longer in it); then add videos, or find clips in the ones it has.
  * A trailer starts from its composition, then the same end; a kind a plug-in brings says its own (lib/extensions.ts).
  */
 export function projectNext(s: ProjectState, name: string, kind: ProjectKind = "show"): ProjectNext {
   const review = (): ProjectNext | null => {
     if (s.proposed > 0) return { key: "review", word: `Review ${n(s.proposed, "clip")}`, href: projectHref(name, "cuts") };
-    if (s.approved > 0) return { key: "export", word: `Export ${s.approved} approved`, href: projectHref(name, "cuts") };
+    if (s.approved > 0) return { key: "export", word: `Export ${n(s.approved, "clip")}`, href: projectHref(name, "cuts") };
     if (s.exports > 0) return afterExport(s, name);
     return null;
   };
@@ -80,12 +75,8 @@ export function projectNext(s: ProjectState, name: string, kind: ProjectKind = "
     if (!s.compositions) return { key: "build", word: "Make the first cut", href: projectHref(name) };
     return review() ?? { key: "build", word: "Edit the timeline", href: projectHref(name) };
   }
-  if (s.recordings === 0) return { key: "footage", word: "Add footage", href: projectHref(name, "footage") };
-  if (s.preparing > 0 || s.unprepared > 0) {
-    const count = s.preparing || s.unprepared;
-    return { key: "preparing", word: `Preparing ${n(count, "recording")}`, href: projectHref(name, "footage") };
-  }
-  return review() ?? { key: "find", word: "Find clips", href: projectHref(name, "footage") };
+  const footage = projectHref(name, "footage");
+  return review() ?? (s.recordings === 0 ? { key: "footage", word: "Add videos", href: footage } : { key: "find", word: "Find clips", href: footage });
 }
 
 /** Resolves the project's chosen workflow (`ProjectSummary.workflow`) from `workflows`, falling back to `id === "find-moments"` with its default preset. */
@@ -117,14 +108,16 @@ export function projectRecordingInputs(inputs: Record<string, ValueKind> | undef
 }
 
 /**
- * A project's page (projects-hold-the-work 483): its name, chosen workflow Run button and picker, next-step line, and tabs kept in `?tab=`: its compositions
- * (`children`, the Compositions page's grid), its footage (folders whole, and picks), the runs started in it and its exports.
+ * A project's page (projects-hold-the-work 483): its name, the one button that is its next step, a menu with the rest (its runs, its
+ * workflow, its kind) and its tabs, kept in `?tab=`. `children` is the Compositions tab's body, the Compositions page's grid.
  */
 export function ProjectView({ name, producers, compositions, children }: { name: string; producers: ProducerSummary[]; compositions: number | null; children: ReactNode }) {
   const { params } = useRoute();
   const tab = projectTabOf(params);
   const queryClient = useQueryClient();
   const [running, setRunning] = useState(false);
+  const [addingVideos, setAddingVideos] = useState(false);
+  const [brought, setBrought] = useState<string | null>(null);
   const projects = useQuery({ queryKey: ["projects"], queryFn: api.projects, retry: retryReach });
   const stored = projects.data?.projects.find((x) => x.name === name);
   const kinds = kindsOffered(useConfiguration().kinds, stored?.kind);
@@ -147,7 +140,6 @@ export function ProjectView({ name, producers, compositions, children }: { name:
   const projectRecordings = (library.data?.folders ?? [])
     .flatMap((f) => (folderNames.has(f.name) ? f.recordings : f.recordings.filter((r) => pickedPaths.has(r.path))))
     .filter((r) => r.kind !== "image" && !r.missing);
-  const first = projectRecordings[0];
   const prepStates = projectRecordings.map((r) => prepWords(r).text);
   const preparing = prepStates.filter((w) => w === "Getting ready").length;
   const unprepared = prepStates.filter((w) => w === "Needs a refresh").length;
@@ -165,6 +157,8 @@ export function ProjectView({ name, producers, compositions, children }: { name:
   const cutsTotal = projectBoards.reduce((s, b) => s + laneSpans(b.ranges, b.cuts).length, 0);
   const cutsLoaded = projects.data && !summaries.isPending ? cutLists.every((q) => !q.isPending) : false;
   const doneExports = mine.filter((e) => e.state === "done").length || mine.length;
+  // An empty answer counts as none, so the button waits for every list its step is worked out from: never a wrong step first.
+  const settled = !!projects.data && !library.isPending && !!cutsLoaded && !runs.isPending && runCuts.every((q) => !q.isPending) && !exports.isPending;
   const kind: ProjectKind = stored?.kind ?? "blank";
   // The shots its producers have filmed, and which have no clip: fetched only for a kind whose next step reads them.
   const kindDef = projectKindOf(kind);
@@ -177,6 +171,7 @@ export function ProjectView({ name, producers, compositions, children }: { name:
   const doneNames = [...new Set(mine.filter((e) => e.state === "done").map((e) => e.composition))];
   const deliveries = useQueries({ queries: doneNames.map((c) => ({ queryKey: ["delivery", c], queryFn: () => api.delivery(c), retry: retryReach, staleTime: 30_000 })) });
   const posted = doneNames.length && deliveries.every((q) => q.data) ? deliveries.filter((q) => q.data!.sent.length > 0).length : null;
+  const known = settled && deliveries.every((q) => !q.isPending) && (!readsShots || shotLists.every((q) => !q.isPending));
   const next = projectNext(
     {
       recordings: recordingsCount,
@@ -206,121 +201,120 @@ export function ProjectView({ name, producers, compositions, children }: { name:
   const runDisabled = !activeWorkflow || !!agentReason;
   const recordingPaths = library.data ? projectRecordings.map((r) => r.path) : p.picks.flatMap((k) => (k.kind === "recording" && !k.missing ? [k.recording] : []));
   const prefilledInput = effectiveWorkflow ? projectRecordingInputs(effectiveWorkflow.inputs, recordingPaths) : undefined;
-  const pickWorkflow = useMutation({
-    mutationFn: (workflow: ProjectWorkflow) => api.editProject(name, { workflow }),
-    onSuccess: (updated) => {
-      queryClient.setQueryData<ProjectsAnswer>(["projects"], (old) =>
-        old ? { projects: old.projects.map((x) => (x.name === name ? updated : x)) } : old,
-      );
-      void queryClient.invalidateQueries({ queryKey: ["projects"] });
-    },
-  });
-  const pickKind = useMutation({
-    mutationFn: (kind: ProjectKind) => api.editProject(name, { kind }),
+  const edit = useMutation({
+    mutationFn: (change: { workflow: ProjectWorkflow } | { kind: ProjectKind }) => api.editProject(name, change),
     onSuccess: (updated) => {
       queryClient.setQueryData<ProjectsAnswer>(["projects"], (old) => (old ? { projects: old.projects.map((x) => (x.name === name ? updated : x)) } : old));
       void queryClient.invalidateQueries({ queryKey: ["projects"] });
     },
   });
-  const count: Record<BuiltInProjectTab, string | number | null> = {
-    compositions,
-    footage: projects.data ? footageCount(p) : null,
-    runs: runs.data?.length ?? null,
-    exports: exports.data ? mine.length : null,
-    cuts: cutsLoaded ? cutsTotal : null,
-  };
+  const go = (to: string) => void (window.location.hash = to);
   const filmers = producers.filter((x) => filmProducers.includes(x.id));
   const Actions = kindDef?.Actions;
   const ownTabs = projectTabs().filter((t) => t.shown(filmers) || tab === t.id);
+  const tabs = [
+    { id: "footage", label: "Footage", count: projects.data && footageCount(p) },
+    { id: "cuts", label: "Clips", count: cutsLoaded ? cutsTotal : undefined },
+    { id: "compositions", label: simple ? "Shows" : "Compositions", count: compositions ?? undefined },
+    { id: "exports", label: "Exports", count: exports.data && mine.length },
+    ...ownTabs.map(({ id, label }) => ({ id, label })),
+    // Runs are opened from the menu; their tab stands only while they are open, so the page still says where you are.
+    ...(tab === "runs" ? [{ id: "runs", label: "Runs", count: runs.data?.length }] : []),
+  ];
+  const finds = next.key === "find";
+  const findWord = activeWorkflow?.name ?? "Find clips";
+  // On the tab a step leads to, that tab's own buttons are the step: a link to where you are would do nothing.
+  const here = !finds && next.key !== "footage" && projectTabOf(parseHash(next.href).params) === tab;
+  const waiting = preparing || unprepared;
   return (
-    <div className="mx-auto max-w-[1680px] space-y-6 px-5 pb-24 pt-6">
-      <header className="flex flex-wrap items-end gap-4">
-        <h1 className="font-display text-5xl leading-none tracking-tight">{name}</h1>
-        {!simple && kinds.length > 1 && <select
-          aria-label="What this project is"
-          title={stored?.kindGuessed ? "Guessed from what is in it; pick one to keep it" : "What this project is"}
-          value={stored?.kind ?? "blank"}
-          disabled={!stored || pickKind.isPending}
-          onChange={(e) => pickKind.mutate(e.target.value as ProjectKind)}
-          className="h-8 rounded-md border bg-transparent px-2 text-sm"
-        >
-          {kinds.map((k) => <option key={k.id} value={k.id}>{k.label}{stored?.kindGuessed && stored.kind === k.id ? " (guessed)" : ""}</option>)}
-        </select>}
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          {agentReason && <AgentReason reason={agentReason} />}
-          <div className="flex items-center gap-1">
-            {Actions ? (
-              <Actions project={name} producer={producers.find((x) => x.id === (filmProducers[0] ?? producers[0]?.id)) ?? null} next={next} compositions={p.compositions} />
-            ) : (
-              <Button disabled={runDisabled} title={agentReason ?? undefined} onClick={() => setRunning(true)}>
-                <Play className="size-4" /> {simple ? (activeWorkflow?.name ?? "Find clips") : activeWorkflow ? `Run ${activeWorkflow.name}` : "Run"}
+    <Page
+      title={name}
+      action={
+        <>
+          {known && waiting > 0 && <Status is="quiet">{`Getting ${n(waiting, "recording")} ready`}</Status>}
+          {known && (finds || Actions) && agentReason && <AgentReason reason={agentReason} />}
+          {Actions ? (
+            <Actions project={name} producer={producers.find((x) => x.id === (filmProducers[0] ?? producers[0]?.id)) ?? null} next={next} compositions={p.compositions} />
+          ) : !known || here ? null : finds ? (
+            <Button look="main" disabled={runDisabled} title={agentReason ?? undefined} onClick={() => setRunning(true)}>
+              {findWord}
+            </Button>
+          ) : next.key === "footage" ? (
+            <Button look="main" onClick={() => setAddingVideos(true)}>
+              {next.word}
+            </Button>
+          ) : (
+            <Button look="main" asChild>
+              <a href={next.href}>{next.word}</a>
+            </Button>
+          )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button>
+                More <ChevronDown aria-hidden className="size-4" />
               </Button>
-            )}
-            {!simple && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="icon" aria-label="Choose workflow" disabled={!workflows.data || pickWorkflow.isPending}>
-                    <ChevronDown className="size-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="max-h-80 w-64 overflow-y-auto">
-                  {Actions && activeWorkflow && (
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="max-h-[70vh] w-64 overflow-y-auto">
+              {(!finds || Actions) && (
+                <DropdownMenuItem disabled={runDisabled} onSelect={() => setRunning(true)}>
+                  <Play className="size-3.5" />
+                  <span>
+                    {findWord}
+                    {agentReason && <span className="block type-small">{agentReason}</span>}
+                  </span>
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem asChild>
+                <a href={projectHref(name, "runs")}>
+                  <History className="size-3.5" /> Runs {!!runs.data?.length && <span className="ml-auto text-muted-foreground">{runs.data.length}</span>}
+                </a>
+              </DropdownMenuItem>
+              {!simple && (
+                <>
+                  <DropdownMenuItem asChild>
+                    <a href={activeWorkflow ? `${workflowsHref(activeWorkflow.id)}?project=${encodeURIComponent(name)}` : projectWorkflowsHref(name)}>
+                      <ExternalLink className="size-3.5" /> Open the workflow viewer
+                    </a>
+                  </DropdownMenuItem>
+                  {kinds.length > 1 && (
                     <>
-                      <DropdownMenuItem disabled={!!agentReason} onSelect={() => setRunning(true)}>
-                        <Play className="size-3.5" /> Run {activeWorkflow.name}
-                      </DropdownMenuItem>
                       <DropdownMenuSeparator />
+                      <DropdownMenuLabel>What this project is</DropdownMenuLabel>
+                      <DropdownMenuRadioGroup value={kind} onValueChange={(k) => edit.mutate({ kind: k as ProjectKind })}>
+                        {kinds.map((k) => (
+                          <DropdownMenuRadioItem key={k.id} value={k.id} disabled={!stored || edit.isPending}>
+                            {k.label}
+                            {stored?.kindGuessed && stored.kind === k.id ? " (guessed)" : ""}
+                          </DropdownMenuRadioItem>
+                        ))}
+                      </DropdownMenuRadioGroup>
                     </>
                   )}
-                  {groups.map((g, gi) => (
+                  {groups.map((g) => (
                     <DropdownMenuGroup key={g.key}>
-                      {gi > 0 && <DropdownMenuSeparator />}
-                      <DropdownMenuLabel>{g.title}</DropdownMenuLabel>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuLabel>Workflow: {g.title}</DropdownMenuLabel>
                       {g.list.map((w) => (
-                        <DropdownMenuItem
-                          key={w.id}
-                          onSelect={() => pickWorkflow.mutate({ id: w.id, ...(w.defaultPreset ? { preset: w.defaultPreset } : {}) })}
-                        >
+                        <DropdownMenuItem key={w.id} disabled={edit.isPending} onSelect={() => edit.mutate({ workflow: { id: w.id, ...(w.defaultPreset ? { preset: w.defaultPreset } : {}) } })}>
                           <Check className={cn("size-3.5", activeWorkflow?.id === w.id ? "opacity-100" : "opacity-0")} />
                           <span className="truncate">{w.name}</span>
                         </DropdownMenuItem>
                       ))}
                     </DropdownMenuGroup>
                   ))}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem asChild>
-                    <a href={activeWorkflow ? `${workflowsHref(activeWorkflow.id)}?project=${encodeURIComponent(name)}` : projectWorkflowsHref(name)}>
-                      <ExternalLink className="size-3.5" /> Open the workflow viewer
-                    </a>
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-          </div>
-        </div>
-      </header>
-      {pickWorkflow.isError && <p role="alert" className="text-xs text-destructive">{explain(pickWorkflow.error).detail}</p>}
-      <div className="flex items-baseline gap-2.5 rounded-xl border bg-card/50 px-4 py-2.5 text-sm">
-        <span className="tc text-xs uppercase tracking-wider text-muted-foreground">Next</span>
-        <a
-          href={next.href}
-          onClick={(e) => {
-            if (next.key === "find" && first && activeWorkflow && !agentReason) {
-              e.preventDefault();
-              setRunning(true);
-            }
-          }}
-          className={cn(
-            "font-medium underline-offset-4 hover:underline",
-            // Every step to take is the accent; waiting (preparing), done and the first one (footage) are not.
-            !["footage", "preparing", "done"].includes(next.key) && "text-primary",
-            next.key === "preparing" && "text-sky-300/90",
-            next.key === "done" && "text-ok",
-          )}
-        >
-          {next.word}
-        </a>
-      </div>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </>
+      }
+    >
+      {edit.isError && <p role="alert" className="mb-4 text-destructive">{explain(edit.error).detail}</p>}
+      {projects.isError && (
+        <Notice error title="This project couldn't be read." action={<Button onClick={() => void projects.refetch()}>Try again</Button>}>
+          {explain(projects.error).detail}
+        </Notice>
+      )}
       {running && activeWorkflow && (
         <RunSheet
           workflow={activeWorkflow}
@@ -332,47 +326,44 @@ export function ProjectView({ name, producers, compositions, children }: { name:
           onRun={(run) => {
             setRunning(false);
             void queryClient.invalidateQueries({ queryKey: ["workflow-runs"] });
-            window.location.hash = landingHref(activeWorkflow.id, run, shows);
+            go(landingHref(activeWorkflow.id, run, shows));
           }}
         />
       )}
-      <nav aria-label="Project" className="flex flex-wrap gap-1.5">
-        {PROJECT_TABS.filter((t) => t !== "cuts" || tab === "cuts" || !cutsLoaded || cutsTotal > 0).map((t) => (
-          <a key={t} href={projectHref(name, t)} aria-current={tab === t ? "page" : undefined} className={cn("rounded-full border px-3 py-1 text-xs", tab === t ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
-            {simple && t === "compositions" ? "Shows" : TAB_WORD[t]}
-            {count[t] !== null && <span className="tc ml-1.5 opacity-80">{count[t]}</span>}
-          </a>
-        ))}
-        {ownTabs.map((t) => (
-          <a key={t.id} href={projectHref(name, t.id)} aria-current={tab === t.id ? "page" : undefined} className={cn("rounded-full border px-3 py-1 text-xs", tab === t.id ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
-            {t.label}
-          </a>
-        ))}
-      </nav>
-      {projects.isError && <p className="text-sm text-destructive">{explain(projects.error).detail}</p>}
-      {tab === "compositions" && children}
-      {tab === "footage" && <Footage p={p} producers={producers} filmers={filmers} />}
-      {ownTabs.map((t) => tab === t.id && <t.View key={t.id} producers={filmers} loading={!projects.data} />)}
-      {tab === "runs" && <RunsList project={name} />}
-      {tab === "exports" && <Exports list={mine} error={exports.error} name={name} open={params.get("export")} />}
-      {tab === "cuts" && !clipSourcesKnown && <p className="text-sm text-muted-foreground">Reading the clips…</p>}
-      {tab === "cuts" && clipSourcesKnown && (
-        <Suspense fallback={<p className="text-sm text-muted-foreground">Reading the clips…</p>}>
-          <ProjectCutsBoard project={name} sources={clipSourceNames} />
-        </Suspense>
+      {addingVideos && (
+        <AddVideos
+          project={name}
+          onClose={() => setAddingVideos(false)}
+          onBrought={(said) => {
+            setBrought(said);
+            setAddingVideos(false);
+            if (tab !== "footage") go(projectHref(name, "footage"));
+          }}
+        />
       )}
-    </div>
+      <Tabs aria-label="Project" items={tabs} value={tab} onChange={(id) => go(projectHref(name, id))}>
+        {tab === "compositions" && children}
+        {/* While the page's own button is Add videos, the tab doesn't say it a second time. */}
+        {tab === "footage" && <Footage p={p} producers={producers} filmers={filmers} brought={brought} onAddVideos={!known || (next.key === "footage" && !Actions) ? null : () => setAddingVideos(true)} />}
+        {ownTabs.map((t) => tab === t.id && <t.View key={t.id} producers={filmers} loading={!projects.data} />)}
+        {tab === "runs" && <RunsList project={name} />}
+        {tab === "exports" && <Exports list={mine} error={exports.error} onRetry={() => void exports.refetch()} name={name} open={params.get("export")} />}
+        {tab === "cuts" && !clipSourcesKnown && <p className="text-muted-foreground">Reading the clips…</p>}
+        {tab === "cuts" && clipSourcesKnown && (
+          <Suspense fallback={<p className="text-muted-foreground">Reading the clips…</p>}>
+            <ProjectCutsBoard project={name} sources={clipSourceNames} />
+          </Suspense>
+        )}
+      </Tabs>
+    </Page>
   );
 }
 
-function Footage({ p, producers, filmers }: { p: Pick<ProjectSummary, "name" | "folders" | "picks">; producers: ProducerSummary[]; filmers: ProducerSummary[] }) {
+/** Add videos: a folder on this computer, brought into the project where it stands. `onBrought` is told what came in. */
+function AddVideos({ project, onBrought, onClose }: { project: string; onBrought: (said: string) => void; onClose: () => void }) {
   const queryClient = useQueryClient();
-  const { simple } = useOwnerTools();
-  const [adding, setAdding] = useState(false);
-  const [addingVideos, setAddingVideos] = useState(false);
   const [folderPath, setFolderPath] = useState("");
   const [browsePath, setBrowsePath] = useState("");
-  const [importResult, setImportResult] = useState<string | null>(null);
   const importFolder = useMutation({
     mutationFn: async (path: string) => {
       const existing = await api.library();
@@ -382,67 +373,75 @@ function Footage({ p, producers, filmers }: { p: Pick<ProjectSummary, "name" | "
       for (let i = 2; names.has(folder); i++) folder = `${base.slice(0, 90)}-${i}`;
       const brought = await api.bringFolder({ path, folder });
       if (!brought.added.length && !brought.duplicates.length) throw new Error(brought.refused.map((r) => `${r.file}: ${r.why}`).join("; ") || "No videos were found in this folder.");
-      await api.setFolderProject(brought.folder, p.name);
+      await api.setFolderProject(brought.folder, project);
       return brought;
     },
     onSuccess: (brought) => {
-      setImportResult(`${broughtWords(brought)} ${brought.refused.map((r) => `${r.file}: ${r.why}`).join("; ")}`);
       void queryClient.invalidateQueries({ queryKey: ["projects"] });
       void queryClient.invalidateQueries({ queryKey: ["library"] });
-      setAddingVideos(false);
+      onBrought(`${broughtWords(brought)} ${brought.refused.map((r) => `${r.file}: ${r.why}`).join("; ")}`);
     },
   });
+  return (
+    <Dialog open onOpenChange={(open) => !open && !importFolder.isPending && onClose()}>
+      <DialogContent className="sm:max-w-2xl">
+        <DialogHeader><DialogTitle>Add videos</DialogTitle></DialogHeader>
+        <p>Choose the folder containing your videos. The files stay where they are.</p>
+        <form onSubmit={(e) => { e.preventDefault(); setBrowsePath(folderPath.trim()); }} className="flex items-end gap-2">
+          <Field label="Folder path" value={folderPath} onChange={(e) => setFolderPath(e.target.value)} placeholder="Paste a folder path" />
+          <Button type="submit">Go</Button>
+        </form>
+        <FolderPicker key={browsePath} from={browsePath} onChoose={(path) => { if (!importFolder.isPending) importFolder.mutate(path); }} />
+        {importFolder.isPending && <p role="status">Adding videos…</p>}
+        {importFolder.isError && <p role="alert" className="text-destructive">{explain(importFolder.error).detail}</p>}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Footage({ p, producers, filmers, brought, onAddVideos }: { p: Pick<ProjectSummary, "name" | "folders" | "picks">; producers: ProducerSummary[]; filmers: ProducerSummary[]; /** What Add videos just brought in. */ brought: string | null; /** Null while the page's main button is Add videos. */ onAddVideos: (() => void) | null }) {
+  const queryClient = useQueryClient();
+  const { simple } = useOwnerTools();
+  const [adding, setAdding] = useState(false);
   const change = useMutation({
     mutationFn: (c: { add?: ProjectPick[]; remove?: ProjectPick[] }) => api.projectPicks(p.name!, c),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["projects"] }),
   });
   return (
-    <section aria-label="Footage" className="space-y-3">
-      <Button onClick={() => setAddingVideos(true)}><Plus className="size-4" /> Add videos</Button>{" "}
-      {!simple && <Button variant="outline" onClick={() => setAdding(true)}>
-        <Plus className="size-4" /> Add from Library
-      </Button>}
-      {importResult && <p role="status" className="text-sm">{importResult}</p>}
-      {change.isError && <p className="text-sm text-destructive">{explain(change.error).detail}</p>}
-      {p.folders.length + p.picks.length === 0 && <p className="text-sm text-muted-foreground">{emptyLine("footage", p.name ?? "", simple)}</p>}
-      {p.folders.length + p.picks.length > 0 && (
-        <ul className="divide-y rounded-xl border bg-card/50">
+    <section aria-label="Footage" className="space-y-4">
+      {(onAddVideos || !simple) && (
+        <div className="flex flex-wrap gap-2">
+          {onAddVideos && <Button onClick={onAddVideos}>Add videos</Button>}
+          {!simple && <Button onClick={() => setAdding(true)}>Add from Library</Button>}
+        </div>
+      )}
+      {brought && <p role="status">{brought}</p>}
+      {change.isError && <p role="alert" className="text-destructive">{explain(change.error).detail}</p>}
+      {p.folders.length + p.picks.length === 0 ? (
+        <p className="text-muted-foreground">{emptyLine("footage", p.name ?? "", simple)}</p>
+      ) : (
+        <Rows aria-label="Footage">
           {p.folders.map((f) => (
-            <li key={`folder:${f.name}`} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-              <Folder className="size-4 text-muted-foreground" />
-              <a href={libraryHref({ source: `folder:${f.name}` })} className="font-medium hover:text-primary">
-                {f.name}
-              </a>
-              <span className="tc text-[12px] text-muted-foreground">whole folder · {n(f.recordings, "file")}</span>
-            </li>
+            <Row key={`folder:${f.name}`} title={f.name} href={libraryHref({ source: `folder:${f.name}` })} status={<Status is="quiet">{`Folder, ${n(f.recordings, "file")}`}</Status>} />
           ))}
           {p.picks.map((k) => (
-            <li key={pickName(k)} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-              {k.kind === "recording" ? <Film className="size-4 text-muted-foreground" /> : <Clapperboard className="size-4 text-muted-foreground" />}
-              <span className="tc min-w-0 truncate">{pickName(k)}</span>
-              {k.missing && <span className="tc text-[12px] text-destructive">missing</span>}
-              <MadeBy madeBy={k.madeBy} verb="Picked" className="ml-auto" />
-              <Button size="sm" variant="ghost" aria-label={`Remove ${pickName(k)}`} disabled={change.isPending} onClick={() => change.mutate({ remove: [k.kind === "recording" ? { kind: "recording", recording: k.recording } : { kind: "shot", producer: k.producer, shot: k.shot }] })}>
-                <X className="size-3.5" /> Remove
-              </Button>
-            </li>
+            <Row
+              key={pickName(k)}
+              title={pickName(k)}
+              status={k.missing ? <Status is="failed">Missing</Status> : undefined}
+              actions={
+                <>
+                  {!simple && <MadeBy madeBy={k.madeBy} verb="Picked" />}
+                  <Button look="bare" aria-label={`Remove ${pickName(k)}`} disabled={change.isPending} onClick={() => change.mutate({ remove: [k.kind === "recording" ? { kind: "recording", recording: k.recording } : { kind: "shot", producer: k.producer, shot: k.shot }] })}>
+                    <X aria-hidden className="size-3.5" /> Remove
+                  </Button>
+                </>
+              }
+            />
           ))}
-        </ul>
+        </Rows>
       )}
       {filmers.length > 0 && <Slot name="project.footage" props={{ producers: filmers }} />}
-      {addingVideos && <Dialog open onOpenChange={(open) => !open && !importFolder.isPending && setAddingVideos(false)}>
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader><DialogTitle>Add videos</DialogTitle></DialogHeader>
-          <p>Choose the folder containing your videos. The files stay where they are.</p>
-          <form onSubmit={(e) => { e.preventDefault(); setBrowsePath(folderPath.trim()); }} className="flex gap-2">
-            <Input aria-label="Folder path" value={folderPath} onChange={(e) => setFolderPath(e.target.value)} placeholder="Paste a folder path" />
-            <Button type="submit" variant="outline">Go</Button>
-          </form>
-          <FolderPicker key={browsePath} from={browsePath} onChoose={(path) => { if (!importFolder.isPending) importFolder.mutate(path); }} />
-          {importFolder.isPending && <p role="status">Adding videos…</p>}
-          {importFolder.isError && <p role="alert" className="text-destructive">{explain(importFolder.error).detail}</p>}
-        </DialogContent>
-      </Dialog>}
       {adding && <AddFromLibrary p={p} producers={producers} onAdd={(add) => change.mutate({ add }, { onSuccess: () => setAdding(false) })} pending={change.isPending} onClose={() => setAdding(false)} />}
     </section>
   );
@@ -464,11 +463,11 @@ function AddFromLibrary({ p, producers, onAdd, pending, onClose }: { p: Pick<Pro
         <DialogHeader>
           <DialogTitle>Add from Library</DialogTitle>
         </DialogHeader>
-        <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find by name" aria-label="Find by name" autoFocus />
-        <ul className="max-h-[50vh] space-y-0.5 overflow-y-auto">
-          {library.isPending && <li className="text-xs text-muted-foreground">Loading…</li>}
+        <Field label="Find by name" type="search" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+        <ul className="max-h-[50vh] space-y-0.5 overflow-y-auto type-body">
+          {library.isPending && <li className="text-muted-foreground">Loading…</li>}
           {!library.isPending && shown.length === 0 && (
-            <li className="text-xs text-muted-foreground">
+            <li className="text-muted-foreground">
               {needle ? (
                 "Nothing here is called that."
               ) : (library.data?.folders.length ?? 0) === 0 ? (
@@ -487,17 +486,17 @@ function AddFromLibrary({ p, producers, onAdd, pending, onClose }: { p: Pick<Pro
                 <label className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 hover:bg-muted">
                   <input type="checkbox" checked={chosen.includes(`${k.kind}:${key}`)} onChange={() => toggle(`${k.kind}:${key}`)} />
                   {k.kind === "recording" ? <Film className="size-3.5 text-muted-foreground" /> : <Clapperboard className="size-3.5 text-muted-foreground" />}
-                  <span className="tc truncate text-xs">{key}</span>
+                  <span className="truncate">{key}</span>
                 </label>
               </li>
             );
           })}
         </ul>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button look="bare" onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={chosen.length === 0 || pending} onClick={() => onAdd(offered.filter((k) => chosen.includes(`${k.kind}:${pickName(k)}`)))}>
+          <Button look="main" disabled={chosen.length === 0 || pending} onClick={() => onAdd(offered.filter((k) => chosen.includes(`${k.kind}:${pickName(k)}`)))}>
             {pending ? "Adding…" : chosen.length ? `Add ${chosen.length}` : "Add"}
           </Button>
         </DialogFooter>
@@ -506,44 +505,40 @@ function AddFromLibrary({ p, producers, onAdd, pending, onClose }: { p: Pick<Pro
   );
 }
 
-/** Brings a linked row into view once, as it is drawn (the ref keeps its identity, so a refresh doesn't scroll back). */
-const intoView = (row: HTMLElement | null) => row?.scrollIntoView({ block: "nearest" });
+/** Brings the row a link names into view once, as the list is drawn (the ref keeps its identity, so a refresh doesn't scroll back). */
+const litIntoView = (list: HTMLElement | null) => list?.querySelector("[aria-current=true]")?.scrollIntoView({ block: "nearest" });
+
+/** How an export stands, in the shared states: `Exported 2 days ago`, `Failed`, or what it is doing. */
+function ExportStatus({ e }: { e: Export }) {
+  const at = e.endedAt ?? e.startedAt ?? e.enqueuedAt;
+  if (e.state === "done") return <Status is="exported">{at ? `Exported ${relativeTime(at)}` : "Exported"}</Status>;
+  if (e.state === "failed") return <Status is="failed" />;
+  return <Status is="quiet">{STATE_WORD[e.state]}</Status>;
+}
 
 /** The project's exports, each with Save and Open YouTube upload; `open` is the one a link here names (`&export=`), lit and brought into view. */
-function Exports({ list, error, name, open }: { list: Export[]; error: unknown; name: string; open: string | null }) {
+function Exports({ list, error, onRetry, name, open }: { list: Export[]; error: unknown; onRetry: () => void; name: string; open: string | null }) {
   const sources = [...new Set(list.flatMap((e) => (e.cut ? [e.composition] : [])))];
   const cuts = useQueries({ queries: sources.map((source) => ({ queryKey: ["cuts", source], queryFn: () => api.cuts(source), retry: retryReach, staleTime: 30_000 })) });
   const names = new Map(cuts.flatMap((q, i) => (q.data?.ranges ?? []).flatMap((r): [string, string][] => [[r.id, r.name], [`${sources[i]!}:${r.id}`, r.name]])));
-  if (error) return <p className="text-sm text-destructive">{explain(error).detail}</p>;
-  if (list.length === 0) return <p className="text-sm text-muted-foreground">{emptyLine("exports", name)}</p>;
+  if (error) return <Notice error title="The exports couldn't be read." action={<Button onClick={onRetry}>Try again</Button>}>{explain(error).detail}</Notice>;
+  if (list.length === 0) return <p className="text-muted-foreground">{emptyLine("exports", name)}</p>;
   return (
-    <ul className="divide-y rounded-xl border bg-card/50">
-      {list.map((e) => {
-        const at = e.endedAt ?? e.startedAt ?? e.enqueuedAt;
-        const cut = cutNameOf(e, names);
-        const show = e.title || e.composition;
-        return (
-          <li key={e.id} ref={e.id === open ? intoView : undefined} aria-current={e.id === open ? "true" : undefined} className={cn("flex flex-wrap items-center gap-x-3 gap-y-0.5 px-4 py-2.5 text-sm first:rounded-t-xl last:rounded-b-xl", e.id === open && "bg-accent ring-1 ring-inset ring-primary/60")}>
-            <a href={exportsHref(e.id)} className="font-medium hover:text-primary">
-              {cut ?? show}
-            </a>
-            {cut && <span className="tc text-[12px] text-muted-foreground">{show}</span>}
-            <span className="tc text-[12px] text-muted-foreground">{shapeOf(e)}</span>
-            {e.seconds !== null && <span className="tc text-[12px] text-muted-foreground">{formatDuration(e.seconds)}</span>}
-            <span className="tc text-[12px] text-muted-foreground">{e.quality}</span>
-            <span className="tc text-[12px] text-muted-foreground">{STATE_WORD[e.state]}</span>
-            {e.run ? (
-              <a href={runHref(e.run)} className="tc ml-auto text-[12px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
-                Made by run {runName(e.run)}
-              </a>
-            ) : (
-              <MadeBy madeBy={e.madeBy} missing className="ml-auto" />
-            )}
-            {at && <span className="tc w-24 text-right text-[12px] text-muted-foreground">{relativeTime(at)}</span>}
-            {e.state === "done" && e.render && <ExportActions id={e.id} file={e.file} className="w-full pt-1" />}
-          </li>
-        );
-      })}
-    </ul>
+    <div key={open} ref={litIntoView}>
+      <Rows aria-label="Exports">
+        {list.map((e) => (
+          <Row
+            key={e.id}
+            // One clip exported at two shapes is two rows: the shape tells them apart.
+            title={`${cutNameOf(e, names) ?? (e.title || e.composition)} · ${shapeOf(e).split(" · ")[0]}`}
+            href={exportsHref(e.id)}
+            selected={e.id === open}
+            status={<ExportStatus e={e} />}
+            time={e.seconds === null ? undefined : formatDuration(e.seconds)}
+            actions={e.state === "done" && e.render && <ExportActions id={e.id} file={e.file} />}
+          />
+        ))}
+      </Rows>
+    </div>
   );
 }

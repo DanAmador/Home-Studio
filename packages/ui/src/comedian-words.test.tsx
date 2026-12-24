@@ -87,13 +87,19 @@ describe("comedian screens use plain words", () => {
 
   it("Project page tabs and Find clips sheet", async () => {
     studio = await openStudio(comedianAnswers, "#/:compositions?project=e2e-show");
-    await studio.until(() => visibleText().includes("Find clips"), "Project page");
+    await studio.until(() => visibleText().includes("Review 1 clip"), "Project page");
     assertPlain("Project (Shows tab)");
 
-    const findBtn = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Find clips"));
-    expect(findBtn).toBeDefined();
+    // A clip waits, so the page's button is Review and Find clips is in its menu.
+    const more = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "More")!;
     await act(async () => {
-      findBtn!.click();
+      more.focus();
+      more.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    assertPlain("Project (menu)");
+    const find = await studio.until(() => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((b) => b.textContent?.includes("Find clips")), "Find clips in the menu");
+    await act(async () => {
+      find.click();
     });
     await studio.until(() => document.querySelector("[role=dialog]")?.textContent?.includes("Who is on stage"), "Find clips sheet");
     assertPlain("Find clips sheet (RunForm)");

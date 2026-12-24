@@ -30,16 +30,16 @@ export function Rows({ children, ...props }: { children: ReactNode; "aria-label"
 }
 
 /** One line of a list, 40 px high: a clip, a run, an export or a file. It stands in `Rows`. */
-export function Row({ title, time, status, actions, ...opens }: Opens & { title: string; /** Its length or its hour, already written out. */ time?: string; /** A `Status`. */ status?: ReactNode; /** Its own buttons, beside what opens it. */ actions?: ReactNode }) {
+export function Row({ title, time, status, actions, ...opens }: Opens & { title: string; /** Its length or its hour, already written out. */ time?: string; /** A `Status`. */ status?: ReactNode; /** Its own buttons, beside what opens it; under it where there is no room. */ actions?: ReactNode }) {
   const pressable = opens.href !== undefined || !!opens.onSelect;
   return (
-    <li data-row className={cn("flex items-center rounded-md type-body", opens.selected ? "bg-secondary" : pressable && "hover:bg-card")}>
-      <Opener {...opens} className={cn(FOCUS, "flex min-h-10 min-w-0 flex-1 items-center gap-2.5 rounded-md px-2.5 text-left focus-visible:-outline-offset-2")}>
+    <li data-row className={cn("flex flex-wrap items-center rounded-md type-body", opens.selected ? "bg-secondary" : pressable && "hover:bg-card")}>
+      <Opener {...opens} className={cn(FOCUS, "flex min-h-10 min-w-0 flex-[1_1_12rem] items-center gap-2.5 rounded-md px-2.5 text-left focus-visible:-outline-offset-2")}>
         <span className="min-w-0 flex-1 truncate">{title}</span>
         {status}
         {time && <span className={cn(TIME, "shrink-0 text-muted-foreground")}>{time}</span>}
       </Opener>
-      {actions && <span className="flex shrink-0 items-center gap-1 pr-1">{actions}</span>}
+      {actions && <span className="flex max-w-full shrink-0 items-center gap-1 px-1">{actions}</span>}
     </li>
   );
 }

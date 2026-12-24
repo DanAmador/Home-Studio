@@ -273,7 +273,7 @@ export function ProducerBadge({ producer, project }: { producer: ProducerSummary
  * Settings, and the status dot. For a comedian (owner tools off) it is the brand, Projects, Settings and the dot. The dot holds the running activity and a link to Settings, as the studio's bar's does; a halt shows
  * under the bar until it's cleared.
  */
-export function Header({ producers, producer }: { producers: ProducerSummary[]; producer: string | null }) {
+export function Header({ producers, producer, children }: { producers: ProducerSummary[]; producer: string | null; /** What stands right under the menu and stays with it: the connection-lost bar. */ children?: ReactNode }) {
   const open = producers.find((p) => p.id === producer);
   const { simple } = useOwnerTools();
   const route = useRoute();
@@ -297,6 +297,7 @@ export function Header({ producers, producer }: { producers: ProducerSummary[]; 
         </div>
         <SettingsSheet open={settings} onOpenChange={setSettings} producers={producers} producer={producer} />
       </div>
+      {children}
       <Slot name="header.below" props={{ producers, producer }} />
       <ShortcutsHost />
     </header>

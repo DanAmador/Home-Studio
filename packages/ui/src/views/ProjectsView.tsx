@@ -1,27 +1,26 @@
 import { useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
-import type { CompositionSummary, CutState, Export, ProducerSummary, ProjectKind, ProjectSummary } from "@homestudio/contract/api";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { CUT_STATES, runCutCounts } from "@/components/cuts/board";
+import type { CompositionSummary, CutState, Export, LibraryFolder, ProducerSummary, ProjectKind, ProjectSummary } from "@homestudio/contract/api";
+import { runCutCounts } from "@/components/cuts/board";
+import { Button, Card, Cards, Field, Notice, Page, Status } from "@/components/parts";
+import { Skeleton } from "@/components/ui/skeleton";
 import { newestFirst } from "@/components/workflows/runs";
-import { api, explain, retryReach } from "@/lib/api";
-import { relativeTime } from "@/lib/format";
+import { api, explain, mediaUrl, retryReach } from "@/lib/api";
 import { useConfiguration } from "@/lib/configuration";
+import { relativeTime } from "@/lib/format";
+import { thumbnailOf } from "@/lib/library";
 import { useOwnerTools } from "@/lib/owner-tools";
-import { kindsOffered, LOOSE_NAME, projectLines } from "@/lib/projects";
+import { usePoster } from "@/lib/poster";
+import { kindsOffered, LOOSE_NAME } from "@/lib/projects";
 import { compositionsListHref, projectHref } from "@/lib/route";
 import { cn } from "@/lib/utils";
-import { ShapedPicture, useLatestRenders } from "@/views/CompositionsView";
+import { useLatestRenders } from "@/views/CompositionsView";
 import { leadOf } from "@/views/lead";
 import { keepSeen, lastSeen } from "@/views/last-seen";
-import { Skeleton } from "@/components/ui/skeleton";
 
 /**
- * Projects (gig-stress-test 347): one card per piece of work, as the approved wireframe draws it: its name, when it last
- * rendered, its compositions and cuts, its footage (library folders, producers) and its cuts by state; New project, and Loose.
- * Reached from the top bar and by `#/:projects`.
+ * Projects (gig-stress-test 347): one card per piece of work, each one link: a frame of it, its name and how it stands.
+ * New project, and Loose. Reached from the top bar and by `#/:projects`.
  */
 export function ProjectsView({ producers }: { producers: ProducerSummary[] }) {
   const { simple } = useOwnerTools();
@@ -33,10 +32,11 @@ export function ProjectsView({ producers }: { producers: ProducerSummary[] }) {
     placeholderData: (previous) => previous ?? lastSeen<Awaited<ReturnType<typeof api.projects>>>("projects"),
   });
   const compositions = useQuery({ queryKey: ["compositions"], queryFn: api.compositions, retry: retryReach });
+  const library = useQuery({ queryKey: ["library"], queryFn: () => api.library(), retry: retryReach, staleTime: 30_000 });
   const latest = useLatestRenders();
   const [q, setQ] = useState("");
   const [making, setMaking] = useState(false);
-  // Each project's cuts by state: its newest run's board, read as the project page's Next line and the board read it (runCutCounts).
+  // Each project's clips by state: its newest run's board, one request a project.
   const runs = useQuery({ queryKey: ["workflow-runs", "all"], queryFn: () => api.workflowRuns(), retry: retryReach, staleTime: 30_000 });
   const newestRun = (name: string | null) => newestFirst((runs.data ?? []).filter((r) => (r.project ?? null) === name))[0]?.id;
   const runIds = [...new Set((projects.data?.projects ?? []).flatMap((p) => (p.name === null ? [] : [newestRun(p.name)])).filter((id): id is string => !!id))];
@@ -44,91 +44,96 @@ export function ProjectsView({ producers }: { producers: ProducerSummary[] }) {
   const countsOf = (name: string | null) => runCutCounts(boards.find((b) => b.data?.run === newestRun(name))?.data);
   const producerName = (id: string) => producers.find((p) => p.id === id)?.name ?? id;
   const needle = q.trim().toLowerCase();
-  const allProjects = projects.data?.projects ?? [];
-  const shown = allProjects.filter((p) => !needle || [p.name ?? LOOSE_NAME, ...p.folders.map((f) => f.name), ...p.producers.map(producerName)].some((w) => w.toLowerCase().includes(needle)));
-  const onlySample = allProjects.length === 1 && allProjects[0]!.name !== null && allProjects[0]!.name.startsWith("sample-") && allProjects[0]!.folders.length === 0 && allProjects[0]!.compositions.length === 0 && !allProjects[0]!.lastRender;
+  const all = projects.data?.projects ?? [];
+  const shown = all.filter((p) => !needle || [p.name ?? LOOSE_NAME, ...p.folders.map((f) => f.name), ...p.producers.map(producerName)].some((w) => w.toLowerCase().includes(needle)));
+  const onlySample = all.length === 1 && !!all[0]!.name?.startsWith("sample-") && all[0]!.folders.length === 0 && all[0]!.compositions.length === 0 && !all[0]!.lastRender;
+  // The five steps carry New project themselves, so the page doesn't say it twice.
+  const guide = !!projects.data && (all.length === 0 || onlySample);
   return (
-    <div className="mx-auto max-w-[1376px] space-y-6 px-5 pb-24 pt-6">
-      <header className="flex flex-wrap items-end gap-4">
-        <div className="min-w-0 flex-[1_1_420px] space-y-1.5">
-          <h1 className="font-display text-5xl leading-none tracking-tight">Projects</h1>
-        </div>
-        <label className="flex flex-[0_1_280px] flex-col gap-1.5">
-          <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={simple ? "Find a project" : "Name, folder or producer"} aria-label="Find a project" />
-        </label>
-        <Button onClick={() => setMaking((m) => !m)}>
-          <Plus className="size-4" /> New project
-        </Button>
-        {!simple && (
-          <a href={compositionsListHref(null)} className="w-full text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline sm:w-auto">
-            All compositions →
-          </a>
+    <Page
+      title="Projects"
+      action={
+        <>
+          {!simple && (
+            <Button look="bare" asChild>
+              <a href={compositionsListHref(null)}>All compositions</a>
+            </Button>
+          )}
+          {!making && !guide && (
+            <Button look="main" onClick={() => setMaking(true)}>
+              New project
+            </Button>
+          )}
+        </>
+      }
+    >
+      <div className="space-y-6">
+        {making && <NewProject onDone={() => setMaking(false)} />}
+        {all.length > 1 && <Field label="Find a project" type="search" value={q} onChange={(e) => setQ(e.target.value)} hint={simple ? undefined : "By its name, a folder or a producer"} className="max-w-xs" />}
+        {projects.isError && (
+          <Notice error title="Your projects couldn't be read." action={<Button onClick={() => void projects.refetch()}>Try again</Button>}>
+            {explain(projects.error).detail}
+          </Notice>
         )}
-      </header>
-      {making && <NewProject onDone={() => setMaking(false)} />}
-      {projects.isError && <p className="text-sm text-destructive">{explain(projects.error).detail}</p>}
-      {projects.data && shown.length === 0 && needle && <p className="text-sm text-muted-foreground">{simple ? "No project matches that." : "No project is called that, nor has a folder or producer called that."}</p>}
-      {projects.data && shown.length === 0 && !needle && <FirstRun onStart={() => setMaking(true)} simple={simple} />}
-      {projects.data && onlySample && !needle ? (
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(320px,380px)_minmax(0,1fr)]">
-          <ul>
-            {shown.map((p) => (
-              <li key={p.name ?? ""}>
-                <ProjectCard p={p} lead={leadOf(p, compositions.data ?? [])} render={(l => l && latest.get(l.name))(leadOf(p, compositions.data ?? []))} producerName={producerName} states={countsOf(p.name)} simple={simple} />
-              </li>
-            ))}
-          </ul>
-          <FirstRun hasSample onStart={() => setMaking(true)} simple={simple} />
-        </div>
-      ) : (
-        <ul className="grid gap-3.5 [grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr))]">
-          {!projects.data && !projects.isError && [0, 1, 2].map((i) => <li key={i} aria-hidden className="space-y-2"><Skeleton className="aspect-video rounded-xl" /><Skeleton className="h-4 w-1/2" /><Skeleton className="h-3 w-3/4" /></li>)}
-          {shown.map((p) => (
-            <li key={p.name ?? ""}>
-              <ProjectCard p={p} lead={leadOf(p, compositions.data ?? [])} render={(l => l && latest.get(l.name))(leadOf(p, compositions.data ?? []))} producerName={producerName} states={countsOf(p.name)} simple={simple} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+        {needle && shown.length === 0 && (
+          <Notice title="No project matches that." action={<Button onClick={() => setQ("")}>Show all</Button>} />
+        )}
+        {(shown.length > 0 || projects.isPending) && (
+          <Cards aria-label="Projects">
+            {projects.isPending && [0, 1, 2].map((i) => <li key={i} aria-hidden className="space-y-2.5"><Skeleton className="aspect-video rounded-lg" /><Skeleton className="h-4 w-1/2" /><Skeleton className="h-4 w-3/4" /></li>)}
+            {shown.map((p) => {
+              const lead = leadOf(p, compositions.data ?? []);
+              return <ProjectCard key={p.name ?? ""} p={p} lead={lead} render={lead && latest.get(lead.name)} library={library.isPending ? undefined : (library.data?.folders ?? [])} states={countsOf(p.name)} simple={simple} />;
+            })}
+          </Cards>
+        )}
+        {guide && !needle && <FirstRun hasSample={onlySample} onStart={making ? null : () => setMaking(true)} simple={simple} />}
+      </div>
+    </Page>
   );
 }
 
-const CHIP: Record<CutState, string> = {
-  proposed: "border-dashed border-sky-300/70 text-sky-300",
-  approved: "border-emerald-300/70 text-emerald-300",
-  rejected: "text-muted-foreground",
-  rendered: "border-primary bg-primary text-primary-foreground",
-};
+/** A frame of the project: of its own footage when it has a picture, else of its newest composition's first scene, else of that one's newest export. */
+function useProjectPicture(p: ProjectSummary, lead: CompositionSummary | undefined, render: Export | undefined, library: readonly LibraryFolder[] | undefined): string | undefined {
+  const folders = new Set(p.folders.map((f) => f.name));
+  const picked = new Set(p.picks.flatMap((k) => (k.kind === "recording" ? [k.recording] : [])));
+  const frameOf = (own: (folder: string, path: string) => boolean) => {
+    for (const f of library ?? []) for (const r of f.recordings) if (own(f.name, r.path) && !r.missing && thumbnailOf(r)) return thumbnailOf(r)!;
+    return undefined;
+  };
+  const footage = frameOf((folder, path) => folders.has(folder) || picked.has(path));
+  // The library came in one request for every card; a composition is asked for only when that gave no frame.
+  const ask = !!library && !footage && !!lead && lead.shots > 0;
+  const detail = useQuery({ queryKey: ["composition", lead?.name], queryFn: () => api.composition(lead!.name), enabled: ask, retry: retryReach, staleTime: 60_000, refetchOnWindowFocus: false });
+  const first = ask ? detail.data?.shotsInOrder[0] : undefined;
+  const producer = first && !first.authored && !first.composition && !first.recording ? first.producer : "";
+  const filmed = useQuery({ queryKey: ["shots", producer], queryFn: () => api.shots(producer), enabled: !!producer, retry: retryReach, staleTime: 60_000, refetchOnWindowFocus: false });
+  const scene = first?.recording
+    ? frameOf((_, path) => path === first.recording)
+    : first && filmed.data?.shots.some((s) => s.producer === producer && s.id === first.shot)
+      ? mediaUrl("thumb", producer, first.shot, first.filmedAt)
+      : undefined;
+  const waiting = !library || (ask && detail.isPending) || (!!producer && filmed.isPending);
+  const poster = usePoster(render?.file ?? "", !waiting && !footage && !scene && !!render?.file);
+  return footage ?? scene ?? poster ?? undefined;
+}
 
-function ProjectCard({ p, lead, render, producerName, states, simple }: { p: ProjectSummary; lead: CompositionSummary | undefined; render: Export | undefined; producerName: (id: string) => string; states: Record<CutState, number>; simple: boolean }) {
-  // The cuts count comes from the same reading as the chips below, not the project's own `cuts` field.
-  const { counts, footage } = projectLines(p, producerName, simple);
-  const loose = p.name === null;
-  const total = CUT_STATES.reduce((a, s) => a + states[s], 0);
+/** The card's one line: what waits on you first, else the last thing that happened to it. It says no number: the project page counts every clip, this only the newest run's. */
+function ProjectStatus({ p, states }: { p: ProjectSummary; states: Record<CutState, number> }) {
+  if (p.name === null) return <Status is="quiet">Not in a project yet</Status>;
+  if (states.proposed > 0) return <Status is="needs-you">Clips to review</Status>;
+  if (states.approved > 0) return <Status is="ready">Ready to export</Status>;
+  if (p.lastRender) return <Status is="exported">{`Exported ${relativeTime(p.lastRender)}`}</Status>;
+  if (!p.folders.length && !p.picks.length && !p.compositions.length) return <Status is="quiet">No footage yet</Status>;
+  return <Status is="quiet">{p.updatedAt ? `Edited ${relativeTime(p.updatedAt)}` : "Not exported yet"}</Status>;
+}
+
+function ProjectCard({ p, lead, render, library, states, simple }: { p: ProjectSummary; lead: CompositionSummary | undefined; render: Export | undefined; library: readonly LibraryFolder[] | undefined; states: Record<CutState, number>; simple: boolean }) {
+  const picture = useProjectPicture(p, lead, render, library);
   return (
-    <a
-      href={projectHref(p.name)}
-      className="group block space-y-2 rounded-xl outline-none ring-offset-2 ring-offset-background focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <div className="grid aspect-video place-items-center overflow-hidden rounded-xl border bg-muted/40 text-xs text-muted-foreground transition-colors group-hover:border-primary group-focus-visible:border-primary">{lead ? <ShapedPicture c={lead} render={render} /> : "no picture yet"}</div>
-      <div className="space-y-0.5 px-0.5">
-        <p className="break-words text-sm font-medium group-hover:text-primary">{p.name ?? (simple ? "Not in a project" : LOOSE_NAME)}</p>
-                <p className="tc text-[12px] text-muted-foreground">{p.lastRender ? `last export ${relativeTime(p.lastRender)}` : loose ? "not in a project yet" : "not exported yet"}</p>
-        <p className="text-[12px] text-foreground/85">{[counts.split(" · ")[0], ...(total > 0 ? [`${total} ${total === 1 ? (simple ? "clip" : "cut") : (simple ? "clips" : "cuts")}`] : [])].join(" · ")}</p>
-        <p className="tc text-[12px] text-muted-foreground">{footage}</p>
-      </div>
-      {CUT_STATES.some((s) => states[s] > 0) && (
-        <div className="flex flex-wrap gap-1.5 px-0.5">
-          {CUT_STATES.filter((s) => states[s] > 0).map((s) => (
-            <span key={s} className={cn("tc rounded-full border px-2 py-0.5 text-xs", CHIP[s])}>
-              {states[s]} {s}
-            </span>
-          ))}
-        </div>
-      )}
-      <span className="block px-0.5 text-sm text-primary">{loose ? "Move into a project" : "Open"}</span>
-    </a>
+    <Card title={p.name ?? (simple ? "Not in a project" : LOOSE_NAME)} href={projectHref(p.name)} picture={picture}>
+      <ProjectStatus p={p} states={states} />
+    </Card>
   );
 }
 
@@ -151,33 +156,32 @@ function NewProject({ onDone }: { onDone: () => void }) {
   });
   return (
     <form
-      className="flex max-w-2xl flex-wrap gap-2 rounded-xl border bg-card/40 p-4"
+      className="flex max-w-2xl flex-wrap gap-3 rounded-lg bg-card p-4"
       onSubmit={(e) => {
         e.preventDefault();
         if (name.trim() && kind) make.mutate();
       }}
     >
-      <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={configuration.namePlaceholder} aria-label="Project name" maxLength={100} autoFocus className="flex-[1_1_240px]" />
+      <Field label="Project name" value={name} onChange={(e) => setName(e.target.value)} placeholder={configuration.namePlaceholder} maxLength={100} autoFocus error={make.isError ? explain(make.error).detail : undefined} />
       {offered.length > 1 && <fieldset className="w-full">
-        <legend className="mb-1.5 text-sm text-muted-foreground">What are you making?</legend>
+        <legend className="mb-1.5">What are you making?</legend>
         <div className="grid gap-2 sm:grid-cols-4">
           {offered.map((k) => (
-            <label key={k.id} className={cn("cursor-pointer rounded-lg border p-3 text-sm has-[:focus-visible]:ring-2", kind === k.id ? "border-primary bg-primary/10" : "hover:bg-muted/40")}>
+            <label key={k.id} className={cn("cursor-pointer rounded-lg border p-3 has-[:focus-visible]:ring-2", kind === k.id ? "border-primary bg-primary/10" : "hover:bg-muted/40")}>
               <input type="radio" name="kind" value={k.id} checked={kind === k.id} onChange={() => setKind(k.id)} className="sr-only" />
               <span className="block font-medium">{k.label}</span>
-              <span className="block text-xs text-muted-foreground">{k.blurb}</span>
+              <span className="block type-small text-muted-foreground">{k.blurb}</span>
             </label>
           ))}
         </div>
       </fieldset>}
-      {only && <p className="w-full text-sm text-muted-foreground">Starts as a {only.label.toLowerCase()}: {only.blurb}</p>}
-      <Button type="submit" disabled={!name.trim() || !kind || make.isPending}>
+      {only && <p className="w-full text-muted-foreground">Starts as a {only.label.toLowerCase()}: {only.blurb}</p>}
+      <Button look="main" type="submit" disabled={!name.trim() || !kind || make.isPending}>
         {make.isPending ? "Making…" : "Make the project"}
       </Button>
-      <Button type="button" variant="outline" onClick={onDone}>
+      <Button look="bare" onClick={onDone}>
         Cancel
       </Button>
-      {make.isError && <p className="w-full text-xs text-destructive">{explain(make.error).detail}</p>}
     </form>
   );
 }
@@ -194,28 +198,30 @@ export const FIRST_RUN_STEPS = [
 const OWNER_FIRST_RUN_STEPS = [
   ["New project", "A name and a folder from disk. Prep starts by itself."],
   ["Make the source", "Several devices in the folder are synced into one source; one file is the source as it is."],
-  ["Find clips", "Press Run Find clips and pick the Stand-up, Every moment or Comedy show preset. Its clips land on the source."],
-  ["Review the cuts", "Play each one, move its edges, approve or reject."],
+  ["Find clips", "Press Find clips and pick the Stand-up, Every moment or Comedy show preset. Its clips land on the source."],
+  ["Review the clips", "Play each one, move its edges, approve or reject."],
   ["Export approved", "Exports show under the project and in Exports."],
 ] as const;
 
-function FirstRun({ onStart, simple, hasSample = false }: { onStart: () => void; simple: boolean; hasSample?: boolean }) {
+function FirstRun({ onStart, simple, hasSample = false }: { /** Null while New project is open above. */ onStart: (() => void) | null; simple: boolean; hasSample?: boolean }) {
   return (
-    <section aria-label="First run" className="max-w-2xl space-y-4 rounded-xl border bg-card/60 p-5">
-      <h2 className="font-display text-2xl">{hasSample ? "Five steps to your first shorts" : "No projects yet. Five steps to your first shorts"}</h2>
-      <ol className="space-y-2 text-sm">
+    <section aria-label="First run" className="max-w-2xl space-y-4 rounded-lg bg-card p-5">
+      <h2 className="type-lead font-semibold">{hasSample ? "Five steps to your first shorts" : "No projects yet. Five steps to your first shorts"}</h2>
+      <ol className="space-y-2">
         {(simple ? FIRST_RUN_STEPS : OWNER_FIRST_RUN_STEPS).map(([title, line], i) => (
           <li key={title} className="flex gap-3">
-            <span className="tc grid size-5 shrink-0 place-items-center rounded-full bg-accent text-[12px]">{i + 1}</span>
+            <span className="grid size-5 shrink-0 place-items-center rounded-full bg-accent type-small">{i + 1}</span>
             <span>
               <span className="font-medium">{title}.</span> <span className="text-muted-foreground">{line}</span>
             </span>
           </li>
         ))}
       </ol>
-      <Button onClick={onStart}>
-        <Plus className="size-4" /> New project
-      </Button>
+      {onStart && (
+        <Button look="main" onClick={onStart}>
+          New project
+        </Button>
+      )}
     </section>
   );
 }
