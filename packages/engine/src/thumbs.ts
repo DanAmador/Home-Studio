@@ -1,5 +1,6 @@
 import { rm, stat } from "node:fs/promises";
 import path from "node:path";
+import { gate } from "./map-limit";
 import { picture, still } from "./media";
 
 /**
@@ -8,14 +9,15 @@ import { picture, still } from "./media";
  */
 export class Thumbnails {
   private readonly inFlight = new Map<string, Promise<string | null>>();
-  private running = 0;
-  private readonly waiting: (() => void)[] = [];
+  private readonly place: () => Promise<() => void>;
 
   constructor(
     private readonly cacheDir: string,
     private readonly ffmpeg: string,
-    private readonly limit = 3,
-  ) {}
+    limit = 3,
+  ) {
+    this.place = gate(limit);
+  }
 
   /**
    * The path of a JPEG for `source`, cut `at` seconds in (ignored for stills), or
@@ -40,7 +42,7 @@ export class Thumbnails {
   }
 
   private async cut(source: string, out: string, at: number | null): Promise<string | null> {
-    await this.slot();
+    const done = await this.place();
     try {
       if (/\.(png|jpe?g|webp|gif|avif|tiff?)$/i.test(source)) await picture(source, out, { within: 640, quality: 80 });
       else {
@@ -57,21 +59,7 @@ export class Thumbnails {
     } catch {
       return null;
     } finally {
-      this.release();
+      done();
     }
-  }
-
-  private slot(): Promise<void> {
-    if (this.running < this.limit) {
-      this.running++;
-      return Promise.resolve();
-    }
-    return new Promise((resolve) => this.waiting.push(resolve));
-  }
-
-  private release(): void {
-    const next = this.waiting.shift();
-    if (next) next();
-    else this.running--;
   }
 }

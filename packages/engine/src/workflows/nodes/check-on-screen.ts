@@ -4,6 +4,7 @@ import path from "node:path";
 import sharp from "sharp";
 import type { FilmData, QueryAnswer, Span, SpanQuery } from "@homestudio/contract/tracks";
 import { loadConfig } from "../../config";
+import { gate } from "../../map-limit";
 import { stackReach, stackReference, type StackTimeline } from "../../cut-bits";
 import { hostMedia, still } from "../../media";
 import { loadTracks, META } from "../../tracks/body";
@@ -13,7 +14,7 @@ import { endsAt } from "./check-joke";
 import { r3, said } from "./pick-units";
 import type { StepDef } from "../nodes";
 
-import { one, port, recordingSource, schema } from "./shared";
+import { one, port, recordingSource, schema, together } from "./shared";
 
 /**
  * The check-on-screen node's own run (comedy-pass 508): who-said can give a quick jab on one camera mic to the person whose voice that mic
@@ -42,6 +43,7 @@ export const BATCH = 10;
 export const LOOKS = 100;
 /** The most pictures drawn at once, by every run together (each starts an ffmpeg a frame): at most half the machine's cores. */
 export const DRAWS = Math.max(1, Math.min(4, Math.floor(availableParallelism() / 2)));
+const drawPlace = gate(DRAWS);
 /** A head-and-shoulders tile's side, in pixels of the picture Claude reads. */
 const TILE = 192;
 /** A person missing from the people track's row nearest a frame is taken from a row this many seconds away at most. */
@@ -223,21 +225,6 @@ const window = (track: string, seconds: number, a: number, b: number): SpanQuery
   after: Math.min(seconds, b) - seconds,
 });
 
-const waiting: (() => void)[] = [];
-let drawing = 0;
-/** `work` once one of the DRAWS places is free. */
-async function inTurn<T>(work: () => Promise<T>): Promise<T> {
-  if (drawing >= DRAWS) await new Promise<void>((go) => waiting.push(go));
-  else drawing++;
-  try {
-    return await work();
-  } finally {
-    const next = waiting.shift();
-    if (next) next();
-    else drawing--;
-  }
-}
-
 /** A composition's whole voice as one cut (its seconds), so the whole recording is looked at once, before clips are picked (524). */
 async function wholeOf(stack: Ref, timelineOf: (name: string) => Promise<StackTimeline>): Promise<Ref> {
   const tl = await timelineOf(stack.id);
@@ -265,9 +252,16 @@ export async function run(inputs: Inputs, params: Record<string, unknown>, { cal
   /** One group's pictures drawn, then Claude's verdicts on them. */
   const lookAt = async (looks: Look[]): Promise<Verdict[]> => {
     // Every draw settles before one's failure is told, so none still writes when the pictures' folder goes.
-    const drawn = await Promise.allSettled(looks.map((l) => inTurn(() => seeing.draw(l.file, l, l.picture, ffmpeg))));
-    const failed = drawn.find((d) => d.status === "rejected");
-    if (failed) throw failed.reason;
+    await together(
+      looks.map(async (l) => {
+        const done = await drawPlace();
+        try {
+          await seeing.draw(l.file, l, l.picture, ffmpeg);
+        } finally {
+          done();
+        }
+      }),
+    );
     const answer = await ask(prompt.replace("{looks}", () => looks.map(write).join("\n")), ON_SCREEN_ANSWER);
     if (!answer.ok) throw new Error(`Claude's look at who is on screen failed: ${answer.error}`);
     const found = (answer.output as { looks?: unknown } | null)?.looks;
@@ -396,7 +390,7 @@ const checkOnScreen: StepDef = {
   name: "Ask Claude: check who is on screen",
   summary: "Looks at the picture to see who is speaking.",
   stage: "find",
-  version: "1.5.0",
+  version: "1.5.1",
   about:
     `Looks at the picture to see who is speaking. Claude looks at the picture where each line of the cuts starts (where who-said's label changes, and each sentence, by a final . ? ! … or a pause): a few frames just into the line, the people on stage left to right, head and shoulders, at most ${BATCH} cuts and ${LOOKS} looks a call. Where Claude is sure someone else is talking (their mic at the mouth, their mouth moving), the line is given to them, and where Claude is sure nobody on stage is saying it (every mouth closed, no mic at one) it is given to \`off\`, who-said's label for the audience and anyone off camera: its who-said words relabelled, one track edit a line (one Undo each), made by the run. It plans no shots: Plan shots reads the fixed lines. With an empty prompt it passes the cuts through.`,
   takes: [{ ...port("cut", "cut", "The cuts to look at, after Who said each line.", true), optional: true }, { ...port("composition", "composition", "Or a composition: the whole of its voice is looked at once, after Who said each line, before any clip is picked."), optional: true }, { ...port("tracks", "tracks", "Or a recording's tracks: the whole recording is looked at once, after Who said each line, before any clip is picked."), optional: true }],

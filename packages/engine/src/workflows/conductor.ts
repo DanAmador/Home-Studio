@@ -13,6 +13,7 @@ import { presetHash, PrepRecipes } from "../prep/recipes";
 import { shippedPreps } from "../prep/routes";
 import type { RunAt } from "../compositions/edits";
 import { madeByNow } from "../made-by";
+import { gate } from "../map-limit";
 import { writeFailure } from "../disk";
 import type { Store } from "../store";
 import { shippedWorkflows, workflowOf } from "./builtins";
@@ -24,18 +25,8 @@ import { askedProblems, asksAgent, calls, check, claudes, CLAUDE_CAP, claudeStep
 export const MAX_SESSIONS = 3;
 /** Tries at one ask: the first and a retry or two. */
 const ASK_TRIES = 3;
-const waiting: (() => void)[] = [];
-let sessionsOpen = 0;
 /** Takes one of the engine's session slots, waiting for a free one; the answer gives it back. */
-async function takeSession(): Promise<() => void> {
-  if (sessionsOpen >= MAX_SESSIONS) await new Promise<void>((go) => waiting.push(go));
-  else sessionsOpen++;
-  return () => {
-    const next = waiting.shift();
-    if (next) next();
-    else sessionsOpen--;
-  };
-}
+const takeSession = gate(MAX_SESSIONS);
 /** Whether an answer has what the schema requires (its keys, and lists where it says lists): a malformed one is asked again. */
 function fits(output: unknown, schema: object): boolean {
   const s = schema as { required?: string[]; properties?: Record<string, { type?: string }> };
