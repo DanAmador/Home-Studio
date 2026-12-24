@@ -44,8 +44,8 @@
     "source": "793a873b1561925b"
   },
   "check-on-screen": {
-    "version": "1.4.0",
-    "source": "c9ecba81a3958d66"
+    "version": "1.5.0",
+    "source": "63e194653fbd8180"
   },
   "name-speakers": {
     "version": "1.0.0",
@@ -100,12 +100,12 @@
     "source": "64a1f31137984c34"
   },
   "plan-shots": {
-    "version": "1.1.0",
-    "source": "b51a5c70c80f78d5"
+    "version": "1.2.0",
+    "source": "2e48d6d389b6ab44"
   },
   "follow-speakers": {
-    "version": "1.8.0",
-    "source": "393d53608d618680"
+    "version": "1.9.0",
+    "source": "5abb8aadc24807a1"
   },
   "translate": {
     "version": "1.0.1",

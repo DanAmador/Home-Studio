@@ -4153,7 +4153,22 @@ export interface WorkflowRunSummary {
   preset?: string;
   state: WorkflowRunState;
   counts: Partial<Record<WorkflowItemState, number>>;
+  /** Said while a step before a Review is still working: more clips may come to wait on the owner (`stillFinding`). */
+  finding?: true;
   claude: { cap: number; used: number };
+}
+
+/** Whether a step before one of the run's Reviews is queued or running, so more may still come to wait on the owner; a render after a yes is not that. */
+export function stillFinding(run: Pick<WorkflowRun, "nodes" | "items">): boolean {
+  const before = new Set<string>();
+  const add = (id: string) => {
+    for (const from of Object.values(run.nodes.find((n) => n.id === id)?.from ?? {}).flat()) {
+      const feeder = from.split(".")[0]!;
+      if (!before.has(feeder)) add((before.add(feeder), feeder));
+    }
+  };
+  for (const n of run.nodes) if (n.node === "review") add(n.id);
+  return run.items.some((i) => (i.state === "queued" || i.state === "running") && before.has(i.node));
 }
 
 /** `GET /api/workflow-runs`: a run as the list tells it, with what waits on the owner: each parked Review item and the composition it asks about. */

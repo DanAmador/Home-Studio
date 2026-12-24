@@ -242,6 +242,33 @@ export async function writeRanges(io: CompositionFolders, name: string, ranges: 
   await io.store.writeJson(io.rel(name, RANGES), { version: 2, ranges: records } satisfies CutsFile);
 }
 
+/**
+ * The parts of `span` that no cut the owner approved plays, the cut `id` itself aside: what a run's step for that cut may change of the
+ * show both play, so a clip kept while the run goes on stays as it was kept (785). Scraps under a frame or two are left out. Pure.
+ */
+export function unkept(ranges: readonly CutRange[], id: string, span: { from: number; to: number }): { from: number; to: number }[] {
+  let parts = [span];
+  for (const r of ranges)
+    if (r.state === "approved" && r.id !== id) parts = parts.flatMap((p) => [{ from: p.from, to: Math.min(p.to, r.from) }, { from: Math.max(p.from, r.to), to: p.to }].filter((x) => x.to - x.from > 0.05));
+  return parts.sort((a, b) => a.from - b.from);
+}
+
+/** `work` over each stretch the cut `id` may change of `span` (`unkept`), read in the source's queue as an approval is written; a stretch refused (409) is passed over unless every one is. */
+export async function onUnkept<T>(io: CompositionFolders, name: string, id: string, span: { from: number; to: number }, work: (part: { from: number; to: number }) => Promise<T>): Promise<T[]> {
+  const done: T[] = [];
+  let refused: unknown;
+  for (const part of unkept(await readRanges(io, name), id, span)) {
+    try {
+      done.push(await work(part));
+    } catch (error) {
+      if (!(error instanceof CompositionError && error.status === 409)) throw error;
+      refused = error;
+    }
+  }
+  if (done.length === 0 && refused) throw refused;
+  return done;
+}
+
 /** Changes the source's ranges as one edit labelled `label` (or what it says once `change` ran), in the source's queue: what `change` answers, once it is kept for Undo. */
 export function changeRanges<T>(io: CompositionFolders, name: string, label: string | (() => string), change: (ranges: CutRange[]) => T | Promise<T>): Promise<T> {
   return io.one(name, async () => {

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import Ajv2020, { type ValidateFunction } from "ajv/dist/2020.js";
 import type { PrepRecipe } from "@homestudio/contract/prep";
-import { type FormQuestion, stretchOf, type Workflow, type WorkflowItem, type WorkflowRun, type WorkflowRunState, type WorkflowRunSummary, type WorkflowStep, withPreset } from "@homestudio/contract/api";
+import { type FormQuestion, stillFinding, stretchOf, type Workflow, type WorkflowItem, type WorkflowRun, type WorkflowRunState, type WorkflowRunSummary, type WorkflowStep, withPreset } from "@homestudio/contract/api";
 import { canonical } from "../prep/runner";
 import { connects, type Inputs, type NodeEntry, type Port, type Ref } from "./nodes";
 import { CHECK_CALLS } from "./nodes/check-reads-alone";
@@ -459,6 +459,16 @@ const gather = (items: Item[], step: string, key: string): Item[] => {
 };
 const newItem = (node: string, key: string, parent: string | null, inputs: Inputs = {}): Item => ({ id: `${node}@${key}`, node, parent, key, state: "planned", inputs });
 
+/** Where the clip an item is for starts in its show, in seconds, read off the unit its key was fanned out for; null for an item of no one clip. */
+export function startsAt(run: Pick<Run, "items">, item: Pick<Item, "key">): number | null {
+  if (item.key === ROOT) return null;
+  for (const i of run.items) {
+    if (i.key === ROOT || !under(item.key, i.key)) continue;
+    for (const v of Object.values(i.inputs)) if (!Array.isArray(v) && typeof v?.data?.from === "number") return v.data.from;
+  }
+  return null;
+}
+
 /** Whether the value on `source` is a list: an array input, or a list port of the step it names. */
 function isList(run: Run, step: (id: string) => WorkflowStep | undefined, node: (id: string) => NodeEntry, source: Source): boolean {
   if ("input" in source) return Array.isArray(run.input[source.input]);
@@ -724,5 +734,5 @@ export function stateOf(run: Run): WorkflowRunState {
 export function summary(run: Run): WorkflowRunSummary {
   const counts: WorkflowRunSummary["counts"] = {};
   for (const i of run.items) counts[i.state] = (counts[i.state] ?? 0) + 1;
-  return { id: run.id, workflow: run.workflow, ...(run.preset ? { preset: run.preset } : {}), state: run.state, counts, claude: { ...run.claude } };
+  return { id: run.id, workflow: run.workflow, ...(run.preset ? { preset: run.preset } : {}), state: run.state, counts, ...(stillFinding(run) ? { finding: true as const } : {}), claude: { ...run.claude } };
 }

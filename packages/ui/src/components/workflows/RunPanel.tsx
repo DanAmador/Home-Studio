@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useShows } from "./shows";
-import { stretchOf, type CompositionSummary, type WorkflowItem, type WorkflowValue, type WorkflowValues, type WorkflowRun } from "@homestudio/contract/api";
+import { stillFinding, stretchOf, type CompositionSummary, type WorkflowItem, type WorkflowValue, type WorkflowValues, type WorkflowRun } from "@homestudio/contract/api";
 import { clipsProjectOf, rangeRef } from "@/components/cuts/board";
 import { MadeBy } from "@/components/MadeBy";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { projectClipsHref, runCutsHref, runExportsHref, runHref } from "@/lib/ro
 import { opensOf, parkedFirst, rowsOf } from "./graph";
 import { plainError } from "./errors";
 import { SyncReview } from "./SyncReview";
+import { FINDING } from "./runs";
 import { StateDot, stateWord } from "./states";
 
 const RUN_WORD: Record<WorkflowRun["state"], string> = { running: "running", parked: "waiting on you", done: "done", failed: "failed", cancelled: "cancelled" };
@@ -30,10 +31,10 @@ export function useRunActions(run: Pick<WorkflowRun, "id">) {
 }
 
 /** A run's Reviews waiting on the owner, whether it ended, and its state in words: one that keeps going while Reviews wait says it waits on the owner. */
-export function runStatus(run: Pick<WorkflowRun, "state" | "items">) {
+export function runStatus(run: Pick<WorkflowRun, "state" | "items" | "nodes">) {
   const parked = run.items.filter((i) => i.state === "parked" && i.parked === "review");
   const ended = run.state === "done" || run.state === "failed" || run.state === "cancelled";
-  return { parked, ended, word: parked.length > 0 && !ended ? `waiting on you · ${parked.length}` : RUN_WORD[run.state] };
+  return { parked, ended, word: parked.length > 0 && !ended ? `waiting on you · ${parked.length}${stillFinding(run) ? ` · ${FINDING}` : ""}` : RUN_WORD[run.state] };
 }
 
 /** The clip name(s) parked review items approve, from their cut or composition inputs (760). */

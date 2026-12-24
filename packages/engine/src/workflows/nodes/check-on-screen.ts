@@ -21,7 +21,7 @@ import { one, port, recordingSource, schema } from "./shared";
  * mouth moves. A line starts where who-said's label changes and at each sentence's end by check-joke's rule (a final . ? ! …, a 0.5 s pause, or 0.4 s before a word that isn't lowercase): a jab inside one person's run of
  * words starts a sentence too. Each look is `frames` frames over `span_s` seconds from `into_s` into the line (or its middle, for a shorter
  * line), never past its end, each frame a row of the people on stage left to right, each one's head and shoulders from the people track's
- * box, as one picture Claude reads (the session may Read files, and the pictures are written where it runs). At most BATCH cuts a call.
+ * box, as one picture Claude reads (the session may Read files, and the pictures are written where it runs). At most BATCH cuts and LOOKS looks a call.
  * DRAWS pictures are drawn at once, and the groups of BATCH cuts are drawn and asked side by side (the conductor's session slots hold how
  * many ask at once). Every group's words are read before the first relabel, and the relabels are made afterwards, group by group.
  * A look Claude is sure of that gives the line to another person on stage, or to nobody on it ("off", who-said's label for the audience
@@ -35,6 +35,11 @@ import { one, port, recordingSource, schema } from "./shared";
 
 /** The most cuts one Claude call looks at. */
 export const BATCH = 10;
+/**
+ * The most looks one Claude call reads, so a whole recording (over 1000 looks on a long show) is asked in groups side by side, not as one
+ * question everything after waits on (785). ponytail: 100 is the size its quick calls had; fewer spends more of the run's Claude calls.
+ */
+export const LOOKS = 100;
 /** The most pictures drawn at once, by every run together (each starts an ffmpeg a frame): at most half the machine's cores. */
 export const DRAWS = Math.max(1, Math.min(4, Math.floor(availableParallelism() / 2)));
 /** A head-and-shoulders tile's side, in pixels of the picture Claude reads. */
@@ -295,18 +300,21 @@ export async function run(inputs: Inputs, params: Record<string, unknown>, { cal
           looks.push({ id, cut, line, times, ...stage, file: video, picture: path.join(dir, `${id}.jpg`) });
         }
       }
-      if (looks.length === 0) continue;
-      const verdicts = lookAt(looks);
-      // Awaited below, in order: a failure before then isn't an unhandled one.
-      verdicts.catch(() => undefined);
-      groups.push({ looks, verdicts });
+      for (let g = 0; g < looks.length; g += LOOKS) {
+        const group = looks.slice(g, g + LOOKS);
+        const verdicts = lookAt(group);
+        // Awaited below, in order: a failure before then isn't an unhandled one.
+        verdicts.catch(() => undefined);
+        groups.push({ looks: group, verdicts });
+      }
     }
     // Cuts that overlap look at the same words: each is given away once, or it would be added twice.
     const relabelled = new Set<string>();
+    // Kept over the groups: one cut's looks may be in several.
+    const moved = new Map<Ref, { at: number; words: string; was: string; now: string; why: string }[]>();
+    const looked = new Map<Ref, number>();
     for (const { looks, verdicts } of groups) {
       const given = givenTo(looks, await verdicts);
-      const moved = new Map<Ref, { at: number; words: string; was: string; now: string; why: string }[]>();
-      const looked = new Map<Ref, number>();
       for (const l of looks) {
         looked.set(l.cut, (looked.get(l.cut) ?? 0) + 1);
         const to = given.get(l);
@@ -318,12 +326,8 @@ export async function run(inputs: Inputs, params: Record<string, unknown>, { cal
         await relabel(call, recording, { ...l.line, words }, to.who);
         (moved.get(l.cut) ?? moved.set(l.cut, []).get(l.cut)!).push({ at: r3(words[0]!.start), words: words.map((w) => w.text).join(" "), was: l.line.label, now: to.who, why: to.why });
       }
-      for (const [cut, count] of looked) {
-        const lines = moved.get(cut) ?? [];
-        const d = cut.data!;
-        out.set(cut, { ...cut, data: { ...d, onScreen: { looked: count, moved: lines } } });
-      }
     }
+    for (const [cut, count] of looked) out.set(cut, { ...cut, data: { ...cut.data!, onScreen: { looked: count, moved: moved.get(cut) ?? [] } } });
   } finally {
     await Promise.allSettled(groups.map((g) => g.verdicts));
     await rm(dir, { recursive: true, force: true });
@@ -392,9 +396,9 @@ const checkOnScreen: StepDef = {
   name: "Ask Claude: check who is on screen",
   summary: "Looks at the picture to see who is speaking.",
   stage: "find",
-  version: "1.4.0",
+  version: "1.5.0",
   about:
-    `Looks at the picture to see who is speaking. Claude looks at the picture where each line of the cuts starts (where who-said's label changes, and each sentence, by a final . ? ! … or a pause): a few frames just into the line, the people on stage left to right, head and shoulders, at most ${BATCH} cuts a call. Where Claude is sure someone else is talking (their mic at the mouth, their mouth moving), the line is given to them, and where Claude is sure nobody on stage is saying it (every mouth closed, no mic at one) it is given to \`off\`, who-said's label for the audience and anyone off camera: its who-said words relabelled, one track edit a line (one Undo each), made by the run. It plans no shots: Plan shots reads the fixed lines. With an empty prompt it passes the cuts through.`,
+    `Looks at the picture to see who is speaking. Claude looks at the picture where each line of the cuts starts (where who-said's label changes, and each sentence, by a final . ? ! … or a pause): a few frames just into the line, the people on stage left to right, head and shoulders, at most ${BATCH} cuts and ${LOOKS} looks a call. Where Claude is sure someone else is talking (their mic at the mouth, their mouth moving), the line is given to them, and where Claude is sure nobody on stage is saying it (every mouth closed, no mic at one) it is given to \`off\`, who-said's label for the audience and anyone off camera: its who-said words relabelled, one track edit a line (one Undo each), made by the run. It plans no shots: Plan shots reads the fixed lines. With an empty prompt it passes the cuts through.`,
   takes: [{ ...port("cut", "cut", "The cuts to look at, after Who said each line.", true), optional: true }, { ...port("composition", "composition", "Or a composition: the whole of its voice is looked at once, after Who said each line, before any clip is picked."), optional: true }, { ...port("tracks", "tracks", "Or a recording's tracks: the whole recording is looked at once, after Who said each line, before any clip is picked."), optional: true }],
   makes: [port("composition", "composition", "The same composition, when one was given."), port("tracks", "tracks", "The tracks it was given, so the step after reads them once the picture is checked."), port("cut", "cut", "The same cuts, each with `onScreen`: how many lines it looked at and the ones it gave to someone else (when, the words, who-said's person, the new one, why).", true)],
   params: schema({

@@ -7,7 +7,7 @@ import { freshRuntime } from "./continuous";
 import { writeCameraTrack } from "./elements";
 import { filmData } from "./film-data";
 import { boxesOf, cutBy, LEAD, type Line, linesOf, type PlanOptions, planShots, refound, type Shot, shotsIn, soundOf, stageOf, storedPlan } from "./plan-shots";
-import { readAll, writeRanges } from "./ranges";
+import { onUnkept, readAll, writeRanges } from "./ranges";
 import { CompositionError, type CompositionFolders, r3 } from "./record";
 
 /**
@@ -338,11 +338,16 @@ export interface FollowAnswer {
  * follows whoever talks there, as one change Undo takes back: the shots of its recording's stored plan where they cover the stretch,
  * else the shots planned here (with `links`, or the stored plan's), framed. A scene's keys outside the stretch stay; inside it they are written
  * anew, and where the stretch ends inside a scene, the key that was on there before is put back at its end. Refused (409), changing
- * nothing, when no scene there has two or more people whose speakers the prep found.
+ * nothing, when no scene there has two or more people whose speakers the prep found. With `span.id`, the cut the stretch is, what
+ * another cut the owner approved plays of it keeps its keys (785).
  */
-export function followSpeakers(io: CompositionFolders, name: string, span: { from?: number; to?: number } = {}, opts: FollowOptions = {}): Promise<FollowAnswer> {
+export function followSpeakers(io: CompositionFolders, name: string, { id, ...span }: { from?: number; to?: number; id?: string } = {}, opts: FollowOptions = {}): Promise<FollowAnswer> {
   return io.one(name, async () => {
-    const { keys, from, to } = await followKeysIn(io, name, span, opts);
+    const whole = async () => ({ from: span.from ?? 0, to: span.to ?? (await io.read(name)).seconds ?? Infinity });
+    const parts = id ? await onUnkept(io, name, id, await whole(), (part) => followKeysIn(io, name, part, opts)) : [await followKeysIn(io, name, span, opts)];
+    // All of it is played by cuts the owner approved: nothing is changed.
+    if (parts.length === 0) return { composition: await io.read(name), keys: [] };
+    const [keys, from, to] = [parts.flatMap((p) => p.keys), parts[0]!.from, parts.at(-1)!.to];
     // A cut (range) of this exact span is now one that was followed, with these options: moving its edges follows it again (507).
     if (span.from !== undefined && span.to !== undefined) await markFollowed(io, name, span, opts);
     const where = span.from === undefined && span.to === undefined ? "" : ` ${r3(from)}–${r3(to)} s`;

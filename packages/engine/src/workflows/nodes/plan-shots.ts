@@ -8,7 +8,7 @@ const planShotsNode: StepDef = {
   summary: "Plans close-ups and two-shots from who speaks and reacts.",
   stage: "dress",
   shows: "shots",
-  version: "1.1.0",
+  version: "1.2.0",
   about:
     "Plans close-ups and two-shots from who speaks and reacts. Plans the camera's shots like an editor (441), from each person's box over the stretch, who speaks (the speakers linked to the people) and the reactions the audio events heard: a turn of `turn` seconds or more is a single on whoever takes it; a shorter line from someone not in shot, or a line over someone else's, is a two-shot of them and the one in shot, held `after` seconds past it, then back; turns all under `hold` seconds traded back to back are one two-shot; a reaction right after a line keeps the shot; someone cut by the picture's edge is shown with everyone; no shot is shorter than `least` seconds. The list is the recording's `shots` track, visible and editable like any track; Follow speakers turns it into camera keys. For a cut, over its range of its source. With nobody to follow it passes through unchanged.",
   takes: COMPOSITION_OR_CUT("plan the shots of"),
@@ -26,10 +26,11 @@ const planShotsNode: StepDef = {
   family: "shape",
   needs: { tracks: ["people", "speaking"], without: "Nobody to follow: passes through" },
   args: () => null,
+  // Given the cut's id, it leaves alone what a cut the owner approved plays (785).
   // Its work is done before (as the format step's): nobody to follow is done, not a failure.
   before: async (inputs, params, call) => {
     const it = subject(inputs);
-    const span = it.kind === "cut" ? await cutSpan(it, call) : {};
+    const span = it.kind === "cut" ? { ...(await cutSpan(it, call)), id: it.id } : {};
     await call("plan_shots", { name: actsOn(inputs), ...span, ...given(params, ["turn", "after", "least", "hold", "links"]) }).catch((error: unknown) => {
       if (!/Nobody to follow/.test(messageOf(error))) throw error;
     });

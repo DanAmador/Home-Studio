@@ -729,7 +729,7 @@ export class Compositions {
   }
 
   /** The camera follows whoever talks over a stretch of the composition, from its recordings' speakers (two-new-shows 413). */
-  followSpeakers(name: string, span: { from?: number; to?: number }, opts: FollowOptions): Promise<FollowAnswer> {
+  followSpeakers(name: string, span: { from?: number; to?: number; id?: string }, opts: FollowOptions): Promise<FollowAnswer> {
     return followSpeakers(this.io, name, span, opts);
   }
 
@@ -739,7 +739,7 @@ export class Compositions {
   }
 
   /** The camera's shot list over a stretch, planned from who stands where, who speaks and the reactions, as its recordings' `shots` track (two-new-shows 441). */
-  planShots(name: string, span: { from?: number; to?: number }, opts: PlanOptions): Promise<PlanAnswer> {
+  planShots(name: string, span: { from?: number; to?: number; id?: string }, opts: PlanOptions): Promise<PlanAnswer> {
     return planShotsIn(this.io, name, span, opts);
   }
 

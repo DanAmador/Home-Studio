@@ -3,9 +3,12 @@ import { stretchOf, type Workflow, type WorkflowRun, type WorkflowRunListing } f
 import { formatDateTime } from "@/lib/format";
 import { runCutsHref, workflowsHref } from "@/lib/route";
 
+/** What a run says beside its waiting clips while a step before a Review still works (785). */
+export const FINDING = "still finding more";
+
 /** A run in a line for a list: when it started, then what it is doing or waits on (`2026-10-31 22:55 · 15 waiting on you`). */
-export function runWords(run: Pick<WorkflowRunListing, "startedAt" | "state" | "parked">): string {
-  return `${formatDateTime(run.startedAt)} · ${run.parked > 0 ? `${run.parked} waiting on you` : run.state}`;
+export function runWords(run: Pick<WorkflowRunListing, "startedAt" | "state" | "parked" | "finding">): string {
+  return `${formatDateTime(run.startedAt)} · ${run.parked > 0 ? `${run.parked} waiting on you${run.finding ? `, ${FINDING}` : ""}` : run.state}`;
 }
 
 /** The run (and its item) that has a Review waiting on the composition, for the studio's bar: the first one listed, which is the newest of those waiting. */
@@ -47,10 +50,10 @@ export function runName(workflows: readonly Pick<Workflow, "id" | "name" | "pres
 }
 
 /** One sentence for a run row: what waits on the owner, how far along it is, or how it ended. */
-export function runSentence(run: Pick<WorkflowRunListing, "state" | "parked" | "waiting" | "counts">, workflowName?: string): string {
+export function runSentence(run: Pick<WorkflowRunListing, "state" | "parked" | "waiting" | "counts" | "finding">, workflowName?: string): string {
   if (run.parked > 0 || run.state === "parked") {
     const n = run.waiting.filter((w) => w.cut).length || run.parked || 1;
-    return n === 1 ? "1 cut waits for your review" : `${n} cuts wait for your review`;
+    return `${n === 1 ? "1 cut waits for your review" : `${n} cuts wait for your review`}${run.finding ? `, ${FINDING}` : ""}`;
   }
   if (run.state === "failed") {
     const n = run.counts.failed ?? 0;

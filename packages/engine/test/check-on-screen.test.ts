@@ -3,7 +3,7 @@ import type { FilmData } from "@homestudio/contract/tracks";
 import { describe, expect, it } from "vitest";
 import type { Ask, CallTool, Ref } from "../src/workflows/nodes";
 import whoSaidNode from "../src/workflows/nodes/who-said";
-import { DRAWS, givenTo, linesOf, OFF, ON_SCREEN_PROMPT, relabel, run, type Seeing, stageAt, timesOf, type Word } from "../src/workflows/nodes/check-on-screen";
+import { DRAWS, givenTo, linesOf, LOOKS, OFF, ON_SCREEN_PROMPT, relabel, run, type Seeing, stageAt, timesOf, type Word } from "../src/workflows/nodes/check-on-screen";
 
 /**
  * The check-on-screen node (comedy-pass 508) on a who-said track written out here, a people track of three on stage and a stub Claude:
@@ -38,7 +38,7 @@ const FILM: FilmData = {
   rows: Array.from({ length: SECONDS * 5 }, (_, i) => ({ frame: i * 6, regions: { P3: [1500, 300, 300, 700], P1: [200, 300, 300, 700], P2: [850, 300, 300, 700] } })),
 };
 
-function engine(o: { shots?: boolean } = {}) {
+function engine(o: { shots?: boolean; words?: Word[] } = {}) {
   const calls: { name: string; args: Record<string, any> }[] = [];
   const call: CallTool = async (name, args) => {
     calls.push({ name, args: args as Record<string, any> });
@@ -47,7 +47,7 @@ function engine(o: { shots?: boolean } = {}) {
     if (name === "track_query") {
       const q = (args as { query: { in: { before: number; after: number } } }).query;
       const [a, b] = [-q.in.before, SECONDS + q.in.after];
-      return { spans: WORDS.filter((x) => x.start >= a && x.end <= b).map((x) => ({ start: x.start, end: x.end, label: x.label, ids: [x.id], words: x.text })) };
+      return { spans: (o.words ?? WORDS).filter((x) => x.start >= a && x.end <= b).map((x) => ({ start: x.start, end: x.end, label: x.label, ids: [x.id], words: x.text })) };
     }
     if (name === "edit_tracks" || name === "plan_shots") return {};
     throw new Error(`unexpected tool ${name}`);
@@ -243,6 +243,28 @@ describe("check-on-screen", () => {
     const out = await run({ cut: cuts }, { prompt: ON_SCREEN_PROMPT }, { call: e.call, ask, file: async () => "/v/night.mp4" }, e.seeing);
     expect(asked).toBe(2);
     expect((out.cut as Ref[]).map((c) => (c.data!.onScreen as { looked: number }).looked)).toEqual(Array(12).fill(5));
+  });
+
+  it("asks a whole recording in groups of LOOKS side by side, and relabels what each group saw (785)", async () => {
+    // Two and a half groups of one-word sentences, all the host's; the first of each group is really P1's.
+    const n = Math.floor(LOOKS * 2.5);
+    const e = engine({ words: Array.from({ length: n }, (_, i) => w(i, `Line${i}.`, 5 + i * 1.5, 5.8 + i * 1.5, "P2")) });
+    const asked: string[][] = [];
+    let open = 0;
+    let all!: () => void;
+    const together = new Promise<void>((go) => (all = go));
+    const ask: Ask = async (prompt) => {
+      const looks = looksIn(prompt);
+      asked.push(looks.map((l) => l.words));
+      // No group is answered until all three are asked: one after the other would hang here.
+      if (++open === 3) all();
+      await together;
+      return { ok: true, output: { looks: [{ look: looks[0]!.id, who: "P1", sure: true, why: "mic" }] } };
+    };
+    await run({ composition: { kind: "composition", id: "night" } }, { prompt: ON_SCREEN_PROMPT }, { call: e.call, ask, file: async () => "/v/night.mp4" }, e.seeing);
+    expect(asked.map((a) => a.length).sort((x, y) => y - x)).toEqual([LOOKS, LOOKS, n - 2 * LOOKS]);
+    expect(new Set(asked.flat()).size).toBe(n);
+    expect(e.calls.filter((c) => c.name === "edit_tracks")).toHaveLength(3);
   });
 
   it("draws several pictures at a time, never more than DRAWS, over all the groups together", async () => {

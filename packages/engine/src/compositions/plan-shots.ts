@@ -12,6 +12,7 @@ import { readTracks } from "../tracks/reader";
 import type { FilmData } from "./auto-frame";
 import { filmData } from "./film-data";
 import { onsetsOf, withOnsets } from "./onsets";
+import { onUnkept } from "./ranges";
 import { CompositionError, type CompositionFolders, r3 } from "./record";
 import { replaceFile } from "../replace-file";
 
@@ -731,10 +732,11 @@ export interface PlanAnswer {
 
 /**
  * Plans the shots of every scene of a recording that plays in `from`..`to` (seconds of the composition; all of it when unsaid) and
- * writes each as its recording's `shots` track there. Refused (409) where nobody on stage says anything.
+ * writes each as its recording's `shots` track there. Refused (409) where nobody on stage says anything. With `span.id`, the cut the
+ * stretch is, what another cut the owner approved plays of it keeps its shots (785).
  */
-export function planShotsIn(io: CompositionFolders, name: string, span: { from?: number; to?: number } = {}, opts: PlanOptions = {}): Promise<PlanAnswer> {
-  return io.one(name, async () => {
+export function planShotsIn(io: CompositionFolders, name: string, { id, ...asked }: { from?: number; to?: number; id?: string } = {}, opts: PlanOptions = {}): Promise<PlanAnswer> {
+  const plan = async (span: { from?: number; to?: number }): Promise<PlanAnswer> => {
     const detail = await io.read(name);
     const end = detail.seconds ?? Infinity;
     const from = Math.max(0, span.from ?? 0);
@@ -761,5 +763,10 @@ export function planShotsIn(io: CompositionFolders, name: string, span: { from?:
     }
     if (out.length === 0) throw new CompositionError(409, `Nobody to follow in "${name}" there: nobody on stage says anything in ${r3(from)}–${r3(to)} s. Prep the recording's people and speakers first.`);
     return { shots: out };
+  };
+  return io.one(name, async () => {
+    if (!id) return plan(asked);
+    const span = { from: asked.from ?? 0, to: asked.to ?? (await io.read(name)).seconds ?? Infinity };
+    return { shots: (await onUnkept(io, name, id, span, plan)).flatMap((p) => p.shots) };
   });
 }

@@ -9,7 +9,7 @@ const followSpeakersNode: StepDef = {
   summary: "Frames whoever is talking and pans between speakers.",
   stage: "dress",
   shows: "camera",
-  version: "1.8.0",
+  version: "1.9.0",
   about:
     "Frames whoever is talking and pans between speakers. The camera follows whoever talks (413): on a recording with two or more people whose speakers its prep found, each shot of its plan (Plan shots' track where it covers the stretch, else planned the same way here, 441) is a camera key framing its people (by default from the waist up, a slice of a neighbour close by at the frame's edge; two or more together from the chest up), one push in to the fixed box where they stand over the shot, pushing in slowly over the hold (`push`; in a two-shot drifting a share, `lean`, toward who talks), and never closer than `zoom` times the picture; every move between shots is a quick whip pan (`pan` seconds, the zoom moving with it) landing just before the new talker speaks, or with `cut` far a cut between framings that don't overlap. For a cut, over its range of its source. The keys are ordinary camera keys of the scenes, one change Undo takes back. With nobody to follow (one person, no speakers yet) it passes through unchanged.",
   takes: COMPOSITION_OR_CUT("follow who talks in"),
@@ -31,10 +31,10 @@ const followSpeakersNode: StepDef = {
   family: "shape",
   needs: { tracks: ["people", "speaking"], without: "centre framing" },
   args: () => null,
-  // Its work is done before (as the format step's): nobody to follow is done, not a failure.
+  // Given the cut's id, it leaves alone what a cut the owner approved plays (785). Its work is done before (as the format step's): nobody to follow is done, not a failure.
   before: async (inputs, params, call) => {
     const it = subject(inputs);
-    const span = it.kind === "cut" ? await cutSpan(it, call) : {};
+    const span = it.kind === "cut" ? { ...(await cutSpan(it, call)), id: it.id } : {};
     await call("follow_speakers", { name: actsOn(inputs), ...span, ...given(params, ["size", "gap", "hold", "zoom", "push", "lean", "pixels", "pan", "cut"]) }).catch((error: unknown) => {
       if (!/Nobody to follow/.test(messageOf(error))) throw error;
     });

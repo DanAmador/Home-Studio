@@ -228,13 +228,13 @@ export function registerCompositions(app: FastifyInstance, compositions: Composi
   const followBody = {
     type: "object",
     additionalProperties: false,
-    properties: { from: { type: "number", minimum: 0 }, to: { type: "number", minimum: 0 }, size: { anyOf: [{ type: "string", enum: ["chest", "head", "wide", "medium", "close"] }, { type: "number", exclusiveMinimum: 0, maximum: 1 }] }, gap: { type: "number", minimum: 0, maximum: 30 }, hold: { type: "number", minimum: 0, maximum: 60 }, turn: { type: "number", minimum: 0, maximum: 30 }, after: { type: "number", minimum: 0, maximum: 30 }, least: { type: "number", minimum: 0, maximum: 30 }, zoom: { type: "number", minimum: 1, maximum: 10 }, pan: { type: "number", minimum: 0, maximum: 5 }, cut: { type: "string", enum: ["never", "far"] }, blend: { type: "number", minimum: 0, maximum: 30 }, ease: { type: "string" }, push: { type: "number", minimum: 0, maximum: 0.5 }, lean: { type: "number", minimum: 0, maximum: 1 }, pixels: { type: "number", minimum: 16, maximum: 8192 }, links: { type: "object", maxProperties: 50, additionalProperties: { type: "string", minLength: 1, maxLength: 40 } } },
+    properties: { from: { type: "number", minimum: 0 }, to: { type: "number", minimum: 0 }, id: { type: "string", minLength: 1 }, size: { anyOf: [{ type: "string", enum: ["chest", "head", "wide", "medium", "close"] }, { type: "number", exclusiveMinimum: 0, maximum: 1 }] }, gap: { type: "number", minimum: 0, maximum: 30 }, hold: { type: "number", minimum: 0, maximum: 60 }, turn: { type: "number", minimum: 0, maximum: 30 }, after: { type: "number", minimum: 0, maximum: 30 }, least: { type: "number", minimum: 0, maximum: 30 }, zoom: { type: "number", minimum: 1, maximum: 10 }, pan: { type: "number", minimum: 0, maximum: 5 }, cut: { type: "string", enum: ["never", "far"] }, blend: { type: "number", minimum: 0, maximum: 30 }, ease: { type: "string" }, push: { type: "number", minimum: 0, maximum: 0.5 }, lean: { type: "number", minimum: 0, maximum: 1 }, pixels: { type: "number", minimum: 16, maximum: 8192 }, links: { type: "object", maxProperties: 50, additionalProperties: { type: "string", minLength: 1, maxLength: 40 } } },
   } as const;
-  type Follow = { from?: number; to?: number; size?: "chest" | "head" | "wide" | "medium" | "close" | number; gap?: number; hold?: number; turn?: number; after?: number; least?: number; zoom?: number; pan?: number; cut?: "never" | "far"; blend?: number; ease?: string; push?: number; lean?: number; pixels?: number; links?: Record<string, string> };
+  type Follow = { from?: number; to?: number; id?: string; size?: "chest" | "head" | "wide" | "medium" | "close" | number; gap?: number; hold?: number; turn?: number; after?: number; least?: number; zoom?: number; pan?: number; cut?: "never" | "far"; blend?: number; ease?: string; push?: number; lean?: number; pixels?: number; links?: Record<string, string> };
   app.post<Named & { Body: Follow }>("/api/compositions/:name/follow-speakers", { schema: { body: followBody }, config: { tool: TOOLS.followSpeakers } }, async (req, reply) =>
     run(reply, () => {
-      const { from, to, ...opts } = req.body ?? {};
-      return compositions.followSpeakers(req.params.name, { from, to }, opts);
+      const { from, to, id, ...opts } = req.body ?? {};
+      return compositions.followSpeakers(req.params.name, { from, to, ...(id ? { id } : {}) }, opts);
     }),
   );
 
@@ -245,6 +245,7 @@ export function registerCompositions(app: FastifyInstance, compositions: Composi
     properties: {
       from: { type: "number", minimum: 0 },
       to: { type: "number", minimum: 0 },
+      id: { type: "string", minLength: 1 },
       turn: { type: "number", minimum: 0, maximum: 30 },
       after: { type: "number", minimum: 0, maximum: 30 },
       least: { type: "number", minimum: 0, maximum: 30 },
@@ -252,11 +253,11 @@ export function registerCompositions(app: FastifyInstance, compositions: Composi
       links: { type: "object", maxProperties: 50, additionalProperties: { type: "string", minLength: 1, maxLength: 40 } },
     },
   } as const;
-  type Plan = { from?: number; to?: number; turn?: number; after?: number; least?: number; hold?: number; links?: Record<string, string> };
+  type Plan = { from?: number; to?: number; id?: string; turn?: number; after?: number; least?: number; hold?: number; links?: Record<string, string> };
   app.post<Named & { Body: Plan }>("/api/compositions/:name/plan-shots", { schema: { body: planBody }, config: { tool: TOOLS.planShots } }, async (req, reply) =>
     run(reply, () => {
-      const { from, to, ...opts } = req.body ?? {};
-      return compositions.planShots(req.params.name, { from, to }, opts);
+      const { from, to, id, ...opts } = req.body ?? {};
+      return compositions.planShots(req.params.name, { from, to, ...(id ? { id } : {}) }, opts);
     }),
   );
 
@@ -957,6 +958,7 @@ const TOOLS = {
     args: {
       from: "Where the stretch starts, seconds of the composition (a cut's `from`); 0 when unsaid.",
       to: "Where it ends (a cut's `to`); the composition's end when unsaid.",
+      id: "The cut the stretch is, from `cuts`' `ranges`: what another cut the owner approved plays of it is then left as it is.",
       size: "How close a turn is framed: head (head and shoulders, the default), close, medium or wide (of the whole body), or a share of the frame. One step wider from head is close.",
       gap: "In a two-shot, the push leans toward a new talker only at turns this many seconds apart: 1.5.",
       hold: "When it plans the shots itself (no stored plan from `plan_shots` over the stretch): turns all shorter than this, traded back to back, are one two-shot: 3.",
@@ -1009,6 +1011,7 @@ const TOOLS = {
     args: {
       from: "Where the stretch starts, seconds of the composition (a cut's `from`); 0 when unsaid.",
       to: "Where it ends (a cut's `to`); the composition's end when unsaid.",
+      id: "The cut the stretch is, from `cuts`' `ranges`: what another cut the owner approved plays of it is then left as it is.",
       turn: "A line this many seconds or longer is a turn, a single on whoever says it: 2.",
       after: "Seconds a two-shot for a short line holds past its end: 1.5.",
       least: "The shortest shot, seconds: 1.2.",

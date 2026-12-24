@@ -701,6 +701,41 @@ describe("follow_speakers on a composition", () => {
     expect(await camera()).toEqual([[0.5, "frame"], [1.15, "frame"], [1.5, "wide"]]);
   });
 
+  it("given its cut, leaves the shots and camera of what another cut the owner approved plays, and does the rest (785)", async () => {
+    await twoPeople("0:P1+1.2:P2");
+    const add = async (from: number, to: number) => ((await call("POST", "/api/compositions/devlog/cuts/ranges", { from, to })).json() as { range: { id: string } }).range.id;
+    const [kept, later] = [await add(0.5, 1.5), await add(0, 2)];
+    const opts = { turn: 0.2, least: 0.2, hold: 0 };
+    expect((await call("POST", "/api/compositions/devlog/plan-shots", { from: 0.5, to: 1.5, id: kept, ...opts })).statusCode).toBe(200);
+    expect((await call("POST", "/api/compositions/devlog/follow-speakers", { from: 0.5, to: 1.5, id: kept })).statusCode).toBe(200);
+    expect((await engine.app.inject({ method: "PUT", url: `/api/compositions/devlog/cuts/ranges/${kept}/state`, payload: { state: "approved" } })).statusCode).toBe(200);
+    const camera = async () => cameraOf((await call("GET", "/api/compositions/devlog")).json() as CompositionDetail);
+    const shots = async () => ((await call("GET", "/api/library/recordings/devlog/set.mp4/tracks/shots")).json() as { segments: { start: number; end: number }[] }).segments;
+    const inKept = <T extends { t: number }>(keys: T[]) => keys.filter((k) => k.t >= 0.5 && k.t < 1.5);
+    const [cameraKept, shotsKept] = [inKept(await camera()), (await shots()).filter((x) => x.start >= 0.5 && x.end <= 1.5)];
+    expect(cameraKept.length).toBeGreaterThan(0);
+    expect(shotsKept.length).toBeGreaterThan(0);
+
+    // The later clip plays all of it: other sizes and moves, on its own stretches only.
+    expect((await call("POST", "/api/compositions/devlog/plan-shots", { from: 0, to: 2, id: later, ...opts })).statusCode).toBe(200);
+    const res = await call("POST", "/api/compositions/devlog/follow-speakers", { from: 0, to: 2, id: later, size: "medium", zoom: 1.2 });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(inKept(await camera())).toEqual(cameraKept);
+    expect((await shots()).filter((x) => x.start >= 0.5 && x.end <= 1.5)).toEqual(shotsKept);
+    const at = (await camera()).map((k) => k.t);
+    expect(at.some((t) => t < 0.5)).toBe(true);
+    expect(at.some((t) => t >= 1.5)).toBe(true);
+    expect(new Set(at).size).toBe(at.length);
+
+    // A clip wholly inside the kept one changes nothing, and isn't refused.
+    const inside = await add(0.7, 1.3);
+    const whole = await camera();
+    const none = await call("POST", "/api/compositions/devlog/follow-speakers", { from: 0.7, to: 1.3, id: inside, size: "medium" });
+    expect(none.statusCode, none.body).toBe(200);
+    expect(none.json()).toMatchObject({ keys: [] });
+    expect(await camera()).toEqual(whole);
+  });
+
   it("plans the shots as the recording's shots track, which follow_speakers then follows (441)", async () => {
     await twoPeople("0:P1+1.2:P2");
     const res = await call("POST", "/api/compositions/devlog/plan-shots", { turn: 0.5, least: 0.5, hold: 0 });

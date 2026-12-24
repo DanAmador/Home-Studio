@@ -8,6 +8,7 @@ const run = (id: string, over: Partial<WorkflowRunListing> = {}): WorkflowRunLis
 describe("runWords", () => {
   it("says what waits on the owner, else the state", () => {
     expect(runWords(run("a", { state: "parked", parked: 15 }))).toBe("2026-10-31 22:55 · 15 waiting on you");
+    expect(runWords(run("a", { state: "running", parked: 2, finding: true }))).toBe("2026-10-31 22:55 · 2 waiting on you, still finding more");
     expect(runWords(run("b", { state: "failed" }))).toBe("2026-10-31 22:55 · failed");
   });
 });
@@ -73,6 +74,7 @@ describe("runSentence (570)", () => {
     expect(runSentence(run("a", { state: "parked", parked: 64, waiting: [{ item: "review@1", composition: "panel", cut: "r1" }, { item: "review@2", composition: "panel", cut: "r2" }] }))).toBe("2 cuts wait for your review");
     expect(runSentence(run("b", { state: "parked", parked: 64, waiting: [] }))).toBe("64 cuts wait for your review");
     expect(runSentence(run("c", { state: "parked", parked: 1, waiting: [{ item: "review@1", composition: "panel", cut: "r1" }] }))).toBe("1 cut waits for your review");
+    expect(runSentence(run("c", { state: "running", parked: 1, finding: true }))).toBe("1 cut waits for your review, still finding more");
     expect(runSentence(run("d", { state: "running", counts: { done: 3, cached: 2, running: 1, planned: 3 } }))).toBe("Finding clips: 5 of 9 done");
     expect(runSentence(run("e", { state: "running", counts: { done: 2, running: 1 } }), "Find moments · Stand-up")).toBe("Find moments · Stand-up: 2 of 3 done");
     expect(runSentence(run("f", { state: "failed", counts: { done: 4, failed: 2 } }))).toBe("Failed: 2 items");

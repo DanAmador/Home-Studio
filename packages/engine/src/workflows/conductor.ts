@@ -18,7 +18,7 @@ import type { Store } from "../store";
 import { shippedWorkflows, workflowOf } from "./builtins";
 import { findNode, type Ask, type CallTool, type Inputs, type NodeEntry, type Ref } from "./nodes";
 import { tryCall } from "./try";
-import { askedProblems, asksAgent, calls, check, claudes, CLAUDE_CAP, claudeSteps, fanProblems, flatten, grow, inputsAsked, inputsOf, inputsRead, next, paramsOf, plan, type Named, sha256, stateOf, stepsOf, summary, wrapped, type Item, type Run, type Workflow, WORKFLOW } from "./run";
+import { askedProblems, asksAgent, calls, check, claudes, CLAUDE_CAP, claudeSteps, fanProblems, flatten, grow, inputsAsked, inputsOf, inputsRead, next, paramsOf, plan, type Named, sha256, startsAt, stateOf, stepsOf, summary, wrapped, type Item, type Run, type Workflow, WORKFLOW } from "./run";
 
 /** Claude sessions the engine runs at once, across every run. */
 export const MAX_SESSIONS = 3;
@@ -198,6 +198,34 @@ const jobsOf = (answer: unknown): LaneJob[] =>
 const compositionOf = (inputs: Inputs, args: Record<string, unknown>): string =>
   Object.values(inputs).flat().find((r) => r.kind === "composition")?.id ?? (typeof args.name === "string" ? args.name : "");
 
+/** An instant item waiting its turn on a composition. */
+interface Turn {
+  run: Run;
+  item: Item;
+  go(): Promise<void>;
+}
+/** The workflow whose clips each go all the way to Review on their own, the earliest in the show first (785); any other's calls run in the order they came. */
+const CLIP_BY_CLIP = "find-moments";
+/**
+ * Which waiting turn goes next: the one that came first, so runs take turns as they did; when that is a clip of Find clips, the same run's
+ * earliest clip in the show in its place, and of one clip the step nearest Review.
+ */
+export function nextTurn(turns: readonly Pick<Turn, "run" | "item">[]): number {
+  const head = turns[0];
+  if (!head || head.run.workflow !== CLIP_BY_CLIP || startsAt(head.run, head.item) === null) return 0;
+  const steps = new Map(head.run.nodes.map((n, i) => [n.id, i]));
+  let best = { i: 0, at: Infinity, step: -1 };
+  for (const [i, turn] of turns.entries()) {
+    const at = turn.run === head.run ? startsAt(turn.run, turn.item) : null;
+    if (at === null) continue;
+    const step = steps.get(turn.item.node) ?? -1;
+    if (at < best.at || (at === best.at && step > best.step)) best = { i, at, step };
+  }
+  return best.i;
+}
+/** The tools that only set a value on a cut: called again after a restart, one ends as it would have, so its clip goes on (785). */
+const SETS_A_CUT = new Set(["set_cut_look", "clean_sound", "better_picture", "edit_cut_edges"]);
+
 export class Conductor {
   /** The runs not ended, by id: what is held in memory and written on every change. */
   private readonly runs = new Map<string, Run>();
@@ -211,7 +239,8 @@ export class Conductor {
   private readonly turns = new Map<string, AbortController>();
   /** Runs that ended because their file couldn't be written (696), as they ended: read from here, not from the stale file, until a write lands. */
   private readonly unwritten = new Map<string, Run>();
-  private readonly locks = new Map<string, Promise<void>>();
+  /** The instant items waiting on each composition, one running at a time; no entry while none does. */
+  private readonly turnsOn = new Map<string, Turn[]>();
   private work: Promise<unknown> = Promise.resolve();
   private stopped = false;
   private readonly unlisten: () => void;
@@ -919,6 +948,23 @@ export class Conductor {
     return stretch ? tryCall(stretch, call) : call;
   }
 
+  /** Runs a turn once the composition is free, one at a time; which of those waiting goes next is `nextTurn`'s. */
+  private takeTurn(key: string, turn: Turn): void {
+    const waits = this.turnsOn.get(key);
+    if (waits) return void waits.push(turn);
+    const turns = [turn];
+    this.turnsOn.set(key, turns);
+    void (async () => {
+      // The other items the same tick queues join before the first is picked.
+      await Promise.resolve();
+      while (turns.length > 0) {
+        const [next] = turns.splice(nextTurn(turns), 1);
+        await next!.go().catch(() => undefined);
+      }
+      this.turnsOn.delete(key);
+    })();
+  }
+
   /** Runs one queued item: an instant call, or a lane tool whose jobs are then waited on. */
   private async begin(run: Run, item: Item): Promise<void> {
     const entry = this.entry(run, item);
@@ -934,7 +980,7 @@ export class Conductor {
     const tool = entry.toolFor?.(item.inputs) ?? entry.tool;
     if (entry.lane === "instant") {
       const key = compositionOf(item.inputs, args ?? {});
-      const turn = (this.locks.get(key) ?? Promise.resolve()).then(async () => {
+      this.takeTurn(key, { run, item, go: async () => {
         if (this.stopped || run.state === "cancelled" || this.endedUnwritten(run)) return;
         await this.serial(async () => {
           if (this.endedUnwritten(run)) return;
@@ -950,8 +996,7 @@ export class Conductor {
           patch = { state: "failed", error: messageOf(error) };
         }
         await this.serial(() => this.complete(run, item, patch));
-      });
-      this.locks.set(key, turn.catch(() => undefined));
+      } });
       return;
     }
     if (entry.lane === "film" && args !== null) {
@@ -1179,8 +1224,8 @@ export class Conductor {
 
   /**
    * Restart: an item waiting on jobs looks each up (live, ended, or in the queue's history) and follows it, takes it, or
-   * fails; an instant item left mid-call runs again when nothing it would have made exists, else fails, so an edit is
-   * never made twice; one acting on a connector always fails (354), as what it did outside can't be looked up here; a lane
+   * fails; an instant item left mid-call runs again when nothing it would have made exists or it only sets a value on a cut, else fails, so an
+   * edit is never made twice; one acting on a connector always fails (354), as what it did outside can't be looked up here; a lane
    * item whose call never answered is called again.
    */
   private async pickUp(run: Run): Promise<void> {
@@ -1198,7 +1243,8 @@ export class Conductor {
       } else if (entry.lane === "instant" && item.state === "running") {
         let name: unknown;
         try {
-          name = entry.args(item.inputs, paramsOf(run, this.options.nodes(), item.node))?.name;
+          // Setting a cut's look, sound, picture or start twice leaves it as once would.
+          if (!SETS_A_CUT.has(entry.toolFor?.(item.inputs) ?? entry.tool ?? "")) name = entry.args(item.inputs, paramsOf(run, this.options.nodes(), item.node))?.name;
         } catch {
           /* its args can't be made: it runs again and fails as it would */
         }
