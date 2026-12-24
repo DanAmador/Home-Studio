@@ -159,6 +159,25 @@ describe("the four core paths", () => {
     expect(page.url()).toContain(SEED.composition);
   });
 
+  it("a new page opens at its top, and Back returns to where you were (787)", async () => {
+    const screen = await newScreen(browser);
+    const { page } = screen;
+    // A phone held sideways: both pages are taller than the window.
+    await page.setViewportSize({ width: 390, height: 320 });
+    await openScreen(screen, url, "#/", SEED.project);
+    const card = page.locator(`main a[href="#/:compositions?project=${SEED.project}"]`);
+    const y = () => page.evaluate(() => window.scrollY);
+    await card.scrollIntoViewIfNeeded();
+    await page.evaluate(() => window.scrollTo(0, 150));
+    expect(await y()).toBe(150);
+    await card.evaluate((a: HTMLElement) => a.click());
+    await page.getByRole("tab", { name: /^Clips/ }).waitFor();
+    expect(await y()).toBe(0);
+    await page.goBack();
+    await card.waitFor();
+    await expect.poll(y).toBe(150);
+  });
+
   it("edit: a rename in the studio reaches the store and shows in the studio", async () => {
     const screen = await newScreen(browser);
     const { page } = screen;
@@ -390,7 +409,7 @@ describe("the four core paths", () => {
     if (process.env.HOMESTUDIO_TICKET_760_RECORDING_SHOT) await page.screenshot({ path: process.env.HOMESTUDIO_TICKET_760_RECORDING_SHOT });
 
     // The tab's count holds them: one clip of the show, one of its copy, two of the recording.
-    await page.getByRole("link", { name: /^Clips\s*4$/ }).waitFor();
+    await page.getByRole("tab", { name: /^Clips\s*4$/ }).waitFor();
     // No run holds it, so approving it is rendering it, at 9:16.
     type ExportsRes = { exports: { composition: string }[] };
     const rendersOf = async (name: string) => (await api<ExportsRes>("exports?limit=50")).exports.filter((e) => e.composition === name).length;

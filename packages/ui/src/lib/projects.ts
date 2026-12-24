@@ -83,13 +83,13 @@ export function pickOf(asset: { kind: string; recording?: { path: string }; shot
 export function emptyLine(tab: BuiltInProjectTab, name: string, simple = false): string {
   switch (tab) {
     case "footage":
-      return simple ? "No videos yet: Add videos puts recordings in this project." : "No footage yet: Add from Library puts recordings in this project.";
+      return "No footage yet: Add videos puts recordings in this project.";
     case "runs":
       return simple ? `Nothing has run yet: Find clips at the top of ${name} starts it.` : `No runs yet: Find clips at the top of ${name} starts one.`;
     case "exports":
-      return simple ? "No exports yet: approve clips, then Export." : "No exports yet: approve cuts on a run's board, then Export.";
+      return "No exports yet: review your clips, then export them.";
     case "cuts":
-      return simple ? "No clips yet: Find clips at the top makes them." : "No cuts yet: Find clips at the top makes them.";
+      return "No clips yet: Find clips makes them.";
     case "compositions":
       return simple ? "No shows yet." : "No compositions yet: New composition above makes one.";
   }

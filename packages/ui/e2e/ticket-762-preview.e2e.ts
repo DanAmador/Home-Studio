@@ -20,8 +20,10 @@ it("captures the comedian studio and clip picker", async () => {
     await words.first().click();
     await words.nth(4).click({ modifiers: ["Shift"] });
     await expectScreen(screen, "Delete these words", "studio-picked-words");
-    await openScreen(screen, url, `#/:compositions?project=${SEED.project}`, "Find clips");
-    await page.getByRole("button", { name: "Find clips" }).click();
+    await openScreen(screen, url, `#/:compositions?project=${SEED.project}`, /^Review \d+ clips?$/);
+    // A clip waits, so Find clips is in the page's menu.
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Find clips" }).click();
     await expectScreen(screen, "List the names as they should appear in captions.", "project-find-clips");
     await page.keyboard.press("Escape");
     await openScreen(screen, url, `#/:compositions?project=${SEED.project}&tab=cuts`, "Keep all", "clips-tab");

@@ -6,10 +6,10 @@ import { clipNamesOf, formatClipList, runClipsHref } from "@/components/workflow
 const madeBy = { by: "person" as const, at: "2026-11-08T13:00:00Z" };
 
 describe("the project page's footage", () => {
-  it("counts folders and picks the way the tab says them", () => {
-    expect(footageCount({ folders: [{ name: "mic", recordings: 8 }], picks: [{ kind: "recording", recording: "a/x.mp4", madeBy }, { kind: "shot", producer: "arcade", shot: "cover", madeBy }] })).toBe("1 folder · 2 picked");
-    expect(footageCount({ folders: [{ name: "a", recordings: 1 }, { name: "b", recordings: 2 }], picks: [] })).toBe("2 folders");
-    expect(footageCount({ folders: [], picks: [] })).toBe("0");
+  it("counts its folders' files and its picks", () => {
+    expect(footageCount({ folders: [{ name: "mic", recordings: 8 }], picks: [{ kind: "recording", recording: "a/x.mp4", madeBy }, { kind: "shot", producer: "arcade", shot: "cover", madeBy }] })).toBe(10);
+    expect(footageCount({ folders: [{ name: "a", recordings: 1 }, { name: "b", recordings: 2 }], picks: [] })).toBe(3);
+    expect(footageCount({ folders: [], picks: [] })).toBe(0);
   });
 
   it("names a recording by its path and a shot by its producer and id", () => {
@@ -34,22 +34,19 @@ describe("projectNext", () => {
   it("asks to add footage when the project has no recordings", () => {
     expect(projectNext({ ...base, recordings: 0 }, "panel")).toEqual({
       key: "footage",
-      word: "Add footage",
+      word: "Add videos",
       href: "#/:compositions?project=panel&tab=footage",
     });
   });
 
-  it("says how many recordings are still being prepared or need a refresh", () => {
-    expect(projectNext({ ...base, preparing: 2 }, "panel")).toEqual({
-      key: "preparing",
-      word: "Preparing 2 recordings",
-      href: "#/:compositions?project=panel&tab=footage",
-    });
-    expect(projectNext({ ...base, unprepared: 1 }, "panel")).toEqual({
-      key: "preparing",
-      word: "Preparing 1 recording",
-      href: "#/:compositions?project=panel&tab=footage",
-    });
+  it("offers Find clips while recordings are still being prepared: the workflow prepares what it needs", () => {
+    expect(projectNext({ ...base, preparing: 2 }, "panel").key).toBe("find");
+    expect(projectNext({ ...base, unprepared: 1 }, "panel").key).toBe("find");
+  });
+
+  it("clips waiting or kept come before missing footage", () => {
+    expect(projectNext({ ...base, recordings: 0, proposed: 68 }, "panel").word).toBe("Review 68 clips");
+    expect(projectNext({ ...base, recordings: 0, approved: 1 }, "panel").word).toBe("Export 1 clip");
   });
 
   it("offers Find clips once footage is ready and no cuts exist yet", () => {
@@ -76,12 +73,12 @@ describe("projectNext", () => {
   it("prompts to export approved clips in the Clips tab when none remain proposed", () => {
     expect(projectNext({ ...base, approved: 4 }, "panel")).toEqual({
       key: "export",
-      word: "Export 4 approved",
+      word: "Export 4 clips",
       href: "#/:compositions?project=panel&tab=cuts",
     });
     expect(projectNext({ ...base, approved: 4, runId: null }, "panel")).toEqual({
       key: "export",
-      word: "Export 4 approved",
+      word: "Export 4 clips",
       href: "#/:compositions?project=panel&tab=cuts",
     });
   });
@@ -102,9 +99,9 @@ describe("projectNext", () => {
 
 describe("an empty project tab names its next step", () => {
   it("says what to do on each tab", () => {
-    expect(emptyLine("footage", "Set")).toMatch(/Add from Library/);
+    expect(emptyLine("footage", "Set")).toMatch(/Add videos/);
     expect(emptyLine("runs", "Set")).toBe("No runs yet: Find clips at the top of Set starts one.");
-    expect(emptyLine("exports", "Set")).toMatch(/approve cuts.*Export/i);
+    expect(emptyLine("exports", "Set")).toMatch(/review your clips.*export/i);
     expect(emptyLine("cuts", "Set")).toMatch(/Find clips/);
     expect(emptyLine("compositions", "Set")).toMatch(/New composition/);
   });

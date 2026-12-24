@@ -17,9 +17,16 @@ const FORM = "/api/workflows/find-moments/form?preset=stand-up";
 const RUNS = "/api/workflow-runs?project=e2e-show&workflow=find-moments";
 // The form is a real engine's answer (workflows-agent-ready.test.ts records it); with an agent ready it carries no reason.
 const { agent: _reason, ...ready } = forms.none[FORM];
+// No clip or export yet: finding clips is the next step, so it is the page's button.
+const NONE = { exports: [], total: 0 };
 const base = {
   ...exported,
   ...engineNodes,
+  "/api/compositions/e2e-cut/cuts": { ...exported["/api/compositions/e2e-cut/cuts"], ranges: [] },
+  "/api/exports?limit=500": NONE,
+  "/api/exports?limit=500&lineage=true": NONE,
+  "/api/exports?state=done&limit=500": NONE,
+  "/api/workflow-runs?project=e2e-show": [],
   "/api/projects-list": { projects: exported["/api/projects-list"].projects.map((p) => (p.name === "e2e-show" ? { ...p, workflow: { id: "find-moments", preset: "stand-up" } } : p)) },
   [FORM]: ready,
   [RUNS]: [],
