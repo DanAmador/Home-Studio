@@ -58,6 +58,8 @@ export async function openStudio(change: Answers = {}, hash = "#/:compositions/e
   );
   for (const name of ["scrollIntoView", "scrollTo", "setPointerCapture", "releasePointerCapture"] as const) Element.prototype[name] ??= () => {};
   Element.prototype.hasPointerCapture ??= () => false;
+  // The clips' player fills its frame's sandbox list, which jsdom has not: without one it throws whenever it gets drawn before the test ends.
+  if (!("sandbox" in HTMLIFrameElement.prototype)) Object.defineProperty(HTMLIFrameElement.prototype, "sandbox", { configurable: true, get: () => document.createElement("i").classList });
   window.location.hash = hash;
   const host = document.createElement("div");
   document.body.append(host);
