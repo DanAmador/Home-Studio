@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormQuestion, type ValueKind, type Workflow, type WorkflowRun, type WorkflowValue, type WorkflowValues, withPreset } from "@homestudio/contract/api";
 import { AgentReason } from "@/components/AgentReason";
+import { Field, type FieldControl, Button as PartButton, Status } from "@/components/parts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -145,13 +146,15 @@ export interface RunFormProps {
   /** Reports the preset-resolved workflow and checked ports so an accompanying graph stays in sync. */
   onWorkflowChange?: (workflow: Workflow, ports?: PortMap) => void;
   onCancel?: () => void;
+  /** The window opened from a project (788): only the questions, in the shared parts, everything else behind More, and no graph to feed. */
+  plain?: boolean;
 }
 
 /**
  * The run form of a workflow (579, 580): its preset switch, questions (each showing which steps it feeds), Save these settings as…,
  * dry plan preview and Run; once Run starts it becomes `RunPanel` for that run.
  */
-export function RunForm({ workflow: whole, input: preset, project, startOn, onRun, onFocusStep, onMissing, focusQuestion, selectedStep = null, prefix = "", onWorkflowChange, onCancel }: RunFormProps) {
+export function RunForm({ workflow: whole, input: preset, project, startOn, onRun, onFocusStep, onMissing, focusQuestion, selectedStep = null, prefix = "", onWorkflowChange, onCancel, plain }: RunFormProps) {
   const queryClient = useQueryClient();
   const [chosen, setChosen] = useState<string | undefined>(undefined);
   const [startedRun, setStartedRun] = useState<WorkflowRun | null>(null);
@@ -170,7 +173,12 @@ export function RunForm({ workflow: whole, input: preset, project, startOn, onRu
   const workflow = useMemo(() => withPreset(whole, current?.by === "you" ? current.steps : current?.id) ?? whole, [whole, current?.by, current?.steps, current?.id]);
   const asked = { ...(current ? { preset: current.id } : {}), ...(project !== undefined ? { project } : {}) };
 
-  const [picked, setPicked] = useState<Record<string, WorkflowValue[]>>(() => valuesOf(preset));
+  // Who is on stage is rarely new: the plain window starts with what the project's newest run was told. The list carries no inputs, so that run is read.
+  const newest = plain ? [...(lastRun.data ?? [])].sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0]?.id : undefined;
+  const before = useQuery({ queryKey: ["workflow-run", newest], queryFn: () => api.workflowRun(newest!), retry: retryReach, enabled: !!newest && !activeRunId });
+  const lastCast = before.data?.input.cast;
+  const [typed, setPicked] = useState<Record<string, WorkflowValue[]>>(() => valuesOf(preset));
+  const picked = useMemo(() => (lastCast && !typed.cast ? { ...typed, cast: listed(lastCast) } : typed), [typed, lastCast]);
   const touchedInput = useRef(false);
   useEffect(() => {
     if (!touchedInput.current && preset) setPicked(valuesOf(preset));
@@ -325,13 +333,9 @@ export function RunForm({ workflow: whole, input: preset, project, startOn, onRu
     return <RunPanel run={activeRun} step={selectedStep} prefix={prefix} compositions={compositions.data ?? []} />;
   }
 
-  return (
-    <div ref={formRef} className="min-w-0 space-y-3">
-      {presets.length > 0 && (
-        <div className="block space-y-1">
-          <span className="legend">{simple ? "Style" : "preset"}</span>
+  const presetSelect = (control?: FieldControl) => (
           <Select value={current?.id ?? ""} onValueChange={pickPreset}>
-            <SelectTrigger size="sm" className="tc w-full text-xs" aria-label={simple ? "Style" : "Preset"}>
+            <SelectTrigger {...control} size="sm" className={control ? "w-full type-body" : "tc w-full text-xs"} aria-label={simple || control ? "Style" : "Preset"}>
               <SelectValue placeholder={simple ? "Pick a style" : "Pick a preset"} />
             </SelectTrigger>
             <SelectContent>
@@ -353,10 +357,105 @@ export function RunForm({ workflow: whole, input: preset, project, startOn, onRu
               )}
             </SelectContent>
           </Select>
+  );
+
+  // The plain window's recordings are the project's own and what is picked already; More lists the whole library.
+  const startedWith = new Set(Object.values(valuesOf(preset)).flat().map((v) => v.id));
+  const offered = (name: string, kind: ValueKind) => {
+    const all = [...options(kind), ...(picked[name] ?? []).filter((v) => !options(kind).some((o) => o.value === v.id)).map((v) => ({ value: v.id, label: v.id.split("/").pop()! }))];
+    if (!plain || more || kind !== "recording") return all;
+    const near = all.filter((o) => mine.has(o.value.split("/")[0]!) || startedWith.has(o.value) || (picked[name] ?? []).some((v) => v.id === o.value));
+    return near.length > 0 ? near : all;
+  };
+  const checklist = (name: string, kind: ValueKind) => (
+    <>
+      {kind === "recording" &&
+        foldersOf(offered(name, kind).map((o) => o.value)).map(({ folder, paths }) => {
+          const all = paths.every((p) => (picked[name] ?? []).some((v) => v.id === p));
+          if (plain && paths.length < 2) return null;
+          return (
+            <label key={folder} className={plain ? "flex items-center gap-2 type-small text-muted-foreground" : "tc flex items-center gap-2 text-xs text-muted-foreground"}>
+              <input type="checkbox" aria-label={`All of ${folder}`} checked={all} onChange={() => set(name, all ? (picked[name] ?? []).filter((v) => !paths.includes(v.id)) : [...(picked[name] ?? []), ...paths.filter((p) => !(picked[name] ?? []).some((v) => v.id === p)).map((id) => ({ kind, id }))])} />
+              all of {folder} ({paths.length})
+            </label>
+          );
+        })}
+      <span className={plain ? "block max-h-40 space-y-1.5 overflow-y-auto rounded-md border bg-card p-2.5 type-body" : "block max-h-40 space-y-0.5 overflow-y-auto rounded-md border p-1.5"}>
+        {offered(name, kind).map((o) => {
+          const on = (picked[name] ?? []).some((v) => v.id === o.value);
+          return (
+            <label key={o.value} className={plain ? "flex items-center gap-2 break-all" : "tc flex items-center gap-2 text-xs"}>
+              <input type="checkbox" aria-label={o.label} checked={on} onChange={() => set(name, on ? (picked[name] ?? []).filter((v) => v.id !== o.value) : [...(picked[name] ?? []), { kind, id: o.value }])} />
+              {o.label}
+            </label>
+          );
+        })}
+      </span>
+    </>
+  );
+
+  const plainQuestion = (q: FormQuestion) => {
+    const { id: name, kind } = q;
+    const label = `${kind === "recording" ? "Which recordings" : words(q)}${optional.has(name) ? " (optional)" : ""}`;
+    const needed = !optional.has(name) && !given(name);
+    const help = name === "cast" ? "Their names, with a comma between them." : kind === "recording" ? undefined : q.help;
+    const hint = needed ? (
+      <span className="flex flex-wrap items-center gap-x-2">
+        <Status is="needs-you">Needed</Status>
+        {help}
+      </span>
+    ) : help;
+    const error = tried && needed ? (name === "cast" ? "Say who is on stage." : kind === "cut" ? "Tick a cut." : "Pick one.") : undefined;
+    if (kind === "text")
+      return <Field key={name} label={label} hint={hint} error={error} required={!optional.has(name)} placeholder={q.example ? `For example: ${q.example}` : undefined} value={picked[name]?.[0]?.id ?? ""} onChange={(e) => set(name, [{ kind, id: e.target.value }])} />;
+    return (
+      <Field key={name} label={label} hint={hint} error={error}>
+        {(control) =>
+          MANY.includes(kind) ? (
+            <div {...control} role="group" aria-label={label} className="space-y-1.5">{checklist(name, kind)}</div>
+          ) : kind === "cut" ? (
+            <div {...control}>
+              <CutPicker compositions={(compositions.data ?? []).map((c) => ({ value: c.name, label: c.title === c.name ? c.name : `${c.title} (${c.name})` }))} picked={picked[name] ?? []} onChange={(values) => set(name, values)} />
+            </div>
+          ) : (
+            <Select value={picked[name]?.[0]?.id ?? ""} onValueChange={(v) => set(name, [{ kind, id: v }])}>
+              <SelectTrigger {...control} size="sm" className="w-full type-body">
+                <SelectValue placeholder="Pick one" />
+              </SelectTrigger>
+              <SelectContent>
+                {options(kind).map((o) => (
+                  <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )
+        }
+      </Field>
+    );
+  };
+
+  const tryOne = () => (complete ? setTrying(true) : setTried(true));
+  const start = () => (complete ? run.mutate(undefined) : setTried(true));
+  // Everything but the questions waits behind More in the plain window.
+  const extras = !plain || more;
+  const shownQuestions = [...questions.filter((q) => !optional.has(q.id)), ...(more ? questions.filter((q) => optional.has(q.id)) : [])];
+
+  return (
+    <div ref={formRef} className={plain ? "min-w-0 space-y-4" : "min-w-0 space-y-3"}>
+      {presets.length > 0 && plain && (
+        <Field label="Style" hint={current?.summary}>
+          {(control) => presetSelect(control)}
+        </Field>
+      )}
+      {presets.length > 0 && !plain && (
+        <div className="block space-y-1">
+          <span className="legend">{simple ? "Style" : "preset"}</span>
+          {presetSelect()}
           {current?.summary && <p className="text-xs text-muted-foreground">{current.summary}</p>}
         </div>
       )}
-      {[...questions.filter((q) => !optional.has(q.id)), ...(more ? questions.filter((q) => optional.has(q.id)) : [])].map((q) => {
+      {plain && shownQuestions.map(plainQuestion)}
+      {!plain && shownQuestions.map((q) => {
         const name = q.id;
         const kind = q.kind;
         const help = simple && name === "cast" && q.step === "prep"
@@ -389,29 +488,7 @@ export function RunForm({ workflow: whole, input: preset, project, startOn, onRu
             {kind === "text" ? (
               <Textarea className="tc text-xs" aria-label={words(q)} placeholder={q.example ? `For example: ${q.example}` : optional.has(name) ? "Optional: the run goes without it when left empty." : undefined} value={picked[name]?.[0]?.id ?? ""} onChange={(e) => set(name, [{ kind, id: e.target.value }])} />
             ) : MANY.includes(kind) ? (
-              <>
-                {kind === "recording" &&
-                  foldersOf(options(kind).map((o) => o.value)).map(({ folder, paths }) => {
-                    const all = paths.every((p) => (picked[name] ?? []).some((v) => v.id === p));
-                    return (
-                      <label key={folder} className="tc flex items-center gap-2 text-xs text-muted-foreground">
-                        <input type="checkbox" aria-label={`All of ${folder}`} checked={all} onChange={() => set(name, all ? (picked[name] ?? []).filter((v) => !paths.includes(v.id)) : [...(picked[name] ?? []), ...paths.filter((p) => !(picked[name] ?? []).some((v) => v.id === p)).map((id) => ({ kind, id }))])} />
-                        all of {folder} ({paths.length})
-                      </label>
-                    );
-                  })}
-                <span className="block max-h-40 space-y-0.5 overflow-y-auto rounded-md border p-1.5">
-                  {[...options(kind), ...(picked[name] ?? []).filter((v) => !options(kind).some((o) => o.value === v.id)).map((v) => ({ value: v.id, label: v.id.split("/").pop()! }))].map((o) => {
-                    const on = (picked[name] ?? []).some((v) => v.id === o.value);
-                    return (
-                      <span key={o.value} className="tc flex items-center gap-2 text-xs">
-                        <input type="checkbox" aria-label={o.label} checked={on} onChange={() => set(name, on ? (picked[name] ?? []).filter((v) => v.id !== o.value) : [...(picked[name] ?? []), { kind, id: o.value }])} />
-                        {o.label}
-                      </span>
-                    );
-                  })}
-                </span>
-              </>
+              checklist(name, kind)
             ) : kind === "cut" ? (
               <CutPicker
                 compositions={(compositions.data ?? []).map((c) => ({ value: c.name, label: c.title === c.name ? c.name : `${c.title} (${c.name})` }))}
@@ -439,16 +516,21 @@ export function RunForm({ workflow: whole, input: preset, project, startOn, onRu
           </div>
         );
       })}
-      {questions.some((q) => optional.has(q.id)) && (
+      {!plain && questions.some((q) => optional.has(q.id)) && (
         <button type="button" className="tc mr-4 text-xs underline underline-offset-4 hover:text-foreground" aria-expanded={more} onClick={() => setMore(!more)}>
           {more ? "Fewer options" : "More"}
         </button>
       )}
-      {inputs.map(([name, kind]) => kind !== "cut" && missing(name, kind) && (
+      {plain && !form.isPending && (
+        <PartButton look="bare" className="-ml-3.5" aria-expanded={more} onClick={() => setMore(!more)}>
+          {more ? "Fewer options" : "More"}
+        </PartButton>
+      )}
+      {!plain && inputs.map(([name, kind]) => kind !== "cut" && missing(name, kind) && (
         <p key={name} role="alert" className="text-xs text-destructive">{words(questions.find((q) => q.id === name)!)}: {missing(name, kind)}</p>
       ))}
       {form.isPending && <p className="text-xs text-muted-foreground">Reading the form…</p>}
-      {inputs.length > 0 && (
+      {extras && inputs.length > 0 && (
         saving === null ? (
           <button type="button" className="tc text-xs underline underline-offset-4 hover:text-foreground disabled:opacity-50" disabled={!complete} onClick={() => setSaving("")}>
             {simple ? "Remember these" : "Save these settings as…"}
@@ -479,19 +561,19 @@ export function RunForm({ workflow: whole, input: preset, project, startOn, onRu
           {machine.data.problems.filter((p) => /can't run on this machine/.test(p)).map((p) => <li key={p}>{p.replace(/^nodes\[\d+\]: /, "")}</li>)}
         </ul>
       )}
-      {machine.data && (machine.data.notes ?? []).length > 0 && (
+      {extras && machine.data && (machine.data.notes ?? []).length > 0 && (
         <ul className="space-y-1 rounded-lg border p-3 text-xs text-muted-foreground">
           <li className="legend">On this machine</li>
           {machine.data.notes!.map((n) => <li key={n}>{n.replace(/^(nodes\[\d+\]: )+/, "")}</li>)}
         </ul>
       )}
-      {complete && !form.isPending && plan.isPending && <p className="text-xs text-muted-foreground">Planning…</p>}
+      {extras && complete && !form.isPending && plan.isPending && <p className="text-xs text-muted-foreground">Planning…</p>}
       {plan.isError && (
         <p role="alert" className="text-xs text-destructive">
           {explain(plan.error).detail}
         </p>
       )}
-      {plan.data && (
+      {extras && plan.data && (
         <div className="space-y-2 rounded-lg border p-3">
           <p className="legend">{simple ? "This makes" : "A run would make"}</p>
           {!simple && (
@@ -515,20 +597,28 @@ export function RunForm({ workflow: whole, input: preset, project, startOn, onRu
         </p>
       )}
       {agentReason && <AgentReason reason={agentReason} />}
-      <div className="flex items-center justify-end gap-2 pt-1">
-        {onCancel && (
+      <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+        {onCancel && (plain ? (
+          <PartButton look="bare" onClick={onCancel}>Not now</PartButton>
+        ) : (
           <Button variant="outline" size="sm" onClick={onCancel}>
             Not now
           </Button>
-        )}
-        {footage && !trying && (
-          <Button variant="outline" size="sm" disabled={run.isPending || !!agentReason} onClick={() => (complete ? setTrying(true) : setTried(true))}>
+        ))}
+        {footage && !trying && (plain ? (
+          <PartButton disabled={run.isPending || !!agentReason} onClick={tryOne}>Try on one clip</PartButton>
+        ) : (
+          <Button variant="outline" size="sm" disabled={run.isPending || !!agentReason} onClick={tryOne}>
             Try on one clip
           </Button>
+        ))}
+        {plain ? (
+          <PartButton look="main" disabled={run.isPending || !!agentReason} title={agentReason ?? undefined} onClick={start}>Run</PartButton>
+        ) : (
+          <Button size="sm" disabled={run.isPending || !!agentReason} title={agentReason ?? undefined} onClick={start}>
+            Run
+          </Button>
         )}
-        <Button size="sm" disabled={run.isPending || !!agentReason} title={agentReason ?? undefined} onClick={() => (complete ? run.mutate(undefined) : setTried(true))}>
-          Run
-        </Button>
       </div>
       {trying && !agentReason && footageId && <TryOnOneClip key={footageId} recording={footageId} seconds={footageSeconds} pending={run.isPending} onTry={(stretch) => run.mutate(stretch)} onCancel={() => setTrying(false)} />}
     </div>

@@ -683,7 +683,7 @@
         }
       ],
       "preset": "stand-up",
-      "agent": "Find clips needs an AI agent: pick Antigravity in Settings"
+      "agent": "Find clips needs an AI agent: pick Antigravity"
     },
     "/api/workflows/find-moments-in-a-gig/form?preset=stand-up": {
       "questions": [
@@ -730,7 +730,7 @@
         }
       ],
       "preset": "stand-up",
-      "agent": "Find moments in a gig needs an AI agent: pick Antigravity in Settings"
+      "agent": "Find moments in a gig needs an AI agent: pick Antigravity"
     },
     "/api/workflows/check-a-clip/form": {
       "questions": [
@@ -861,7 +861,7 @@
         }
       ],
       "preset": "standup-set",
-      "agent": "Prep a recording needs an AI agent: pick Antigravity in Settings"
+      "agent": "Prep a recording needs an AI agent: pick Antigravity"
     },
     "/api/workflows/prep-a-recording/form?preset=just-the-words": {
       "questions": [

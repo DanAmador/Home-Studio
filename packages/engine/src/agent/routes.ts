@@ -4,6 +4,7 @@ import type { AgentConfig } from "../config";
 import { AgentChoiceError, chooseAgent, listAgents } from "./choose";
 import { AgentRequestError, type AgentLane } from "./lane";
 import type { ScanOptions } from "./scan";
+import type { LiveAgent } from "./live";
 import { NO_AGENT } from "./session";
 import { signInAgent } from "./sign-in";
 
@@ -22,17 +23,20 @@ const variationsBody = {
 } as const;
 
 /**
- * The agents on this machine (777): the list Setup and Settings show, and the one to use, written in the settings file and
- * used from the next start. It takes only an agent it found, by its id, never a command from the caller.
+ * The agents on this machine (777): the list Setup, Settings and Find clips show, and the one to use, written in the settings file
+ * and used at once (788). It takes only an agent it found, by its id, never a command from the caller.
  */
-export function registerAgents(app: FastifyInstance, running: AgentConfig | null, file: string | undefined, scan?: ScanOptions): void {
-  app.get("/api/agents", async (): Promise<AgentsView> => listAgents(file, running, scan));
+export function registerAgents(app: FastifyInstance, live: LiveAgent, config: { agent: AgentConfig | null; file?: string }, scan?: ScanOptions): void {
+  const { file } = config;
+  app.get("/api/agents", async (): Promise<AgentsView> => listAgents(file, config.agent, scan));
   app.post<{ Body: { id: string } }>(
     "/api/agents",
     { schema: { body: { type: "object", required: ["id"], additionalProperties: false, properties: { id: { type: "string", minLength: 1 } } } } },
     async (req, reply) => {
       try {
-        return await chooseAgent(file, req.body.id, running, scan);
+        await chooseAgent(file, req.body.id, config.agent, scan);
+        await live.adopt();
+        return await listAgents(file, config.agent, scan);
       } catch (error) {
         if (error instanceof AgentChoiceError) return reply.code(error.status).send({ error: ERROR_OF[error.status], message: error.message });
         throw error;
@@ -55,7 +59,7 @@ export function registerAgents(app: FastifyInstance, running: AgentConfig | null
  * The agent lane's routes (HomeStudio#37). Without an agent in the config (and none from a shell),
  * every one answers 503 `no_agent`, so the UI can say what to add.
  */
-export function registerAgent(app: FastifyInstance, lane: AgentLane | null): void {
+export function registerAgent(app: FastifyInstance, laneNow: () => AgentLane | null): void {
   const refuse = (reply: FastifyReply, error: unknown) => {
     if (error instanceof AgentRequestError) return reply.code(error.status).send({ error: ERROR_OF[error.status], message: error.message });
     throw error;
@@ -64,6 +68,7 @@ export function registerAgent(app: FastifyInstance, lane: AgentLane | null): voi
   const withLane =
     <R>(answer: (lane: AgentLane, req: R, reply: FastifyReply) => unknown) =>
     async (req: R, reply: FastifyReply) => {
+      const lane = laneNow();
       if (!lane) {
         return reply.code(503).send({ error: "no_agent", message: NO_AGENT });
       }

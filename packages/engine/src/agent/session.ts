@@ -5,7 +5,7 @@
  */
 
 /** What a step that needs an agent says when there is none. */
-export const NO_AGENT = "No AI agent is set up. Install Claude Code, Codex or Antigravity and sign in to it, pick it in Settings, then close HomeStudio and open it again.";
+export const NO_AGENT = "No AI agent is set up. Install Claude Code, Codex or Antigravity and sign in to it, then pick it in Settings.";
 
 /** One turn of a session: its first, or a later one that resumes it. */
 export interface AgentTurn {

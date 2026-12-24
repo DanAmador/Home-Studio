@@ -1370,7 +1370,7 @@ export interface InstalledAgent {
   note: string | null;
   /** What the settings say to use. */
   chosen: boolean;
-  /** What this engine runs its steps on now; a choice counts from the next start. */
+  /** What this engine runs its steps on now; a choice made through `POST /api/agents` counts at once. */
   running: boolean;
 }
 

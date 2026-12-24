@@ -14,7 +14,6 @@ import type { ConfigurationBundle, ConfigurationImportAnswer, ConfigurationSumma
 import type { Adapters } from "./adapter";
 import type { KeepAwake } from "./awake";
 import { pluginFolders } from "./agent/claude-cli";
-import { createAgentSessions } from "./agent/create-agent";
 import { agentIdOf, noAgentReason } from "./agent/choose";
 import type { ScanOptions } from "./agent/scan";
 import { programsOf } from "./programs";
@@ -22,6 +21,7 @@ import { CommentPasses, registerCommentPasses } from "./comment-pass";
 import { ConversationError, Conversations } from "./agent/conversations";
 import { determinismReport, reportMarkdown } from "./determinism";
 import { AgentLane } from "./agent/lane";
+import { LiveAgent } from "./agent/live";
 import { registerAgent, registerAgents } from "./agent/routes";
 import type { AgentSessions } from "./agent/session";
 import { AGENT_TIMEOUT_MS, ConfigError, modelsDir, oldCacheDirs, type Config, type ResolvedProducer } from "./config";
@@ -424,7 +424,10 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
   adoptLegacyModels(modelsDir(config.cacheDir), config.root);
   const transcriber = options.transcriber ?? speechTranscriber(path.join(config.cacheDir, "transcribe"), config.ffmpeg, sherpaParakeet({ models: modelsDir(config.cacheDir), scratchRoot: path.join(config.cacheDir, "transcribe"), ffmpeg: config.ffmpeg }), undefined, whisperDtw(modelsDir(config.cacheDir)));
   compositions.transcribeWith(transcriber, (name, file, transcript) => hub.emit({ type: "transcript", name, file, transcript }));
-  const studies = compositions.whoSaidWith({ busy: () => yieldTo() !== null, warn: (message) => app.log.warn(message), agent: config.agent ? [config.agent.command, "--model", config.agent.model] : null, agentEnv: config.agent?.env, cacheDir: config.cacheDir, ffmpeg: config.ffmpeg, ffprobe: config.ffprobe });
+  // The agent is picked while the engine runs (788), so what asks it reads it when it asks, never a copy taken here.
+  const live = new LiveAgent(config, options.agent, options.agentScan?.env);
+  const agentArgv = () => (config.agent ? [config.agent.command, "--model", config.agent.model] : null);
+  const studies = compositions.whoSaidWith({ busy: () => yieldTo() !== null, warn: (message) => app.log.warn(message), get agent() { return agentArgv(); }, get agentEnv() { return config.agent?.env; }, cacheDir: config.cacheDir, ffmpeg: config.ffmpeg, ffprobe: config.ffprobe });
   compositions.beatsWith((name, file) => hub.emit({ type: "beats", name, file }));
   const picks = new ProjectPicks(store);
   // The library of recordings (HomeStudio#112): kept once in the store, referred to by compositions, prepped when they come in (wired to the prep below).
@@ -522,8 +525,8 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
     yield: options.prep?.yield,
     // A module that asks Claude does so on the agent's own account and model, as agent jobs do: the model rides on the command, and
     // the account's env goes only into the process of a module that says it uses the agent, never on a command line or into a request.
-    tools: { ffmpeg: config.ffmpeg, ffprobe, agent: config.agent ? [config.agent.command, "--model", config.agent.model] : null },
-    agentEnv: config.agent?.env,
+    tools: { ffmpeg: config.ffmpeg, ffprobe, get agent() { return agentArgv(); } },
+    get agentEnv() { return config.agent?.env; },
     // A query a step reads is evaluated at the owner's own params for it (HomeStudio#162), so a moved bar marks the step stale.
     edits: (rec) => readEdits(store, rec),
     yieldTo,
@@ -559,33 +562,32 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
   library.wire({ lane: preps, runner: prepRunner, recipes: prepRecipes });
 
   // Agent jobs (issue #37): a lane of their own beside the films, fed by the MCP server below. Loaded before anything runs, so a job a crash left running is failed first.
-  const sessions = options.agent ?? (config.agent ? createAgentSessions(config.agent) : null);
-  const agents = sessions
-    ? new AgentLane({
-        store,
-        sessions,
-        producerOf,
-        adapterOf: (id) => adapters.get(id)?.adapter ?? null,
-        mcpUrl: `http://${config.host}:${config.port}/mcp`,
-        composeMcpUrl: `http://${config.host}:${config.port}/mcp/compose`,
-        compositionFolder: (name) => (existsSync(path.join(compositions.folder(name), "composition.json")) ? compositions.folder(name) : null),
-        script: (name) => compositions.script(name),
-        // A check reads the folder as a render does, so what it refers to is linked in for its length (ADR 0005).
-        checkComposition: async (folder) => {
-          const unlink = await compositions.linkRefs(folder);
-          try {
-            return await hyperframesCheck(folder);
-          } finally {
-            await unlink();
-          }
-        },
-        captureComposition: (name, label) => compositions.outside(name, label, "agent"),
-        timeoutMs: config.agent?.timeoutMs ?? AGENT_TIMEOUT_MS,
-        emit: (job) => hub.emit({ type: "agent", job }),
-        log: (m) => app.log.error(m),
-      })
-    : null;
-  await agents?.load();
+  const agentTimeout = () => config.agent?.timeoutMs ?? AGENT_TIMEOUT_MS;
+  // Made with or without an agent: one may be picked while the engine runs, and its routes refuse until then.
+  const agents = new AgentLane({
+    store,
+    sessions: live.through,
+    producerOf,
+    adapterOf: (id) => adapters.get(id)?.adapter ?? null,
+    mcpUrl: `http://${config.host}:${config.port}/mcp`,
+    composeMcpUrl: `http://${config.host}:${config.port}/mcp/compose`,
+    compositionFolder: (name) => (existsSync(path.join(compositions.folder(name), "composition.json")) ? compositions.folder(name) : null),
+    script: (name) => compositions.script(name),
+    // A check reads the folder as a render does, so what it refers to is linked in for its length (ADR 0005).
+    checkComposition: async (folder) => {
+      const unlink = await compositions.linkRefs(folder);
+      try {
+        return await hyperframesCheck(folder);
+      } finally {
+        await unlink();
+      }
+    },
+    captureComposition: (name, label) => compositions.outside(name, label, "agent"),
+    get timeoutMs() { return agentTimeout(); },
+    emit: (job) => hub.emit({ type: "agent", job }),
+    log: (m) => app.log.error(m),
+  });
+  await agents.load();
 
   const board = new StatusBoard(new Map([...adapters].map(([id, { adapter }]) => [id, adapter])), hub);
   // What runs from here is what `close` stops, and what a plugin that throws below mustn't leave behind.
@@ -1041,7 +1043,7 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
     return Promise.race([saving, new Promise((_, reject) => setTimeout(() => ((late = true), reject(new Error("Still saving its cases."))), CASES_WAIT_MS).unref())]);
   };
   // "Write it for me" runs in the store's root: a compose job may hold the composition's folder, and this turn needs nothing in it.
-  registerCompositions(app, compositions, { sessions, cwd: store.root, mcpUrl: `http://${config.host}:${config.port}/mcp`, timeoutMs: config.agent?.timeoutMs ?? AGENT_TIMEOUT_MS }, (name) => conductor.dropComposition(name));
+  registerCompositions(app, compositions, { get sessions() { return live.sessions; }, cwd: store.root, mcpUrl: `http://${config.host}:${config.port}/mcp`, get timeoutMs() { return agentTimeout(); } }, (name) => conductor.dropComposition(name));
   registerConnections(app, { store, port: config.port, compositions, ...options.connections });
   registerLibrary(app, library, compositions);
   registerPrep(app, { lane: preps, recipes: prepRecipes, catalog: prepCatalog, library, files, commit: () => commitOf(config.root), recipeOf: (folder) => library.prepOfFolder(folder) });
@@ -1086,8 +1088,8 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
   registerMentions(app, compositions, studio);
   // The studio's "Work comments": a pass over the open comments by the owner's Claude Code CLI, read as it goes.
   // The configured agent's CLI when it is Claude Code (agy can't run the project's command), else ~/.local/bin/claude.
-  const passCli = process.env.HOMESTUDIO_CLAUDE ?? (config.agent && /claude/i.test(path.basename(config.agent.command)) ? config.agent.command : "~/.local/bin/claude");
-  const commentPasses = new CommentPasses({ command: passCli, mcpUrl: `http://${config.host}:${config.port}/mcp/compose`, changed: (id) => hub.emit({ type: "comment-pass", id }) });
+  const passCli = () => process.env.HOMESTUDIO_CLAUDE ?? (config.agent && /claude/i.test(path.basename(config.agent.command)) ? config.agent.command : "~/.local/bin/claude");
+  const commentPasses = new CommentPasses({ get command() { return passCli(); }, mcpUrl: `http://${config.host}:${config.port}/mcp/compose`, changed: (id) => hub.emit({ type: "comment-pass", id }) });
   registerCommentPasses(app, commentPasses);
   registerNesting(app, compositions);
   registerAlternatives(app, compositions);
@@ -1134,12 +1136,12 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
   // Claude on the composition page (issue #51): a conversation per composition, its turns in the background in the composition's folder.
   const conversations = new Conversations({
     store,
-    sessions,
-    agentId: config.agent && !options.agent ? agentIdOf(config.agent) : undefined,
+    get sessions() { return live.sessions; },
+    get agentId() { return config.agent && !options.agent ? agentIdOf(config.agent) : undefined; },
     composeMcpUrl: `http://${config.host}:${config.port}/mcp/compose`,
     read: (name) => compositions.read(name),
     capture: async (name, label) => void (await compositions.outside(name, label, "claude")),
-    timeoutMs: config.agent?.timeoutMs ?? AGENT_TIMEOUT_MS,
+    get timeoutMs() { return agentTimeout(); },
     mentions: (name, mentions) => resolveMentionsOf(compositions, name, mentions),
     script: (name) => compositions.script(name),
     pluginDirs: () => {
@@ -1220,8 +1222,8 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
     seen: [...assistants].map(([name, at]) => ({ name, at })).sort((a, b) => b.at.localeCompare(a.at)),
   }));
 
-  registerAgent(app, agents);
-  registerAgents(app, config.agent, config.file, options.agentScan);
+  registerAgent(app, () => (live.sessions ? agents : null));
+  registerAgents(app, live, config, options.agentScan);
   app.get("/api/programs", async (): Promise<ProgramsView> => ({ programs: programsOf(config) }));
 
   app.get("/api/films", async (): Promise<FilmJob[]> => queue.list());
@@ -1767,10 +1769,12 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
     },
     hub,
     held: (producer) => holds.isHeld(producer),
-    ...(sessions ? { agent: { sessions, mcpUrl: `http://${config.host}:${config.port}/mcp`, timeoutMs: config.agent?.timeoutMs } } : {}),
+    get agent() {
+      return live.sessions ? { sessions: live.sessions, mcpUrl: `http://${config.host}:${config.port}/mcp`, timeoutMs: config.agent?.timeoutMs } : undefined;
+    },
     // A job a lane still lists, live or ended, else its line in the queue's history (248 R5).
     job: async (id) => {
-      const listed = [...renders.view().live, ...renders.view().ended, ...preps.view().live, ...preps.view().ended, ...queue.list()].find((j) => j.id === id) ?? agents?.get(id);
+      const listed = [...renders.view().live, ...renders.view().ended, ...preps.view().live, ...preps.view().ended, ...queue.list()].find((j) => j.id === id) ?? agents.get(id);
       if (listed) return listed;
       // ponytail: reads the whole history file, once per job a restart looks up.
       const line = ((await store.readText("queue/history.jsonl")) ?? "").split("\n").findLast((l) => l.includes(`"id":${JSON.stringify(id)}`));
@@ -1781,7 +1785,7 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
       }
     },
     cancelJob: (id) => {
-      for (const cancel of [renders.cancel.bind(renders), preps.cancel.bind(preps), queue.cancel.bind(queue), (j: string) => agents?.cancel(j)]) {
+      for (const cancel of [renders.cancel.bind(renders), preps.cancel.bind(preps), queue.cancel.bind(queue), (j: string) => agents.cancel(j)]) {
         try {
           cancel(id);
           return;
@@ -1826,12 +1830,12 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
     commentPasses.close();
     recordRuns.stopAll();
     awake?.stop();
-    agents?.stop();
+    agents.stop();
     stops.forEach((stop) => stop());
     board.stop();
     hub.closeAll();
     await app.close();
-    await agents?.flush();
+    await agents.flush();
     await conversations.flush();
     // After the routes have closed, so a film queued while closing is written down too; then the next engine may take the store.
     await files.flush();
@@ -1875,7 +1879,8 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
   await renders.start(saved);
   preps.start(saved);
   busy();
-  agents?.start();
+  // What an earlier start left queued waits for an agent, as the next job asked for takes it along.
+  if (live.sessions) agents.start();
   // After the lanes, so the jobs a run waits on are theirs again when it looks them up.
   await conductor.start().catch((error: unknown) => app.log.error(`Workflow runs weren't taken up: ${error instanceof Error ? error.message : String(error)}`));
   return { app, close, operations };

@@ -48,8 +48,8 @@ export async function listAgents(file: string | undefined, running: AgentConfig 
 }
 
 /**
- * Why no AI agent can answer a run of `what` (a workflow's name) now, or null when one can (755): none installed, none picked, one picked
- * that this engine wasn't started with, or one that is signed out. Each names its own way out.
+ * Why no AI agent can answer a run of `what` (a workflow's name) now, or null when one can (755): none installed, none picked, or
+ * the one picked is signed out. Each names its own way out.
  */
 export async function noAgentReason(file: string | undefined, running: AgentConfig | null, what: string, scan: ScanOptions = {}): Promise<string | null> {
   if (running && agentSignedIn(running, scan)) return null;
@@ -62,8 +62,7 @@ export async function noAgentReason(file: string | undefined, running: AgentConf
   }
   const needs = `${what} needs an AI agent:`;
   const next = agents.find((a) => a.chosen) ?? agents.find((a) => a.kind !== "agy");
-  if (next) return `${needs} close HomeStudio and open it again to use ${next.name}`;
-  if (agents.length > 0) return `${needs} pick ${agents[0]!.name} in Settings`;
+  if (next || agents.length > 0) return `${needs} pick ${(next ?? agents[0]!).name}`;
   return `${needs} install Claude Code, Codex or Antigravity`;
 }
 

@@ -8,7 +8,6 @@ import { emptyLine, kindsOffered } from "@/lib/projects";
 import { useConfiguration } from "@/lib/configuration";
 import { useOwnerTools } from "@/lib/owner-tools";
 import { projectKindOf, projectTabs, Slot, type ProjectNext, type ProjectState } from "@/lib/extensions";
-import { AgentReason } from "@/components/AgentReason";
 import { MadeBy } from "@/components/MadeBy";
 import { ExportActions } from "@/components/ExportActions";
 import { FolderPicker } from "@/components/FolderPicker";
@@ -18,7 +17,6 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { postsToYouTube, workflowGroups } from "@/components/workflows/graph";
-import { useWorkflowForm } from "@/components/workflows/form";
 import { RunSheet } from "@/components/workflows/RunDialog";
 import { useShows } from "@/components/workflows/shows";
 import { landingHref, newestFirst } from "@/components/workflows/runs";
@@ -201,9 +199,6 @@ export function ProjectView({ name, producers, compositions, children }: { name:
   const shows = useShows();
   const { workflow: activeWorkflow, preset: activePreset } = projectWorkflowOf(workflows.data, stored?.workflow);
   const effectiveWorkflow = activeWorkflow ? (withPreset(activeWorkflow, activePreset) ?? activeWorkflow) : undefined;
-  // Why no AI agent can answer this run (755): the engine says it, by the rule its run endpoint refuses with.
-  const agentReason = useWorkflowForm(activeWorkflow, activePreset).data?.agent ?? null;
-  const runDisabled = !activeWorkflow || !!agentReason;
   const recordingPaths = library.data ? projectRecordings.map((r) => r.path) : p.picks.flatMap((k) => (k.kind === "recording" && !k.missing ? [k.recording] : []));
   const prefilledInput = effectiveWorkflow ? projectRecordingInputs(effectiveWorkflow.inputs, recordingPaths) : undefined;
   const pickWorkflow = useMutation({
@@ -247,12 +242,11 @@ export function ProjectView({ name, producers, compositions, children }: { name:
           {kinds.map((k) => <option key={k.id} value={k.id}>{k.label}{stored?.kindGuessed && stored.kind === k.id ? " (guessed)" : ""}</option>)}
         </select>}
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          {agentReason && <AgentReason reason={agentReason} />}
           <div className="flex items-center gap-1">
             {Actions ? (
               <Actions project={name} producer={producers.find((x) => x.id === (filmProducers[0] ?? producers[0]?.id)) ?? null} next={next} compositions={p.compositions} />
             ) : (
-              <Button disabled={runDisabled} title={agentReason ?? undefined} onClick={() => setRunning(true)}>
+              <Button disabled={!activeWorkflow} onClick={() => setRunning(true)}>
                 <Play className="size-4" /> {simple ? (activeWorkflow?.name ?? "Find clips") : activeWorkflow ? `Run ${activeWorkflow.name}` : "Run"}
               </Button>
             )}
@@ -266,7 +260,7 @@ export function ProjectView({ name, producers, compositions, children }: { name:
                 <DropdownMenuContent align="end" className="max-h-80 w-64 overflow-y-auto">
                   {Actions && activeWorkflow && (
                     <>
-                      <DropdownMenuItem disabled={!!agentReason} onSelect={() => setRunning(true)}>
+                      <DropdownMenuItem onSelect={() => setRunning(true)}>
                         <Play className="size-3.5" /> Run {activeWorkflow.name}
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
@@ -305,7 +299,7 @@ export function ProjectView({ name, producers, compositions, children }: { name:
         <a
           href={next.href}
           onClick={(e) => {
-            if (next.key === "find" && first && activeWorkflow && !agentReason) {
+            if (next.key === "find" && first && activeWorkflow) {
               e.preventDefault();
               setRunning(true);
             }

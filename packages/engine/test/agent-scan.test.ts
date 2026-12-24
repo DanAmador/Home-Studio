@@ -130,7 +130,7 @@ describe("the agent the settings name", () => {
 });
 
 describe("/api/agents", () => {
-  it("lists each installed agent with its models per tier, and keeps a choice for the next start", async () => {
+  it("lists each installed agent with its models per tier, and takes up a choice at once", async () => {
     await everything();
     const made = await makeProducer();
     const file = await settingsFile({ port: 80, store: await makeStore(), producers: [{ id: "t", adapter: "fake", path: made.project, shotsDir: made.shots }], agent: { command: path.join(bin, "claude") } });
@@ -142,7 +142,7 @@ describe("/api/agents", () => {
       expect(listed.agents.map((a) => [a.id, a.chosen, a.running])).toEqual([["claude", true, true], ["claude-work", false, false], ["codex", false, false], ["agy", false, false]]);
       expect(listed.agents[2]!.models).toEqual({ haiku: "gpt-8-luna", sonnet: "gpt-8.1-sol", opus: "gpt-8-astra" });
       const chosen = (await engine.app.inject({ method: "POST", url: "/api/agents", payload: { id: "codex" } })).json() as AgentsView;
-      expect(chosen.agents.map((a) => [a.id, a.chosen, a.running]).slice(0, 3)).toEqual([["claude", false, true], ["claude-work", false, false], ["codex", true, false]]);
+      expect(chosen.agents.map((a) => [a.id, a.chosen, a.running]).slice(0, 3)).toEqual([["claude", false, false], ["claude-work", false, false], ["codex", true, true]]);
       expect((await engine.app.inject({ method: "POST", url: "/api/agents", payload: { id: "nope" } })).statusCode).toBe(404);
       expect((await engine.app.inject({ method: "POST", url: "/api/agents", payload: { id: "codex", command: "/bin/sh" } })).statusCode).not.toBe(500);
     } finally {

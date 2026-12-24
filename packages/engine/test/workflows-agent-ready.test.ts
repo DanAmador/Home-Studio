@@ -180,7 +180,7 @@ describe("the run form says what the run endpoint would (755)", () => {
 
   it("names the workflow and the way out: pick Antigravity, or sign in", async () => {
     const agy = await engineWith({ installed: ["agy"] });
-    expect((await agy.get<WorkflowForm>(formPath("find-moments", "stand-up"))).agent).toBe("Find clips needs an AI agent: pick Antigravity in Settings");
+    expect((await agy.get<WorkflowForm>(formPath("find-moments", "stand-up"))).agent).toBe("Find clips needs an AI agent: pick Antigravity");
     const none = await engineWith();
     expect((await none.get<WorkflowForm>(formPath("prep-a-recording", "standup-set"))).agent).toMatch(/^Prep a recording needs an AI agent: install Claude Code, Codex or Antigravity$/);
   });

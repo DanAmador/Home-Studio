@@ -442,7 +442,7 @@ export const api = {
     post<RenderJob>(`exports/${exportId.split("/").map(encodeURIComponent).join("/")}/render-again`, { requestedBy: "ui", ...(quality ? { quality } : {}) }),
   setHold: (producer: string, on: boolean) => send<Worker>("PUT", `producers/${encodeURIComponent(producer)}/hold`, { on }),
   checkProducer: (producer: string) => post<ProducerCheckResult>(`producers/${encodeURIComponent(producer)}/check`, {}),
-  /** The AI agents installed on the engine's machine, and the one to use, taken from its next start (777). */
+  /** The AI agents installed on the engine's machine, and the one to use, taken up at once (777, 788). */
   agents: () => get<AgentsView>("agents"),
   chooseAgent: (id: string) => post<AgentsView>("agents", { id }),
   /** Opens an installed agent's own sign-in in the browser (755). */

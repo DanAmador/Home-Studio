@@ -30,32 +30,41 @@ const INSTALL = "install Claude Code, Codex or Antigravity";
 
 // `forms` is a real engine's answers for three machines: no agent, only Antigravity, Claude Code signed out. The engine's
 // workflows-agent-ready.test.ts records them, and fails when the engine would answer otherwise.
-describe("ProjectView AI agent readiness (755)", () => {
+describe("ProjectView AI agent readiness (755, 788)", () => {
   const cases = [
     { name: "no AI agent is installed", on: forms.none, workflow: ["find-moments", "stand-up"], button: "Find clips", reason: `Find clips needs an AI agent: ${INSTALL}` },
-    { name: "only Antigravity is installed and nobody picked it", on: forms.antigravity, workflow: ["find-moments", "stand-up"], button: "Find clips", reason: "Find clips needs an AI agent: pick Antigravity in Settings" },
+    { name: "only Antigravity is installed and nobody picked it", on: forms.antigravity, workflow: ["find-moments", "stand-up"], button: "Find clips", reason: "Find clips needs an AI agent: pick Antigravity" },
     { name: "a workflow it holds asks an agent", on: forms.none, workflow: ["find-moments-in-a-gig", "stand-up"], button: "Find moments in a gig", reason: `Find moments in a gig needs an AI agent: ${INSTALL}` },
     { name: "its prep recipe asks an agent", on: forms.none, workflow: ["prep-a-recording", "standup-set"], button: "Prep a recording", reason: `Prep a recording needs an AI agent: ${INSTALL}` },
   ] as const;
-  it.each(cases)("disables Run with the engine's reason when $name", async ({ on, workflow: [id, preset], button, reason }) => {
+  /** Presses the project's Run and gives the window it opens: the header says nothing, the window says why and offers the way out. */
+  const openWindow = async ({ host, until }: OpenStudio, button: string) => {
+    const open = await until(() => buttonNamed(host, new RegExp(`^${button}$`)), button);
+    await act(async () => open.click());
+    return until(() => document.querySelector<HTMLElement>("[role=dialog]"), "the run window");
+  };
+  const reasonIn = ({ until }: OpenStudio, dialog: HTMLElement) =>
+    until(() => [...dialog.querySelectorAll<HTMLElement>("[role=status]")].find((s) => /AI agent|signed in/.test(s.textContent!)), "the reason");
+
+  it.each(cases)("says the engine's reason in the window and disables its Run when $name", async ({ on, workflow: [id, preset], button, reason }) => {
     page = await openStudio({ ...base, ...projectWithWorkflow(id, preset), ...on }, PAGE);
-    const { host, until } = page;
-    const status = await until(() => [...host.querySelectorAll<HTMLElement>("[role=status]")].find((s) => !s.textContent.startsWith("Still loading")), "the reason");
-    expect(status.textContent).toBe(reason);
-    const run = await until(() => buttonNamed(host, new RegExp(`^${button}$`)), button);
+    const dialog = await openWindow(page, button);
+    expect((await reasonIn(page, dialog)).textContent).toBe(reason);
+    const run = await page.until(() => buttonNamed(dialog, /^Run$/), "Run");
     expect(run.disabled).toBe(true);
     expect(run.title).toBe(reason);
-    expect(buttonNamed(host, /^Sign in/)).toBeUndefined();
+    expect(buttonNamed(dialog, /^Sign in/)).toBeUndefined();
   });
 
-  it("offers Sign in beside the disabled Run when Claude Code is signed out", async () => {
+  it("offers Sign in in the window when Claude Code is signed out", async () => {
     page = await openStudio({ ...base, ...forms.signedOut, "/api/agents/signin": { message: "Opened Claude Code sign-in." } }, PAGE);
-    const { host, until } = page;
-    const signIn = await until(() => buttonNamed(host, /^Sign in to Claude Code$/), "Sign in");
-    expect(host.querySelector("[role=status]")!.textContent).toBe("Claude Code is not signed in. Sign in to it in Settings.");
-    expect(buttonNamed(host, /^Find clips$/)!.disabled).toBe(true);
+    const dialog = await openWindow(page, "Find clips");
+    const { until } = page;
+    const signIn = await until(() => buttonNamed(dialog, /^Sign in to Claude Code$/), "Sign in");
+    expect((await reasonIn(page, dialog)).textContent).toBe("Claude Code is not signed in. Sign in to it in Settings.");
+    expect(buttonNamed(dialog, /^Run$/)!.disabled).toBe(true);
     await act(async () => signIn.click());
-    await until(() => host.textContent!.includes("Opened Claude Code sign-in."), "what to do next");
+    await until(() => dialog.textContent!.includes("Opened Claude Code sign-in."), "what to do next");
     const sent = vi.mocked(fetch).mock.calls.find(([url]) => String(url).endsWith("agents/signin"))!;
     expect(JSON.parse(String(sent[1]!.body))).toEqual({ id: "claude" });
   });
@@ -65,12 +74,11 @@ describe("ProjectView AI agent readiness (755)", () => {
     ["prep-a-recording", "just-the-words", /^Prep a recording$/],
   ] as const)("leaves Run on for %s %s with no AI agent, which it never asks", async (id, preset, button) => {
     page = await openStudio({ ...base, ...projectWithWorkflow(id, preset), ...forms.none }, PAGE);
-    const { host, until } = page;
-    const run = await until(() => buttonNamed(host, button), "Run");
-    await until(() => vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes(`${id}/form`)), "the form to be asked for");
+    const dialog = await openWindow(page, button.source.slice(1, -1));
+    await page.until(() => vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes(`${id}/form`)), "the form to be asked for");
     await act(async () => new Promise((done) => setTimeout(done, 50)));
-    expect(run.disabled).toBe(false);
-    expect(host.querySelector("[role=status]")).toBeNull();
+    expect(buttonNamed(dialog, /^Run$/)!.disabled).toBe(false);
+    expect([...dialog.querySelectorAll("[role=status]")].filter((s) => /AI agent/.test(s.textContent!))).toEqual([]);
   });
 
   it("says it on the run sheet for the preset picked there", async () => {

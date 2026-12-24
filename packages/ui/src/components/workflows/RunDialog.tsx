@@ -69,7 +69,7 @@ function RunSheetBody({
         <SheetTitle>{simple ? whole.name : `Run ${whole.name}`}</SheetTitle>
         <SheetDescription className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
           <span>Pick what it runs on.</span>
-          {!simple && (
+          {!simple && !project && (
             <a href={viewerHref} onClick={onClose} className="tc text-primary underline-offset-4 hover:underline">
               Open in the workflow viewer
             </a>
@@ -77,7 +77,8 @@ function RunSheetBody({
         </SheetDescription>
       </SheetHeader>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-        <div className="h-48 overflow-hidden rounded-lg border bg-card/30">
+        {/* From a project the window asks its questions and no more (788): the graph stays on the Workflows page. */}
+        {!project && <div className="h-48 overflow-hidden rounded-lg border bg-card/30">
           {nodesQuery.data ? (
             <WorkflowGraph
               workflow={resolved.workflow}
@@ -101,12 +102,13 @@ function RunSheetBody({
           ) : (
             <p className="p-3 text-xs text-muted-foreground">Loading the steps…</p>
           )}
-        </div>
+        </div>}
         <RunForm
           key={whole.id}
           workflow={whole}
           input={input}
           project={project}
+          plain={!!project}
           startOn={startOn}
           selectedStep={selectedStep}
           focusQuestion={focusQuestion}
