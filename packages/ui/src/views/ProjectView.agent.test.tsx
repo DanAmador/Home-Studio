@@ -24,7 +24,18 @@ const projectWithWorkflow = (id: string, preset?: string) => ({
   },
 });
 
-const base = { ...exported, ...engineNodes, "/api/workflows": [...engineNodes["/api/workflows"], forms.prep] };
+// The recorded show with its footage and no clip or export yet: finding clips is the next step, so it is the page's button.
+const NONE = { exports: [], total: 0 };
+const base = {
+  ...exported,
+  ...engineNodes,
+  "/api/workflows": [...engineNodes["/api/workflows"], forms.prep],
+  "/api/compositions/e2e-cut/cuts": { ...exported["/api/compositions/e2e-cut/cuts"], ranges: [] },
+  "/api/exports?limit=500": NONE,
+  "/api/exports?limit=500&lineage=true": NONE,
+  "/api/exports?state=done&limit=500": NONE,
+  "/api/workflow-runs?project=e2e-show": [],
+};
 const PAGE = "#/:compositions?project=e2e-show";
 const INSTALL = "install Claude Code, Codex or Antigravity";
 

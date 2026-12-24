@@ -1,7 +1,7 @@
 import { Component, createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { failedActions, plainly, type FailedAction } from "@/lib/api";
 import { Notice } from "@/components/Notice";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/parts";
 import { homeHref } from "@/lib/route";
 
 const Inside = createContext(false);
@@ -17,9 +17,9 @@ function FailedActionNotices() {
         <div key={f.id} role="alert" className="rounded-xl border border-destructive/40 bg-card p-3 text-sm shadow-lg">
           <div className="flex items-start justify-between gap-2">
             <p className="font-medium">{f.title}</p>
-            <button type="button" aria-label="Dismiss" className="text-muted-foreground" onClick={() => setList((l) => l.filter((x) => x.id !== f.id))}>
+            <Button look="bare" aria-label="Dismiss" className="-my-1.5 px-2" onClick={() => setList((l) => l.filter((x) => x.id !== f.id))}>
               ×
-            </button>
+            </Button>
           </div>
           <p className="mt-1 text-xs text-muted-foreground">{f.detail}</p>
           {f.raw && (
@@ -62,16 +62,17 @@ export class PageBoundary extends Component<{ children: ReactNode }, { error: Er
         title="This page didn't load"
         action={
           <div className="flex items-center justify-center gap-4">
-            <Button variant="outline" onClick={() => location.reload()}>
-              Reload
+            {/* A chunk that failed stays failed in this tab, so only a reload asks for it again. */}
+            <Button look="main" onClick={() => (staleChunk ? location.reload() : this.setState({ error: null }))}>
+              Try again
             </Button>
-            <a href={homeHref} className="text-sm text-primary underline-offset-4 hover:underline">
-              Projects
-            </a>
+            <Button look="bare" asChild>
+              <a href={homeHref}>Projects</a>
+            </Button>
           </div>
         }
       >
-        <p>{staleChunk ? "HomeStudio may have been updated since this tab was opened." : "Something went wrong on this page. Reload to try again."}</p>
+        <p>{staleChunk ? "HomeStudio may have been updated since this tab was opened." : "Something went wrong on this page."}</p>
         <details className="text-xs">
           <summary className="cursor-pointer">Details</summary>
           <pre className="mt-1 whitespace-pre-wrap break-words">{raw ?? detail}</pre>

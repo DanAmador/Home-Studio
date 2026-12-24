@@ -24,11 +24,11 @@ it("Upload 1 clip opens the export's row, with Save and Open YouTube upload on i
   await act(async () => {
     window.location.hash = next.getAttribute("href")!;
   });
-  const row = await until(() => host.querySelector<HTMLElement>("li[aria-current=true]"), "the export's row, lit");
-  expect(linkNamed(row, "opener")!.getAttribute("href")).toBe(`#/:exports/${EXPORT.id}`);
+  const row = await until(() => host.querySelector<HTMLElement>("li:has([aria-current=true])"), "the export's row, lit");
+  expect([...row.querySelectorAll("a")].find((a) => nameOf(a).startsWith("opener"))!.getAttribute("href")).toBe(`#/:exports/${EXPORT.id}`);
   expect([...row.querySelectorAll("button")].map(nameOf)).toContain("Save");
   expect(linkNamed(row, "Open YouTube upload")!.href).toBe("https://www.youtube.com/upload");
-  expect(host.querySelectorAll("li[aria-current=true]")).toHaveLength(1);
+  expect(host.querySelectorAll("li [aria-current=true]")).toHaveLength(1);
   expect(host.textContent).not.toMatch(/Post \d/);
 });
 

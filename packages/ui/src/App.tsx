@@ -4,7 +4,7 @@ import { Header, LiveContext } from "@/components/Header";
 import { Notice, TryAgainNotice } from "@/components/Notice";
 import { ModelsNotice } from "@/components/Models";
 import { PageBoundary } from "@/components/PageBoundary";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/parts";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useEngineEvents } from "@/hooks/useEngineEvents";
 import { useFileDrop } from "@/hooks/useFileDrop";
@@ -12,6 +12,7 @@ import { api, engineSilence, retryReach } from "@/lib/api";
 import { DEVLOGS, DEVLOGS_PRODUCER } from "@/lib/library";
 import { useOwnerTools } from "@/lib/owner-tools";
 import { loadModule } from "@/lib/modules";
+import { keepPageTops } from "@/lib/page-top";
 import { useProducerTheme } from "@/lib/theme";
 import { homeHref, pageOf, useRoute } from "@/lib/route";
 
@@ -34,7 +35,7 @@ const Loading = () => {
   );
 };
 
-/** While a request has run out of time: the plain notice, a Retry, and the engine asked every few seconds so it clears itself when it returns. */
+/** While a request has run out of time: the plain notice under the menu, Try again, and the engine asked every few seconds so it clears itself when it returns. */
 function EngineSilent({ onRetry }: { onRetry: () => void }) {
   useEffect(() => {
     const ask = () => void api.producers().then(onRetry, () => {});
@@ -42,20 +43,21 @@ function EngineSilent({ onRetry }: { onRetry: () => void }) {
     return () => clearInterval(t);
   }, [onRetry]);
   return (
-    <div role="alert" className="fixed inset-x-0 top-0 z-50 flex items-center justify-center gap-4 border-b bg-popover px-4 py-2 text-sm text-popover-foreground shadow">
+    <div role="alert" className="flex h-12 items-center justify-center gap-4 border-t bg-popover px-4 type-body text-popover-foreground">
       <span>Engine is not answering.</span>
-      <Button size="sm" variant="outline" onClick={() => void api.producers().then(onRetry, () => {})}>
-        Retry
-      </Button>
+      <Button onClick={() => void api.producers().then(onRetry, () => {})}>Try again</Button>
     </div>
   );
 }
 
 // The composition studio has a top bar of its own (a status dot holds the producer picker and the workers), so it drops the header and its shell fills the page.
 const NO_HEADER = { "--header-h": "0px" } as CSSProperties;
+// The connection-lost bar (h-12) stands above it instead of covering it.
+const ONLY_BAR = { "--header-h": "3rem" } as CSSProperties;
 
 export function App() {
   const live = useEngineEvents();
+  useEffect(keepPageTops, []);
   const dropped = useFileDrop();
   const route = useRoute();
   const { simple } = useOwnerTools();
@@ -79,9 +81,7 @@ export function App() {
         title="Engine is not answering"
         action={
           <div className="flex items-center justify-center gap-4">
-            <Button variant="outline" onClick={() => void producers.refetch()}>
-              Retry
-            </Button>
+            <Button onClick={() => void producers.refetch()}>Try again</Button>
           </div>
         }
       >
@@ -99,8 +99,7 @@ export function App() {
   if (!def || (def.producer && !open)) {
     return (
       <LiveContext.Provider value={live}>
-        {silent && <EngineSilent onRetry={recover} />}
-        <Header producers={list} producer={null} />
+        <Header producers={list} producer={null}>{silent && <EngineSilent onRetry={recover} />}</Header>
         <main>
           <Notice title={simple ? "That page isn't here" : `No producer called “${route.producer}”`} action={<a href={homeHref} className="text-sm text-primary underline-offset-4 hover:underline">Projects</a>} />
         </main>
@@ -112,10 +111,9 @@ export function App() {
 
   return (
     <LiveContext.Provider value={live}>
-      {silent && <EngineSilent onRetry={recover} />}
-      {!studio && <Header producers={list} producer={def.producer && !devlogs ? open!.id : null} />}
+      {studio ? silent && <EngineSilent onRetry={recover} /> : <Header producers={list} producer={def.producer && !devlogs ? open!.id : null}>{silent && <EngineSilent onRetry={recover} />}</Header>}
       {!studio && <ModelsNotice />}
-      <main style={studio ? NO_HEADER : undefined}>
+      <main style={studio ? (silent ? ONLY_BAR : NO_HEADER) : undefined}>
         {/* Keyed by page, so leaving a failed one clears its message. */}
         <PageBoundary key={def.key?.(route) ?? def.page}>
           <Suspense fallback={<Loading />}>
