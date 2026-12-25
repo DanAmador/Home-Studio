@@ -1,0 +1,382 @@
+// Editing by hand, tried as a person does it: a real pointer and real keys on the timeline of the throwaway studio (studio.ts),
+// and how long the screen took to answer. Nothing here waits a fixed time: it waits for frames to stand still and for saves to end,
+// and every time is read by a frame loop in the page itself, so the test's own round trips aren't in it.
+import { existsSync, readFileSync } from "node:fs";
+import { cpus, loadavg } from "node:os";
+import path from "node:path";
+import type { Browser, Page, Request, Route } from "playwright-core";
+import type { CompositionDetail } from "@homestudio/contract/api";
+import { compositionHref } from "../src/lib/route";
+import { newScreen, openScreen } from "./screen";
+import { call, ffmpeg, run, writeTranscript, type Studio } from "./studio";
+
+/** The three videos an edit is made of: each its own colour, tone and length, so a clip left behind or lost is known by any of them. */
+export const VIDEOS = [
+  { name: "red", color: "0xd03030", hz: 220, seconds: 4 },
+  { name: "green", color: "0x30a040", hz: 440, seconds: 5 },
+  { name: "blue", color: "0x3050d0", hz: 880, seconds: 6 },
+] as const;
+const FOLDER = "hand";
+/** A video of these as Media names it. */
+export const recordingOf = (name: (typeof VIDEOS)[number]["name"]) => `${FOLDER}/${name}.mp4`;
+
+/** A time limit, in ms, as this machine is held to it: HOMESTUDIO_HAND_SLOW times as long (1 when unset; ci.yml says 4). Every limit goes through here. */
+export function limit(ms: number): number {
+  const slow = Number(process.env.HOMESTUDIO_HAND_SLOW || 1);
+  if (!(slow > 0)) throw new Error(`HOMESTUDIO_HAND_SLOW=${process.env.HOMESTUDIO_HAND_SLOW} isn't a number above 0.`);
+  return ms * slow;
+}
+
+/** How much of the idle frame rate a gesture must keep to be called smooth. */
+export const SMOOTH = 0.8;
+
+/** The machine's load as a time is printed with it: a slow answer on a busy Mac isn't a slow editor. (Windows has none and says 0.) */
+export const machineLoad = () => `load ${loadavg()[0]!.toFixed(1)} on ${cpus().length} cores`;
+
+/** Prints a line whatever becomes of the test: vitest keeps a passing test's console to itself when an agent runs it. */
+export const say = (line: string) => void process.stdout.write(`${line}\n`);
+
+/**
+ * An edit named `name` of `clips` clips, the three videos over and over (red, green, blue, red…). A studio's videos are
+ * brought in once and its first edit of each size made clip by clip, close to a second each; every edit asked for is a copy of that one.
+ */
+export async function seedEdit(studio: Studio, name: string, clips: number): Promise<void> {
+  for (const v of VIDEOS) {
+    const file = `${v.name}.mp4`;
+    if (existsSync(path.join(studio.root, "store", "library", FOLDER, file))) continue;
+    const made = path.join(studio.root, file);
+    const picture = `color=c=${v.color}:size=320x180:rate=30:duration=${v.seconds}`;
+    run(ffmpeg(), ["-loglevel", "error", "-y", "-f", "lavfi", "-i", picture, "-f", "lavfi", "-i", `sine=frequency=${v.hz}:duration=${v.seconds}`, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", made], studio.root, `Making ${file}`);
+    await call(studio.url, "POST", `library/recordings?${new URLSearchParams({ folder: FOLDER, name: file })}`, new Blob([new Uint8Array(readFileSync(made))]), "video/mp4");
+    // Heard already, with no words: a speech model at work would be in every time measured.
+    writeTranscript(studio.root, recordingOf(v.name), v.seconds, []);
+  }
+  const size = { width: 320, height: 180 };
+  const first = `hand-${clips}-clips`;
+  if (!(await call<{ name: string }[]>(studio.url, "GET", "compositions")).some((c) => c.name === first)) {
+    await call(studio.url, "POST", "compositions", { name: first, title: first, shots: [], ...size });
+    for (let i = 0; i < clips; i++) await call(studio.url, "POST", `compositions/${first}/recordings`, { recording: recordingOf(VIDEOS[i % VIDEOS.length]!.name) });
+  }
+  await call(studio.url, "POST", `compositions/${first}/copy`, { to: name, ...size });
+}
+
+/** A clip or a sound: when it plays, in seconds, and where it is drawn, in pixels of the page. */
+export interface Block {
+  /** The clip's slot; a sound's file. */
+  key: string;
+  from: number;
+  to: number;
+  left: number;
+  right: number;
+  /** It's the one picked. */
+  picked: boolean;
+}
+export interface Rows {
+  clips: Block[];
+  sounds: Block[];
+}
+
+/** What a gesture did on the screen, by the page's own frame loop. */
+export interface Timing {
+  /** From letting go (the pointer up, or the key down) to the first frame that shows the end result, and shows it from then on. */
+  ms: number;
+  rows: Rows;
+}
+export interface Smoothness {
+  /** Frames a second with nothing going on, and during the gesture. */
+  idle: number;
+  moving: number;
+  /** `moving` as a part of `idle`: SMOOTH or more is smooth. */
+  share: number;
+}
+
+interface Point {
+  x: number;
+  y: number;
+}
+interface InPage {
+  rows(): Rows;
+  /** The last key that came down in the page, by its name and its place; none after `forget` until the next. */
+  lastKey(forget?: boolean): string[];
+  /** Frames on end, until `n` in a row were alike. */
+  still(n: number): Promise<void>;
+  /** Starts the frame loop; `look` reads where everything is drawn on each frame, which itself costs frames while things move. */
+  start(look: boolean): void;
+  stop(): { release: number; frames: { t: number; at: number[] }[] };
+  /** After a stop: how long after letting go the first frame came that shows what the last one does, and so does every frame after it. */
+  settled(): number;
+}
+type HandWindow = Window & { __hand: InPage };
+
+/** Put in the page once it's open: what reads the timeline, and the frame loop that times it. */
+function install(): void {
+  const block = (el: Element, key: string, from: number, to: number, picked: boolean): Block => {
+    const r = el.getBoundingClientRect();
+    return { key, from, to, left: r.left, right: r.right, picked };
+  };
+  const rows = (): Rows => ({
+    clips: [...document.querySelectorAll("button[data-clip]")]
+      .map((el) => {
+        const [head, end] = ["head", "end"].map((edge) => Number(el.querySelector(`[role=separator][aria-label*="'s ${edge} "]`)?.getAttribute("aria-valuenow") ?? NaN));
+        return block(el, el.getAttribute("data-clip")!, head!, end!, el.getAttribute("aria-pressed") === "true");
+      })
+      .sort((a, b) => a.left - b.left),
+    sounds: [...document.querySelectorAll("[data-clip-button]")]
+      .map((el) => {
+        const [, from, lasts] = / · ([\d.]+)s for ([\d.]+)s/.exec(el.getAttribute("title") ?? "") ?? [];
+        return block(el, el.getAttribute("aria-label")!, Number(from), Number((Number(from) + Number(lasts)).toFixed(2)), el.getAttribute("aria-pressed") === "true");
+      })
+      .sort((a, b) => a.left - b.left || a.key.localeCompare(b.key)),
+  });
+  // Where everything is drawn, as numbers: two frames a pixel apart are the same picture.
+  const at = () => {
+    const r = rows();
+    return [r.clips.length, ...r.clips.flatMap((b) => [b.left, b.right]), ...r.sounds.flatMap((b) => [b.left, b.right])];
+  };
+  const same = (a: number[], b: number[]) => a.length === b.length && a.every((x, i) => Math.abs(x - b[i]!) <= 1);
+  let release = NaN;
+  // The last of them is what let go: for ⌘Z, the Z.
+  for (const type of ["pointerup", "keydown"]) window.addEventListener(type, (e) => (release = e.timeStamp), true);
+  let key: string[] = [];
+  window.addEventListener("keydown", (e) => (key = [e.key, e.code]), true);
+  let loop = 0;
+  let frames: { t: number; at: number[] }[] = [];
+  (window as unknown as HandWindow).__hand = {
+    rows,
+    lastKey: (forget) => (forget ? (key = []) : key),
+    still: (n) =>
+      new Promise((done) => {
+        let last = at();
+        let alike = 0;
+        const next = () => {
+          const now = at();
+          alike = same(last, now) ? alike + 1 : 0;
+          last = now;
+          if (alike >= n) done();
+          else requestAnimationFrame(next);
+        };
+        requestAnimationFrame(next);
+      }),
+    start: (look) => {
+      cancelAnimationFrame(loop);
+      frames = [];
+      release = NaN;
+      const next = () => {
+        frames.push({ t: performance.now(), at: look ? at() : [] });
+        loop = requestAnimationFrame(next);
+      };
+      next();
+    },
+    stop: () => {
+      cancelAnimationFrame(loop);
+      return { release, frames };
+    },
+    settled: () => {
+      const after = frames.filter((f) => f.t >= release);
+      const wrong = after.findLastIndex((f) => !same(f.at, after.at(-1)!.at));
+      return after.length ? after[wrong + 1]!.t - release : NaN;
+    },
+  };
+}
+
+/** As many frames standing still as say that nothing more is coming. */
+const STILL = 12;
+
+/** An edit open in the studio, and a hand on it. Clips are named by their place in the row, 0 the first. */
+export class Hand {
+  /** The changes sent to the engine since it opened, as "PUT scenes/red/length". */
+  readonly sent: string[] = [];
+  private readonly open = new Set<Request>();
+  private began = 0;
+  private slowed: ((route: Route) => Promise<void>) | null = null;
+
+  private constructor(
+    readonly page: Page,
+    readonly thrown: string[],
+    private readonly url: string,
+    readonly name: string,
+  ) {
+    const mine = `${url}/api/compositions/${name}`;
+    const counts = (r: Request) => r.url().startsWith(mine) && (r.method() !== "GET" || r.url() === mine);
+    page.on("request", (r) => {
+      if (!counts(r)) return;
+      this.open.add(r);
+      this.began++;
+      if (r.method() !== "GET") this.sent.push(`${r.method()} ${r.url().slice(mine.length + 1)}`);
+    });
+    page.on("requestfinished", (r) => this.open.delete(r));
+    page.on("requestfailed", (r) => this.open.delete(r));
+  }
+
+  /** Opens the edit `name` on a page of its own, and waits until its timeline is drawn and stands still. */
+  static async on(browser: Browser, studio: Studio, name: string): Promise<Hand> {
+    const screen = await newScreen(browser);
+    const hand = new Hand(screen.page, screen.thrown, studio.url, name);
+    await openScreen(screen, studio.url, compositionHref(name), "Export");
+    await screen.page.locator("button[data-clip]").first().waitFor({ timeout: limit(30_000) });
+    await screen.page.evaluate(install);
+    await hand.saved();
+    return hand;
+  }
+
+  /** The clips and the sounds as the screen shows them now, left to right. */
+  rows(): Promise<Rows> {
+    return this.page.evaluate(() => (window as unknown as HandWindow).__hand.rows());
+  }
+
+  /** The same as the engine keeps them, whatever the screen shows. */
+  async kept(): Promise<{ clips: Pick<Block, "key" | "from" | "to">[]; sounds: Pick<Block, "key" | "from" | "to">[] }> {
+    const d = await call<CompositionDetail>(this.url, "GET", `compositions/${this.name}`);
+    const block = (key: string, start: number, lasts: number) => ({ key, from: Number(start.toFixed(2)), to: Number((start + lasts).toFixed(2)) });
+    return {
+      clips: d.shotsInOrder.map((s) => block(s.slot, s.start, s.seconds)),
+      sounds: d.audio.clips.map((c) => block(c.file, c.start, c.duration)).sort((a, b) => a.from - b.from || a.key.localeCompare(b.key)),
+    };
+  }
+
+  /** Waits until every change sent has been answered, none has followed it, and the timeline stands still. */
+  async saved(ms = 20_000): Promise<void> {
+    const end = Date.now() + limit(ms);
+    for (;;) {
+      const began = this.began;
+      await this.page.evaluate((n) => (window as unknown as HandWindow).__hand.still(n), STILL);
+      if (this.thrown.length) throw new Error(`The page threw: ${this.thrown.join("\n")}`);
+      if (!this.open.size && began === this.began) return;
+      if (Date.now() > end) throw new Error(`Not saved after ${limit(ms)} ms; still open: ${[...this.open].map((r) => `${r.method()} ${r.url()}`).join(", ") || "nothing, but more kept coming"}`);
+    }
+  }
+
+  /** Holds every change back `ms` before the engine gets it, as a slow machine would; 0 lets them go as they come. */
+  async slowSaving(ms: number): Promise<void> {
+    const where = `**/api/compositions/${this.name}/**`;
+    if (this.slowed) await this.page.unroute(where, this.slowed);
+    this.slowed = null;
+    if (!ms) return;
+    this.slowed = async (route) => {
+      if (route.request().method() !== "GET") await new Promise((r) => setTimeout(r, ms));
+      await route.continue();
+    };
+    await this.page.route(where, this.slowed);
+  }
+
+  /** ⌘Z, or Ctrl+Z off the Mac. */
+  undo(): Promise<void> {
+    return this.press(`${process.platform === "darwin" ? "Meta" : "Control"}+z`);
+  }
+
+  /** Presses `key` ("Delete", "s", "Meta+z") and holds that the page got it: a key gone astray can't pass as one that does nothing. */
+  async press(key: string): Promise<void> {
+    await this.page.evaluate(() => (window as unknown as HandWindow).__hand.lastKey(true));
+    await this.page.keyboard.press(key);
+    const got = await this.page.evaluate(() => (window as unknown as HandWindow).__hand.lastKey());
+    const want = key.slice(key.lastIndexOf("+", key.length - 2) + 1);
+    if (!got.some((k) => k.toLowerCase() === want.toLowerCase())) throw new Error(`${key} was pressed and the page got ${got.join(", ") || "no key"}.`);
+  }
+
+  /** Clicks the clip at `i`, which picks it (hold Shift with `page.keyboard.down` to pick one more). */
+  async pick(i: number): Promise<void> {
+    const at = await this.middle(i);
+    await this.page.mouse.click(at.x, at.y);
+  }
+
+  /** Presses at `from`, goes to `to` a frame at a time, does `held` while still holding, and lets go. */
+  async drag(from: Point, to: Point, held?: () => Promise<unknown>, steps = 20): Promise<void> {
+    const { mouse } = this.page;
+    await mouse.move(from.x, from.y);
+    await mouse.down();
+    for (let k = 1; k <= steps; k++) {
+      await mouse.move(from.x + ((to.x - from.x) * k) / steps, from.y + ((to.y - from.y) * k) / steps);
+      await this.page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+    }
+    await held?.();
+    await mouse.up();
+  }
+
+  /** Drags the clip at `i` onto the place of the one at `to`; `up` pixels above the row, when it is to leave it. */
+  async dragClip(i: number, to: number, { up = 0, held }: { up?: number; held?: () => Promise<unknown> } = {}): Promise<void> {
+    const [from, over] = [await this.middle(i), await this.middle(to)];
+    await this.drag(from, { x: over.x, y: over.y - up }, held);
+  }
+
+  /** Drags an edge of the clip at `i` by `seconds` (below 0 to the left). An edge near another one snaps to it, as it does for a person. */
+  async trim(i: number, edge: "start" | "end", seconds: number, held?: () => Promise<unknown>): Promise<void> {
+    const { clips } = await this.rows();
+    const clip = this.clipAt(clips, i);
+    const y = (await this.middle(i)).y;
+    // A clip is drawn 2 px short of its end, so the next one stands apart.
+    const scale = (clip.right - clip.left + 2) / (clip.to - clip.from);
+    const x = edge === "start" ? clip.left + 3 : clip.right - 3;
+    await this.drag({ x, y }, { x: x + seconds * scale, y }, held);
+  }
+
+  /** Drags a recording from Media to the middle of the clip at `i`. */
+  async dragFromMedia(recording: string, i: number, held?: () => Promise<unknown>): Promise<void> {
+    const row = this.page.locator(`[data-recording="${recording}"] [title="${recording}"]`);
+    await row.scrollIntoViewIfNeeded();
+    const r = await row.boundingBox();
+    if (!r) throw new Error(`Media doesn't show ${recording}.`);
+    await this.drag({ x: r.x + 5, y: r.y + r.height / 2 }, await this.middle(i), held);
+  }
+
+  /** Does `gesture`, waits until it's saved, and says how long after letting go the screen showed what it ended as. */
+  async timed(gesture: () => Promise<unknown>): Promise<Timing> {
+    const before = await this.page.evaluate(() => {
+      const h = (window as unknown as HandWindow).__hand;
+      h.start(true);
+      return JSON.stringify(h.rows().clips.concat(h.rows().sounds).map((b) => [b.key, b.from, b.to]));
+    });
+    await gesture();
+    await this.page
+      .waitForFunction((was) => {
+        const r = (window as unknown as HandWindow).__hand.rows();
+        return JSON.stringify(r.clips.concat(r.sounds).map((b) => [b.key, b.from, b.to])) !== was;
+      }, before, { timeout: limit(10_000) })
+      .catch(() => {
+        throw new Error(`Nothing changed on the timeline in ${limit(10_000)} ms.`);
+      });
+    await this.saved();
+    const ms = await this.page.evaluate(() => {
+      const h = (window as unknown as HandWindow).__hand;
+      h.stop();
+      return h.settled();
+    });
+    if (!Number.isFinite(ms)) throw new Error("The page saw nobody let go, or drew no frame after it.");
+    return { ms, rows: await this.rows() };
+  }
+
+  /** The page's frames a second over `gesture` until it lets go, against the same page's with nothing going on, before it and once it's saved. */
+  async smoothness(gesture: () => Promise<unknown>): Promise<Smoothness> {
+    const rate = (frames: { t: number }[]) => ((frames.length - 1) * 1000) / (frames.at(-1)!.t - frames[0]!.t);
+    const idle = async () =>
+      rate(
+        await this.page.evaluate(async () => {
+          const h = (window as unknown as HandWindow).__hand;
+          h.start(false);
+          for (let i = 0; i < 45; i++) await new Promise((r) => requestAnimationFrame(r));
+          return h.stop().frames;
+        }),
+      );
+    const before = await idle();
+    await this.page.evaluate(() => (window as unknown as HandWindow).__hand.start(false));
+    await gesture();
+    const { release, frames } = await this.page.evaluate(() => (window as unknown as HandWindow).__hand.stop());
+    await this.saved();
+    // The slower of the two: a machine that got busy meanwhile isn't a gesture that stutters.
+    const still = Math.min(before, await idle());
+    const moving = rate(frames.filter((f) => !(f.t > release)));
+    return { idle: still, moving, share: moving / still };
+  }
+
+  private clipAt(clips: Block[], i: number): Block {
+    const clip = clips[i];
+    if (!clip) throw new Error(`No clip at ${i}: the row holds ${clips.map((c) => c.key).join(", ")}.`);
+    return clip;
+  }
+
+  private async middle(i: number): Promise<Point> {
+    const { key } = this.clipAt((await this.rows()).clips, i);
+    const r = await this.page.locator(`button[data-clip="${key}"]`).boundingBox();
+    if (!r) throw new Error(`The clip ${key} isn't drawn.`);
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  }
+}

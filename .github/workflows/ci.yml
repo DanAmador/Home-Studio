@@ -64,6 +64,8 @@ jobs:
         env:
           HOMESTUDIO_E2E_DIST: packages/ui/dist
           HOMESTUDIO_E2E_SHOTS: ${{ runner.temp }}/screens
+          # The hand tests' time limits, four times as long on these shared machines (e2e/hand.ts, limit).
+          HOMESTUDIO_HAND_SLOW: "4"
         run: pnpm test:e2e
       - name: Keep the screens it saw
         if: always()

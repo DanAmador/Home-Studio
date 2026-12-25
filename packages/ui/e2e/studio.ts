@@ -64,7 +64,7 @@ async function freePort(): Promise<number> {
   });
 }
 
-function run(cmd: string, args: string[], cwd: string, what: string) {
+export function run(cmd: string, args: string[], cwd: string, what: string) {
   const r = spawnSync(cmd, args, { cwd, encoding: "utf8", env: process.env });
   if (r.status !== 0) throw new Error(`${what} failed (${r.error?.message ?? `exit ${r.status}`}):\n${(r.stderr || r.stdout || "").slice(-2000)}`);
 }
@@ -85,8 +85,8 @@ function buildScreens(root: string): void {
   run(process.execPath, [vite, "build", "--outDir", into, "--emptyOutDir", "--logLevel", "warn"], ui, "Building the screens");
 }
 
-/** The ffmpeg the engine would find (HOMESTUDIO_FFMPEG, then the PATH), which also makes the seed's recording. */
-function ffmpeg(): string {
+/** The ffmpeg the engine would find (HOMESTUDIO_FFMPEG, then the PATH), which also makes the seed's recording and the hand tests' videos. */
+export function ffmpeg(): string {
   const named = process.env.HOMESTUDIO_FFMPEG ?? "ffmpeg";
   const r = spawnSync(named, ["-version"], { encoding: "utf8" });
   if (r.status !== 0) throw new Error("The end-to-end suite needs ffmpeg on the PATH (or HOMESTUDIO_FFMPEG): the engine reads recordings with it, and the seed makes one.");
@@ -147,27 +147,26 @@ async function waitForEngine(url: string, child: ChildProcess, root: string): Pr
 }
 
 /** One API call, as the screens make it; a refusal stops the seed with what the engine said. */
-async function call<T>(url: string, method: string, route: string, body?: unknown, type = "application/json"): Promise<T> {
+export async function call<T>(url: string, method: string, route: string, body?: unknown, type = "application/json"): Promise<T> {
   const res = await fetch(`${url}/api/${route}`, { method, headers: body === undefined ? {} : { "content-type": type }, body: body === undefined ? undefined : body instanceof Blob ? body : JSON.stringify(body) });
   const text = await res.text();
   if (!res.ok) throw new Error(`${method} /api/${route}: ${res.status} ${text.slice(0, 500)}`);
   return (text ? JSON.parse(text) : undefined) as T;
 }
 
-/** The store the paths walk: a library folder with one recording, a project, a composition in it holding the recording, a cut of it. */
-async function seed(url: string, root: string): Promise<void> {
-  const clip = readFileSync(makeRecording(root));
-  await call(url, "POST", `library/recordings?${new URLSearchParams({ folder: SEED.folder, name: SEED.file })}`, new Blob([new Uint8Array(clip)]), "video/mp4");
-  const metaDir = path.join(root, "store", "library", SEED.folder, ".meta");
+/** Says the recording `<folder>/<file>` was heard, with these words from 0.3 s on, so the engine doesn't start its speech model on it. */
+export function writeTranscript(root: string, recording: string, seconds: number, words: readonly string[]): void {
+  const [folder, file] = recording.split("/") as [string, string];
+  const metaDir = path.join(root, "store", "library", folder, ".meta");
   mkdirSync(metaDir, { recursive: true });
   writeFileSync(
-    path.join(metaDir, `${SEED.file}.transcript.json`),
+    path.join(metaDir, `${file}.transcript.json`),
     JSON.stringify({
-      file: `${SEED.folder}/${SEED.file}`,
+      file: recording,
       engine: "parakeet",
       model: "seed",
-      seconds: 6,
-      words: SEED.words.map((text, i) => ({
+      seconds,
+      words: words.map((text, i) => ({
         id: `w${i}`,
         text,
         start: Number((0.3 + i * 0.4).toFixed(2)),
@@ -179,6 +178,13 @@ async function seed(url: string, root: string): Promise<void> {
       madeAt: new Date().toISOString(),
     }),
   );
+}
+
+/** The store the paths walk: a library folder with one recording, a project, a composition in it holding the recording, a cut of it. */
+async function seed(url: string, root: string): Promise<void> {
+  const clip = readFileSync(makeRecording(root));
+  await call(url, "POST", `library/recordings?${new URLSearchParams({ folder: SEED.folder, name: SEED.file })}`, new Blob([new Uint8Array(clip)]), "video/mp4");
+  writeTranscript(root, `${SEED.folder}/${SEED.file}`, 6, SEED.words);
   await call(url, "POST", "projects", { name: SEED.project });
   await call(url, "POST", "compositions", { name: SEED.composition, title: SEED.title, shots: [], width: 320, height: 180 });
   await call(url, "POST", `compositions/${SEED.composition}/recordings`, { recording: `${SEED.folder}/${SEED.file}` });
