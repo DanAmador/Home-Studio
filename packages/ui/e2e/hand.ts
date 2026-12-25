@@ -6,6 +6,8 @@ import { cpus, loadavg } from "node:os";
 import path from "node:path";
 import type { Browser, Page, Request, Route } from "playwright-core";
 import type { CompositionDetail } from "@homestudio/contract/api";
+import { timecode } from "../src/lib/format";
+import { FPS } from "../src/components/studio/composition-helpers";
 import { compositionHref } from "../src/lib/route";
 import { newScreen, openScreen } from "./screen";
 import { call, ffmpeg, run, writeTranscript, type Studio } from "./studio";
@@ -96,9 +98,11 @@ interface Point {
 }
 interface InPage {
   rows(): Rows;
+  /** The playhead's time as the tool row shows it, "00:06:00" (minutes, seconds, frames). */
+  playhead(): string;
   /** The last key that came down in the page, by its name and its place; none after `forget` until the next. */
   lastKey(forget?: boolean): string[];
-  /** Frames on end, until `n` in a row were alike. */
+  /** Frames on end, until `n` in a row were alike, the playhead's time with them. */
   still(n: number): Promise<void>;
   /** Starts the frame loop; `look` reads where everything is drawn on each frame, which itself costs frames while things move. */
   start(look: boolean): void;
@@ -133,6 +137,7 @@ function install(): void {
     const r = rows();
     return [r.clips.length, ...r.clips.flatMap((b) => [b.left, b.right]), ...r.sounds.flatMap((b) => [b.left, b.right])];
   };
+  const playhead = () => [...document.querySelectorAll("span.text-primary")].map((el) => el.textContent ?? "").find((t) => /^\d\d+:\d\d:\d\d$/.test(t)) ?? "";
   const same = (a: number[], b: number[]) => a.length === b.length && a.every((x, i) => Math.abs(x - b[i]!) <= 1);
   let release = NaN;
   // The last of them is what let go: for ⌘Z, the Z.
@@ -143,15 +148,17 @@ function install(): void {
   let frames: { t: number; at: number[] }[] = [];
   (window as unknown as HandWindow).__hand = {
     rows,
+    playhead,
     lastKey: (forget) => (forget ? (key = []) : key),
     still: (n) =>
       new Promise((done) => {
         let last = at();
+        let time = playhead();
         let alike = 0;
         const next = () => {
-          const now = at();
-          alike = same(last, now) ? alike + 1 : 0;
-          last = now;
+          const [now, shown] = [at(), playhead()];
+          alike = same(last, now) && time === shown ? alike + 1 : 0;
+          [last, time] = [now, shown];
           if (alike >= n) done();
           else requestAnimationFrame(next);
         };
@@ -208,13 +215,22 @@ export class Hand {
     page.on("requestfailed", (r) => this.open.delete(r));
   }
 
-  /** Opens the edit `name` on a page of its own, and waits until its timeline is drawn and stands still. */
+  /** Opens the edit `name` on a page of its own, and waits until its timeline is drawn, its player is ready and all of it stands still. */
   static async on(browser: Browser, studio: Studio, name: string): Promise<Hand> {
     const screen = await newScreen(browser);
     const hand = new Hand(screen.page, screen.thrown, studio.url, name);
     await openScreen(screen, studio.url, compositionHref(name), "Export");
     await screen.page.locator("button[data-clip]").first().waitFor({ timeout: limit(30_000) });
     await screen.page.evaluate(install);
+    // A player that gets ready after the playhead was moved throws it back to 0 for a moment (a fault of the app's, with its own ticket).
+    await screen.page
+      .waitForFunction(() => {
+        const players = [...document.querySelectorAll<HTMLElement & { ready?: boolean }>("hyperframes-player")];
+        return players.length > 0 && players.every((p) => p.ready === true);
+      }, undefined, { timeout: limit(30_000) })
+      .catch(() => {
+        throw new Error(`The player of ${name} wasn't ready in ${limit(30_000)} ms.`);
+      });
     await hand.saved();
     return hand;
   }
@@ -271,6 +287,28 @@ export class Hand {
     const got = await this.page.evaluate(() => (window as unknown as HandWindow).__hand.lastKey());
     const want = key.slice(key.lastIndexOf("+", key.length - 2) + 1);
     if (!got.some((k) => k.toLowerCase() === want.toLowerCase())) throw new Error(`${key} was pressed and the page got ${got.join(", ") || "no key"}.`);
+  }
+
+  /** Clicks the ruler at `seconds`, and waits until the playhead shows that time and stays there. */
+  async goTo(seconds: number): Promise<void> {
+    const { clips } = await this.rows();
+    const [first, last] = [this.clipAt(clips, 0), clips.at(-1)!];
+    // A clip is drawn 2 px short of its end.
+    const scale = (last.right + 2 - first.left) / (last.to - first.from);
+    const top = (await this.page.locator(`button[data-clip="${first.key}"]`).boundingBox())!.y;
+    await this.page.mouse.click(first.left + (seconds - first.from) * scale, top - 18);
+    // The frame meant, or as near to it as a pixel is.
+    const [frame, near] = [Math.round(seconds * FPS), Math.ceil(FPS / scale)];
+    const want = Array.from({ length: 2 * near + 1 }, (_, k) => timecode(frame - near + k, FPS));
+    const shown = () => this.page.evaluate(() => (window as unknown as HandWindow).__hand.playhead());
+    await this.page
+      .waitForFunction((times) => times.includes((window as unknown as HandWindow).__hand.playhead()), want, { timeout: limit(10_000) })
+      .catch(async () => {
+        throw new Error(`The ruler was clicked at ${timecode(frame, FPS)} and the playhead shows ${(await shown()) || "no time"}.`);
+      });
+    await this.saved();
+    const now = await shown();
+    if (!want.includes(now)) throw new Error(`The playhead went to ${timecode(frame, FPS)} and then to ${now || "no time"}.`);
   }
 
   /** Clicks the clip at `i`, which picks it (hold Shift with `page.keyboard.down` to pick one more). */

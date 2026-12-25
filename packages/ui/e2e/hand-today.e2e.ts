@@ -92,19 +92,18 @@ it("fault: a deleted clip leaves its sound, and the other sounds don't follow th
 
 it("fault: deleting one half of a split clip deletes both", async () => {
   const hand = await open("split");
-  // The playhead goes where the ruler is clicked: 6 s, inside green.
-  const [red, green] = (await hand.rows()).clips;
+  // The playhead goes inside green.
+  const green = (await hand.rows()).clips[1]!;
   const row = (await hand.page.locator('button[data-clip="green"]').boundingBox())!;
-  await hand.page.mouse.click(red!.left + (green!.left - red!.left) * (6 / 4), row.y - 18);
-  await hand.saved();
+  await hand.goTo(6);
   await hand.press("s");
   await hand.saved();
   // The split is there, a seam at 6 s in one block.
   const seam = (await hand.page.locator('button[data-clip="green"] [data-seam]').boundingBox())!;
-  expect(Math.abs(seam.x + seam.width / 2 - (green!.left + (green!.right + 2 - green!.left) * (2 / 5)))).toBeLessThan(4);
+  expect(Math.abs(seam.x + seam.width / 2 - (green.left + (green.right + 2 - green.left) * (2 / 5)))).toBeLessThan(4);
   await expectRows(hand, AS_SEEDED, AS_SEEDED);
   // Its right half clicked, then Delete.
-  await hand.page.mouse.click(green!.right - 60, row.y + row.height / 2);
+  await hand.page.mouse.click(green.right - 60, row.y + row.height / 2);
   expect((await hand.rows()).clips.filter((c) => c.picked).map((c) => c.key)).toEqual(["green"]);
   await deleteButton(hand).click();
   await hand.saved();
