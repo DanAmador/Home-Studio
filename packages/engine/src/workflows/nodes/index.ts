@@ -37,7 +37,8 @@ import workflow from "./workflow";
 import { cutBitsOld } from "./cut-bits";
 import composition from "./composition";
 import rowOfTakes from "./row-of-takes";
+import spokenDirections from "./spoken-directions";
 import cameras, { prepped } from "./cameras";
 
 /** Every built-in step, one file each (559), in the order the registry lists them. A step's file carries its name, summary and stage beside its run. */
-export const BUILTINS: NodeEntry[] = [clips, wrap, prep, sync, stack, referenceRecording, pickUnits, checkReadsAlone, checkJoke, moreClips, checkWords, checkOnScreen, nameSpeakers, cutsFromLines, cutBits, promote, compile, hookTrim, look, format, captionLines, cleanSound, betterPicture, wordsNode, whoSaidNode, planShotsNode, followSpeakersNode, translate, review, reviewSync, render, carousel, publishYouTube, film, workflow, cutBitsOld, cameras, prepped, composition, rowOfTakes];
+export const BUILTINS: NodeEntry[] = [clips, wrap, prep, sync, stack, referenceRecording, pickUnits, checkReadsAlone, checkJoke, moreClips, checkWords, checkOnScreen, nameSpeakers, cutsFromLines, cutBits, promote, compile, hookTrim, look, format, captionLines, cleanSound, betterPicture, wordsNode, whoSaidNode, planShotsNode, followSpeakersNode, translate, review, reviewSync, render, carousel, publishYouTube, film, workflow, cutBitsOld, cameras, prepped, composition, rowOfTakes, spokenDirections];

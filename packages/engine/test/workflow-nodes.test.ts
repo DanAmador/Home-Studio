@@ -133,6 +133,7 @@ describe("the nodes of a real engine", () => {
       ["prepped", "none", null],
       ["composition", "none", null],
       ["row-of-takes", "none", null],
+      ["spoken-directions", "instant", null],
     ]);
     const kinds = (n: string) => { const x = nodes.find((m) => m.id === n)!; return [x.takes.map((p) => p.kind), x.makes.map((p) => p.kind)]; };
     expect(kinds("prep")).toEqual([["recording", "composition"], ["tracks", "bit"]]);

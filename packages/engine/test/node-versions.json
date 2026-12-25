@@ -112,8 +112,8 @@
     "source": "a282ce433459c4fa"
   },
   "review": {
-    "version": "1.2.0",
-    "source": "5f71087818caf88d"
+    "version": "1.3.0",
+    "source": "b3c873cfc4d655fc"
   },
   "review-sync": {
     "version": "1.0.0",
@@ -158,5 +158,9 @@
   "row-of-takes": {
     "version": "1.3.0",
     "source": "2668192e8f9a58c0"
+  },
+  "spoken-directions": {
+    "version": "1.0.0",
+    "source": "176d63efef832481"
   }
 }
