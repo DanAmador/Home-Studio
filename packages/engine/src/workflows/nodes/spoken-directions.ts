@@ -185,6 +185,7 @@ interface WordsScene {
   from?: number;
   to?: number;
   shift?: number;
+  rate?: number;
   heard?: boolean;
   words: TimedWord[];
 }
@@ -205,6 +206,7 @@ function scenesFromWordsInput(raw: Ref | Ref[]): WordsScene[] {
       ...(typeof d.from === "number" ? { from: d.from } : {}),
       ...(typeof d.to === "number" ? { to: d.to } : {}),
       ...(typeof d.shift === "number" ? { shift: d.shift } : {}),
+      ...(typeof d.rate === "number" ? { rate: d.rate } : {}),
       ...(typeof d.heard === "boolean" ? { heard: d.heard } : {}),
       words,
     };
@@ -230,6 +232,7 @@ export async function run(inputs: Inputs, params: Record<string, unknown>, { cal
           from: sc.from,
           to: sc.to,
           shift: sc.shift,
+          rate: sc.rate,
           heard: answer.heard,
           words: sc.words,
         }));
@@ -251,6 +254,7 @@ export async function run(inputs: Inputs, params: Record<string, unknown>, { cal
       from: sc.from,
       to: sc.to,
       shift: sc.shift,
+      rate: sc.rate,
       heard: answer.heard,
       words: sc.words,
     }));
@@ -273,6 +277,7 @@ export async function run(inputs: Inputs, params: Record<string, unknown>, { cal
       ...(sc.source ? { source: sc.source } : {}),
       ...(sc.slot ? { slot: sc.slot } : {}),
       ...(typeof sc.shift === "number" ? { shift: sc.shift } : {}),
+      ...(typeof sc.rate === "number" ? { rate: sc.rate } : {}),
     };
 
     for (const d of found.directions) {

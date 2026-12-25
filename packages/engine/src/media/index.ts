@@ -148,16 +148,24 @@ export async function loudness(ffmpeg: string, file: string, o: { timeoutMs: num
 /** A decode of a file whose length isn't known gets half an hour; the library hands one it knows 5 min and the file's own length. */
 const SOUND_TIMEOUT_MS = 30 * 60_000;
 
+/** ffmpeg's filters that play a sound `tempo` times as fast with its pitch kept: none at 1, one step per halving since one goes no slower than 0.5. */
+function atempo(tempo: number): string[] {
+  const steps: string[] = [];
+  for (; tempo < 0.5; tempo /= 0.5) steps.push("atempo=0.5");
+  return tempo === 1 ? steps : [...steps, `atempo=${tempo}`];
+}
+
 /**
  * A sound file decoded to mono floats at `rate`, `from` seconds in for `length` seconds (all of it unless said). Sample 0 is the
  * file's own time 0: a camera's sound that starts after its picture (an AAC track 0.134 s late) is padded with silence up to
  * where it starts, so a moment of the sound sits at the picture's time. A sound-only file starts at 0 and decodes as it did.
  * Held whole in memory, up to 1 GiB (about 4.6 hours at 16 kHz). A 16-bit mono WAV already at `rate` (the prep's shared
- * 16 kHz sound, a piece the engine wrote) is read as it is, without ffmpeg.
+ * 16 kHz sound, a piece the engine wrote) is read as it is, without ffmpeg. `tempo` plays it that many times as fast, its
+ * pitch kept: `from` is still the file's seconds, `length` what comes out.
  */
-export async function sound(ffmpeg: string, file: string, rate: number, from = 0, length?: number, timeoutMs = SOUND_TIMEOUT_MS): Promise<Float32Array> {
-  if (await isWavAt(file, rate)) return wavSamples(await readFile(file), rate, from, length);
-  const args = ["-nostdin", "-v", "error", ...(from > 0 ? ["-ss", String(from)] : []), "-i", file, "-vn", "-ac", "1", "-ar", String(rate), "-af", "aresample=async=1:first_pts=0", ...(length !== undefined ? ["-t", String(length)] : []), "-f", "f32le", "-"];
+export async function sound(ffmpeg: string, file: string, rate: number, from = 0, length?: number, timeoutMs = SOUND_TIMEOUT_MS, tempo = 1): Promise<Float32Array> {
+  if (tempo === 1 && await isWavAt(file, rate)) return wavSamples(await readFile(file), rate, from, length);
+  const args = ["-nostdin", "-v", "error", ...(from > 0 ? ["-ss", String(from)] : []), "-i", file, "-vn", "-ac", "1", "-ar", String(rate), "-af", ["aresample=async=1:first_pts=0", ...atempo(tempo)].join(","), ...(length !== undefined ? ["-t", String(length)] : []), "-f", "f32le", "-"];
   let stdout: Buffer;
   try {
     stdout = Buffer.from((await execTimed(ffmpeg, args, timeoutMs, { encoding: "buffer", maxBuffer: 1 << 30 })).stdout as Buffer);

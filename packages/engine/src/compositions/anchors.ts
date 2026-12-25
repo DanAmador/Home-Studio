@@ -5,6 +5,7 @@ import { openComposition } from "@hyperframes/sdk";
 import { type AnchorRef, anchorRef, parseAnchor } from "./anchor-ref";
 import { audioOf, filesOf } from "./audio";
 import type { PrepRecord } from "@homestudio/contract/prep";
+import { soundPlay } from "@homestudio/contract/sound";
 import { CAPTION_FROM, CAPTION_LINES, CAPTION_REVEAL, CAPTIONS_ID, CAPTIONS_SRC, type CaptionWord, captionsHtml, captionTrack, castNames, groupCaptions, overrideAttributes, overridesOf, captionMapsOf, renamedCaptionLines, spelledAsCast } from "./captions";
 import { cueElement } from "./elements";
 import { CompositionError, type CompositionFolders, type CompositionRecord, r3, type ShotRecord } from "./record";
@@ -122,11 +123,11 @@ export class Voices {
     if (!w || family.length === 0) return { at: null, text: w?.text ?? null, flag: "missing" };
     const edge = anchor.edge === "start" ? w.start : w.end;
     const mid = (w.start + w.end) / 2;
-    const plays = family.find((c) => mid >= c.mediaStart - 1e-9 && mid < c.mediaStart + c.duration);
+    const plays = family.find((c) => mid >= c.mediaStart - 1e-9 && mid < soundPlay(c).to);
     const offset = anchor.frames / FPS;
-    if (plays) return { at: r3(plays.start + Math.min(plays.mediaStart + plays.duration, Math.max(plays.mediaStart, edge)) - plays.mediaStart + offset), text: w.text, flag: null };
+    if (plays) return { at: r3(soundPlay(plays).at(edge) + offset), text: w.text, flag: null };
     // Cut, or trimmed off: where the piece before it in the file ends, the join.
-    const before = family.filter((c) => c.mediaStart + c.duration <= mid).sort((a, b) => b.mediaStart + b.duration - (a.mediaStart + a.duration))[0];
+    const before = family.filter((c) => soundPlay(c).to <= mid).sort((a, b) => soundPlay(b).to - soundPlay(a).to)[0];
     const at = before ? before.start + before.duration : Math.min(...family.map((c) => c.start));
     return { at: r3(at + offset), text: w.text, flag: "cut" };
   }
@@ -153,9 +154,8 @@ export class Voices {
     const aloud = clips.filter((c) => c.volume > 0 && !voices.get(c.track)!.hidden && voices.get(c.track)!.volume > 0 && this.transcripts.has(c.file));
     // Each heard clip's words where it plays them, in seconds of the composition.
     const placed = aloud.map((c) => {
-      const from = c.mediaStart;
-      const to = c.mediaStart + c.duration;
-      const at = (s: number) => r3(c.start + Math.min(to, Math.max(from, s)) - from);
+      const { from, to, ...play } = soundPlay(c);
+      const at = (s: number) => r3(play.at(s));
       const words = (this.transcripts.get(c.file)?.words ?? []).filter((w) => (w.start + w.end) / 2 >= from && (w.start + w.end) / 2 < to);
       return { track: c.track, words: words.map((w) => ({ id: `${c.wordsOf}:${w.id}`, text: spelledAsCast(w.text, this.names), start: at(w.start), end: at(w.end) })) };
     });

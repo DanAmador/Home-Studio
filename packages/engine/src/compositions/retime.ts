@@ -1,11 +1,11 @@
 import { cp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import type { CompositionDetail, ElementTimes } from "@homestudio/contract/api";
-import { isHolding, sceneOf as sceneOfDetail, slotsOf } from "@homestudio/contract/scenes";
+import { isHolding, placedLeaves, sceneOf as sceneOfDetail, slotsOf } from "@homestudio/contract/scenes";
 import { openComposition } from "@hyperframes/sdk";
 import { footageTag, isFootageSrc } from "../refs";
 import { dropOwnWordPins } from "./anchors";
-import { adoptIfNeeded, followClipsIn, recordSpans } from "./audio";
+import { adoptIfNeeded, followClipsIn, recordSpans, soundPerSceneIn } from "./audio";
 import { footageEnd, sceneData } from "./scene-length";
 import { repin } from "./comments";
 import { CompositionError, type CompositionFolders, type CompositionRecord, r3, type ShotRecord } from "./record";
@@ -170,16 +170,23 @@ export async function headIn(io: CompositionFolders, name: string, slot: string,
 
 /**
  * How fast a scene plays its footage (0.1 to 10, HyperFrames' bounds): its length and every cue's time
- * scale so each stays on its moment of the footage, held within the footage it has.
+ * scale so each stays on its moment of the footage, held within the footage it has. Its linked sound plays
+ * at that speed with it, its pitch kept, and the sounds linked to the scenes after it move with them.
  */
 export function setSpeed(io: CompositionFolders, name: string, slot: string, rate: number): Promise<CompositionDetail> {
   return io.one(name, async () => {
     if (!Number.isFinite(rate) || rate < 0.1 || rate > 10) throw new CompositionError(400, "A scene's speed is from 0.1 to 10 times.");
-    const { record, shot } = await sceneOf(io, name, slot);
+    const { record, shot, path } = await sceneOf(io, name, slot);
     if (isHolding(shot)) throw new CompositionError(409, "A holding scene has no speed of its own: set it on one of its scenes.");
     const s = await openScene(io, name, slot);
     if (!s.video) throw new CompositionError(409, `${slot} plays no footage of its own to speed up.`);
     const to = r3(rate);
+    const before = recordSpans(record.shots);
+    await adoptIfNeeded(io, name);
+    if (path.length > 0) {
+      const blocks = new Set(path);
+      await soundPerSceneIn(io, name, blocks, placedLeaves((await io.read(name)).shotsInOrder).filter((l) => l.path?.some((p) => blocks.has(p))));
+    }
     const scale = s.rate / to;
     const footage = (await footageSeconds(io, name, slot)) - s.head;
     s.doc.setAttribute(s.video.id, "data-playback-rate", to === 1 ? null : String(to));
@@ -187,6 +194,8 @@ export function setSpeed(io: CompositionFolders, name: string, slot: string, rat
     await lengthen(io, name, record, shot, s.doc, s.root?.id, Math.min(shot.seconds * scale, footage / to));
     await io.store.writeText(s.rel, s.doc.serialize());
     await syncHosts(io, name, record);
+    await followClipsIn(io, name, before, recordSpans(record.shots), { speed: { slot, from: s.rate, to } });
+    await dropOwnWordPins(io, name);
     return io.editRead(name, `Composition: ${name}, ${slot} at ${to}×`);
   });
 }

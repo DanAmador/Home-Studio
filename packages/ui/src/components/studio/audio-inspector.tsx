@@ -42,7 +42,7 @@ export function AudioClipInspector({ detail, clip, time, busy, run, onRemove }: 
         }
       >
         <p className="text-muted-foreground">
-          On {track?.label ?? `A${clip.track}`}, from {clip.start.toFixed(2)}s for {clip.duration.toFixed(2)}s, playing its file from {clip.mediaStart.toFixed(2)}s{file?.seconds ? ` of ${file.seconds.toFixed(2)}s` : ""}.{clip.ducked ? " Ducked under the voice: HyperFrames' carve dips it where the voice speaks." : ""}
+          On {track?.label ?? `A${clip.track}`}, from {clip.start.toFixed(2)}s for {clip.duration.toFixed(2)}s, playing its file from {clip.mediaStart.toFixed(2)}s{file?.seconds ? ` of ${file.seconds.toFixed(2)}s` : ""}{clip.rate ? ` at ${clip.rate}×` : ""}.{clip.ducked ? " Ducked under the voice: HyperFrames' carve dips it where the voice speaks." : ""}
         </p>
         <div className="grid grid-cols-2 gap-2">
           <NumberBox label="Starts" unit="s" value={clip.start} step={0.04} min={0} onCommit={(v) => set({ start: v })} />

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { RecordingPrep } from "@homestudio/contract/api";
 import { evaluateNamed, type FilmData, type NamedTrackQuery, type Span } from "@homestudio/contract/tracks";
 import type { CurveBytes, ListedTrack, TracksListing } from "@/lib/api";
+import { waveformPath } from "./audio-lane";
 import {
   bandsOf,
   barPatch,
@@ -23,6 +24,8 @@ import {
   piecesOf,
   presenceOf,
   recordingOfVoice,
+  soundBand,
+  wordBox,
   recordingsOf,
   ROOM_COLOR,
   shortName,
@@ -100,6 +103,38 @@ describe("a recording's pieces on the cut", () => {
     expect(visibleCols({ left: 100, width: 500 }, { from: 700, to: 900 })).toBeNull();
     // The scroller's width not known yet: a zoomed-in hour isn't drawn whole.
     expect(visibleCols({ left: 0, width: 2_000_000 }, { from: 0, to: Infinity })).toEqual({ c0: 0, c1: 6000 });
+  });
+});
+
+describe("a sound clip at another speed", () => {
+  // The same 10 s of a file, from its second 2, as filmed and twice as fast: a peak in each second, a word at each.
+  const normal = { mediaStart: 2, duration: 10 };
+  const fast = { mediaStart: 2, duration: 5, rate: 2 };
+  const PX = 100;
+  const file = { perSecond: 100, peaks: Array.from({ length: 1500 }, (_, i) => (i % 100 === 47 ? 1 : 0)) };
+  /** The x of every loud column of the waveform the lane draws. */
+  const peaksAt = (c: { mediaStart: number; duration: number; rate?: number }) => {
+    const band = soundBand(c, PX);
+    const cols = (c.duration * PX) / 2;
+    return [...waveformPath(file, 1, band.from, band.to - band.from, cols, 0, cols, 20, 1).matchAll(/M([\d.]+) [\d.]+v([\d.]+)/g)].filter((m) => Number(m[2]) > 20).map((m) => Number(m[1]));
+  };
+
+  it("draws the same waveform at half its width", () => {
+    const [slow, quick] = [peaksAt(normal), peaksAt(fast)];
+    expect(slow).toHaveLength(10);
+    expect(quick).toHaveLength(10);
+    // To within a column, two pixels.
+    quick.forEach((x, i) => expect(Math.abs(x - slow[i]! / 2)).toBeLessThanOrEqual(2));
+  });
+
+  it("draws each word at half its width, half as far in, cut off at the clip's ends", () => {
+    for (const w of [{ start: 3, end: 3.5 }, { start: 11.4, end: 12.8 }, { start: 1.8, end: 2.4 }]) {
+      const slow = wordBox(w, soundBand(normal, PX));
+      const quick = wordBox(w, soundBand(fast, PX));
+      expect(quick.width).toBeCloseTo(slow.width / 2);
+      expect(quick.left).toBeCloseTo(slow.left / 2);
+    }
+    expect(wordBox({ start: 3, end: 3.5 }, soundBand(fast, PX))).toEqual({ left: 50, width: 25 });
   });
 });
 

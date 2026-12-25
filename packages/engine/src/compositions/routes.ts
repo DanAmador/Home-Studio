@@ -1004,7 +1004,7 @@ const TOOLS = {
     name: "voice_words", set: "sound",
     title: "A stretch's voice words",
     description:
-      "The words of the composition's voice over a stretch (`from`, `to`, its seconds; all of it unsaid), per scene that plays a recording: each word's id, text, start and end in the voice recording's seconds, and `shift`, what turns a voice second into the composition's. As the transcriber placed them, or with `heard` as the captions and the camera read them, each line's first word starting where its voice is heard, `was` its transcriber's times where it moved. Changes nothing.",
+      "The words of the composition's voice over a stretch (`from`, `to`, its seconds; all of it unsaid), per scene that plays a recording: each word's id, text, start and end in the voice recording's seconds, and `shift`, what turns a voice second into the composition's (divided by `rate` first, for a scene at another speed). As the transcriber placed them, or with `heard` as the captions and the camera read them, each line's first word starting where its voice is heard, `was` its transcriber's times where it moved. Changes nothing.",
     effect: "read",
     args: { from: "Seconds of the composition.", to: "Seconds of the composition.", heard: "true for the times the captions and camera use." },
   },
@@ -1086,7 +1086,7 @@ const TOOLS = {
       step: z.number().int().min(-50).max(50).optional().describe("How many, earlier when negative: -1 starts it a sentence earlier with `edge: start, by: sentence`."),
     },
   },
-  speed: { name: "set_scene_speed", set: "scenes", title: "Set a scene's speed", description: `How fast a scene plays its footage (1 is as filmed, 2 twice as fast, 0.5 slow motion); its length changes to match and the scenes after it move. A scene that holds scenes has no speed of its own: set it on one of them. ${UNDO}`, args: { rate: "The playback rate." } },
+  speed: { name: "set_scene_speed", set: "scenes", title: "Set a scene's speed", description: `How fast a scene plays its footage (1 is as filmed, 2 twice as fast, 0.5 slow motion); its length changes to match, its linked sound plays at that speed with it (pitch kept) and the scenes after it move. A scene that holds scenes has no speed of its own: set it on one of them. ${UNDO}`, args: { rate: "The playback rate." } },
   cutRange: {
     name: "cut_range", set: "scenes",
     title: "Cut a range",

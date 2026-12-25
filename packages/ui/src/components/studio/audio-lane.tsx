@@ -6,6 +6,7 @@ import type { AudioClip, AudioFile, AudioTrack, CompositionDetail, Transcript } 
 import { placedLeaves, placedScenes } from "@homestudio/contract/scenes";
 import { api, retryReach } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { soundBand, wordBox } from "./bands";
 import { inSpan, Row, useAxis, useViewSpan } from "../recipe-editor/timeline";
 import { useSnapPoints, useStudioDnd, type DragData, type DropData } from "./timeline-dnd";
 import { useSimpleShow, useStudio } from "./studio-context";
@@ -289,7 +290,7 @@ const AudioClipBlock = memo(function AudioClipBlock({
   const peaks = usePeaks(composition, c.file);
   const [live, setLive] = useState<Live | null>(null);
   // What it was let go as stays until the edit has come back, instead of snapping back for the engine's answer.
-  const landed = useLanded(() => setLive(null), [c.start, c.duration, c.mediaStart, c.fadeIn, c.fadeOut, c.volume]);
+  const landed = useLanded(() => setLive(null), [c.start, c.duration, c.mediaStart, c.rate, c.fadeIn, c.fadeOut, c.volume]);
   const grab = useRef<{ x0: number; y0: number; mode: "head" | "tail" | "in" | "out" | "gain" } | null>(null);
   const from = Math.round(c.start * fps);
   const to = Math.round((c.start + c.duration) * fps);
@@ -321,6 +322,8 @@ const AudioClipBlock = memo(function AudioClipBlock({
   const fadeOut = Math.min(duration, live?.fadeOut ?? c.fadeOut);
   const volume = live?.volume ?? c.volume;
   const wave = h - (voice ? 20 : 0);
+  const rate = c.rate ?? 1;
+  const band = soundBand({ mediaStart: ms, duration, rate }, a.pxPerFrame * fps);
   const pxPerSec = a.pxPerFrame * fps;
 
   // One handle dragged by hand: an edge (a trim, snapped), a fade's dot, or the gain line.
@@ -337,10 +340,10 @@ const AudioClipBlock = memo(function AudioClipBlock({
         if (!g) return;
         const by = (e.clientX - g.x0) / Math.max(0.0001, a.pxPerFrame);
         if (mode === "head") {
-          const f = Math.max(from - Math.round(c.mediaStart * fps), Math.min(to - 1, snapFrame(from + by, a.pxPerFrame, [from, to], e.metaKey)));
-          setLive({ from: f, mediaStart: Math.max(0, c.mediaStart + (f - from) / fps) });
+          const f = Math.max(from - Math.round((c.mediaStart / rate) * fps), Math.min(to - 1, snapFrame(from + by, a.pxPerFrame, [from, to], e.metaKey)));
+          setLive({ from: f, mediaStart: Math.max(0, c.mediaStart + ((f - from) / fps) * rate) });
         } else if (mode === "tail") {
-          setLive({ to: Math.max(from + 1, Math.min(from + Math.floor((seconds - c.mediaStart) * fps), snapFrame(to + by, a.pxPerFrame, [from, to], e.metaKey))) });
+          setLive({ to: Math.max(from + 1, Math.min(from + Math.floor(((seconds - c.mediaStart) / rate) * fps), snapFrame(to + by, a.pxPerFrame, [from, to], e.metaKey))) });
         } else if (mode === "in") setLive({ fadeIn: Math.max(0, Math.min(c.duration, c.fadeIn + by / fps)) });
         else if (mode === "out") setLive({ fadeOut: Math.max(0, Math.min(c.duration, c.fadeOut - by / fps)) });
         else {
@@ -405,7 +408,7 @@ const AudioClipBlock = memo(function AudioClipBlock({
       {/* The clip's own control lies under its words and handles, which are controls too: none sits inside another. */}
       <span {...attributes} data-clip-button role="button" tabIndex={0} aria-pressed={on} aria-label={c.file} title={`${c.file} · ${c.start.toFixed(2)}s for ${c.duration.toFixed(2)}s${c.ducked ? " · ducked" : ""}`} className="absolute inset-0 outline-none" />
       <svg className="pointer-events-none absolute inset-x-0 top-0" width={width} height={wave - 8} aria-hidden>
-        {p && <Waveform peaks={p} loudest={loudest} ms={ms} duration={duration} cols={cols} from={colFrom} to={colTo} mid={(wave - 8) / 2} volume={volume} color={color} />}
+        {p && <Waveform peaks={p} loudest={loudest} ms={band.from} duration={band.to - band.from} cols={cols} from={colFrom} to={colTo} mid={(wave - 8) / 2} volume={volume} color={color} />}
         {fi > 0 && <polygon points={`0,0 ${fi},0 0,${wave - 8}`} fill="rgb(0 0 0 / 0.45)" />}
         {fo > 0 && <polygon points={`${width},0 ${width - fo},0 ${width},${wave - 8}`} fill="rgb(0 0 0 / 0.45)" />}
         {fi > 0 && <line x1={0} y1={wave - 8} x2={fi} y2={0} stroke="white" strokeOpacity={0.7} strokeWidth={1} />}
@@ -416,7 +419,7 @@ const AudioClipBlock = memo(function AudioClipBlock({
         {c.ducked && " · ducked"}
       </span>
       {/* A voice's words under its waveform, at their times (HomeStudio#105), edited there too (HomeStudio#73). */}
-      {voice && <WordsRow composition={composition} file={file} mediaStart={ms} duration={duration} pxPerSec={pxPerSec} named={c.wordsOf} anchored={anchored} from={viewFrom - left} to={viewTo - left} />}
+      {voice && <WordsRow composition={composition} file={file} mediaStart={band.from} mediaEnd={band.to} pxPerSec={band.pxPerSec} named={c.wordsOf} anchored={anchored} from={viewFrom - left} to={viewTo - left} />}
       {editable && (
         <>
           {/* The gain line: drag it up or down. */}
@@ -480,8 +483,7 @@ export function VoiceWaveformRow({ detail, clip: c }: { detail: CompositionDetai
   const to = Math.round((c.start + c.duration) * fps);
   const left = a.x(from);
   const width = Math.max(6, a.x(to) - left);
-  const ms = c.mediaStart;
-  const duration = c.duration;
+  const band = soundBand(c, a.pxPerFrame * fps);
   const h = 36;
   const wave = h - 8;
   const cols = Math.max(1, Math.floor(width / 2));
@@ -498,7 +500,7 @@ export function VoiceWaveformRow({ detail, clip: c }: { detail: CompositionDetai
             style={{ left, width, height: wave, background: `color-mix(in oklch, ${color} 22%, var(--card))` }}
           >
             <svg className="pointer-events-none absolute inset-x-0 top-0" width={width} height={wave} aria-hidden>
-              {p && <Waveform peaks={p} loudest={loudest} ms={ms} duration={duration} cols={cols} from={colFrom} to={colTo} mid={wave / 2} volume={c.volume} color={color} />}
+              {p && <Waveform peaks={p} loudest={loudest} ms={band.from} duration={band.to - band.from} cols={cols} from={colFrom} to={colTo} mid={wave / 2} volume={c.volume} color={color} />}
             </svg>
             <span className="tc pointer-events-none absolute bottom-0.5 left-1.5 max-w-[90%] truncate text-[12px] text-white/85">
               {c.file}
@@ -512,19 +514,19 @@ export function VoiceWaveformRow({ detail, clip: c }: { detail: CompositionDetai
 
 /**
  * The band under a voice clip's waveform: its file's words where the clip plays them, each from its
- * start to its end; while it's being transcribed, a bar running; if that failed, why. It's the word
+ * start to its end (`mediaStart`, `mediaEnd` and `pxPerSec` are its file's seconds); while it's being transcribed, a bar running; if that failed, why. It's the word
  * editor's too (HomeStudio#73), one with the running text: click a word to pick it (⇧ for more), double
  * click to correct it, drag its edges to retime it (snapping to the waveform's quiets; ⌘ held goes
  * free); H hides the picked from the captions and ⌫ cuts them.
  */
-const WordsRow = memo(function WordsRow({ composition, file, mediaStart, duration, pxPerSec, named, anchored, from: viewFrom, to: viewTo }: { composition: string; file: AudioFile | undefined; mediaStart: number; duration: number; pxPerSec: number; named: string; anchored: ReadonlySet<string>; from: number; to: number }) {
+const WordsRow = memo(function WordsRow({ composition, file, mediaStart, mediaEnd, pxPerSec, named, anchored, from: viewFrom, to: viewTo }: { composition: string; file: AudioFile | undefined; mediaStart: number; mediaEnd: number; pxPerSec: number; named: string; anchored: ReadonlySet<string>; from: number; to: number }) {
   const state = file?.transcript ?? { state: "none" as const };
   const words = useQuery({ queryKey: ["transcript", composition, file?.file], queryFn: () => api.transcript(composition, file!.file), enabled: state.state === "done" && !!file, staleTime: Infinity, retry: retryReach });
   const ed = useWordEditor();
   const [live, setLive] = useState<{ id: string; edge: "start" | "end"; t: number } | null>(null);
   const grab = useRef<{ x0: number; t0: number } | null>(null);
   const all = words.data?.words ?? NO_WORDS;
-  const shown = useMemo(() => all.filter((w) => (w.start + w.end) / 2 >= mediaStart && (w.start + w.end) / 2 < mediaStart + duration), [all, mediaStart, duration]);
+  const shown = useMemo(() => all.filter((w) => (w.start + w.end) / 2 >= mediaStart && (w.start + w.end) / 2 < mediaEnd), [all, mediaStart, mediaEnd]);
   const edges = useMemo(() => quietEdges(words.data?.quiets ?? []), [words.data?.quiets]);
   // Each word's place among the editor's: one map, not a search through every word of the voice for each one drawn.
   const placeOf = useMemo(() => new Map((ed?.words ?? []).map((v, i) => [v.word, i] as const)), [ed?.words]);
@@ -593,8 +595,7 @@ const WordsRow = memo(function WordsRow({ composition, file, mediaStart, duratio
     >
       {shown.map((raw) => {
         const w = live?.id === raw.id ? { ...raw, [live.edge]: live.t } : raw;
-        const left = (Math.max(mediaStart, w.start) - mediaStart) * pxPerSec;
-        const width = Math.max(2, (Math.min(mediaStart + duration, w.end) - Math.max(mediaStart, w.start)) * pxPerSec);
+        const { left, width } = wordBox(w, { from: mediaStart, to: mediaEnd, pxPerSec });
         const id = `${named}:${w.id}`;
         const i = voiceWord(w.id);
         const v = ed?.words[i];

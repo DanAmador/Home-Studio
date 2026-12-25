@@ -4,6 +4,7 @@ import type { DataRow, EventRule, RecipeSpec } from "@homestudio/contract";
 import type { AudioClip, AudioTrack, Comment, CompositionDetail, CompositionShot, Mark, MomentSource, NarrationBrief, SceneAlternative, Script, ScriptMoment, ShotBrief } from "@homestudio/contract/api";
 import { eventsByRules } from "@homestudio/contract/events";
 import { leavesOf, placedLeaves } from "@homestudio/contract/scenes";
+import { soundPlay } from "@homestudio/contract/sound";
 import { briefOf } from "../brief";
 import { analyseBeats, type BeatAnalysis, beatsOf } from "./beats";
 import { columnsOf, shotFile } from "../shots";
@@ -246,9 +247,7 @@ export function musicMoments(clip: AudioClip, track: Pick<AudioTrack, "id" | "la
   const make = (id: string, at: number, text: string): ScriptMoment => ({ id, at: r3(at), kind: "beat", slot: "", path: [], source, text, ref: {} });
   const ends = () => [make(`${clip.id}:start`, clip.start, `${track.label} starts`), make(`${clip.id}:end`, clip.start + clip.duration, `${track.label} ends`)];
   if (!analysis) return ends();
-  const from = clip.mediaStart;
-  const to = clip.mediaStart + clip.duration;
-  const on = (t: number) => clip.start + t - from;
+  const { from, to, at: on } = soundPlay(clip);
   const bars = analysis.downbeats.flatMap((t, i) => (t >= from - 1e-6 && t < to - 1e-6 ? [make(`${clip.id}:bar${i + 1}`, on(t), `bar ${i + 1}`)] : []));
   const sections = analysis.sections.flatMap((s, i) => (s.time >= from - 1e-6 && s.time < to - 1e-6 ? [make(`${clip.id}:section${i + 1}`, on(s.time), `section: ${s.change}`)] : []));
   const found = [...bars, ...sections].sort((a, b) => a.at - b.at);

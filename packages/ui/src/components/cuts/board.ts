@@ -168,10 +168,12 @@ export function placeSpans<T extends { from: number; to: number }>(items: readon
   return { placed, rows: Math.max(1, ends.length) };
 }
 
-/** The recording a source's words and curves are read from, and how its seconds sit: the recording's second is the source's plus `shift`. */
+/** The recording a source's words and curves are read from, and how its seconds sit: the recording's second is the source's plus `shift`, times `rate` for a voice at another speed. */
 export interface Reference {
   recording: string;
   shift: number;
+  /** How many of its seconds play in one of the source's, when not 1. */
+  rate?: number;
   /** A composition's: its voice clip's sound file, whose transcript holds the composition's own words (as corrected). */
   file?: string;
 }
@@ -187,7 +189,7 @@ export function referenceOf(source: { kind: "recording"; recording: string } | {
   const clip = source.detail.audio.clips
     .filter((c) => c.recording && voices.has(c.track) && c.volume > 0)
     .sort((a, b) => b.duration - a.duration)[0];
-  return clip?.recording ? { recording: clip.recording, shift: clip.mediaStart + (clip.fileFrom ?? 0) - clip.start, file: clip.file } : null;
+  return clip?.recording ? { recording: clip.recording, shift: (clip.mediaStart + (clip.fileFrom ?? 0)) / (clip.rate ?? 1) - clip.start, ...(clip.rate ? { rate: clip.rate } : {}), file: clip.file } : null;
 }
 
 /** A word in the source's seconds. */
@@ -202,7 +204,7 @@ export interface SourceWord {
 
 /** The reference recording's words in the source's seconds: those that fall in it. */
 export function sourceWords(words: readonly SourceWord[], ref: Reference, seconds: number): SourceWord[] {
-  return words.map((w) => ({ id: w.id, text: w.text, start: w.start - ref.shift, end: w.end - ref.shift, ...(w.heard ? { heard: w.heard } : {}) })).filter((w) => w.end > 0 && w.start < seconds);
+  return words.map((w) => ({ id: w.id, text: w.text, start: w.start / (ref.rate ?? 1) - ref.shift, end: w.end / (ref.rate ?? 1) - ref.shift, ...(w.heard ? { heard: w.heard } : {}) })).filter((w) => w.end > 0 && w.start < seconds);
 }
 
 /** How far before a word a click on it plays from: the breath before it, so the word is heard whole and the picture leads into it. */

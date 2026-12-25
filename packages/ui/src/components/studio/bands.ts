@@ -1,4 +1,5 @@
 import type { AudioClip, CompositionShot, RecordingPrep } from "@homestudio/contract/api";
+import { soundPlay } from "@homestudio/contract/sound";
 import { decimate, normalizeHandle, type CurveQuery, type EvalTrack, type FilmData, type NamedTrackQuery, type Segment, type Span, type TrackEvent, type TrackSet } from "@homestudio/contract/tracks";
 import type { CurveBytes, ListedTrack, TrackEditPatch, TracksListing } from "@/lib/api";
 import { regionWords } from "./camera";
@@ -40,6 +41,25 @@ export function piecesOf(leaves: readonly Pick<CompositionShot, "slot" | "start"
 
 /** A second of the recording where a piece plays it, in seconds of the composition (the play mapping, 154). */
 export const onCut = (p: Pick<Piece, "start" | "from" | "rate">, second: number): number => p.start + (second - p.from) / p.rate;
+
+/** What a sound clip draws: the seconds of its file it plays, and how wide one of them is. */
+export interface SoundBand {
+  from: number;
+  to: number;
+  pxPerSec: number;
+}
+
+/** A sound clip's band where a second of the timeline is `pxPerSec` wide: at twice its speed a second of its file is half that. */
+export function soundBand(c: Pick<AudioClip, "duration" | "mediaStart" | "rate">, pxPerSec: number): SoundBand {
+  const { from, to, rate } = soundPlay({ ...c, start: 0 });
+  return { from, to, pxPerSec: pxPerSec / rate };
+}
+
+/** Where a word of a sound's file lies on its band, in pixels from the clip's left, cut off at the band's ends; never too thin to see. */
+export function wordBox(w: { start: number; end: number }, band: SoundBand): { left: number; width: number } {
+  const start = Math.max(band.from, w.start);
+  return { left: (start - band.from) * band.pxPerSec, width: Math.max(2, (Math.min(band.to, w.end) - start) * band.pxPerSec) };
+}
 
 /** The recordings a composition plays, each once, in the order they first play. */
 export function recordingsOf(leaves: readonly Pick<CompositionShot, "recording" | "start">[]): string[] {

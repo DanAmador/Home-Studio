@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CompositionSummary, ShowsAs } from "@homestudio/contract/api";
 import { Button } from "@/components/ui/button";
@@ -45,6 +45,9 @@ export function TimelineInspector({ span, shows, compositions }: { span: Inspect
   const scene0 = voiceWords.data?.scenes[0] ?? null;
   const voice = span.kind === "recording" ? span.recording : (scene0?.recording ?? null);
   const shift = scene0?.shift ?? 0;
+  const rate = scene0?.rate ?? 1;
+  // A second of the voice's recording on the timeline (at 1, one shift).
+  const inShow = useCallback((s: number) => shift + s / rate, [shift, rate]);
   const tracks = useQuery({ queryKey: ["tracks", voice], queryFn: () => api.recordingTracks(voice!), enabled: !!voice, retry: retryReach, staleTime: 30_000 });
   const wordsTrack = tracks.data?.tracks.find((t) => t.kind === "words");
   const transcript = useQuery({ queryKey: ["track", voice, wordsTrack?.id], queryFn: () => api.recordingTrack(voice!, wordsTrack!.id), enabled: span.kind === "recording" && !!wordsTrack, retry: retryReach, staleTime: 60_000 });
@@ -67,10 +70,10 @@ export function TimelineInspector({ span, shows, compositions }: { span: Inspect
 
   // The words on the timeline's seconds.
   const words: Word[] = useMemo(() => {
-    if (cut) return (scene0?.words ?? []).map((w) => ({ ...w, start: w.start + shift, end: w.end + shift, ...(w.was ? { was: [w.was[0] + shift, w.was[1] + shift] as [number, number] } : {}) }));
+    if (cut) return (scene0?.words ?? []).map((w) => ({ ...w, start: inShow(w.start), end: inShow(w.end), ...(w.was ? { was: [inShow(w.was[0]), inShow(w.was[1])] as [number, number] } : {}) }));
     const t = transcript.data;
     return t?.kind === "words" ? t.transcript.words.map((w) => ({ id: w.id, text: w.text, start: w.start, end: w.end })) : [];
-  }, [cut, scene0, shift, transcript.data]);
+  }, [cut, scene0, inShow, transcript.data]);
   // A words step shows the words as transcribed; every later step as heard.
   const raw = rawWords(shows, span.kind);
   const placed = useMemo(() => (raw ? words.map((w) => (w.was ? { ...w, start: w.was[0], end: w.was[1], was: undefined } : w)) : words), [raw, words]);
@@ -78,14 +81,14 @@ export function TimelineInspector({ span, shows, compositions }: { span: Inspect
   const whoOf = useMemo(() => new Map((whoTrack?.segments ?? []).map((s) => [String(s.attrs?.word ?? ""), s.label] as const)), [whoTrack]);
   const labels = useMemo(() => [...new Set((whoTrack?.segments ?? []).map((s) => s.label))].sort(), [whoTrack]);
   const nameOf = (label: string) => whoTrack?.names.find((n) => n.id === label)?.name || label;
-  const whoTurns = useMemo(() => turns((whoTrack?.segments ?? []).filter((s) => s.end + shift > view.from && s.start + shift < view.to).map((s) => ({ label: s.label, start: s.start + shift, end: s.end + shift }))), [whoTrack, shift, view.from, view.to]);
+  const whoTurns = useMemo(() => turns((whoTrack?.segments ?? []).filter((s) => inShow(s.end) > view.from && inShow(s.start) < view.to).map((s) => ({ label: s.label, start: inShow(s.start), end: inShow(s.end) }))), [whoTrack, inShow, view.from, view.to]);
   const shots = useMemo(() => {
     const t = shotsTrack.data;
     if (!camScene || t?.kind !== "segments") return [];
     return t.segments.map((s) => ({ ...s, start: pictureToComposition(camScene, s.start), end: pictureToComposition(camScene, s.end) })).filter((s) => s.end > view.from && s.start < view.to);
   }, [shotsTrack.data, camScene, view.from, view.to]);
   const keys = useMemo(() => scenes.flatMap((s) => (s.camera ?? []).map((k) => ({ ...k, at: s.start + k.t }))).filter((k) => k.at >= view.from && k.at <= view.to), [scenes, view.from, view.to]);
-  const bands = spanQueries.flatMap((q, i) => (spans[i]?.data?.spans ?? []).map((s) => ({ start: s.start + shift, end: s.end + shift, label: q.label ?? q.handle })).filter((s) => s.end > view.from && s.start < view.to));
+  const bands = spanQueries.flatMap((q, i) => (spans[i]?.data?.spans ?? []).map((s) => ({ start: inShow(s.start), end: inShow(s.end), label: q.label ?? q.handle })).filter((s) => s.end > view.from && s.start < view.to));
 
   // The clock: the element that plays, and its seconds as the timeline's.
   const draftFile = draft.done?.file ?? null;
@@ -93,9 +96,9 @@ export function TimelineInspector({ span, shows, compositions }: { span: Inspect
     if (cut && draftFile) return { src: draftFile, video: true, toT: (e) => cut.from + e, toE: (t) => t - cut.from };
     if (cut && camScene?.recording && source) return { src: recordingUrl(source, camScene.recording), video: true, toT: (e) => pictureToComposition(camScene, e), toE: (t) => compositionToPicture(camScene, t) };
     const comp = voice ? (source ?? playerComposition(voice, compositions)) : null;
-    if (voice && comp) return { src: recordingUrl(comp, voice), video: !isSound(voice), toT: (e) => e + shift, toE: (t) => t - shift };
+    if (voice && comp) return { src: recordingUrl(comp, voice), video: !isSound(voice), toT: inShow, toE: (t) => (t - shift) * rate };
     return null;
-  }, [cut, draftFile, camScene, source, voice, compositions, shift]);
+  }, [cut, draftFile, camScene, source, voice, compositions, inShow, shift, rate]);
   const media = useRef<HTMLVideoElement & HTMLAudioElement>(null);
   const [t, setT] = useState(inside.from);
   const [playing, setPlaying] = useState(false);

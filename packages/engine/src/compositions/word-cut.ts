@@ -1,6 +1,7 @@
 import path from "node:path";
 import type { CompositionDetail, CompositionShot, Transcript, WordCut } from "@homestudio/contract/api";
 import { placedLeaves } from "@homestudio/contract/scenes";
+import { soundPlay } from "@homestudio/contract/sound";
 import { slug } from "../experiments";
 import { dropOwnWordPins } from "./anchors";
 import { quietMiddle, relinkUnderIn, tagVoice, type VoicePiece, voiceCutIn, voiceOf } from "./audio";
@@ -50,6 +51,7 @@ export interface WordCutPlan {
 
 type Leaf = Pick<CompositionShot, "slot" | "start" | "seconds" | "head" | "rate" | "recording">;
 
+const playOf = (p: VoicePiece) => soundPlay({ ...p, mediaStart: p.from });
 const toFrame = (t: number, fps: number) => r3(Math.round(t * fps) / fps);
 const bare = (w: string) => w.slice(w.lastIndexOf(":") + 1);
 
@@ -70,6 +72,7 @@ export function planWordCut(
   fps = TIMELINE_FPS,
 ): WordCutPlan {
   const words = transcript.words;
+  const plain = pieces.map((p) => ({ ...p, ...playOf(p) }));
   const found = runs.map((r) => {
     const first = words.findIndex((w) => w.id === bare(r.from));
     const last = words.findIndex((w) => w.id === bare(r.to ?? r.from));
@@ -86,7 +89,7 @@ export function planWordCut(
   }
   const pieceOf = (i: number) => {
     const mid = (words[i]!.start + words[i]!.end) / 2;
-    return pieces.find((p) => mid >= p.from && mid < p.from + p.duration);
+    return plain.find((p) => mid >= p.from && mid < p.to);
   };
   const plays = (i: number) => i >= 0 && i < words.length && !!pieceOf(i);
 
@@ -97,14 +100,14 @@ export function planWordCut(
     const head = pieceOf(r.first)!;
     const tail = pieceOf(r.last)!;
     const a = plays(r.first - 1) ? quietMiddle(words[r.first - 1]!.end, words[r.first]!.start, transcript.quiets) : head.from;
-    const b = plays(r.last + 1) ? quietMiddle(words[r.last]!.end, words[r.last + 1]!.start, transcript.quiets) : tail.from + tail.duration;
+    const b = plays(r.last + 1) ? quietMiddle(words[r.last]!.end, words[r.last + 1]!.start, transcript.quiets) : tail.to;
     if (b - a < 0.01) throw new CompositionError(400, "There's nothing to cut there.");
     fileSpans.push({ start: r3(a), end: r3(b) });
     // Where each piece of the voice plays that stretch of its file.
-    for (const p of pieces) {
+    for (const p of plain) {
       const lo = Math.max(a, p.from);
-      const hi = Math.min(b, p.from + p.duration);
-      if (hi - lo > 1e-6) raw.push({ start: p.start + (lo - p.from), end: p.start + (hi - p.from) });
+      const hi = Math.min(b, p.to);
+      if (hi - lo > 1e-6) raw.push({ start: p.at(lo), end: p.at(hi) });
     }
   }
   // On frames, the neighbours that meet made one, the last first so each cut leaves the earlier ones where they are.
@@ -129,7 +132,7 @@ export function planWordCut(
 
 /**
  * Why the spans aren't in step with the picture, or null when each one lies over scenes of the recording that
- * play it at its own speed, from where the voice plays it (half a frame allowed). Pure.
+ * play it at the voice's speed, from where the voice plays it (half a frame allowed). Pure.
  */
 function outOfStep(spans: readonly CutSpan[], pieces: readonly VoicePiece[], leaves: readonly Leaf[], recording: string, id: string, fps: number): string | null {
   for (const s of spans) {
@@ -139,12 +142,14 @@ function outOfStep(spans: readonly CutSpan[], pieces: readonly VoicePiece[], lea
       const l1 = Math.min(s.end, leaf.start + leaf.seconds);
       if (l1 - l0 < 1e-6) continue;
       if (leaf.recording !== recording) return `${leaf.slot} plays ${leaf.recording ?? "something else"}, not ${recording}, where those words are.`;
-      if (Math.abs((leaf.rate || 1) - 1) > 1e-6) return `${leaf.slot} plays ${recording} at ${leaf.rate}×, so its words can't be cut by their seconds yet.`;
+      const rate = leaf.rate || 1;
       for (const p of pieces) {
         const t0 = Math.max(l0, p.start);
         const t1 = Math.min(l1, p.start + p.duration);
         if (t1 - t0 < 1e-6) continue;
-        const off = leaf.start - leaf.head - (p.start - (p.from + (p.base ?? 0)));
+        const heard = playOf(p).rate;
+        if (Math.abs(rate - heard) > 1e-6) return `${leaf.slot} plays ${recording} at ${rate}× and its voice at ${heard}×.`;
+        const off = leaf.start - leaf.head / rate - (p.start - (p.from + (p.base ?? 0)) / rate);
         if (Math.abs(off) > 0.5 / fps + 1e-6) return `${id}'s voice is out of step with ${leaf.slot} by ${r3(Math.abs(off))} s.`;
         covered += t1 - t0;
       }

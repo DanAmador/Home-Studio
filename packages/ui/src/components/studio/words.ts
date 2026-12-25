@@ -2,6 +2,7 @@ import { useCallback, useMemo } from "react";
 import { useQueries, type UseQueryResult } from "@tanstack/react-query";
 import type { AnchorState, CompositionDetail, ScriptMoment, Transcript, WordCut } from "@homestudio/contract/api";
 import { isGoneWord, placedLeaves } from "@homestudio/contract/scenes";
+import { soundPlay } from "@homestudio/contract/sound";
 import { api, retryReach } from "@/lib/api";
 
 /**
@@ -43,9 +44,7 @@ export function voiceWordsOf(detail: Pick<CompositionDetail, "audio">, transcrip
   const out: VoiceWord[] = [];
   for (const c of detail.audio.clips) {
     if (!voices.has(c.track) || !(c.volume > 0)) continue;
-    const from = c.mediaStart;
-    const to = c.mediaStart + c.duration;
-    const at = (s: number) => c.start + Math.min(to, Math.max(from, s)) - from;
+    const { from, to, at } = soundPlay(c);
     for (const w of transcripts.get(c.file)?.words ?? []) {
       const mid = (w.start + w.end) / 2;
       if (mid >= from && mid < to) out.push({ word: `${c.wordsOf}:${w.id}`, text: w.text, start: at(w.start), end: at(w.end), clip: c.id, file: c.file, id: w.id, fileStart: w.start, fileEnd: w.end, ...(w.heard !== undefined ? { heard: w.heard } : {}), ...(w.retimed ? { retimed: true } : {}) });
@@ -180,14 +179,15 @@ const stemOf = (path: string): string => {
 
 /**
  * The recording whose picture a word cut on this voice clip takes with it (168): a scene plays the recording the voice is named
- * for (`audio/<stem>.m4a` of `<folder>/<stem>.<ext>`), at rate 1, the two at the same offset to within half a frame, which
+ * for (`audio/<stem>.m4a` of `<folder>/<stem>.<ext>`), at the voice's speed, the two at the same offset to within half a frame, which
  * is the engine's test. Null when the cut is the sound only. Pure.
  */
 export function pictureFollows(detail: Pick<CompositionDetail, "audio" | "shotsInOrder">, clip: string, fps: number): string | null {
   const c = detail.audio.clips.find((x) => x.id === clip);
   if (!c) return null;
   const stem = stemOf(c.file);
-  const leaf = placedLeaves(detail.shotsInOrder).find((l) => !!l.recording && stemOf(l.recording) === stem && (l.rate || 1) === 1 && Math.abs(l.start - l.head - (c.start - c.mediaStart - (c.fileFrom ?? 0))) <= 0.5 / fps + 1e-6);
+  const { rate } = soundPlay(c);
+  const leaf = placedLeaves(detail.shotsInOrder).find((l) => !!l.recording && stemOf(l.recording) === stem && (l.rate || 1) === rate && Math.abs(l.start - l.head / rate - (c.start - (c.mediaStart + (c.fileFrom ?? 0)) / rate)) <= 0.5 / fps + 1e-6);
   return leaf?.recording ?? null;
 }
 

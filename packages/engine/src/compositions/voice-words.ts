@@ -6,8 +6,8 @@ import { CompositionError, type CompositionFolders, r3 } from "./record";
  * A composition's voice words over a stretch of it (inspects-runs 460), read only: per scene that plays a recording, the words of
  * its voice (the composition's voice clip over it, else the recording's own) whose time falls in the stretch, in the voice
  * recording's seconds, as the transcriber placed them or, `heard`, as the captions and the camera read them, each first word moved
- * to where its voice is heard (445; `was` the transcriber's times where it moved). `shift` turns a voice second into the
- * composition's. Nothing is written but the onsets the camera would make on its first read anyway.
+ * to where its voice is heard (445; `was` the transcriber's times where it moved). `shift` and, for a scene at another speed,
+ * `rate` turn a voice second into the composition's: `shift + second / rate`. Nothing is written but the onsets the camera would make on its first read anyway.
  */
 
 export interface VoiceWord {
@@ -26,8 +26,10 @@ export interface VoiceWordsScene {
   /** The stretch, in the voice recording's seconds. */
   from: number;
   to: number;
-  /** Add to a voice second for the composition's second. */
+  /** Add to a voice second (divided by `rate`, when there is one) for the composition's second. */
   shift: number;
+  /** How many voice seconds play in one of the composition, when not 1. */
+  rate?: number;
   words: VoiceWord[];
 }
 
@@ -48,12 +50,12 @@ export async function voiceWordsIn(io: CompositionFolders, name: string, span: {
     const a = Math.max(from, scene.start);
     const b = Math.min(to, scene.start + scene.seconds);
     if (!(b > a)) continue;
-    // ponytail: a scene played faster or slower than its recording isn't one shift, as who-said passes it over.
-    if (scene.rate > 0 && Math.abs(scene.rate - 1) > 1e-6) continue;
     const { recording: voice, toPicture } = voiceOf(detail, scene);
-    // A voice second → the picture's second → the composition's.
-    const shift = toPicture(0) - scene.head + scene.start;
-    const window = { from: a - shift, to: b - shift };
+    // A voice second → the picture's second → the composition's: a straight line, so two of them give it.
+    const inShow = (t: number) => (toPicture(t) - scene.head) / (scene.rate > 0 ? scene.rate : 1) + scene.start;
+    const shift = inShow(0);
+    const rate = r3(1 / (inShow(1) - shift));
+    const window = { from: (a - shift) * rate, to: (b - shift) * rate };
     const read = heard ? await heardOf(io, voice).catch(() => null) : await tracksOf(io, voice).catch(() => null);
     const track = read?.tracks.find((t) => t.kind === "words");
     if (track?.kind !== "words") continue;
@@ -66,7 +68,7 @@ export async function voiceWordsIn(io: CompositionFolders, name: string, span: {
         const moved = was && (Math.abs(was.start - w.start) > 0.0005 || Math.abs(was.end - w.end) > 0.0005);
         return { id: w.id, text: w.text, start: r3(w.start), end: r3(w.end), ...(moved ? { was: [r3(was.start), r3(was.end)] as [number, number] } : {}) };
       });
-    scenes.push({ slot: scene.slot, recording: voice, from: r3(window.from), to: r3(window.to), shift: r3(shift), words });
+    scenes.push({ slot: scene.slot, recording: voice, from: r3(window.from), to: r3(window.to), shift: r3(shift), ...(rate !== 1 ? { rate } : {}), words });
   }
   if (scenes.length === 0) throw new CompositionError(409, `Nothing in "${name}" between ${r3(from)} and ${r3(to)} s plays a recording with words.`);
   return { heard, scenes };

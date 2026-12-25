@@ -3222,6 +3222,8 @@ export interface AudioClip {
   start: number;
   duration: number;
   mediaStart: number;
+  /** How fast it plays its file, its pitch kept (`data-playback-rate`), when not 1: its clip's speed. `start` and `duration` are the timeline's seconds, so it plays `duration * rate` seconds of its file (`soundPlay`, ./sound). */
+  rate?: number;
   /** Its gain, `data-volume`: 1 is unity, 0 silence, up to 3.98. */
   volume: number;
   /** Its fades, `data-fade-in` and `data-fade-out`, in seconds. */
@@ -3268,7 +3270,7 @@ export type TranscriptState =
  * What Parakeet made is kept as it came, `audio/<file>.transcript.json`, out of the store's history; the
  * owner's corrections and retimes are kept apart in `words/<file>.json`, in the composition's history,
  * so undo takes them back. Times are seconds of the file; a clip plays a word at
- * `start + (t − mediaStart)` of the composition.
+ * `start + (t − mediaStart) / rate` of the composition.
  */
 export interface Transcript {
   file: string;
@@ -3349,6 +3351,8 @@ export interface NarrationVoice {
   start: number;
   end: number;
   mediaStart: number;
+  /** How many seconds of its file it plays in one, when not 1. */
+  rate?: number;
   transcript: TranscriptState["state"];
   /** `id` is `<clip>:<word id>`, the clip its words are named by (`AudioClip.wordsOf`). */
   /** `heard` is what Parakeet heard when the owner corrected the word; `retimed` says the owner moved its edges (HomeStudio#73). */

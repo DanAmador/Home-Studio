@@ -19,7 +19,7 @@ const EPS = 1e-3;
 export function placementsOf(detail: Pick<CompositionDetail, "audio" | "shotsInOrder">, file: string): Placement[] {
   const voices = detail.audio.clips
     .filter((c) => c.recording === file && detail.audio.tracks.find((t) => t.n === c.track)?.voice)
-    .map((c) => ({ start: c.start, seconds: c.duration, head: c.mediaStart + (c.fileFrom ?? 0), rate: 1 }));
+    .map((c) => ({ start: c.start, seconds: c.duration, head: c.mediaStart + (c.fileFrom ?? 0), rate: c.rate || 1 }));
   const found =
     voices.length > 0
       ? voices

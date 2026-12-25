@@ -56,12 +56,12 @@ export function useSourceRead(board: Pick<SourceCuts, "source" | "kind" | "secon
   const said = useMemo<Pick<SourceRead, "cutWords" | "speakerMeta">>(() => {
     if (!words) return { cutWords: null };
     const file = ownFile ?? ref?.recording ?? "";
-    const shift = ref?.shift ?? 0;
+    const inRecording = (t: number) => (t + (ref?.shift ?? 0)) * (ref?.rate ?? 1);
     const body = speakers.data?.kind === "segments" ? speakers.data : null;
     const look = body && speakersTrack ? speakerLookup(body.segments) : null;
     const meta = new Map<string, { name: string; color: string }>();
     const cutWords = words.map((w): CutWord => {
-      const who = look?.(w.start + shift, w.end + shift);
+      const who = look?.(inRecording(w.start), inRecording(w.end));
       if (who && speakersTrack && !meta.has(who)) meta.set(who, { name: labelName(speakersTrack, who), color: labelColor(speakersTrack.labels, who) });
       return { pin: w.id, file, text: w.text, start: w.start, end: w.end, ...(w.heard !== undefined ? { heard: w.heard } : {}), ...(who !== undefined ? { who } : {}) };
     });

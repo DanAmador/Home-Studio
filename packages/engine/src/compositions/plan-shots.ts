@@ -5,6 +5,7 @@ import type { CompositionDetail } from "@homestudio/contract/api";
 import { camKeys } from "@homestudio/contract/cam-keys";
 import { placedLeaves } from "@homestudio/contract/scenes";
 import type { Segment, TrackHead, TrackIndex } from "@homestudio/contract/tracks";
+import { soundPlay } from "@homestudio/contract/sound";
 import { bridgeOf, regionTracks, type Box } from "@homestudio/runtime/camera";
 import { loadTracks, META } from "../tracks/body";
 import { emptyEdits, readEdits } from "../tracks/edits";
@@ -500,9 +501,10 @@ export function voiceOf(detail: CompositionDetail, scene: Scene): { recording: s
   const rate = scene.rate > 0 ? scene.rate : 1;
   const voiceTracks = new Set(detail.audio.tracks.filter((t) => t.voice && !t.hidden).map((t) => t.n));
   const voice = detail.audio.clips.find((c) => c.recording && c.recording !== scene.recording && c.volume > 0 && voiceTracks.has(c.track) && c.start < scene.start + scene.seconds && c.start + c.duration > scene.start);
+  const voiceRate = voice ? soundPlay(voice).rate : 1;
   return {
     recording: voice?.recording ?? scene.recording!,
-    toPicture: (t: number) => (voice ? scene.head + (t - (voice.fileFrom ?? 0) - voice.mediaStart + voice.start - scene.start) * rate : t),
+    toPicture: (t: number) => (voice ? scene.head + ((t - (voice.fileFrom ?? 0) - voice.mediaStart) / voiceRate + voice.start - scene.start) * rate : t),
   };
 }
 

@@ -5,6 +5,7 @@ import { createReadStream, createWriteStream, existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { CompositionAudio, CompositionDetail, NarrationBrief, NarrationVoice, Transcript, TranscriptDispute, TranscriptState, TranscriptWord, WordEdit } from "@homestudio/contract/api";
+import { soundPlay } from "@homestudio/contract/sound";
 import { anchoredWords } from "./anchors";
 import { wavBytes } from "@homestudio/prep-modules/wav.mjs";
 import { tarOnPath } from "@homestudio/prep-modules/speakers-sherpa/models.mjs";
@@ -320,9 +321,8 @@ export async function narrationOf(io: CompositionFolders, name: string, audio: C
   for (const c of audio.clips.filter((c) => voices.has(c.track)).sort((p, q) => p.start - q.start || p.track - q.track)) {
     const state = audio.files.find((f) => f.file === c.file)?.transcript.state ?? "none";
     const t = state === "done" ? await readTranscript(io, name, c.file, audio) : null;
-    const from = c.mediaStart;
-    const to = c.mediaStart + c.duration;
-    const at = (s: number) => r3(c.start + (Math.min(to, Math.max(from, s)) - from));
+    const { from, to, rate, ...play } = soundPlay(c);
+    const at = (s: number) => r3(play.at(s));
     const words = (t?.words ?? []).filter((w) => (w.start + w.end) / 2 >= from && (w.start + w.end) / 2 < to).map((w) => ({ id: `${c.wordsOf}:${w.id}`, text: w.text, start: at(w.start), end: at(w.end), confidence: w.confidence, ...(w.heard !== undefined ? { heard: w.heard } : {}), ...(w.byHand ? { byHand: w.byHand } : {}), ...(w.retimed ? { retimed: true } : {}), anchored: anchored.get(`${c.wordsOf}:${w.id}`) ?? [] }));
     const sentences: NarrationVoice["sentences"] = [];
     let first = 0;
@@ -343,7 +343,7 @@ export async function narrationOf(io: CompositionFolders, name: string, audio: C
       const kept = d.kept.map((id) => `${c.wordsOf}:${id}`).filter((id) => inClip.has(id));
       return kept.length > 0 ? [{ ...d, from: at(d.from), to: at(d.to), kept }] : [];
     });
-    out.push({ clip: c.id, track: c.track, file: c.file, start: c.start, end: r3(c.start + c.duration), mediaStart: c.mediaStart, transcript: state, words, sentences, pauses, ...(disputes.length ? { disputes } : {}) });
+    out.push({ clip: c.id, track: c.track, file: c.file, start: c.start, end: r3(c.start + c.duration), mediaStart: c.mediaStart, ...(rate !== 1 ? { rate } : {}), transcript: state, words, sentences, pauses, ...(disputes.length ? { disputes } : {}) });
   }
   return { composition: name, voices: out };
 }

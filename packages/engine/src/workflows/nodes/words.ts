@@ -4,7 +4,7 @@ import { COMPOSITION_OR_CUT, WORDS_OUT, passOn, port, readWords, schema, wordsRe
 
 /** What `voice_words` answers, as a `words` value per scene of the stretch, with the cut or composition passed on. */
 const wordsOut = (answer: unknown, inputs: Inputs): Inputs => {
-  const { heard, scenes } = answer as { heard: boolean; scenes: { slot: string; recording: string; from: number; to: number; shift: number; words: unknown[] }[] };
+  const { heard, scenes } = answer as { heard: boolean; scenes: { slot: string; recording: string; from: number; to: number; shift: number; rate?: number; words: unknown[] }[] };
   return { ...passOn(inputs), words: scenes.map((sc): Ref => ({ kind: "words", id: `${sc.recording}@${sc.from}-${sc.to}`, data: { ...sc, heard } })) };
 };
 

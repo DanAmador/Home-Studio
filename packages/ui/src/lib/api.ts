@@ -823,7 +823,7 @@ export const api = {
   recordingPeaks: (rec: string) => get<AudioPeaks>(`${recordingPath(rec)}/peaks`),
   /** A stretch's voice words, as transcribed and, `heard`, with each line's first word where its voice starts (`was` the transcriber's times; inspects-runs 460). Read only. */
   voiceWords: (name: string, body: { from?: number; to?: number; heard?: boolean }) =>
-    post<{ heard: boolean; scenes: { slot: string; recording: string; from: number; to: number; shift: number; words: { id: string; text: string; start: number; end: number; was?: [number, number] }[] }[] }>(`compositions/${encodeURIComponent(name)}/voice-words`, body),
+    post<{ heard: boolean; scenes: { slot: string; recording: string; from: number; to: number; shift: number; rate?: number; words: { id: string; text: string; start: number; end: number; was?: [number, number] }[] }[] }>(`compositions/${encodeURIComponent(name)}/voice-words`, body),
   /** `GET /api/compositions/:source/cuts` (330 R2): a source's cuts with their spans, units, states and renders, and the units its runs dropped; a recording's `<folder>/<file>` is sent with its slash as %2F. */
   cuts: (source: string) => get<SourceCuts>(`compositions/${encodeURIComponent(source)}/cuts`),
   /** `POST /api/compositions/:cut/recut` (330 R5): the cut cut again from its source, to a span in the source's seconds or an edge moved by a word, a sentence or a unit; the answer is the cut as it now is. */

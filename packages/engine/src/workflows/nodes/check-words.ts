@@ -314,10 +314,10 @@ export async function run(inputs: Inputs, params: Record<string, unknown>, { cal
   const settled = new Set<Ref>();
   for (const { v, first, last, start, end, refs } of lines.values()) {
     const mark = (data: Record<string, unknown>) => refs.forEach((u) => (u.data = { ...u.data, heardAgain: data }));
-    const shift = v.mediaStart - v.start;
+    const inFile = (at: number) => v.mediaStart + (at - v.start) * (v.rate ?? 1);
     let heard: HeardAgain;
     try {
-      heard = (await call("hear_again", { name: stack.id, file: v.file, from: r3(Math.max(0, start + shift)), to: r3(end + shift) })) as HeardAgain;
+      heard = (await call("hear_again", { name: stack.id, file: v.file, from: r3(Math.max(0, inFile(start))), to: r3(inFile(end)) })) as HeardAgain;
     } catch (error) {
       mark({ failed: error instanceof Error ? error.message : String(error) });
       continue;

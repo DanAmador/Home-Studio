@@ -124,7 +124,7 @@ export function timelineOf(detail: CompositionDetail, narration: NarrationBrief,
     duck: t.duck,
     clips: detail.audio.clips
       .filter((c) => c.track === t.n)
-      .map((c) => ({ id: c.id, file: c.file, start: r3(c.start), end: r3(c.start + c.duration), duration: c.duration, mediaStart: c.mediaStart, volume: c.volume, fadeIn: c.fadeIn, fadeOut: c.fadeOut, ducked: c.ducked, wordsOf: c.wordsOf, ...(c.recording ? { recording: c.recording } : {}), ...(c.fileFrom ? { fileFrom: c.fileFrom } : {}) })),
+      .map((c) => ({ id: c.id, file: c.file, start: r3(c.start), end: r3(c.start + c.duration), duration: c.duration, mediaStart: c.mediaStart, ...(c.rate ? { rate: c.rate } : {}), volume: c.volume, fadeIn: c.fadeIn, fadeOut: c.fadeOut, ducked: c.ducked, wordsOf: c.wordsOf, ...(c.recording ? { recording: c.recording } : {}), ...(c.fileFrom ? { fileFrom: c.fileFrom } : {}) })),
   }));
 
   return {
