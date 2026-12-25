@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { plainError } from "./errors";
+import { plainError, plainLine } from "./errors";
 
 describe("plainError", () => {
   it("says a skip is not a failure, and names the step above", () => {
@@ -37,5 +37,44 @@ describe("plainError", () => {
 
   it("falls back to the error's first sentence", () => {
     expect(plainError("Something odd happened. More words here.")).toEqual({ says: "Something odd happened.", again: true });
+  });
+
+  it("turns each of the six common export failures into one plain line (W5)", () => {
+    const cases: [string, string, string][] = [
+      [
+        "Chrome timed out",
+        "hyperframes render ended with 1: Error: Chrome cannot start. Set HYPERFRAMES_BROWSER_PATH to a Chrome or Chromium executable.",
+        "Chrome couldn't start in time — the computer may be busy. Close a few apps and try again.",
+      ],
+      [
+        "disk full",
+        "hyperframes render ended with 1: Error: ENOSPC: no space left on device, write",
+        "Your disk is full, so the export couldn't be saved. Free some space and try again.",
+      ],
+      [
+        "no Chrome found",
+        "hyperframes render ended with 1: Error: Could not find Chrome (ver. 131.0.6778.204).",
+        "Chrome wasn't found on this computer. Install Google Chrome, then try again.",
+      ],
+      [
+        "missing video",
+        'Can\'t render "teaser": a recording it plays isn\'t there (set-1.mp4). Plug the drive in or bring them back, then render again.',
+        "A video used in this edit is missing. Plug in the drive or put the file back, then try again.",
+      ],
+      [
+        "memory",
+        "hyperframes render ended with 137: FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory",
+        "The computer ran out of memory during the export. Close other apps or try a lower quality, then try again.",
+      ],
+      [
+        "stopped by the person",
+        "Cancelled.",
+        "You stopped this export. Start it again whenever you're ready.",
+      ],
+    ];
+    for (const [, raw, expected] of cases) {
+      expect(plainLine(raw)).toBe(expected);
+      expect(plainError(raw).again).toBe(true);
+    }
   });
 });

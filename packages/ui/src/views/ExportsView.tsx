@@ -10,7 +10,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api, explain, retryReach } from "@/lib/api";
 import { languageName } from "@/lib/language-name";
-import { clock, cutNameOf, formatWords, languageOf, compositionsOf, exportName, filterExports, filtersOf, formatsOf, groupByComposition, leftovers, paramsOf, factsOf, projectsOf, RECORDINGS, renderProducersOf, rowClass, runHistoryOf, shapeOf, shortSha, siblingsOf, slidesOf, STATE_FILTERS, STATE_WORD, takeWords, type CompositionFacts, type CompositionGroup, type ExportFilters, type Kind, type RunRow, zipHref } from "@/lib/exports";
+import { clock, cutNameOf, exportError, formatWords, languageOf, compositionsOf, exportName, filterExports, filtersOf, formatsOf, groupByComposition, leftovers, paramsOf, factsOf, projectsOf, RECORDINGS, renderProducersOf, rowClass, runHistoryOf, shapeOf, shortSha, siblingsOf, slidesOf, STATE_FILTERS, STATE_WORD, takeWords, type CompositionFacts, type CompositionGroup, type ExportFilters, type Kind, type RunRow, zipHref } from "@/lib/exports";
 import { formatBytes, formatDuration, relativeTime, shortDateTime } from "@/lib/format";
 import { devlogsHref } from "@/lib/library";
 import { useOwnerTools } from "@/lib/owner-tools";
@@ -706,6 +706,7 @@ function Detail({ id, all, keep, nextQueued }: { id: string; all: Export[]; keep
       </div>
     );
   const e = one.data;
+  const problem = exportError(e);
   const summary = compositions.data?.find((c) => c.name === e.composition);
   const compositionHref = summary ? (summary.producers[0] ? compositionsHref(summary.producers[0], e.composition) : devlogsHref(e.composition)) : null;
   const siblings = siblingsOf(all, e);
@@ -739,7 +740,17 @@ function Detail({ id, all, keep, nextQueued }: { id: string; all: Export[]; keep
         <video src={e.file} controls preload="metadata" className="mx-auto max-h-[60vh] w-full rounded-lg bg-black" style={e.width && e.height ? { aspectRatio: `${e.width} / ${e.height}` } : undefined} />
       )}
       {e.state === "done" && e.render && <ExportActions key={e.id} id={e.id} file={e.file} downloadAs={downloadName(e)} />}
-      {e.error && <p role="alert" className="break-words rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">{e.error}</p>}
+      {problem && (
+        <div role="alert" className={cn("space-y-2 rounded-lg border p-3 text-xs", e.state === "failed" ? "border-destructive/40 bg-destructive/10 text-destructive" : "border-border bg-muted/40 text-muted-foreground")}>
+          <p>{problem.line}</p>
+          {problem.details && (
+            <details>
+              <summary className="cursor-pointer select-none text-muted-foreground hover:text-foreground">Details</summary>
+              <pre className="mt-1.5 whitespace-pre-wrap break-words text-muted-foreground">{problem.details}</pre>
+            </details>
+          )}
+        </div>
+      )}
       {e.warning && <p role="alert" className="break-words rounded-lg border border-amber-300/40 bg-amber-300/10 p-3 text-xs text-amber-200">{e.warning}</p>}
 
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3">

@@ -1,4 +1,5 @@
 import type { CompositionSummary, Export, FilmJob, RenderJobState, WorkflowRunListing } from "@homestudio/contract/api";
+import { plainError, plainLine } from "@/components/workflows/errors";
 import { aspectLabel, sizeLabel } from "@/lib/format";
 import { languageName } from "@/lib/language-name";
 
@@ -265,6 +266,19 @@ export function shapeOf(e: Pick<Export, "format" | "width" | "height">): string 
 }
 
 export const STATE_WORD: Record<RenderJobState, string> = { queued: "Waiting", rendering: "Rendering", done: "Done", failed: "Failed", cancelled: "Cancelled" };
+
+/** An export's failure or cancellation as one plain line, with its raw text for Details. */
+export function exportError(e: Pick<Export, "state" | "error">): { line: string; details: string | null; canRetry: boolean } | null {
+  if (e.state === "cancelled") {
+    const raw = e.error?.trim() || null;
+    return { line: plainLine(raw ?? "Cancelled."), details: raw, canRetry: true };
+  }
+  if (e.state !== "failed" && !e.error) return null;
+  const raw = e.error?.trim() || null;
+  if (!raw) return { line: "The export failed. Try again.", details: null, canRetry: true };
+  const plain = plainError(raw);
+  return { line: plainLine(raw), details: raw, canRetry: plain.again };
+}
 
 /** The other formats rendered for the same request. */
 export function siblingsOf(list: readonly Export[], e: Pick<Export, "id" | "batch" | "composition">): Export[] {

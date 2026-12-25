@@ -37,3 +37,37 @@ export async function wakeBrowser(env: NodeJS.ProcessEnv = process.env): Promise
 
 /** Whether HyperFrames' last words say the browser itself never ran, and not that the composition is wrong. */
 export const browserNeverRan = (said: string): boolean => /Chrome cannot start|Failed to launch the browser process|crashed at launch/i.test(said);
+
+/** Delays (ms) before the two automatic retries when Chrome fails to start in time (W5). */
+export const CHROME_RETRY_DELAYS: readonly number[] = [3_000, 6_000];
+
+const NO_BROWSER_FOUND = /Could not find Chrome|no usable browser|browser executable.*not found|executable doesn't exist|Cannot find Chrome/i;
+
+/** Whether an error says Chrome couldn't start in time (worth waiting and trying again), as opposed to Chrome not being installed. */
+export const browserStartTimedOut = (said: string): boolean =>
+  !NO_BROWSER_FOUND.test(said) &&
+  (browserNeverRan(said) || /(?:Chrome|browser).{0,60}timed? ?out|timed? ?out.{0,80}(?:connect to the browser|WS endpoint|launch.{0,30}browser|Chrome)/i.test(said));
+
+/** Both an error's message and its cause (hyperframes puts the CLI's tail in `cause`). */
+export function errorDetail(error: unknown): string {
+  if (!(error instanceof Error)) return String(error ?? "");
+  return error.cause !== undefined ? `${error.message}\n${String(error.cause)}` : error.message;
+}
+
+/** Waits `ms`, stopping immediately with `Cancelled.` if `signal` aborts. */
+export function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.reject(new Error("Cancelled."));
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new Error("Cancelled."));
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    timer.unref();
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}

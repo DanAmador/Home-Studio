@@ -114,3 +114,23 @@ it("Save to folder numbers several in the order the grouped list shows them, not
   const call = await opened.until(() => vi.mocked(fetch).mock.calls.find(([url]) => String(url).endsWith("/api/exports/save-to-folder")), "the save call");
   expect(JSON.parse(String(call[1]?.body))).toEqual({ ids: [other.id, EXPORT.id, older.id] });
 });
+
+it("a failed export shows one plain line, raw text behind Details, and one Try again (W5)", async () => {
+  const raw = "hyperframes render ended with 1: Error: Chrome cannot start. Set HYPERFRAMES_BROWSER_PATH to a Chrome or Chromium executable.";
+  const failed = { ...EXPORT, id: "job-fail-1", state: "failed", render: null, file: null, job: "job-fail-1", error: raw };
+  page = await openStudio(
+    {
+      ...exported,
+      "/api/exports?limit=500&lineage=true": { exports: [failed], total: 1 },
+      "/api/exports/job-fail-1": failed,
+    },
+    "#/:exports/job-fail-1",
+  );
+  const article = await page.until(() => page!.host.querySelector<HTMLElement>("article"), "the failed export detail");
+  await page.until(() => article.textContent?.includes("Chrome couldn't start in time"), "the plain error line");
+  expect(article.textContent).toContain("Chrome couldn't start in time — the computer may be busy. Close a few apps and try again.");
+  const details = article.querySelector("details pre");
+  expect(details?.textContent).toBe(raw);
+  const tryAgainButtons = pressable(article).filter((el) => nameOf(el) === "Try again");
+  expect(tryAgainButtons).toHaveLength(1);
+});

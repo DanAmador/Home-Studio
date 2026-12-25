@@ -62,6 +62,20 @@ export function plainError(error: string): PlainError {
   if (/^Every (segment|unit) (Claude picked )?was dropped/.test(text)) return { says: "Claude left out every part it was offered, so nothing was picked.", next: "Read Claude's answer below for why; another recording or prompt may do better.", again: true };
   if (/^No segment is .* nothing to pick from\.?$/.test(text)) return { says: "No part of the recording is the right length and scored well enough, so there was nothing to pick.", next: "Change the lengths in the step's settings, or try a longer recording.", again: false };
 
+  // Export / render failures most likely on a stranger's computer (W5).
+  if (/^(?:Cancelled\.?|The render was cancelled\.?|Export cancelled\.?)$/i.test(text) || /aborted by (?:the )?(?:user|person)/i.test(text))
+    return { says: "You stopped this export.", next: "Start it again whenever you're ready.", again: true };
+  if (/\bENOSPC\b|\bEDQUOT\b|no space left on device|disk is full|not enough free space|disk quota/i.test(text))
+    return { says: "Your disk is full, so the export couldn't be saved.", next: "Free some space and try again.", again: true };
+  if (/Could not find Chrome|no usable browser|browser executable.*not found|executable doesn't exist|Cannot find Chrome|ENOENT.*chrom/i.test(text))
+    return { says: "Chrome wasn't found on this computer.", next: "Install Google Chrome, then try again.", again: true };
+  if (/Chrome cannot start|Failed to launch the browser process|crashed at launch|(?:Chrome|browser).{0,60}timed? ?out|timed? ?out.{0,80}(?:connect to the browser|WS endpoint|launch.{0,30}browser|Chrome)/i.test(text))
+    return { says: "Chrome couldn't start in time — the computer may be busy.", next: "Close a few apps and try again.", again: true };
+  if (/\bENOMEM\b|out of memory|heap limit|cannot allocate memory|killed with signal SIGKILL|\bSIGKILL\b|ended with 137|exit code 137/i.test(text))
+    return { says: "The computer ran out of memory during the export.", next: "Close other apps or try a lower quality, then try again.", again: true };
+  if (/Can't render "[^"]+": (?:\d+ recordings|a recording) it plays (?:isn't|aren't) there/i.test(text) || (/(?:\bENOENT\b|no such file or directory)/i.test(text) && /\.(?:mp4|mov|mkv|webm|m4v|avi|wav|m4a|mp3|aac)\b/i.test(text)))
+    return { says: "A video used in this edit is missing.", next: "Plug in the drive or put the file back, then try again.", again: true };
+
   // The engine and its jobs. The renderer's own words come first: they are long and name files.
   if ((m = /-\s+(\S+?):\s+the file does not exist/.exec(text))) return { says: `The render couldn't find a file the video uses: ${m[1]!.split("/").pop()}.`, next: "Put the file back, or open the composition and fix what uses it, then run the step again.", again: true };
   if (/hyperframes render ended with \d+/.test(text)) return { says: "The video renderer stopped with an error.", next: "Read the full error for the part it names, fix it, then run the step again.", again: true };
@@ -87,4 +101,10 @@ export function plainError(error: string): PlainError {
   }
 
   return { says: firstSentence(text), again: true };
+}
+
+/** One plain line: what happened and what to do. */
+export function plainLine(error: string): string {
+  const { says, next } = plainError(error);
+  return next ? `${says} ${next}` : says;
 }

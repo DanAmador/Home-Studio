@@ -9,7 +9,7 @@ import path from "node:path";
 import type { Job, RenderJob, RenderQuality, RenderRange, RenderRecord, RenderRequest } from "@homestudio/contract/api";
 import type { QueueRecord } from "./films";
 import { HYPERFRAMES_CLI, hyperframesEnv } from "./compositions/check";
-import { browserNeverRan, refuseBrowser, wakeBrowser } from "./render-browser";
+import { browserNeverRan, browserStartTimedOut, CHROME_RETRY_DELAYS, errorDetail, refuseBrowser, sleep, wakeBrowser } from "./render-browser";
 import { type RangeDress, writeRangeRoot } from "./compositions/render-range";
 import { SHOT_SEGMENT } from "./experiments";
 import { RENDERER } from "./workers";
@@ -76,12 +76,7 @@ export function hyperframesRenderer(cli = HYPERFRAMES_CLI): Renderer {
     render: async (folder, entry, output, quality, onProgress, signal) => {
       await wakeBrowser();
       if (signal.aborted) throw new Error("Cancelled.");
-      try {
-        await attempt(folder, entry, output, quality, onProgress, signal);
-      } catch (error) {
-        if (signal.aborted || !(error instanceof Error && browserNeverRan(String(error.cause))) || !refuseBrowser()) throw error;
-        await attempt(folder, entry, output, quality, onProgress, signal);
-      }
+      await attempt(folder, entry, output, quality, onProgress, signal);
     },
   };
 }
@@ -350,6 +345,8 @@ export interface RenderLaneOptions {
   now?: () => Date;
   /** Null when the bytes fit on the disk under a folder, else the refusal in words (696); the disk's own free space (`noRoom`) when unsaid. */
   noRoom?: (dir: string, needed: number, what: string) => string | null;
+  /** Delays (ms) before retrying when Chrome fails to start in time (W5); defaults to `CHROME_RETRY_DELAYS` (two retries). */
+  retryDelays?: readonly number[];
 }
 
 /** Bits a render's video spends on each pixel of each frame, by quality: a rough H.264 rate, generous rather than tight (696). */
@@ -783,19 +780,33 @@ export class RenderLane {
         }, limitMs);
         timer.unref();
         try {
-        await renderer.render(
-          source,
-          entry,
-          needsCut ? path.join(folder, "range.mp4") : output,
-          job.quality,
-          (percent, phase) => {
-            // Only whole steps, so a render doesn't announce every frame.
-            if (percent === last || this.stopped) return;
-            last = percent;
-            this.change(job, { progress: { percent, phase } });
-          },
-          signal,
-        );
+          const delays = this.options.retryDelays ?? CHROME_RETRY_DELAYS;
+          for (let attempt = 0; ; attempt++) {
+            try {
+              await renderer.render(
+                source,
+                entry,
+                needsCut ? path.join(folder, "range.mp4") : output,
+                job.quality,
+                (percent, phase) => {
+                  // Only whole steps, so a render doesn't announce every frame.
+                  if (percent === last || this.stopped) return;
+                  last = percent;
+                  this.change(job, { progress: { percent, phase } });
+                },
+                signal,
+              );
+              break;
+            } catch (error) {
+              const detail = errorDetail(error);
+              if (signal.aborted || timedOut || attempt >= delays.length || !browserStartTimedOut(detail)) throw error;
+              // On the last retry, drop a broken installed browser so HyperFrames can fall back to its own Chrome.
+              if (attempt === delays.length - 1 && browserNeverRan(detail)) refuseBrowser();
+              last = -1;
+              this.change(job, { progress: { percent: 0, phase: `Waiting for Chrome, trying again (${attempt + 2}/${delays.length + 1})` } });
+              await sleep(delays[attempt]!, signal);
+            }
+          }
         } finally {
           clearTimeout(timer);
         }

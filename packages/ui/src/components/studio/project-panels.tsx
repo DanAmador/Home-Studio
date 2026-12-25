@@ -12,7 +12,7 @@ import { api, explain, retryReach } from "@/lib/api";
 import { useStudio } from "./studio-context";
 import { describeJob, problemsOf, recordJob, skippedSaid } from "@/lib/films";
 import { bytes, FORMATS, relativeTime } from "@/lib/format";
-import { splitFormat } from "@/lib/exports";
+import { exportError, splitFormat } from "@/lib/exports";
 import { languageName } from "@/lib/language-name";
 import { exportsHref, runExportsHref } from "@/lib/route";
 import { cn } from "@/lib/utils";
@@ -1007,9 +1007,24 @@ export function RenderPanel({ name, formats, languages = [], seconds, spans, ask
   const ships = delivery.data?.ships ?? {};
   const ship = useSetDelivery(name, setError);
   const live = jobs.data?.lanes.renders.filter((j) => j.composition === name) ?? [];
-  // Only while the latest render ended failed: a later one that went through leaves nothing to say.
+  // Only while the latest render ended failed or cancelled: a later one that went through leaves nothing to say.
   const last = jobs.data?.ended.find((j) => j.kind === "render" && j.composition === name);
-  const failed = last?.state === "failed" ? last : undefined;
+  const failed = last && (last.state === "failed" || last.state === "cancelled") ? last : undefined;
+  const failedProblem = failed?.kind === "render" && live.length === 0 ? exportError(failed) : null;
+  const [retrying, setRetrying] = useState(false);
+  const retryFailed = async (id: string) => {
+    if (retrying) return;
+    setRetrying(true);
+    try {
+      await api.retryRender(id);
+      setError(null);
+      await jobs.refetch();
+    } catch (e) {
+      setError(explain(e).detail);
+    } finally {
+      setRetrying(false);
+    }
+  };
 
   const range = span === "picked" && spans.picked ? { from: spans.picked.start, to: spans.picked.end } : span === "marked" && spans.marked ? { from: spans.marked.start, to: spans.marked.end } : null;
   // The same span already rendering, in a format chosen: Render waits for it rather than queue it twice.
@@ -1189,7 +1204,22 @@ export function RenderPanel({ name, formats, languages = [], seconds, spans, ask
           {job.warning && <p role="alert" className="text-amber-200">{job.warning}</p>}
         </div>
       ))}
-      {failed?.kind === "render" && live.length === 0 && failed.error && <p className="line-clamp-3 break-all text-destructive" title={failed.error}>Last export failed: {failed.error}</p>}
+      {failed && failedProblem && (
+        <div role="alert" className={cn("space-y-2 rounded-md border p-2.5", failed.state === "failed" ? "border-destructive/40 bg-destructive/10 text-destructive" : "border-border bg-muted/40 text-muted-foreground")}>
+          <div className="flex items-start justify-between gap-2">
+            <p className="min-w-0 flex-1">{failedProblem.line}</p>
+            <Button type="button" size="sm" variant="outline" className="h-7 shrink-0 px-2 text-xs text-foreground" disabled={retrying} onClick={() => void retryFailed(failed.id)}>
+              <RotateCcw className="size-3.5" /> Try again
+            </Button>
+          </div>
+          {failedProblem.details && (
+            <details>
+              <summary className="cursor-pointer select-none text-muted-foreground hover:text-foreground">Details</summary>
+              <pre className="mt-1.5 whitespace-pre-wrap break-words text-muted-foreground">{failedProblem.details}</pre>
+            </details>
+          )}
+        </div>
+      )}
       {shown.length > 0 && (
         <ul aria-label="Exports" className="divide-y rounded-md border">
           {shown.map((batch) => {
