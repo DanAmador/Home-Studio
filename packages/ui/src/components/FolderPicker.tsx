@@ -8,16 +8,16 @@ import { formatDuration } from "@/lib/format";
  * The app's own folder picker (555; shared by 640): a small list of the engine's folders, click one to go in, Up to go
  * back, Choose to take the one shown. A browser never gives a page a folder's path, and a typed one breaks on the
  * other system's slashes and drive letters, so every place that asks for a folder (Add a folder, a hand-off folder)
- * picks it here. It starts where people keep things (home, Desktop, Downloads, Videos) and, on Windows, each drive.
+ * picks it here. It starts where people keep things (home, Desktop, Downloads, Videos, cloud drives) and, on Windows, each drive; `start` names that list.
  */
-export function FolderPicker({ from, onChoose }: { from: string; onChoose: (path: string) => void }) {
+export function FolderPicker({ from, onChoose, start = "Where footage usually is" }: { from: string; onChoose: (path: string) => void; start?: string }) {
   // A typed path starts the list there; if it is not a folder, the list says so and offers the usual places.
   const [at, setAt] = useState(from);
   const browse = useQuery({ queryKey: ["browse", at], queryFn: () => api.browseFolders(at || undefined), retry: false });
   const here = browse.data;
   return (
     <div role="group" aria-label="Folders" className="min-w-0 rounded-md border bg-card/60 p-1.5">
-      <p className="tc truncate px-1 pb-1 text-[12px] text-muted-foreground">{here ? here.path || "Where footage usually is" : "…"}</p>
+      <p className="tc truncate px-1 pb-1 text-[12px] text-muted-foreground">{here ? here.path || start : "…"}</p>
       <p className="px-1 text-[12px] text-muted-foreground">Example: {here?.platform === "win32" ? "C:\\Users\\you\\Videos" : "/Users/you/Movies"}</p>
       <ul className="max-h-48 space-y-0.5 overflow-y-auto">
         {here && here.parent !== null && (

@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { AgentsView, ProducerSummary, StorageRow, StorageRowId, Worker } from "@homestudio/contract/api";
+import type { AgentsView, PostFolderView, ProducerSummary, StorageRow, StorageRowId, Worker } from "@homestudio/contract/api";
 import { Button } from "@/components/ui/button";
+import { FolderPicker } from "@/components/FolderPicker";
 import { AgentSignInButton } from "@/components/AgentReason";
 import { DestinationRows } from "@/components/Destinations";
 import { ModelRows } from "@/components/Models";
@@ -47,6 +48,61 @@ function Section({ id, title, hint, children }: { id: string; title: string; hin
       </div>
       {children}
     </section>
+  );
+}
+
+/** The folder approved videos and their captions are copied into for posting by hand from a phone (posting-queue 816). */
+export function PostFolderSection() {
+  const client = useQueryClient();
+  const postFolder = useQuery({ queryKey: ["post-folder"], queryFn: api.postFolder, staleTime: 30_000 });
+  const [picking, setPicking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const save = async (folder: string | null) => {
+    setBusy(true);
+    setError(null);
+    try {
+      client.setQueryData<PostFolderView>(["post-folder"], await api.setPostFolder(folder));
+      setPicking(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const current = postFolder.data?.folder ?? null;
+  const missing = !!current && postFolder.data?.exists === false;
+  return (
+    <Section id="settings-post-folder" title="Post folder" hint="Choose a folder once, such as iCloud Drive or Google Drive. Save to folder copies each approved video there with its caption beside it.">
+      {postFolder.isError ? (
+        <p className="text-xs text-muted-foreground">The post folder couldn't be read.</p>
+      ) : !postFolder.data ? (
+        <p className="text-xs text-muted-foreground">Reading…</p>
+      ) : (
+        <div className="space-y-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2 rounded-md border px-3 py-2">
+            <span className="tc min-w-0 flex-1 truncate" data-testid="post-folder-path" title={current ?? undefined}>
+              {current ?? "No folder chosen yet."}
+            </span>
+            <Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => setPicking((v) => !v)}>
+              {picking ? "Cancel" : current ? "Change folder" : "Choose folder"}
+            </Button>
+            {current && (
+              <Button type="button" size="xs" variant="ghost" disabled={busy} onClick={() => void save(null)}>
+                Clear
+              </Button>
+            )}
+          </div>
+          {missing && (
+            <p role="alert" className="text-destructive">
+              This folder is no longer on disk. Choose another or bring it back before saving exports.
+            </p>
+          )}
+          {picking && <FolderPicker from={current ?? ""} start="Where do you want your videos?" onChoose={(p) => void save(p)} />}
+          {error && <p role="alert" className="text-destructive">{error}</p>}
+        </div>
+      )}
+    </Section>
   );
 }
 
@@ -347,6 +403,8 @@ export function SettingsView({ producers, producer, live }: { producers: Produce
   const { comedian, on, simple } = useOwnerTools();
   return (
     <div className="space-y-8">
+      <PostFolderSection />
+
       <Section id="settings-accounts" title="Accounts" hint="Where finished videos can be sent. An account is connected once, for every video.">
         <DestinationRows />
       </Section>

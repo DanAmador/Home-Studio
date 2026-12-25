@@ -4303,3 +4303,29 @@ export interface StorageView {
   free: number | null;
   cacheDir: string;
 }
+
+/** `GET /api/post-folder` and `PUT /api/post-folder`: the folder approved exports and their captions are copied into for posting by hand. */
+export interface PostFolderView {
+  /** Absolute path of the chosen folder, or null when none is chosen. */
+  folder: string | null;
+  /** Whether the chosen folder currently exists on disk. */
+  exists: boolean;
+}
+
+/** One export copied into the post folder, with its matching caption text file. */
+export interface SavedExportFile {
+  /** The export's id. */
+  id: string;
+  /** The video filename written in the post folder. */
+  video: string;
+  /** The caption text filename written in the post folder. */
+  caption: string;
+  /** Whether this replaced a pair HomeStudio had previously written for the same clip. */
+  replaced: boolean;
+}
+
+/** `POST /api/exports/save-to-folder`: the folder and the video/caption pairs written in order. */
+export interface SaveToFolderResult {
+  folder: string;
+  saved: SavedExportFile[];
+}

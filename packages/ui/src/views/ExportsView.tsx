@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { MadeBy } from "@/components/MadeBy";
 import { madeByWho } from "@/lib/made-by";
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronRight, Copy, Download, ExternalLink, Ship, Trash2, X } from "lucide-react";
+import { Check, ChevronRight, Copy, Download, ExternalLink, FolderInput, Ship, Trash2, X } from "lucide-react";
 import type { CompositionSummary, Export, ExportFootage, ExportShot, ShotLineage } from "@homestudio/contract/api";
 import { ExportActions } from "@/components/ExportActions";
 import { Button } from "@/components/ui/button";
@@ -163,7 +163,7 @@ export function ExportsView() {
             )}
           </div>
           {runRows.length > 0 && <RunsHistory runs={runRows} workflowName={workflowName} picked={filters.run ?? null} onPick={(run) => setFilters({ ...filters, run })} />}
-          <Tidy all={all} shown={shown} names={new Set((compositions.data ?? []).map((c) => c.name))} pick={pick} clear={() => setTicked(new Set())} />
+          <Tidy all={all} shown={grouped ? groups.flatMap((g) => g.renders) : shown} names={new Set((compositions.data ?? []).map((c) => c.name))} pick={pick} clear={() => setTicked(new Set())} />
           <Filters all={all} madeBy={madeBy} filters={filters} onChange={setFilters} runName={runName} titleOf={titleOf} />
           {grouped ? (
             <>
@@ -317,17 +317,28 @@ interface Ticks {
 /**
  * Delete selected and Clear leftovers, above the list. Both move the exports' folders to the store's trash (Settings can put them back),
  * after a second press. Leftovers are the finished exports whose composition is gone, or whose cut was removed or rejected: listed first.
+ * `shown` comes in the order the list shows it, which is the order Save to folder numbers the files in.
  */
 function Tidy({ all, shown, names, pick, clear }: { all: Export[]; shown: Export[]; names: ReadonlySet<string>; pick: Ticks; clear: () => void }) {
   const { simple } = useOwnerTools();
   const queryClient = useQueryClient();
   const [asked, setAsked] = useState<"selected" | "leftovers" | null>(null);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const sources = [...new Set(all.flatMap((e) => (e.cut && names.has(e.composition) ? [e.composition] : [])))];
   const cutQueries = useQueries({ queries: sources.map((source) => ({ queryKey: ["cuts", source], queryFn: () => api.cuts(source), retry: retryReach, staleTime: 30_000 })) });
   const cuts = new Map(cutQueries.flatMap((q, i) => (q.data ? [[sources[i]!, new Map(q.data.ranges.map((r) => [r.id, r.state === "stale" ? "approved" : r.state] as const))] as const] : [])));
   const left = leftovers(all, names, cuts);
   const chosen = shown.filter((e) => pick.ids.has(e.id));
+  const saveSelected = useMutation({
+    mutationFn: (list: Export[]) => api.saveExportsToFolder(list.map((e) => e.id)),
+    onMutate: () => {
+      setError(null);
+      setSavedNotice(null);
+    },
+    onSuccess: (r) => setSavedNotice(`Saved ${r.saved.length} ${r.saved.length === 1 ? "export" : "exports"} to ${r.folder}`),
+    onError: (err) => setError(explain(err).detail),
+  });
   const remove = useMutation({
     mutationFn: async (list: Export[]) => {
       const failed: string[] = [];
@@ -363,6 +374,9 @@ function Tidy({ all, shown, names, pick, clear }: { all: Export[]; shown: Export
             </>
           ) : (
             <>
+              <Button type="button" variant="outline" size="sm" className="h-8 text-xs" disabled={saveSelected.isPending} onClick={() => saveSelected.mutate(chosen)}>
+                <FolderInput className="size-3.5" /> {saveSelected.isPending ? "Saving…" : `Save to folder (${chosen.length})`}
+              </Button>
               <Button type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={() => setAsked("selected")}>
                 <Trash2 className="size-3.5" /> Delete selected ({chosen.length})
               </Button>
@@ -386,6 +400,7 @@ function Tidy({ all, shown, names, pick, clear }: { all: Export[]; shown: Export
           </div>
         </div>
       )}
+      {savedNotice && <p role="status" className="text-muted-foreground">{savedNotice}</p>}
       {error && <p role="alert" className="text-destructive">{error}</p>}
     </div>
   );

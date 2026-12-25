@@ -90,6 +90,8 @@ import type {
   BringFolder,
   FolderBrought,
   FolderBrowse,
+  PostFolderView,
+  SaveToFolderResult,
   LibraryListing,
   Recording,
   Script,
@@ -457,6 +459,11 @@ export const api = {
     request<void>(`renders/${[composition, format, id].filter(Boolean).map((x) => encodeURIComponent(x!)).join("/")}`, { method: "DELETE" }),
   /** Opens a finished export's folder in the system's file manager; `opened` false when the engine has no display (a server): the path is for the owner to copy. */
   showExportInFolder: (id: string) => post<{ path: string; opened: boolean }>(`exports/${id.split("/").map(encodeURIComponent).join("/")}/show-in-folder`, {}),
+  /** The chosen post folder for saving approved clips and their captions (posting-queue 816). */
+  postFolder: () => get<PostFolderView>("post-folder"),
+  setPostFolder: (folder: string | null) => send<PostFolderView>("PUT", "post-folder", { folder }),
+  /** Copies one or several finished exports and their captions into the chosen post folder, numbered in order (posting-queue 816). */
+  saveExportsToFolder: (ids: string[]) => post<SaveToFolderResult>("exports/save-to-folder", { ids }),
   cancelRender: (id: string) => post<RenderJob>(`render-jobs/${encodeURIComponent(id)}/cancel`, {}),
   /** A waiting render made the next to run, behind the one running. */
   runRenderNext: (id: string) => post<RenderJob>(`render-jobs/${encodeURIComponent(id)}/run-next`, {}),

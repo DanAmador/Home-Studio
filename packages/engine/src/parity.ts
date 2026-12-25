@@ -19,6 +19,7 @@ const OWNER = {
   trash: "Emptying or restoring from the store's trash stays the owner's: Claude never empties the trash or puts deleted files back.",
   storage: "Clearing what takes room on the disk (Settings → Storage, 696) stays the owner's: Claude never removes caches, models or snapshots.",
   runPreset: "Saving the owner's own Run form answers as a named shortcut: Claude passes its choices straight to the workflow.",
+  posting: "The owner posts by hand (posting-queue 816): which folder their phone sees, and which approved video goes into it, are the owner's picks on the page.",
   account: "The owner's YouTube account: connecting, disconnecting, the audit flag.",
   queue: "The queue's order and holds are the owner's (HomeStudio#107): Claude asks for work; the owner says what goes first.",
   configuration: "Which configuration this HomeStudio runs (reload, switch, import a bundle) is the owner's setup: it changes every page and tool Claude sees.",
@@ -114,6 +115,8 @@ export const NO_TOOL: Record<string, string> = {
   "POST /api/library/pick-files": PAGE.pick,
   "PUT /api/brands/:id/picture": PAGE.picture,
   "POST /api/exports/:composition/:format/:id/show-in-folder": PAGE.folder,
+  "PUT /api/post-folder": OWNER.posting,
+  "POST /api/exports/save-to-folder": OWNER.posting,
   "POST /api/hyperframes/stills/:name": PAGE.still,
   // Covered by another tool.
   "POST /api/compositions/:name/shots/:slot/move": COVERED.move,

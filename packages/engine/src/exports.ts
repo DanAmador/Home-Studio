@@ -256,6 +256,17 @@ async function withLineage(exports: Export[], read: LineageReader, footageOf?: E
 }
 
 /**
+ * The video file on disk for a finished export (`<root>/<composition>/<format>/<render>/<file>`), or null for an
+ * export that isn't done or has no single video file (such as a stills carousel).
+ */
+export function exportVideoPath(root: string, e: Pick<Export, "state" | "composition" | "format" | "render" | "file">): string | null {
+  if (e.state !== "done" || !e.render || !e.file) return null;
+  const file = decodeURIComponent(e.file.slice(e.file.lastIndexOf("/") + 1));
+  if (!file) return null;
+  return path.join(root, e.composition, e.format ?? "", e.render, file);
+}
+
+/**
  * What a zip of exports holds: each finished render's mp4 as `<composition>-<format>.mp4`, a stills render's slides in a folder
  * `<composition>-<format>/slide-1.jpg`; a second render of the same composition and format is `-2`. `files` are the render
  * folders' (`root/<composition>/<format>/<render>/`); nothing that isn't done has one.

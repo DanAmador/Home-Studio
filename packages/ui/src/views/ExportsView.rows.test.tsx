@@ -53,5 +53,64 @@ it("an export still rendering offers neither (756)", async () => {
   const going = { exports: [{ ...EXPORT, id: "job-1", state: "rendering", render: null, file: null }], total: 1 };
   const row = await rowOf(await open({ "/api/exports?limit=500&lineage=true": going }));
   expect(named(row, "Save")).toBeUndefined();
+  expect(named(row, "Save to folder")).toBeUndefined();
   expect(named(row, "Open YouTube upload")).toBeUndefined();
+});
+
+it("Save to folder on one finished export posts its id and confirms where it landed (816)", async () => {
+  const dest = "/Users/dan/iCloud/TikTok";
+  const opened = await open({
+    "/api/exports/save-to-folder": { folder: dest, saved: [{ id: EXPORT.id, video: "opener.mp4", caption: "opener.txt", replaced: false }] },
+  });
+  const row = await rowOf(opened);
+  await press(named(row, "Save to folder")!);
+  await opened.until(() => row.textContent?.includes(`Saved to ${dest}`), "the saved confirmation");
+  const call = vi.mocked(fetch).mock.calls.find(([url, init]) => String(url).endsWith("/api/exports/save-to-folder") && init?.method === "POST");
+  expect(call).toBeTruthy();
+  expect(JSON.parse(String(call![1]?.body))).toEqual({ ids: [EXPORT.id] });
+});
+
+it("Save to folder on several ticked exports posts their ids in the order shown (816)", async () => {
+  const dest = "/Users/dan/iCloud/TikTok";
+  const second = { ...EXPORT, id: "e2e-cut/9x16/20261225-100500-second", render: "20261225-100500-second", name: "closer", cut: "c2", file: "/api/renders/e2e-cut/9x16/20261225-100500-second/render.mp4" };
+  const opened = await open({
+    "/api/exports?limit=500&lineage=true": { exports: [EXPORT, second], total: 2 },
+    "/api/exports/save-to-folder": {
+      folder: dest,
+      saved: [
+        { id: EXPORT.id, video: "01 - opener.mp4", caption: "01 - opener.txt", replaced: false },
+        { id: second.id, video: "02 - closer.mp4", caption: "02 - closer.txt", replaced: false },
+      ],
+    },
+  });
+  await rowOf(opened);
+  const tickAll = opened.host.querySelector<HTMLInputElement>('input[aria-label="Tick every finished export in this list"]')!;
+  await act(async () => {
+    tickAll.click();
+  });
+  const saveMany = await opened.until(() => named(opened.host, "Save to folder (2)"), "Save to folder (2) button");
+  await press(saveMany);
+  await opened.until(() => opened.host.textContent?.includes(`Saved 2 exports to ${dest}`), "batch saved confirmation");
+  const call = vi.mocked(fetch).mock.calls.find(([url, init]) => String(url).endsWith("/api/exports/save-to-folder") && init?.method === "POST");
+  expect(call).toBeTruthy();
+  expect(JSON.parse(String(call![1]?.body))).toEqual({ ids: [EXPORT.id, second.id] });
+});
+
+it("Save to folder numbers several in the order the grouped list shows them, not the order they came (816)", async () => {
+  const other = { ...EXPORT, id: "other/9x16/20261224-100000", composition: "other", title: "Other", render: "20261224-100000", startedAt: "2026-12-24T10:00:00.000Z" };
+  const older = { ...EXPORT, id: "e2e-cut/9x16/20261223-100000", render: "20261223-100000", startedAt: "2026-12-23T10:00:00.000Z" };
+  const opened = await open({
+    "/api/exports?limit=500&lineage=true": { exports: [EXPORT, other, older], total: 3 },
+    "/api/exports/save-to-folder": { folder: "/tmp/post", saved: [] },
+  });
+  await rowOf(opened);
+  // The other composition was rendered last, so its group is listed first; a closed group's rows can be ticked all the same.
+  for (const all of opened.host.querySelectorAll<HTMLInputElement>('input[aria-label="Tick every finished export in this list"]')) {
+    await act(async () => {
+      all.click();
+    });
+  }
+  await press(await opened.until(() => named(opened.host, "Save to folder (3)"), "Save to folder (3) button"));
+  const call = await opened.until(() => vi.mocked(fetch).mock.calls.find(([url]) => String(url).endsWith("/api/exports/save-to-folder")), "the save call");
+  expect(JSON.parse(String(call[1]?.body))).toEqual({ ids: [other.id, EXPORT.id, older.id] });
 });

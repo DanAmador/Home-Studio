@@ -10,7 +10,7 @@ import Fastify, { type FastifyInstance, type FastifyPluginAsync, type FastifyRep
 import type { CatalogResponse, CheckRequest, CheckResponse, DescribeResponse, Producer, ShotManifest } from "@homestudio/contract";
 import type { Problem, RecordRequest } from "@homestudio/contract";
 import { placedLeaves } from "@homestudio/contract/scenes";
-import type { ConfigurationBundle, ConfigurationImportAnswer, ConfigurationSummary, ProducerCheckLine, ProducerCheckResult, ModelsView, ProgramsView, StorageRowId, StorageView, ConversationMessage, Export, ExportsView, FilmJob, FilmJobRequest, HoldRequest, Job, JobsView, ProducerSummary, RecordRun, RenderJob, RenderQuality, RenderRecord, RangeSetState, RenderRequest, Requester, ReviewRequest, ShotMarks, VerifyAllReport, VerifyAllStarted, Worker } from "@homestudio/contract/api";
+import type { ConfigurationBundle, ConfigurationImportAnswer, ConfigurationSummary, ProducerCheckLine, ProducerCheckResult, ModelsView, PostFolderView, ProgramsView, SaveToFolderResult, StorageRowId, StorageView, ConversationMessage, Export, ExportsView, FilmJob, FilmJobRequest, HoldRequest, Job, JobsView, ProducerSummary, RecordRun, RenderJob, RenderQuality, RenderRecord, RangeSetState, RenderRequest, Requester, ReviewRequest, ShotMarks, VerifyAllReport, VerifyAllStarted, Worker } from "@homestudio/contract/api";
 import type { Adapters } from "./adapter";
 import type { KeepAwake } from "./awake";
 import { pluginFolders } from "./agent/claude-cli";
@@ -45,6 +45,7 @@ import { CAPTIONS_SRC, neverCaptioned, neverCaptionedWarning } from "./compositi
 import { editing } from "./compositions/edits";
 import { registerStudioState } from "./studio-state";
 import { mentionItem, registerMentions, resolve as resolveMentionsOf } from "./compositions/mention-routes";
+import { getPostFolder, PostFolderError, saveExportsToFolder, setPostFolder } from "./post-folder";
 import { ProducerFiles } from "./producer-files";
 import type { ToolDeclaration } from "./operations";
 import { ModuleBundles, ModuleError } from "./producer-module";
@@ -1626,6 +1627,64 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
       if (entries.length === 0) return reply.code(404).send(notFound("No finished render matches these filters."));
       const name = ["exports", query.run, query.composition, query.format].filter(Boolean).join("-").replace(/[^\w.-]/g, "-");
       return reply.header("Content-Type", "application/zip").header("Content-Disposition", `attachment; filename="${name}.zip"`).send(Readable.from(zipOf(entries)));
+    },
+  );
+  /** The chosen post folder for saving approved clips and their captions (posting-queue 816). */
+  app.get("/api/post-folder", async (): Promise<PostFolderView> => getPostFolder(store));
+  app.put<{ Body: { folder: string | null } }>(
+    "/api/post-folder",
+    {
+      schema: {
+        body: {
+          type: "object",
+          required: ["folder"],
+          additionalProperties: false,
+          properties: { folder: { type: ["string", "null"] } },
+        },
+      },
+    },
+    async (req, reply): Promise<PostFolderView | FastifyReply> => {
+      try {
+        return await setPostFolder(store, req.body.folder);
+      } catch (error) {
+        if (error instanceof PostFolderError) return reply.code(error.status).send({ error: error.status === 404 ? "not_found" : "bad_request", message: error.message });
+        throw error;
+      }
+    },
+  );
+  /** Copies one or several finished exports and their captions into the chosen post folder, numbered in the order given (posting-queue 816). */
+  app.post<{ Body: { ids: string[] } }>(
+    "/api/exports/save-to-folder",
+    {
+      schema: {
+        body: {
+          type: "object",
+          required: ["ids"],
+          additionalProperties: false,
+          properties: { ids: { type: "array", minItems: 1, maxItems: 500, items: { type: "string", minLength: 1 } } },
+        },
+      },
+    },
+    async (req, reply): Promise<SaveToFolderResult | FastifyReply> => {
+      const { exports: all } = await listExports(await exportSources(), { state: "done" });
+      const byExportId = new Map(all.map((e) => [e.id, e]));
+      const picked: Export[] = [];
+      for (const id of req.body.ids) {
+        const found = byExportId.get(id);
+        if (!found) return reply.code(404).send(notFound(`No finished export "${id}".`));
+        picked.push(found);
+      }
+      try {
+        return await saveExportsToFolder({
+          store,
+          rendersRoot,
+          exports: picked,
+          deliveryOf: (comp) => compositions.delivery(comp),
+        });
+      } catch (error) {
+        if (error instanceof PostFolderError) return reply.code(error.status).send({ error: error.status === 404 ? "not_found" : "bad_request", message: error.message });
+        throw error;
+      }
     },
   );
   const oneExport = async (req: { params: { composition?: string; format?: string; id?: string; job?: string } }, reply: FastifyReply): Promise<Export | FastifyReply> => {
