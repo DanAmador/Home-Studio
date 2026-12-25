@@ -40,8 +40,8 @@ describe("a picture of a block", () => {
   it("is made when it is asked for, and then it is there", async () => {
     const stills = new Stills(dir, new Catalog(async () => FIXTURE), async (item, out) => void (await writeFile(out, `picture of ${item.name}`)));
     expect(await stills.ask("a")).toBe("making");
-    await settle();
-    expect(await stills.ask("a")).toBe("ready");
+    // Written in its own time: a busy disk takes past any fixed wait.
+    await vi.waitFor(async () => expect(await stills.ask("a")).toBe("ready"), { timeout: 5000 });
     expect(await readFile(stills.file("a"), "utf8")).toBe("picture of a");
   });
 
@@ -116,7 +116,7 @@ describe("a picture of a block", () => {
   it("is kept from one run of the engine to the next", async () => {
     const make: MakeStill = async (item, out) => void (await writeFile(out, item.name));
     await new Stills(dir, new Catalog(async () => FIXTURE), make).ask("b");
-    await settle();
+    await vi.waitFor(() => stat(new Stills(dir, new Catalog(async () => FIXTURE), make).file("b")), { timeout: 5000 });
     expect(await new Stills(dir, new Catalog(async () => FIXTURE), async () => { throw new Error("must not run"); }).ask("b")).toBe("ready");
   });
 });
@@ -133,8 +133,7 @@ describe("the routes of a block's picture", () => {
     const app = await serve();
     expect((await app.inject({ method: "GET", url: "/api/hyperframes/stills/a/picture" })).statusCode).toBe(404);
     expect((await app.inject({ method: "POST", url: "/api/hyperframes/stills/a" })).json()).toEqual({ state: "making" });
-    await settle();
-    expect((await app.inject({ method: "POST", url: "/api/hyperframes/stills/a" })).json()).toEqual({ state: "ready" });
+    await vi.waitFor(async () => expect((await app.inject({ method: "POST", url: "/api/hyperframes/stills/a" })).json()).toEqual({ state: "ready" }), { timeout: 5000 });
     const picture = await app.inject({ method: "GET", url: "/api/hyperframes/stills/a/picture" });
     expect(picture.statusCode).toBe(200);
     expect(picture.headers["content-type"]).toBe("image/jpeg");
