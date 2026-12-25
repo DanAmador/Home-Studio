@@ -4,6 +4,7 @@
 import { execFile, spawn } from "node:child_process";
 import { stat } from "node:fs/promises";
 import { promisify } from "node:util";
+import { convertAlphaToWebm, probeVideoStream } from "../cut-out-corridorkey/corridorkey.mjs";
 import {
   buildKeyArgs,
   detectClothColor,
@@ -63,6 +64,32 @@ async function main() {
 
   const stretch = resolveStretch(params.from, params.to, totalSeconds);
   if ("error" in stretch) return say({ failed: { message: stretch.error } });
+
+  // A see-through video made elsewhere (such as CorridorKey's paid Mac app ProRes 4444) already has its alpha channel:
+  // convert it directly to the same VP9 alpha WebM instead of chroma-keying.
+  const streamInfo = await probeVideoStream(tools.ffprobe, input).catch(() => null);
+  if (streamInfo?.hasAlpha) {
+    say({ progress: { phase: "encode", fraction: 0.1, detail: "Converting see-through video to VP9 alpha WebM" } });
+    const converted = await convertAlphaToWebm({
+      ffmpeg: tools.ffmpeg,
+      ffprobe: tools.ffprobe,
+      input,
+      output: out,
+      from: stretch.from,
+      duration: stretch.duration,
+      crf: params.crf ?? 28,
+      onProgress: (fraction, detail) => say({ progress: { phase: "encode", fraction: 0.1 + 0.9 * fraction, detail } }),
+    });
+    if (!converted.ok) return say({ failed: { message: converted.error } });
+    const { size } = await stat(out);
+    return say({
+      done: {
+        notes: [
+          `Imported see-through video (${streamInfo.codec ?? "video"} ${streamInfo.pixFmt ?? "alpha"}) directly to VP9 alpha WebM (${(size / 1e6).toFixed(2)} MB).`,
+        ],
+      },
+    });
+  }
 
   let color;
   let screen;

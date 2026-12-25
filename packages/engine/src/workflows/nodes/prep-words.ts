@@ -14,4 +14,5 @@ export const PREP_WORDS: Record<string, { name: string; summary: string }> = {
   "clean-picture.ffmpeg": { name: "Better picture", summary: "Cleans noise and brightens a dark room, once per recording." },
   "cut-out.screen-ffmpeg": { name: "Cut out screen", summary: "Keys out a green or blue cloth into a see-through WebM for a chosen stretch." },
   "cut-out.person-vision": { name: "Cut out person", summary: "Cuts out the person on a Mac with Apple Vision, with no green cloth." },
+  "cut-out.corridorkey": { name: "Cut out with CorridorKey", summary: "Runs your own CorridorKey 2.0 on an NVIDIA card and turns its ProRes 4444 into a see-through WebM." },
 };
