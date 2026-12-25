@@ -1,6 +1,7 @@
 import type { CompositionDetail, RangeCut } from "@homestudio/contract/api";
 import { isHolding, placedLeaves } from "@homestudio/contract/scenes";
-import { cutRangeIn } from "./audio";
+import { dropOwnWordPins } from "./anchors";
+import { adoptIfNeeded, cutRangeIn, relinkUnderIn } from "./audio";
 import { markCutAway } from "./ranges";
 import { CompositionError, type CompositionFolders, type CompositionRecord, r3, type ShotRecord } from "./record";
 import { headIn, playsFootage, splitApart } from "./retime";
@@ -98,6 +99,9 @@ export async function rangeIn(io: CompositionFolders, name: string, startAt: num
     }
   }
 
+  // Adopt any legacy unadopted audio links while scenes are still in their original positions.
+  await adoptIfNeeded(io, name, scenes);
+
   // The cuts of the show are marked (and a version 1 file turned into version 2) while the show's seconds still mean what they did.
   await markCutAway(io, name, { start, end });
 
@@ -113,6 +117,8 @@ export async function rangeIn(io: CompositionFolders, name: string, startAt: num
     }
   }
   const clips = await cutRangeIn(io, name, start, end);
+  await relinkUnderIn(io, name, placedLeaves((await io.read(name)).shotsInOrder));
+  await dropOwnWordPins(io, name);
 
   const what = cuts.map((c) => (c.do === "remove" ? `without ${c.slot}` : c.do === "through" ? `${c.slot} cut through` : `${c.slot} trimmed`));
   if (clips) what.push(`${clips} audio ${clips === 1 ? "clip" : "clips"} cut or moved up`);

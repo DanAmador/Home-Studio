@@ -3223,6 +3223,8 @@ export interface AudioClip {
   wordsOf: string;
   /** The library recording it is the voice of (`<folder>/<file>`, `data-hs-recording`), when it is one: which recording's speakers colour its words. */
   recording?: string | null;
+  /** The scene slot this sound belongs to (`data-hs-clip`), or null when unlinked. */
+  clip?: string | null;
   /** The recording's second its file's own 0 is, when the file is a slice of it (`data-hs-file-from`); left out for a whole voice. `mediaStart` is in the file's seconds, so the recording's are `fileFrom + mediaStart`. */
   fileFrom?: number;
 }

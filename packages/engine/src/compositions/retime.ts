@@ -1,10 +1,11 @@
 import { cp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import type { CompositionDetail, ElementTimes } from "@homestudio/contract/api";
-import { isHolding, placedLeaves, sceneOf as sceneOfDetail, slotsOf } from "@homestudio/contract/scenes";
+import { isHolding, sceneOf as sceneOfDetail, slotsOf } from "@homestudio/contract/scenes";
 import { openComposition } from "@hyperframes/sdk";
 import { footageTag, isFootageSrc } from "../refs";
-import { cutRangeIn, extendHeadIn } from "./audio";
+import { dropOwnWordPins } from "./anchors";
+import { adoptIfNeeded, followClipsIn, recordSpans } from "./audio";
 import { footageEnd, sceneData } from "./scene-length";
 import { repin } from "./comments";
 import { CompositionError, type CompositionFolders, type CompositionRecord, r3, type ShotRecord } from "./record";
@@ -131,11 +132,18 @@ async function lengthen(io: CompositionFolders, name: string, record: Compositio
  */
 export function setHead(io: CompositionFolders, name: string, slot: string, head: number): Promise<CompositionDetail> {
   return io.one(name, async () => {
-    const leaf = placedLeaves((await io.read(name)).shotsInOrder).find((l) => l.slot === slot || l.path?.includes(slot));
+    if (!Number.isFinite(head) || head < 0) throw new CompositionError(400, "A scene's head is 0 or more seconds into its footage.");
+    const beforeRecord = await io.writable(name);
+    const found = sceneIn(beforeRecord, slot, name);
+    const leafSlot = isHolding(found.scene) ? leafUnder(found.scene, 0).leaf.slot : found.scene.slot;
+    const before = recordSpans(beforeRecord.shots);
+    const beforePlay = await openScene(io, name, leafSlot);
+    await adoptIfNeeded(io, name);
     const to = await headIn(io, name, slot, head);
-    const by = leaf ? r3((to - leaf.head) / (leaf.rate || 1)) : 0;
-    if (leaf && by > 1e-6) await cutRangeIn(io, name, leaf.start, r3(leaf.start + by), true);
-    else if (leaf && by < -1e-6) await extendHeadIn(io, name, leaf.start, r3(-by), true);
+    const by = r3((to - beforePlay.head) / (beforePlay.rate || 1));
+    const after = recordSpans((await io.record(name)).shots);
+    await followClipsIn(io, name, before, after, Math.abs(by) > 1e-6 ? { headTrim: { slots: new Set([slot, leafSlot]), by } } : undefined);
+    await dropOwnWordPins(io, name);
     return io.editRead(name, `Composition: ${name}, ${slot} starts ${to} s into its footage`);
   });
 }
@@ -369,9 +377,14 @@ export function setOrder(io: CompositionFolders, name: string, slots: string[], 
     if (slots.length !== have.length || new Set(slots).size !== slots.length || slots.some((s) => !have.includes(s))) {
       throw new CompositionError(400, `An order names every scene of ${within === undefined ? `"${name}"` : within} once: ${have.join(", ")}.`);
     }
+    const before = recordSpans(record.shots);
+    await adoptIfNeeded(io, name);
     level.splice(0, level.length, ...slots.map((slot) => level.find((s) => s.slot === slot)!));
     await io.writeRecord(name, record);
     await syncHosts(io, name, record);
+    const after = recordSpans(record.shots);
+    await followClipsIn(io, name, before, after);
+    await dropOwnWordPins(io, name);
     return io.editRead(name, `Composition: ${name}, ${within === undefined ? "scenes" : `${within}'s scenes`} in a new order`);
   });
 }

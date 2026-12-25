@@ -2,13 +2,14 @@ import { existsSync } from "node:fs";
 import { writeAtomic } from "./atomic";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { AudioClip, AudioClipEdit, AudioFile, AudioPeaks, AudioTrack, AudioTrackEdit, CompositionAudio, CompositionDetail, NewAudioClip, Transcript } from "@homestudio/contract/api";
+import type { AudioClip, AudioClipEdit, AudioFile, AudioPeaks, AudioTrack, AudioTrackEdit, CompositionAudio, CompositionDetail, CompositionShot, NewAudioClip, Transcript } from "@homestudio/contract/api";
+import { isHolding, placedLeaves, placedScenes } from "@homestudio/contract/scenes";
 import { analyseCarveBands, analyseCarveDuck, analyseCarveDynamics, carveBandsToChain, carveProfile, mixCarveSources } from "@hyperframes/core/audio-carve";
 import { defaultAudioFxParams, mintAudioFxNodeId, parseAudioFxChain, serializeAudioFxChain, type HfAudioFxChain, type HfAudioFxNode } from "@hyperframes/core/audio-fx";
 import { openComposition } from "@hyperframes/sdk";
 import { slug } from "../experiments";
 import { MediaError, sound } from "../media";
-import { CompositionError, type CompositionFolders, r3 } from "./record";
+import { CompositionError, type CompositionFolders, r3, type ShotRecord } from "./record";
 import { readTranscript, stateOf } from "./transcript";
 
 /**
@@ -78,6 +79,7 @@ export function audioOf(elements: readonly Element[], files: AudioFile[]): Compo
       ducked: has(a, "data-fx-carve"),
       wordsOf: a["data-hs-words-of"] || a.id,
       recording: a["data-hs-recording"] || null,
+      clip: a["data-hs-clip"] || null,
       ...(num(a["data-hs-file-from"], 0) > 0 ? { fileFrom: num(a["data-hs-file-from"], 0) } : {}),
     });
   }
@@ -152,7 +154,7 @@ export function addFile(io: CompositionFolders, name: string, given: string, byt
     });
     if (!place) return io.read(name);
     return edit(io, name, `${file} on A${place.track} at ${r3(place.start)} s`, (root) => {
-      placeClip(root, { file, track: place.track, start: place.start }, peaks.seconds);
+      placeClip(root, { file, track: place.track, start: place.start }, peaks.seconds, undefined, false, 0, "");
     });
   });
 }
@@ -199,7 +201,7 @@ export async function placeVoice(
   start: number,
   words: Transcript | null,
   what: string,
-  from?: { recording: string; mediaStart?: number; duration?: number; fileFrom?: number },
+  from?: { recording: string; clip?: string; mediaStart?: number; duration?: number; fileFrom?: number },
 ): Promise<{ detail: CompositionDetail; file: string }> {
   let file = given;
   if (bytes) file = (await keepFile(io, name, given, bytes)).file;
@@ -217,7 +219,7 @@ export async function placeVoice(
       root.doc.setAttribute(g.id, "data-hs-voice", "");
       root.doc.setAttribute(g.id, "data-label", "Voice");
     }
-    placeClip(root, { file, track: n, start, ...(from?.mediaStart !== undefined ? { mediaStart: from.mediaStart } : {}), ...(from?.duration !== undefined ? { duration: from.duration } : {}) }, peaks.seconds, from?.recording, true, from?.fileFrom);
+    placeClip(root, { file, track: n, start, ...(from?.mediaStart !== undefined ? { mediaStart: from.mediaStart } : {}), ...(from?.duration !== undefined ? { duration: from.duration } : {}) }, peaks.seconds, from?.recording, true, from?.fileFrom, from?.clip ?? "");
   });
   return { detail, file };
 }
@@ -294,7 +296,7 @@ function mustBeFree(doc: Doc, n: number, start: number, duration: number, self?:
  * A file put on a track as a clip under a free id; `recording` names the library recording it is the voice of. A clip
  * that would overlap another on its track is refused unless `overlap` (a recording's voice, which follows its scene).
  */
-function placeClip(root: Root, clip: NewAudioClip, seconds: number, recording?: string, overlap = false, fileFrom = 0): string {
+function placeClip(root: Root, clip: NewAudioClip, seconds: number, recording?: string, overlap = false, fileFrom = 0, linkedClip?: string): string {
   ensureTrack(root, clip.track);
   const taken = new Set(root.doc.getElements().map((e) => e.attributes.id).filter(Boolean));
   const base = slug(clip.file.replace(/\.[^.]+$/, ""));
@@ -307,7 +309,7 @@ function placeClip(root: Root, clip: NewAudioClip, seconds: number, recording?: 
   root.doc.addElement(
     root.rootId,
     999,
-    `<audio id="${id}" src="${AUDIO_DIR}/${clip.file}" data-start="${r3(clip.start)}" data-duration="${duration}"${from > 0 ? ` data-media-start="${r3(from)}"` : ""} data-track-index="${9 + clip.track}" data-audio-group="${trackId(clip.track)}"${recording ? ` data-hs-recording="${escapeAttr(recording)}"` : ""}${fileFrom > 0 ? ` data-hs-file-from="${r3(fileFrom)}"` : ""}></audio>`,
+    `<audio id="${id}" src="${AUDIO_DIR}/${clip.file}" data-start="${r3(clip.start)}" data-duration="${duration}"${from > 0 ? ` data-media-start="${r3(from)}"` : ""} data-track-index="${9 + clip.track}" data-audio-group="${trackId(clip.track)}"${recording ? ` data-hs-recording="${escapeAttr(recording)}"` : ""}${fileFrom > 0 ? ` data-hs-file-from="${r3(fileFrom)}"` : ""}${linkedClip !== undefined ? ` data-hs-clip="${escapeAttr(linkedClip)}"` : ""}></audio>`,
   );
   return id;
 }
@@ -316,7 +318,7 @@ function placeClip(root: Root, clip: NewAudioClip, seconds: number, recording?: 
 export function addClip(io: CompositionFolders, name: string, clip: NewAudioClip): Promise<CompositionDetail> {
   return io.one(name, async () => {
     const peaks = await peaksOf(io, name, clip.file);
-    return edit(io, name, `${clip.file} on A${clip.track} at ${r3(clip.start)} s`, (root) => void placeClip(root, clip, peaks.seconds));
+    return edit(io, name, `${clip.file} on A${clip.track} at ${r3(clip.start)} s`, (root) => void placeClip(root, clip, peaks.seconds, undefined, false, 0, ""));
   });
 }
 
@@ -574,6 +576,197 @@ export async function extendHeadIn(io: CompositionFolders, name: string, at: num
     }
   });
   return touched;
+}
+
+export interface SceneSpan {
+  start: number;
+  seconds: number;
+}
+
+/** Every scene's absolute start and duration from a composition's record, holders and leaves alike. */
+export function recordSpans(shots: readonly ShotRecord[], from = 0, out = new Map<string, SceneSpan>()): Map<string, SceneSpan> {
+  let at = from;
+  for (const s of shots) {
+    out.set(s.slot, { start: r3(at), seconds: s.seconds });
+    if (isHolding(s)) recordSpans(s.scenes, at, out);
+    at += s.seconds;
+  }
+  return out;
+}
+
+/** Every scene's absolute start and duration from a read detail, holders and leaves alike. */
+export function sceneSpansOf(shots: readonly CompositionShot[]): Map<string, SceneSpan> {
+  return new Map(placedScenes(shots).map((s) => [s.slot, { start: s.start, seconds: s.seconds }]));
+}
+
+type LeafLike = Pick<CompositionShot, "slot" | "start" | "seconds" | "head" | "rate" | "recording">;
+
+/**
+ * Adopts legacy audio clips that have no `data-hs-clip` attribute at all, once, before the edit mutates
+ * the timeline: same recording, normal speed, less than one frame apart, and overlapping -> linked to that
+ * leaf; everything else (music, narration, lapel mics, out-of-sync) gets `data-hs-clip=""` so it is never
+ * linked by itself.
+ */
+export async function adoptIfNeeded(io: CompositionFolders, name: string, leaves?: readonly LeafLike[]): Promise<void> {
+  const index = await io.openIndex(name);
+  const unadopted = index.getElements().some((e) => e.tag === "audio" && e.attributes["data-start"] !== undefined && e.attributes["data-hs-clip"] === undefined);
+  if (!unadopted) return;
+  const list = leaves ?? placedLeaves((await io.read(name)).shotsInOrder);
+  await editIn(io, name, (root) => {
+    for (const c of root.doc.getElements()) {
+      if (c.tag !== "audio" || c.attributes["data-start"] === undefined || c.attributes["data-hs-clip"] !== undefined) continue;
+      const rec = c.attributes["data-hs-recording"];
+      if (!rec) {
+        root.doc.setAttribute(c.id, "data-hs-clip", "");
+        continue;
+      }
+      const p = span(c.attributes);
+      const base = num(c.attributes["data-hs-file-from"], 0);
+      let best: { slot: string; overlap: number } | null = null;
+      for (const leaf of list) {
+        if (leaf.recording !== rec) continue;
+        if (Math.abs((leaf.rate || 1) - 1) > 1e-6) continue;
+        const overlap = Math.min(p.start + p.duration, leaf.start + leaf.seconds) - Math.max(p.start, leaf.start);
+        if (overlap <= 1e-6) continue;
+        const off = Math.abs((leaf.start - leaf.head) - (p.start - (p.from + base)));
+        if (off >= 1 / 30) continue;
+        if (!best || overlap > best.overlap) best = { slot: leaf.slot, overlap };
+      }
+      root.doc.setAttribute(c.id, "data-hs-clip", best ? best.slot : "");
+    }
+  });
+}
+
+/**
+ * Moves, trims or removes every `<audio>` linked to a clip (`data-hs-clip` non-empty) to follow the
+ * scene change from `before` to `after`. Unlinked sounds (`data-hs-clip=""`) are untouched.
+ */
+export async function followClipsIn(
+  io: CompositionFolders,
+  name: string,
+  before: ReadonlyMap<string, SceneSpan>,
+  after: ReadonlyMap<string, SceneSpan>,
+  opts?: { headTrim?: { slots: ReadonlySet<string>; by: number } },
+): Promise<void> {
+  const index = await io.openIndex(name);
+  const audioEls = index.getElements().filter((e) => e.tag === "audio" && e.attributes["data-start"] !== undefined && !!e.attributes["data-hs-clip"]);
+  if (audioEls.length === 0) return;
+
+  const headTrim = opts?.headTrim && Math.abs(opts.headTrim.by) > 1e-6 ? opts.headTrim : null;
+  const needPeaks = new Map<string, string>();
+  let anyChange = false;
+  for (const c of audioEls) {
+    const clip = c.attributes["data-hs-clip"]!;
+    const was = before.get(clip);
+    if (!was) continue;
+    const now = after.get(clip);
+    if (!now) {
+      anyChange = true;
+      continue;
+    }
+    const isHead = !!headTrim && headTrim.slots.has(clip);
+    const deltaStart = r3(now.start - was.start);
+    const deltaLen = r3(now.seconds - was.seconds);
+    if (isHead || Math.abs(deltaStart) > 1e-6 || Math.abs(deltaLen) > 1e-6) anyChange = true;
+    if (isHead || Math.abs(deltaLen) > 1e-6) {
+      const src = c.attributes.src ?? "";
+      if (src.startsWith(`${AUDIO_DIR}/`)) needPeaks.set(c.attributes.id!, src.slice(AUDIO_DIR.length + 1));
+    }
+  }
+  if (!anyChange) return;
+
+  const fileSeconds = new Map<string, number>();
+  for (const [id, file] of needPeaks) {
+    const peaks = await peaksOf(io, name, file).catch(() => null);
+    if (peaks) fileSeconds.set(id, peaks.seconds);
+  }
+
+  await editIn(io, name, (root) => {
+    for (const c of root.doc.getElements()) {
+      if (c.tag !== "audio" || c.attributes["data-start"] === undefined) continue;
+      const clip = c.attributes["data-hs-clip"];
+      if (!clip) continue;
+      const was = before.get(clip);
+      if (!was) continue;
+      const now = after.get(clip);
+      if (!now) {
+        root.doc.removeElement(c.id);
+        continue;
+      }
+      const a = c.attributes;
+      const p = span(a);
+      const deltaStart = r3(now.start - was.start);
+      if (headTrim && headTrim.slots.has(clip)) {
+        const by = headTrim.by;
+        const fileSec = fileSeconds.get(a.id!) ?? Infinity;
+        if (by > 0) {
+          const newFrom = r3(Math.min(p.from + by, Math.max(0, fileSec - 0.01)));
+          const newDur = r3(Math.max(0.01, Math.min(p.duration - by, fileSec - newFrom)));
+          root.doc.setAttribute(c.id, "data-media-start", newFrom > 0 ? String(newFrom) : null);
+          root.doc.setAttribute(c.id, "data-duration", String(newDur));
+          if (Math.abs(deltaStart) > 1e-6) root.doc.setTiming(c.id, { start: r3(Math.max(0, p.start + deltaStart)) });
+        } else {
+          const add = -by;
+          const letOut = Math.min(add, p.from);
+          const newFrom = r3(p.from - letOut);
+          const newDur = r3(Math.min(p.duration + letOut, fileSec - newFrom));
+          root.doc.setAttribute(c.id, "data-media-start", newFrom > 0 ? String(newFrom) : null);
+          root.doc.setAttribute(c.id, "data-duration", String(newDur));
+          const shift = r3(deltaStart + (add - letOut));
+          if (Math.abs(shift) > 1e-6) root.doc.setTiming(c.id, { start: r3(Math.max(0, p.start + shift)) });
+        }
+        continue;
+      }
+      if (Math.abs(deltaStart) > 1e-6) {
+        root.doc.setTiming(c.id, { start: r3(Math.max(0, p.start + deltaStart)) });
+      }
+      const deltaLen = r3(now.seconds - was.seconds);
+      if (Math.abs(deltaLen) > 1e-6) {
+        const fileSec = fileSeconds.get(a.id!) ?? Infinity;
+        const newDur = r3(Math.max(0.01, Math.min(now.seconds, fileSec - p.from)));
+        root.doc.setAttribute(c.id, "data-duration", String(newDur));
+        if (num(a["data-fade-out"], 0) > newDur) root.doc.setAttribute(c.id, "data-fade-out", String(newDur));
+      }
+    }
+  });
+}
+
+/**
+ * After a range cut or word cut splits linked sound, links each linked piece (`data-hs-clip` non-empty)
+ * to the leaf clip it now lies under. Unlinked sounds (`data-hs-clip=""`) stay unlinked.
+ */
+export async function relinkUnderIn(
+  io: CompositionFolders,
+  name: string,
+  leaves: readonly Pick<CompositionShot, "slot" | "start" | "seconds" | "recording">[],
+): Promise<void> {
+  const index = await io.openIndex(name);
+  const pick = (a: Readonly<Record<string, string>>): string | null => {
+    const p = span(a);
+    const rec = a["data-hs-recording"] || null;
+    let bestSame: { slot: string; overlap: number } | null = null;
+    let bestAny: { slot: string; overlap: number } | null = null;
+    for (const l of leaves) {
+      const overlap = Math.min(p.start + p.duration, l.start + l.seconds) - Math.max(p.start, l.start);
+      if (overlap <= 1e-6) continue;
+      if (rec !== null && l.recording === rec && (!bestSame || overlap > bestSame.overlap)) bestSame = { slot: l.slot, overlap };
+      if (!bestAny || overlap > bestAny.overlap) bestAny = { slot: l.slot, overlap };
+    }
+    return (bestSame ?? bestAny)?.slot ?? null;
+  };
+  const needsUpdate = index.getElements().some((e) => {
+    if (e.tag !== "audio" || e.attributes["data-start"] === undefined || !e.attributes["data-hs-clip"]) return false;
+    const under = pick(e.attributes);
+    return under !== null && under !== e.attributes["data-hs-clip"];
+  });
+  if (!needsUpdate) return;
+  await editIn(io, name, (root) => {
+    for (const c of root.doc.getElements()) {
+      if (c.tag !== "audio" || c.attributes["data-start"] === undefined || !c.attributes["data-hs-clip"]) continue;
+      const under = pick(c.attributes);
+      if (under !== null && under !== c.attributes["data-hs-clip"]) root.doc.setAttribute(c.id, "data-hs-clip", under);
+    }
+  });
 }
 
 /** A track's name, fader, mute, solo, and whether it's a voice or ducks under one. */

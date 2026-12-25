@@ -35,14 +35,13 @@ async function expectRows(hand: Hand, clips: string[], sounds: string[]): Promis
 const deleteButton = (hand: Hand) => hand.page.getByRole("button", { name: "Delete", exact: true }).first();
 const tell = (what: string, ms: number) => say(`hand: ${what} shows ${Math.round(ms)} ms after letting go (${machineLoad()})`);
 
-it("a move, its undo and a trim show on the screen; today the sound stays behind", async () => {
+it("a move, its undo and a trim show on the screen with their sound", async () => {
   const hand = await open("times");
   await expectRows(hand, AS_SEEDED, AS_SEEDED);
 
   const move = await hand.timed(() => hand.dragClip(0, 1));
   tell("a move, 3 clips,", move.ms);
-  // Fault: red's sound should be at 5-9 and green's at 0-5.
-  await expectRows(hand, ["green 0-5", "red 5-9", "blue 9-15"], AS_SEEDED);
+  await expectRows(hand, ["green 0-5", "red 5-9", "blue 9-15"], ["green 0-5", "red 5-9", "blue 9-15"]);
 
   const undo = await hand.timed(() => hand.undo());
   tell("an undo, 3 clips,", undo.ms);
@@ -54,8 +53,7 @@ it("a move, its undo and a trim show on the screen; today the sound stays behind
   // Fault: while the edge is held green should follow it; it stays, and a hole of 1.5 s is left.
   expect(held[0]!.right).toBeLessThan(held[1]!.left - 100);
   expect(held[1]!.from).toBe(4);
-  // Fault: red's sound should end with it, at 2.5, and the others follow.
-  await expectRows(hand, ["red 0-2.5", "green 2.5-7.5", "blue 7.5-13.5"], AS_SEEDED);
+  await expectRows(hand, ["red 0-2.5", "green 2.5-7.5", "blue 7.5-13.5"], ["red 0-2.5", "green 2.5-7.5", "blue 7.5-13.5"]);
   expect(hand.sent).toEqual(["POST shots/red/move", "POST undo", "PUT scenes/red/length"]);
 });
 
@@ -81,13 +79,12 @@ it("the same three on 30 clips", async () => {
   expect(blue.to).toBeLessThan(12.5);
 }, limit(180_000));
 
-it("fault: a deleted clip leaves its sound, and the other sounds don't follow their clips", async () => {
+it("a deleted clip takes its sound, and the other sounds follow their clips", async () => {
   const hand = await open("delete");
   await hand.pick(0);
   await deleteButton(hand).click();
   await hand.saved();
-  // Right: green 0-5 and blue 5-11, picture and sound.
-  await expectRows(hand, ["green 0-5", "blue 5-11"], AS_SEEDED);
+  await expectRows(hand, ["green 0-5", "blue 5-11"], ["green 0-5", "blue 5-11"]);
 });
 
 it("fault: deleting one half of a split clip deletes both", async () => {
@@ -108,7 +105,7 @@ it("fault: deleting one half of a split clip deletes both", async () => {
   await deleteButton(hand).click();
   await hand.saved();
   // Right: green keeps 4-6, blue follows at 6-12.
-  await expectRows(hand, ["red 0-4", "blue 4-10"], AS_SEEDED);
+  await expectRows(hand, ["red 0-4", "blue 4-10"], ["red 0-4", "blue 4-10"]);
   expect(hand.sent).toEqual(["POST scenes/green/split", "DELETE shots/green"]);
 });
 
@@ -122,7 +119,7 @@ it("fault: Escape in the middle of a trim saves it (in the middle of a move it c
   await hand.trim(1, "end", -2, () => hand.press("Escape"));
   await hand.saved();
   // Right: as seeded, nothing sent.
-  await expectRows(hand, ["red 0-4", "green 4-7", "blue 7-13"], AS_SEEDED);
+  await expectRows(hand, ["red 0-4", "green 4-7", "blue 7-13"], ["red 0-4", "green 4-7", "blue 7-13"]);
   expect(hand.sent).toEqual(["PUT scenes/green/length"]);
 });
 
@@ -155,7 +152,7 @@ it("fault: a clip dragged up out of the row is moved along it", async () => {
   await hand.dragClip(0, 1, { up: 60 });
   await hand.saved();
   // Right: red in a row above, green and blue where they were.
-  await expectRows(hand, ["green 0-5", "red 5-9", "blue 9-15"], AS_SEEDED);
+  await expectRows(hand, ["green 0-5", "red 5-9", "blue 9-15"], ["green 0-5", "red 5-9", "blue 9-15"]);
   expect(hand.sent).toEqual(["POST shots/red/move"]);
 });
 

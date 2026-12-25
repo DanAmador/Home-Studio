@@ -146,7 +146,7 @@ export function addRecording(io: CompositionFolders, library: Library, name: str
       const at = slot ? start : 0;
       const what = slot ? `${recording} as ${slot}, its voice on a voice track` : `${recording} as a voice at ${at} s`;
       const base = kept ? kept.base : (win?.from ?? 0);
-      const placed = await placeVoice(io, name, kept?.file ?? `${stem}.m4a`, bytes, at, words, what, { recording, ...(slice ? { mediaStart: r3(slice.from - base), duration: r3(slice.to - slice.from), fileFrom: base } : {}) });
+      const placed = await placeVoice(io, name, kept?.file ?? `${stem}.m4a`, bytes, at, words, what, { recording, clip: slot ?? "", ...(slice ? { mediaStart: r3(slice.from - base), duration: r3(slice.to - slice.from), fileFrom: base } : {}) });
       const heard = kept ? existsSync(`${fileIn(io, name, kept.file)}.transcript.json`) : words !== null;
       const window = slice ? { from: base, to: r3(base + (await peaksOf(io, name, placed.file)).seconds) } : undefined;
       return { composition: placed.detail, voice: { file: placed.file, words: heard, ...(window ? { window } : {}) } };

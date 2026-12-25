@@ -5,6 +5,8 @@ import { findScene, isHolding } from "@homestudio/contract/scenes";
 import { openComposition } from "@hyperframes/sdk";
 import { footageTag } from "../refs";
 import { columnsOf, shotFile } from "../shots";
+import { dropOwnWordPins } from "./anchors";
+import { adoptIfNeeded, followClipsIn, recordSpans, sceneSpansOf } from "./audio";
 import { CompositionError, type CompositionFolders, r3 } from "./record";
 import { isSceneHost, sceneRel, startsOf, syncHosts } from "./root";
 import { leafUnder, resum, sceneIn } from "./tree";
@@ -188,7 +190,15 @@ export const footageEnd = (data: Pick<SceneData, "rows" | "fps" | "footageSecond
  */
 export function setSceneLength(io: CompositionFolders, name: string, slot: string, seconds: number): Promise<CompositionDetail> {
   return io.one(name, async () => {
+    if (!Number.isFinite(seconds) || seconds <= 0) throw new CompositionError(400, "A scene lasts longer than 0 s.");
+    const beforeRecord = await io.record(name);
+    const before = beforeRecord.source ? sceneSpansOf((await io.read(name)).shotsInOrder) : recordSpans(beforeRecord.shots);
+    if (before.has(slot)) await adoptIfNeeded(io, name);
     const length = await lengthIn(io, name, slot, seconds);
+    const afterRecord = await io.record(name);
+    const after = afterRecord.source ? sceneSpansOf((await io.read(name)).shotsInOrder) : recordSpans(afterRecord.shots);
+    await followClipsIn(io, name, before, after);
+    await dropOwnWordPins(io, name);
     return io.editRead(name, `Composition: ${name}, ${slot} lasts ${length} s`);
   });
 }

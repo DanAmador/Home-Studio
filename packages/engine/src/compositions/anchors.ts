@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import type { AnchorState, AudioClip, CaptionEdit, CompositionAudio, CompositionDetail, CompositionShot, SetAnchor, Transcript } from "@homestudio/contract/api";
-import { GONE_WORD, isHolding, leavesOf, placedLeaves } from "@homestudio/contract/scenes";
+import { GONE_WORD, isHolding, leavesOf, placedLeaves, slotsOf } from "@homestudio/contract/scenes";
 import { openComposition } from "@hyperframes/sdk";
 import { type AnchorRef, anchorRef, parseAnchor } from "./anchor-ref";
 import { audioOf, filesOf } from "./audio";
@@ -368,6 +368,34 @@ function cutLengths(scenes: (SceneTime & { el: DocElement })[], leaves: (SceneTi
     if (voiceEnd - start >= MIN - 1e-6) lengths[last] = voiceEnd - start;
   }
   return lengths.map(r3);
+}
+
+/**
+ * Drops any top-level scene's pin (`data-anchor`) to a word of its own linked sound,
+ * so `settle` does not overwrite the scene's position or length after a hand or agent edit.
+ * Pins to narration, unlinked sound, other clips' sound, or moments stay.
+ */
+export async function dropOwnWordPins(io: CompositionFolders, name: string): Promise<void> {
+  const indexHtml = await io.store.readText(io.rel(name, "index.html"));
+  if (!indexHtml || !indexHtml.includes("data-anchor")) return;
+  const record = await io.record(name).catch(() => null);
+  const doc = await openComposition(indexHtml);
+  const audio = audioOf(doc.getElements(), []);
+  let changed = false;
+  for (const s of scenesOf(doc)) {
+    const anchor = parseAnchor(s.el.attributes["data-anchor"]);
+    if (!anchor || anchor.moment) continue;
+    const named = audio.clips.find((c) => c.id === anchor.clip) ?? audio.clips.find((c) => c.wordsOf === anchor.clip);
+    if (!named) continue;
+    const family = audio.clips.filter((c) => c.file === named.file && (c.id === anchor.clip || c.wordsOf === anchor.clip || c.wordsOf === named.wordsOf));
+    const shot = record && !record.source ? record.shots.find((x) => x.slot === s.slot) : undefined;
+    const ownSlots = new Set(shot ? slotsOf([shot]) : [s.slot]);
+    if (family.some((c) => c.clip && ownSlots.has(c.clip))) {
+      doc.setAttribute(s.el.id, "data-anchor", null);
+      changed = true;
+    }
+  }
+  if (changed) await io.store.writeText(io.rel(name, "index.html"), doc.serialize());
 }
 
 /**

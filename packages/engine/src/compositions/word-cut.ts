@@ -2,7 +2,8 @@ import path from "node:path";
 import type { CompositionDetail, CompositionShot, Transcript, WordCut } from "@homestudio/contract/api";
 import { placedLeaves } from "@homestudio/contract/scenes";
 import { slug } from "../experiments";
-import { quietMiddle, tagVoice, type VoicePiece, voiceCutIn, voiceOf } from "./audio";
+import { dropOwnWordPins } from "./anchors";
+import { quietMiddle, relinkUnderIn, tagVoice, type VoicePiece, voiceCutIn, voiceOf } from "./audio";
 import { rangeIn } from "./range";
 import { readTranscript } from "./transcript";
 import { CompositionError, type CompositionFolders, r3 } from "./record";
@@ -185,6 +186,8 @@ export function cutWords(io: CompositionFolders, name: string, id: string, cut: 
     if (plan.picture === "voice-only") {
       // Each run in the clip's own seconds, the later first; what each does is in what the clip plays now.
       for (const r of [...plan.runs].reverse()) await voiceCutIn(io, name, id, r.first, r.last);
+      await relinkUnderIn(io, name, placedLeaves((await io.read(name)).shotsInOrder));
+      await dropOwnWordPins(io, name);
       return io.editRead(name, `Composition: ${name}, "${plan.words}" cut from ${id}${soundOnly && plan.recording ? " (sound only)" : ""}`);
     }
     // The picture follows. A cut that takes every scene away leaves nothing: refused before anything is written.

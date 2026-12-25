@@ -10,6 +10,8 @@ import { SHOT_SEGMENT, slug } from "../experiments";
 import { dropRefs, shotRef } from "../refs";
 import { shotFile } from "../shots";
 import { aboutOf, whyNotAbout, withAbout } from "./about";
+import { dropOwnWordPins } from "./anchors";
+import { adoptIfNeeded, followClipsIn, recordSpans } from "./audio";
 import { cuesOf, cursorHtml, pointerIsOverlay } from "./cues";
 import { filesReached } from "./player";
 import { dataRef, dataScript, HYPER, indexHtml, slotHtml, STYLESHEET } from "./project";
@@ -135,7 +137,14 @@ export function setClipCopy(io: CompositionFolders, name: string, slot: string, 
 
 export function removeShot(io: CompositionFolders, name: string, slot: string): Promise<CompositionDetail> {
   return io.one(name, async () => {
+    const beforeRecord = await io.writable(name);
+    if (!findScene(beforeRecord.shots, slot)) throw new CompositionError(404, `"${name}" has no shot "${slot}".`);
+    const before = recordSpans(beforeRecord.shots);
+    await adoptIfNeeded(io, name);
     await removeIn(io, name, slot);
+    const after = recordSpans((await io.record(name)).shots);
+    await followClipsIn(io, name, before, after);
+    await dropOwnWordPins(io, name);
     return io.editRead(name, `Composition: ${name}, without ${slot}`);
   });
 }
@@ -165,10 +174,15 @@ export function moveShot(io: CompositionFolders, name: string, slot: string, to:
     const record = await io.writable(name);
     const found = findScene(record.shots, slot);
     if (!found) throw new CompositionError(404, `"${name}" has no shot "${slot}".`);
+    const before = recordSpans(record.shots);
+    await adoptIfNeeded(io, name);
     const [moved] = found.siblings.splice(found.index, 1);
     found.siblings.splice(Math.max(0, Math.min(to, found.siblings.length)), 0, moved!);
     await io.writeRecord(name, record);
     await syncHosts(io, name, record);
+    const after = recordSpans(record.shots);
+    await followClipsIn(io, name, before, after);
+    await dropOwnWordPins(io, name);
     return io.editRead(name, `Composition: ${name}, ${slot} moved`);
   });
 }
