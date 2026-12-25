@@ -1,3 +1,4 @@
+import { trackSentences } from "@homestudio/contract/tracks";
 import type { VoiceWord, VoiceWordsAnswer } from "../../compositions/voice-words";
 import type { Inputs, Ref, RunContext, StepDef } from "../nodes";
 import { cutSpan } from "./cut-span";
@@ -16,6 +17,7 @@ export interface TimedWord {
   text: string;
   start: number;
   end: number;
+  speaker?: string;
 }
 
 export interface SpokenDirection {
@@ -57,6 +59,8 @@ export interface SpokenDirectionsOptions {
   longPause?: number;
   /** Pause that ends the following sentence when no terminal punctuation appears, in seconds. Default: 1.0. */
   sentencePause?: number;
+  /** Optional start time of the recording/scene stretch (seconds), used for leading pause and cut bounds. Default: 0. */
+  from?: number;
   /** Optional end time of the recording/stretch (seconds), used if a direction runs to the end. */
   duration?: number;
 }
@@ -72,7 +76,6 @@ export const DEFAULT_LONG_PAUSE = 0.8;
 export const DEFAULT_SENTENCE_PAUSE = 1.0;
 
 const EPS = 1e-6;
-const FINAL = /[.?!…]["')\]]*$/;
 
 const bare = (word: string): string => word.replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9]+$/g, "").toLowerCase();
 
@@ -91,13 +94,14 @@ export function findSpokenDirections(words: readonly TimedWord[], opts: SpokenDi
   const pauseBefore = opts.pauseBefore ?? DEFAULT_PAUSE_BEFORE;
   const longPause = opts.longPause ?? DEFAULT_LONG_PAUSE;
   const sentencePause = opts.sentencePause ?? DEFAULT_SENTENCE_PAUSE;
+  const startFloor = opts.from ?? 0;
 
   const raw: RawDirection[] = [];
   for (let i = 0; i < words.length; i++) {
     const w = words[i]!;
     if (bare(w.text) !== cue) continue;
-    const hasPauseBefore = i === 0 || w.start - words[i - 1]!.end >= pauseBefore - EPS;
-    if (!hasPauseBefore) continue;
+    const gapBefore = i === 0 ? w.start - startFloor : w.start - words[i - 1]!.end;
+    if (gapBefore < pauseBefore - EPS) continue;
     // A cue word with no instruction words before the next long pause (or end) is not a direction.
     if (i + 1 >= words.length) continue;
     if (words[i + 1]!.start - w.end >= longPause - EPS) continue;
@@ -129,21 +133,12 @@ export function findSpokenDirections(words: readonly TimedWord[], opts: SpokenDi
       k = dirByStart.get(k)!.endIdx + 1;
     }
 
-    const sentenceWords: TimedWord[] = [];
-    for (let m = k; m < words.length; m++) {
-      if (inDirection.has(m)) break;
-      const w = words[m]!;
-      const prev = sentenceWords[sentenceWords.length - 1];
-      if (prev && w.start - prev.end >= sentencePause - EPS) break;
-      sentenceWords.push(w);
-      if (FINAL.test(w.text)) break;
-    }
+    let storyEnd = k;
+    while (storyEnd < words.length && !inDirection.has(storyEnd)) storyEnd++;
+    const nextSentence = storyEnd > k ? trackSentences(words.slice(k, storyEnd), { gap: sentencePause })[0] : undefined;
 
-    const followingSentence = sentenceWords.map((w) => w.text).join(" ");
-    const followingSpan =
-      sentenceWords.length > 0
-        ? { from: r3(sentenceWords[0]!.start), to: r3(sentenceWords[sentenceWords.length - 1]!.end) }
-        : undefined;
+    const followingSentence = nextSentence ? nextSentence.words.map((w) => w.text).join(" ") : "";
+    const followingSpan = nextSentence ? { from: r3(nextSentence.start), to: r3(nextSentence.end) } : undefined;
 
     return {
       index: idx + 1,
@@ -165,7 +160,7 @@ export function findSpokenDirections(words: readonly TimedWord[], opts: SpokenDi
     const prevWord = d.cueIdx > 0 ? words[d.cueIdx - 1] : undefined;
     const nextWord = d.endIdx + 1 < words.length ? words[d.endIdx + 1] : undefined;
 
-    const from = r3(Math.min(prevWord ? prevWord.end : 0, cueWord.start));
+    const from = r3(Math.min(prevWord ? prevWord.end : startFloor, cueWord.start));
     const endFallback = opts.duration !== undefined ? Math.max(endWord.end, opts.duration) : endWord.end;
     const to = r3(Math.max(nextWord ? nextWord.start : endFallback, endWord.end));
     const wordIds = words.slice(d.cueIdx, d.endIdx + 1).map((w) => w.id);
@@ -190,6 +185,7 @@ interface WordsScene {
   from?: number;
   to?: number;
   shift?: number;
+  heard?: boolean;
   words: TimedWord[];
 }
 
@@ -209,20 +205,45 @@ function scenesFromWordsInput(raw: Ref | Ref[]): WordsScene[] {
       ...(typeof d.from === "number" ? { from: d.from } : {}),
       ...(typeof d.to === "number" ? { to: d.to } : {}),
       ...(typeof d.shift === "number" ? { shift: d.shift } : {}),
+      ...(typeof d.heard === "boolean" ? { heard: d.heard } : {}),
       words,
     };
   });
 }
 
 export async function run(inputs: Inputs, params: Record<string, unknown>, { call }: RunContext): Promise<Inputs> {
+  const heard = params.heard !== false;
+  const hasSource = inputs.composition !== undefined || inputs.cut !== undefined;
   let scenes: WordsScene[];
   if (inputs.words !== undefined) {
     scenes = scenesFromWordsInput(inputs.words);
-  } else if (inputs.composition !== undefined || inputs.cut !== undefined) {
+    if (heard && scenes.some((sc) => sc.heard === false)) {
+      if (hasSource) {
+        const it = subject(inputs);
+        const source = actsOn(inputs);
+        const span = it.kind === "cut" ? await cutSpan(it, call) : {};
+        const answer = (await call("voice_words", { name: source, ...span, heard: true })) as VoiceWordsAnswer;
+        scenes = (answer.scenes ?? []).map((sc) => ({
+          slot: sc.slot,
+          recording: sc.recording,
+          source,
+          from: sc.from,
+          to: sc.to,
+          shift: sc.shift,
+          heard: answer.heard,
+          words: sc.words,
+        }));
+      } else {
+        throw new Error(
+          'spoken-directions needs heard word times (to undo transcriber stretching over pauses): turn on "heard" on the Words step, wire a composition or cut directly, or set heard: false on spoken-directions.',
+        );
+      }
+    }
+  } else if (hasSource) {
     const it = subject(inputs);
     const source = actsOn(inputs);
     const span = it.kind === "cut" ? await cutSpan(it, call) : {};
-    const answer = (await call("voice_words", { name: source, ...span, heard: params.heard === true })) as VoiceWordsAnswer;
+    const answer = (await call("voice_words", { name: source, ...span, heard })) as VoiceWordsAnswer;
     scenes = (answer.scenes ?? []).map((sc) => ({
       slot: sc.slot,
       recording: sc.recording,
@@ -230,6 +251,7 @@ export async function run(inputs: Inputs, params: Record<string, unknown>, { cal
       from: sc.from,
       to: sc.to,
       shift: sc.shift,
+      heard: answer.heard,
       words: sc.words,
     }));
   } else {
@@ -245,7 +267,7 @@ export async function run(inputs: Inputs, params: Record<string, unknown>, { cal
   let dirOffset = 0;
 
   for (const sc of scenes) {
-    const found = findSpokenDirections(sc.words, { cue, pauseBefore, longPause, duration: sc.to });
+    const found = findSpokenDirections(sc.words, { cue, pauseBefore, longPause, from: sc.from, duration: sc.to });
     const meta = {
       ...(sc.recording ? { recording: sc.recording } : {}),
       ...(sc.source ? { source: sc.source } : {}),
@@ -298,22 +320,22 @@ const spokenDirections: StepDef = {
   name: "Spoken directions",
   summary: "Finds spoken directions in the words and marks them to cut.",
   stage: "find",
-  version: "1.0.0",
+  version: "1.1.0",
   about:
-    'Finds spoken directions in the words and marks them to cut. Reads the recording\'s timed words (from the Words step, or directly from a composition or cut), finds each "Direction" spoken after a pause, and takes everything up to the next long pause as one direction: its time, its words and the sentence that follows. Hands on the list of directions and the stretches to cut, each holding the cue word, the direction and its pauses, and no word of the story.',
+    'Finds spoken directions in the words and marks them to remove from the story. Reads the recording\'s heard word times (from the Words step with Heard on, or directly from a composition or cut), finds each "Direction" spoken after a pause, and takes everything up to the next long pause as one direction: its time (in recording seconds; add shift for the film), its words and the sentence that follows. Hands on the list of directions and the stretches to remove, each holding the cue word, the direction and its pauses, and no word of the story.',
   takes: [
-    { ...port("words", "words", "The recording's spoken words, from the Words step.", true), optional: true },
+    { ...port("words", "words", "The recording's spoken words, from the Words step (with Heard on, unless heard is turned off here).", true), optional: true },
     ...COMPOSITION_OR_CUT("find spoken directions in"),
   ],
   makes: [
-    port("directions", "text", "Each spoken direction: its time, its words and the sentence that follows.", true),
-    port("cuts", "bit", "The stretches to cut: each holds the cue word, the direction and its pauses, and no word of the story.", true),
+    port("directions", "text", "Each spoken direction: its time (in recording seconds; add shift for the film), its words and the sentence that follows.", true),
+    port("cuts", "bit", "The stretches to remove from the story (in recording seconds; add shift for the film): each holds the cue word, the direction and its pauses, and no word of the story.", true),
   ],
   params: schema({
     cue: { type: "string", minLength: 1, default: DEFAULT_CUE, description: 'The word that starts a spoken direction (case-insensitive): "direction" by default.' },
     pauseBefore: { type: "number", minimum: 0, default: DEFAULT_PAUSE_BEFORE, description: "Minimum pause before the cue word, in seconds: 0.5 by default." },
     longPause: { type: "number", minimum: 0.1, default: DEFAULT_LONG_PAUSE, description: "Minimum pause after the direction that ends it, in seconds: 0.8 by default." },
-    heard: { type: "boolean", default: false, description: "When reading from a composition or cut, use heard word times instead of raw transcriber times." },
+    heard: { type: "boolean", default: true, description: "Use heard word times (voice onsets, undoing transcriber stretching over pauses) instead of raw transcriber times. On by default." },
   }),
   lane: "instant",
   tool: null,
