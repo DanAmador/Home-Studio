@@ -170,3 +170,55 @@ it("three trims one after another are all kept, however slow the saving", async 
   expect((await hand.timed(() => hand.trim(0, "end", -1))).ms).toBeGreaterThan(HELD);
   await hand.slowSaving(0);
 });
+
+it("clicking the ruler before the player is ready and pressing S splits at the clicked time, 10 of 10 fresh edits", async () => {
+  for (let i = 0; i < 10; i++) {
+    const name = `hand-early-split-${i}`;
+    await seedEdit(studio, name, 3);
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const hand = await Hand.on(browser, studio, name, {
+      ready: false,
+      beforeOpen: async (page) => {
+        await page.route(
+          `**/api/compositions/${name}/files/index.html*`,
+          async (route) => {
+            await held;
+            await route.continue();
+          },
+          { times: 1 },
+        );
+      },
+    });
+    const isReady = await hand.page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement & { ready?: boolean }>("hyperframes-player")].some((p) => p.ready === true),
+    );
+    expect(isReady).toBe(false);
+
+    // Bare click on the ruler at 6 s (inside green, 4-9 s) before the player is ready.
+    const { clips } = await hand.rows();
+    const [first, green, last] = [clips[0]!, clips[1]!, clips.at(-1)!];
+    const scale = (last.right + 2 - first.left) / (last.to - first.from);
+    const top = (await hand.page.locator(`button[data-clip="${first.key}"]`).boundingBox())!.y;
+    await hand.page.mouse.click(first.left + (6 - first.from) * scale, top - 18);
+
+    // Release the preview document so `ready` arrives after the click, then press S right in the post-ready window.
+    const readyArrived = hand.page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          const p = document.querySelector<HTMLElement & { ready?: boolean }>("hyperframes-player");
+          if (!p || p.ready) resolve();
+          else p.addEventListener("ready", () => resolve(), { once: true });
+        }),
+    );
+    release();
+    await readyArrived;
+    await hand.page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+    await hand.press("s");
+    await hand.saved();
+
+    const seam = (await hand.page.locator('button[data-clip="green"] [data-seam]').boundingBox())!;
+    expect(Math.abs(seam.x + seam.width / 2 - (green.left + (green.right + 2 - green.left) * (2 / 5)))).toBeLessThan(4);
+    expect(hand.sent).toEqual(["POST scenes/green/split"]);
+  }
+}, limit(180_000));

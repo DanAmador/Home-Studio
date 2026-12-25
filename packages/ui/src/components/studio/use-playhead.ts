@@ -23,13 +23,17 @@ export function frameTeller(target: () => Seekable | null) {
   let waiting = false;
   let raf = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const stop = () => {
+  const cancel = () => {
     cancelAnimationFrame(raf);
     clearTimeout(timer);
     waiting = false;
   };
+  const stop = () => {
+    cancel();
+    pending = null;
+  };
   const flush = () => {
-    stop();
+    cancel();
     if (pending === null) return;
     const at = pending;
     pending = null;
@@ -43,6 +47,7 @@ export function frameTeller(target: () => Seekable | null) {
       pending = at;
       if (!waiting) flush();
     },
+    hasPending: () => pending !== null,
     stop,
   };
 }
@@ -78,6 +83,7 @@ export function usePlayhead({ fps, shift, outerSeconds, loop }: { fps: number; s
 
   const onTime = useCallback(
     (at: number) => {
+      if (teller.hasPending()) return;
       const { outerSeconds, loop, shift } = bounds.current;
       const t = at - shift;
       if (outerSeconds !== null && (t >= outerSeconds - 0.5 / fps || t < -0.25)) return seek(0);

@@ -215,23 +215,30 @@ export class Hand {
     page.on("requestfailed", (r) => this.open.delete(r));
   }
 
-  /** Opens the edit `name` on a page of its own, and waits until its timeline is drawn, its player is ready and all of it stands still. */
-  static async on(browser: Browser, studio: Studio, name: string): Promise<Hand> {
+  /** Opens the edit `name` on a page of its own, and waits until its timeline is drawn (and, unless `ready` is false, its player is ready and all of it stands still). */
+  static async on(
+    browser: Browser,
+    studio: Studio,
+    name: string,
+    { ready = true, beforeOpen }: { ready?: boolean; beforeOpen?: (page: Page) => Promise<void> } = {},
+  ): Promise<Hand> {
     const screen = await newScreen(browser);
+    if (beforeOpen) await beforeOpen(screen.page);
     const hand = new Hand(screen.page, screen.thrown, studio.url, name);
     await openScreen(screen, studio.url, compositionHref(name), "Export");
     await screen.page.locator("button[data-clip]").first().waitFor({ timeout: limit(30_000) });
     await screen.page.evaluate(install);
-    // A player that gets ready after the playhead was moved throws it back to 0 for a moment (a fault of the app's, with its own ticket).
-    await screen.page
-      .waitForFunction(() => {
-        const players = [...document.querySelectorAll<HTMLElement & { ready?: boolean }>("hyperframes-player")];
-        return players.length > 0 && players.every((p) => p.ready === true);
-      }, undefined, { timeout: limit(30_000) })
-      .catch(() => {
-        throw new Error(`The player of ${name} wasn't ready in ${limit(30_000)} ms.`);
-      });
-    await hand.saved();
+    if (ready) {
+      await screen.page
+        .waitForFunction(() => {
+          const players = [...document.querySelectorAll<HTMLElement & { ready?: boolean }>("hyperframes-player")];
+          return players.length > 0 && players.every((p) => p.ready === true);
+        }, undefined, { timeout: limit(30_000) })
+        .catch(() => {
+          throw new Error(`The player of ${name} wasn't ready in ${limit(30_000)} ms.`);
+        });
+      await hand.saved();
+    }
     return hand;
   }
 

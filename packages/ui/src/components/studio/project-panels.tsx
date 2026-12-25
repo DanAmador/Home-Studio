@@ -17,6 +17,7 @@ import { languageName } from "@/lib/language-name";
 import { exportsHref, runExportsHref } from "@/lib/route";
 import { cn } from "@/lib/utils";
 import { clock } from "./script-lines";
+import { FPS } from "./composition-helpers";
 import { pickable } from "@/components/workflows/graph";
 
 /**
@@ -31,6 +32,10 @@ export type PlayerElement = HTMLElement & { seek(t: number): void; play(): void;
 const PAINT_WAIT = 6000;
 /** How long a swapped-in player is given to paint the moment it was taken to. */
 const SEEK_PAINT = 80;
+/** How close a reported time must be to the sought moment to count as landed (one frame, with float slack). */
+const SEEK_TOLERANCE = 1 / FPS + 1e-6;
+/** How long to hold out stale times after a seek before giving up so the playhead can never freeze. */
+const SEEK_SETTLE_WAIT = 1000;
 
 /**
  * A sound played to the end of its file reads as having all its data, as Chrome has it. Firefox says
@@ -102,11 +107,36 @@ export function HfPlayer({
     speed?.setAttribute("title", "Playback speed");
     Object.assign(el.style, { display: "block", position: "absolute", inset: "0", width: "100%", height: "100%", zIndex: "0" });
     const at = () => latest.current.startAt?.current ?? 0;
-    // Until it's ready and taken to the moment, a player's time is its own 0, not the playhead: one that
-    // showed before it was ready (a slow load) would otherwise say 0 and throw the playhead back to the start.
-    let settled = false;
+    // Until it's ready, a player's time is its own 0, not the playhead. Once ready, any seek (at ready,
+    // on swap in `show`, or later) holds out stale times until the player reports the moment it was
+    // taken to (within a frame), with a fallback timer so a seek that never lands can't freeze it.
+    let ready = false;
+    let seekingTo: number | null = null;
+    let settleTimer: ReturnType<typeof setTimeout> | undefined;
+    let swapTimer: ReturnType<typeof setTimeout> | undefined;
+    const clearSettle = () => {
+      seekingTo = null;
+      clearTimeout(settleTimer);
+      settleTimer = undefined;
+    };
+    const rawSeek = typeof el.seek === "function" ? el.seek.bind(el) : null;
+    el.seek = ((t: number, ...rest: unknown[]) => {
+      seekingTo = t;
+      clearTimeout(settleTimer);
+      settleTimer = setTimeout(() => {
+        seekingTo = null;
+        settleTimer = undefined;
+      }, SEEK_SETTLE_WAIT);
+      (rawSeek as ((t: number, ...rest: unknown[]) => void) | null)?.(t, ...rest);
+    }) as PlayerElement["seek"];
     const tick = () => {
-      if (player.current === el && settled) latest.current.onTime(el.currentTime ?? 0);
+      if (!ready) return;
+      const now = el.currentTime ?? 0;
+      if (seekingTo !== null) {
+        if (Math.abs(now - seekingTo) > SEEK_TOLERANCE) return;
+        clearSettle();
+      }
+      if (player.current === el) latest.current.onTime(now);
     };
     const old = player.current;
     let shown = false;
@@ -116,9 +146,12 @@ export function HfPlayer({
       clearTimeout(timer);
       // Whatever the playhead did while it loaded, the new player takes it up there; a playing one keeps playing.
       const playing = old ? old.paused === false : false;
-      if (at() > 0) el.seek(at());
+      const target = at();
+      if (seekingTo !== null || Math.abs((el.currentTime ?? 0) - target) > SEEK_TOLERANCE || (!ready && target > 0)) {
+        el.seek(target);
+      }
       // A moment for the sought frame to paint; a timer, not a frame callback, so a page in the background swaps too.
-      setTimeout(() => {
+      swapTimer = setTimeout(() => {
         if (!el.isConnected) return;
         el.style.zIndex = "1";
         player.current = el;
@@ -138,8 +171,9 @@ export function HfPlayer({
     const resume = () => {
       endedMediaIsLoaded(el.iframeElement?.contentWindow);
       el.iframeElement?.contentWindow?.addEventListener("keydown", forward);
-      if (at() > 0) el.seek(at());
-      settled = true;
+      ready = true;
+      const target = at();
+      if (target > 0) el.seek(target);
       if (!old) latest.current.onPlayer?.(el);
     };
     const timer = old ? setTimeout(show, PAINT_WAIT) : undefined;
@@ -158,6 +192,8 @@ export function HfPlayer({
     }
     return () => {
       clearTimeout(timer);
+      clearTimeout(swapTimer);
+      clearSettle();
       el.removeEventListener("timeupdate", tick);
       el.removeEventListener("seeked", tick);
       el.removeEventListener("ready", resume);

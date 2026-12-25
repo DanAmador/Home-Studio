@@ -49,4 +49,21 @@ describe("frameTeller", () => {
     teller.tell(2);
     expect(a).toEqual([2]);
   });
+
+  it("reports when a newer seek is still waiting for the next frame, and clears it on flush or stop", () => {
+    const told: number[] = [];
+    const teller = frameTeller(() => ({ seek: (t) => told.push(t) }));
+    expect(teller.hasPending()).toBe(false);
+    teller.tell(1);
+    expect(teller.hasPending()).toBe(false);
+    teller.tell(2);
+    expect(teller.hasPending()).toBe(true);
+    frame();
+    expect(teller.hasPending()).toBe(false);
+    expect(told).toEqual([1, 2]);
+    teller.tell(3);
+    expect(teller.hasPending()).toBe(true);
+    teller.stop();
+    expect(teller.hasPending()).toBe(false);
+  });
 });
