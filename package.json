@@ -21,5 +21,17 @@
     "typecheck": "pnpm -r --no-bail typecheck",
     "check:ui-build": "node -e \"const fs=require('fs'),p=require('path'),d=process.argv[1]||'packages/ui/dist',bad=[],dev=['@vite/client','/src/main','jsxDEV','react-refresh'];if(dev.some(k=>fs.readFileSync(d+'/index.html','utf8').includes(k)))bad.push('index.html');for(const f of fs.readdirSync(d+'/assets'))if(f.endsWith('.js')&&dev.slice(2).some(k=>fs.readFileSync(p.join(d,'assets',f),'utf8').includes(k)))bad.push(f);if(bad.length){console.error('Not a production build: '+bad.join(', '));process.exit(1)}console.log(d+' is a production build')\"",
     "test:real": "pnpm --filter @homestudio/engine test:cli"
+  },
+  "pnpm": {
+    "overrides": {
+      "body-parser@>=2.0.0 <2.4.0": ">=2.4.0",
+      "cross-spawn@>=7.0.0 <7.1.1": ">=7.1.1",
+      "domutils@<=4.0.2": ">=4.1.0",
+      "fast-uri@>=3.0.0 <3.1.7": ">=3.1.7",
+      "ip-address@<=10.3.0": ">=10.3.1",
+      "parse5@>=7.0.0 <8.1.1": ">=8.1.1",
+      "proxy-addr@>=1.1.0 <2.0.8": ">=2.0.8",
+      "source-map-js@>=1.0.0 <1.2.2": ">=1.2.2"
+    }
   }
 }
