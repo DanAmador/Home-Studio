@@ -96,11 +96,11 @@ export function pidLookups(pid: number, platform: NodeJS.Platform = process.plat
   ];
 }
 
-/** `execFile` through the door: no shell, no window on Windows, and what it answers in the callback. Past `options.timeout` it is stopped with its tree. */
+/** `execFile` through the door: no shell, no window on Windows unless `windowsHide` is false, and what it answers in the callback. Past `options.timeout` it is stopped with its tree. */
 export function runFile(command: string, args: string[], options: ExecFileOptions, done: (error: Error | null, stdout: string, stderr: string) => void): ChildProcess {
   const { timeout, ...rest } = options;
   const run = launchOf(command, args, rest.env ?? process.env);
-  const child = execFile(run.command, run.args, { ...rest, windowsHide: true, encoding: "utf8", ...(run.verbatim ? { windowsVerbatimArguments: true } : {}) }, (error, stdout, stderr) => {
+  const child = execFile(run.command, run.args, { windowsHide: true, ...rest, encoding: "utf8", ...(run.verbatim ? { windowsVerbatimArguments: true } : {}) }, (error, stdout, stderr) => {
     if (timer) clearTimeout(timer);
     done(error, String(stdout), String(stderr));
   });

@@ -1,5 +1,5 @@
-import { execFile } from "node:child_process";
 import type { FastifyRequest } from "fastify";
+import { runFile } from "./processes";
 
 /**
  * The computer's own file window, opened by the engine (789): a browser never gives a page a file's path, so only this can
@@ -28,7 +28,8 @@ $front = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true }
 if ($window.ShowDialog($front) -eq 'OK') { $window.FileNames }`;
 
 type Run = (file: string, args: string[], done: (error: Error | null, stdout: string, stderr: string) => void) => void;
-const run: Run = (file, args, done) => void execFile(file, args, { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => done(error, stdout, stderr));
+// Hidden, Windows may hide the file window itself too. No time limit: it stays open for as long as the owner looks for the files.
+const run: Run = (file, args, done) => void runFile(file, args, { maxBuffer: 16 * 1024 * 1024, windowsHide: false }, done);
 
 export function openFileWindow(platform: NodeJS.Platform = process.platform, exec: Run = run): Promise<string[] | null> {
   const command: [string, string[]] | null =

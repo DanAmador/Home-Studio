@@ -35,6 +35,7 @@ const PAGE = {
   picture: "A picture's bytes from the browser: the brand's picture is put on the page.",
   still: "A registry block's still for the page's picker.",
   folder: "Opens a window on the owner's screen (the file manager at a render's folder): Claude reads the path from `exports`.",
+  pick: "Opens a file window on the owner's screen for the owner to pick in: Claude brings a file in by its path (`bring_recording`).",
 } as const;
 /** Done by a tool already, another way. */
 const COVERED = {
@@ -110,6 +111,7 @@ export const NO_TOOL: Record<string, string> = {
   // The page's own.
   "PUT /api/studio": PAGE.studio,
   "POST /api/library/recordings": PAGE.bytes,
+  "POST /api/library/pick-files": PAGE.pick,
   "PUT /api/brands/:id/picture": PAGE.picture,
   "POST /api/exports/:composition/:format/:id/show-in-folder": PAGE.folder,
   "POST /api/hyperframes/stills/:name": PAGE.still,
