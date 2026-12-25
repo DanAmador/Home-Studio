@@ -26,7 +26,7 @@ describe("the store", () => {
     await store.writeJson("queue/jobs.json", { version: 1, jobs: [] });
     expect(store.exists()).toBe(true);
     for (const dir of ["compositions", "renders", "producers", "queue"]) expect(existsSync(path.join(root, dir)), dir).toBe(true);
-    expect(await readFile(path.join(root, ".gitignore"), "utf8")).toBe("*.mp4\nlibrary/\nqueue/\nagents/*.jsonl\nconversations/\nconnections/\ncompositions/*/shots/\ncompositions/*/.hyper/\ncompositions/*/snapshots/\n");
+    expect(await readFile(path.join(root, ".gitignore"), "utf8")).toBe("*.mp4\nlibrary/\nqueue/\nagents/*.jsonl\nconversations/\nconnections/\ncompositions/*/shots/\ncompositions/*/.hyper/\ncompositions/*/homestudio-made/\ncompositions/*/snapshots/\n");
     // HomeStudio runs no git in its store: the owner commits it by hand when they want a checkpoint.
     expect(existsSync(path.join(root, ".git"))).toBe(false);
   });

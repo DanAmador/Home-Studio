@@ -364,6 +364,7 @@ export function useElementEditing({
             onSetStyle={session.handleDomStyleCommit}
             onSetAttribute={session.handleDomAttributeCommit}
             onSetAttributes={session.handleDomAttributesCommit}
+            onSetAttributeBatch={session.handleDomAttributeBatchCommit}
             onSetAttributeLive={session.handleDomAttributeLiveCommit}
             onSetAttributeQuiet={session.handleDomAttributeQuietCommit}
             onSetHtmlAttribute={session.handleDomHtmlAttributeCommit}

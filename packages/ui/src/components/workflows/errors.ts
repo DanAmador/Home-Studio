@@ -63,6 +63,12 @@ export function plainError(error: string): PlainError {
   if (/^No segment is .* nothing to pick from\.?$/.test(text)) return { says: "No part of the recording is the right length and scored well enough, so there was nothing to pick.", next: "Change the lengths in the step's settings, or try a longer recording.", again: false };
 
   // Export / render failures most likely on a stranger's computer (W5).
+  if ((m = /^The video renderer can't use (.+?): (it is on another drive|it may not read)/.exec(text)))
+    return {
+      says: m[2] === "it may not read" ? `The video renderer may not read the folder ${m[1]!.split("/").pop()} is kept in.` : `${m[1]!.split("/").pop()} is on another drive, and this video was brought in from elsewhere, so the export can't use it.`,
+      next: "Move the file into HomeStudio's library, then try again.",
+      again: true,
+    };
   if (/^(?:Cancelled\.?|The render was cancelled\.?|Export cancelled\.?)$/i.test(text) || /aborted by (?:the )?(?:user|person)/i.test(text))
     return { says: "You stopped this export.", next: "Start it again whenever you're ready.", again: true };
   if (/\bENOSPC\b|\bEDQUOT\b|no space left on device|disk is full|not enough free space|disk quota/i.test(text))

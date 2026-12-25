@@ -129,8 +129,8 @@ describe("a caption track in several languages", () => {
 
     const es = await call("GET", "/api/compositions/mix/files/index.html?language=es");
     expect(es.statusCode, es.body).toBe(200);
-    expect(es.body).toContain('data-composition-src=".hyper/formats/16x9.es/compositions/captions.html"');
-    const copy = await readFile(path.join(folder(), ".hyper", "formats", "16x9.es", "compositions", "captions.html"), "utf8");
+    expect(es.body).toContain('data-composition-src="homestudio-made/formats/16x9.es/compositions/captions.html"');
+    const copy = await readFile(path.join(folder(), "homestudio-made", "formats", "16x9.es", "compositions", "captions.html"), "utf8");
     expect(copy).toMatch(new RegExp(`id="captions-cg-0" data-in="${d.captions!.groups[0]!.start}" data-out="${d.captions!.groups[0]!.end}"><span class="caption-line"[^>]*>Uno, dos, tres\\.</span></div>`));
     expect(copy).toContain('data-word="voice:w3"');
     expect((await call("GET", "/api/compositions/mix/files/index.html?format=16x9&language=en")).body).toContain('data-composition-src="compositions/captions.html"');
@@ -138,7 +138,7 @@ describe("a caption track in several languages", () => {
     // A tall format in Spanish plays its own copy of the track, in Spanish.
     await ok("POST", "/api/compositions/mix/formats", { width: 1080, height: 1920 });
     expect((await call("GET", "/api/compositions/mix/files/index.html?format=9x16&language=es")).statusCode).toBe(200);
-    expect(await readFile(path.join(folder(), ".hyper", "formats", "9x16.es", "compositions", "captions.html"), "utf8")).toContain(">Uno, dos, tres.</span>");
+    expect(await readFile(path.join(folder(), "homestudio-made", "formats", "9x16.es", "compositions", "captions.html"), "utf8")).toContain(">Uno, dos, tres.</span>");
 
     // "" takes the Spanish away, one change; Undo brings it back.
     expect((await call("PUT", "/api/compositions/mix/lines", { src: lines[0]!.src, id: lines[0]!.id, language: "es", text: "" })).statusCode).toBe(200);

@@ -1,11 +1,11 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { Job, RenderJob, RenderRecord } from "@homestudio/contract/api";
-import { ffmpegLoudness, ffmpegPiecesCutter, ffmpegShrinker, KEPT_FAILED, keptPieces, laneRecords, listRenders, RenderLane, RenderRequestError, shrunkSize, type PiecesCutter, type Renderer } from "../src/renders";
+import { ffmpegLoudness, ffmpegPiecesCutter, ffmpegShrinker, KEPT_FAILED, keptPieces, laneRecords, leftOutOf, listRenders, RenderLane, RenderRequestError, shrunkSize, type PiecesCutter, type Renderer } from "../src/renders";
 
 /** A renderer that writes a fake mp4 once the test lets it, reporting progress on the way, and stops on abort. */
 function fakeRenderer() {
@@ -279,11 +279,11 @@ describe("RenderLane", () => {
     await writeFile(path.join(folder, "compositions", "captions.html"), `<template id="captions">\n  <div data-composition-id="captions"></div>\n</template>\n`);
     lane.enqueue({ composition: "cover-demo", range: { from: 12.5, to: 16 } });
     await vi.waitFor(() => expect(fake.calls).toHaveLength(1));
-    expect(readFileSync(path.join(folder, "index.range.html"), "utf8")).toContain('data-composition-src=".hyper/range/compositions/captions.html"');
-    expect(readFileSync(path.join(folder, ".hyper/range/compositions/captions.html"), "utf8")).toContain('var id = "captions", by = 10,');
+    expect(readFileSync(path.join(folder, "index.range.html"), "utf8")).toContain('data-composition-src="homestudio-made/range/compositions/captions.html"');
+    expect(readFileSync(path.join(folder, "homestudio-made/range/compositions/captions.html"), "utf8")).toContain('var id = "captions", by = 10,');
     fake.finish();
     await vi.waitFor(() => expect(lane.view().ended[0]?.state).toBe("done"));
-    expect(existsSync(path.join(folder, ".hyper", "range"))).toBe(false);
+    expect(existsSync(path.join(folder, "homestudio-made", "range"))).toBe(false);
     expect(existsSync(path.join(folder, "compositions", "captions.html"))).toBe(true);
   });
 
@@ -774,6 +774,56 @@ describe("a render's limit, Cancel and missing footage (710)", () => {
     release();
     await vi.waitFor(() => expect(undone).toBe(true));
     await rm(root, { recursive: true, force: true });
+  });
+
+  it("lets HyperFrames play files from outside the folder only for footage on another drive, in a composition made here (editor-by-hand 817)", async () => {
+    // What a render's linking leaves: a symbolic link for a file on another drive, a second name of the file for one on this drive.
+    const cases = [
+      { drive: "another", madeHere: true, outside: true },
+      { drive: "another", madeHere: false, outside: null },
+      { drive: "this", madeHere: true, outside: false },
+    ] as const;
+    for (const c of cases) {
+      const asked: (boolean | undefined)[] = [];
+      const root = await realpath(await mkdtemp(path.join(tmpdir(), "homestudio-renders-817-")));
+      const folder = path.join(root, "compositions", "c");
+      const at = path.join(folder, "refs", "library", "Drive");
+      await mkdir(folder, { recursive: true });
+      await writeFile(path.join(folder, "index.html"), `<video src="refs/library/Drive/take-1.mp4"></video>`);
+      await writeFile(path.join(root, "take-1.mp4"), "footage");
+      const l = new RenderLane({
+        root: path.join(root, "renders"),
+        renderer: { version: "t", render: async (_f, _e, output, _q, _p, _s, outside) => (asked.push(outside), writeFile(output, "mp4 bytes")) },
+        emit: () => undefined,
+        context: {
+          folderOf: () => folder,
+          describe: async () => ({ width: 640, height: 360, seconds: 2, shots: [] }),
+          producerCommits: async () => ({}),
+          lastEdit: async () => "e",
+          linkRefs: async () => {
+            await mkdir(at, { recursive: true });
+            await (c.drive === "another" ? symlink : link)(path.join(root, "take-1.mp4"), path.join(at, "take-1.mp4"));
+            return () => rm(path.join(folder, "refs"), { recursive: true, force: true });
+          },
+          madeHere: async () => c.madeHere,
+        },
+      });
+      l.enqueue({ composition: "c", label: "drive" });
+      await vi.waitFor(() => expect(l.view().ended).toHaveLength(1));
+      // One brought in is refused before the renderer starts, which would leave the footage out and end well.
+      expect(asked, JSON.stringify(c)).toEqual(c.outside === null ? [] : [c.outside]);
+      expect(l.view().ended[0]?.error ?? null).toBe(
+        c.outside === null ? "The video renderer can't use refs/library/Drive/take-1.mp4: it is on another drive, and this video was brought in from elsewhere. Move it into HomeStudio's library, then export again." : null,
+      );
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("reads which files HyperFrames left out, though it ends well", () => {
+    expect(leftOutOf(`[WARN] [Render] Media "take" source is missing: it is outside the project folder {"renderJobId":"1","src":"refs/library/Drive/take-1.mp4"}`)).toEqual(["refs/library/Drive/take-1.mp4"]);
+    expect(leftOutOf(`Media "take" references refs/library/D/h.mp4, which is outside the project in a private location; it was left out of the render.`)).toEqual(["refs/library/D/h.mp4"]);
+    expect(leftOutOf("[FileServer] 404 Not Found: /refs/library/D/back drop.png\n[FileServer] 404 Not Found: /favicon.ico")).toEqual(["refs/library/D/back drop.png"]);
+    expect(leftOutOf("[INFO] Extracting frames from video 1/1")).toEqual([]);
   });
 
   it("names the recordings that are not there before the renderer starts", async () => {

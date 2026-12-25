@@ -3,12 +3,13 @@ import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CompositionDetail, Cue } from "@homestudio/contract/api";
-import { startsOf } from "../src/compositions/compositions";
+import { Compositions, startsOf } from "../src/compositions/compositions";
 import { cueHtml, cueOfElement, cueOfMark } from "../src/compositions/cues";
 import type { EditEntry } from "../src/compositions/edits";
 import { resolveConfig } from "../src/config";
 import { landedShot } from "../src/variations";
 import { createEngine, type Engine } from "../src/server";
+import { Store } from "../src/store";
 import { FakeProducer } from "./fake-producer";
 import { makeProducer, makeStore, mark } from "./fixtures";
 
@@ -402,6 +403,22 @@ describe("a project brought in from a producer", () => {
     const dir = path.join(store, "compositions", "concept");
     expect([existsSync(path.join(dir, "index.html")), existsSync(path.join(dir, "node_modules"))]).toEqual([true, false]);
     expect((await call("GET", "/api/compositions")).json()).toMatchObject([{ name: "concept", shots: 2 }]);
+  });
+
+  it("isn't taken for one made here, adopted or not, and nor is a composition that holds it (editor-by-hand 817)", async () => {
+    await writeProject("video/videos/concept");
+    await call("POST", "/api/compositions/import", { producer: "t", path: "video/videos/concept" });
+    for (const name of ["mine", "holder"]) expect((await call("POST", "/api/compositions", { name, shots: [], width: 1920, height: 1080 })).statusCode).toBe(201);
+    const direct = new Compositions(new Store(store), () => null, { marks: async () => [] } as never);
+    const made = (name: string) => direct.madeHere(name);
+    expect([await made("mine"), await made("concept"), await made("nowhere")]).toEqual([true, false, false]);
+    // What a run links in while it renders a composition that holds another.
+    await mkdir(path.join(store, "compositions", "holder", "refs", "composition", "mine"), { recursive: true });
+    expect(await made("holder")).toBe(true);
+    await mkdir(path.join(store, "compositions", "holder", "refs", "composition", "concept"), { recursive: true });
+    expect(await made("holder")).toBe(false);
+    await call("POST", "/api/compositions/concept/adopt");
+    expect(await made("concept")).toBe(false);
   });
 
   it("is adopted in place on asking: its scenes authored scenes, edited like any other, one change Undo takes back", async () => {

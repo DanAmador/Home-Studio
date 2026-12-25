@@ -10,9 +10,10 @@ import { SHOT_SEGMENT } from "../experiments";
 import { CompositionError, type CompositionFolders, hashOf, r3 } from "./record";
 import { levelFrom } from "./level";
 import type { Fit } from "./project";
+import { freshOldRuntime } from "./continuous";
 import { sceneFile, sceneRel, syncHosts } from "./root";
 import { levelIn, resum, sceneIn, takenSlots } from "./tree";
-import { linkRefs, REFS } from "../refs";
+import { BROUGHT_IN, linkRefs, REFS } from "../refs";
 import { linkOrCopy } from "../links";
 import { hyperframesLint, lintWords } from "./check";
 import { checkIndex, sceneRootOf } from "./scene-shots";
@@ -75,6 +76,7 @@ export async function authoredHtml(slot: string, html: string, seconds: number |
  * on an error in the scene's own file.
  */
 async function linted(io: CompositionFolders, name: string, slot: string, html: string): Promise<void> {
+  await freshOldRuntime(io, name);
   const folder = io.folder(name);
   const dir = await realpath(await scratchDir("authored"));
   try {
@@ -220,6 +222,7 @@ export async function writeRecipe(io: CompositionFolders, name: string, slot: st
   if (root) {
     doc.setAttribute(root.id, "data-composition-variables", null);
     doc.setAttribute(root.id, "data-duration", "{{seconds}}");
+    if (record.source || record.adopted) doc.setAttribute(root.id, BROUGHT_IN, "true");
   }
   const own = new RegExp(`(?<![\\w-])${slot.replace(/-/g, "\\-")}(?![\\w])`, "g");
   const template = doc.serialize().replace(/\sdata-hf-id="[^"]*"/g, "").replace(own, "{{id}}");

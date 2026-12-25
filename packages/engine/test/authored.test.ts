@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, realpath } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -77,6 +77,16 @@ describe("an authored scene", () => {
     expect(res.json().message).toContain("media_crossorigin_breaks_preview");
     expect(existsSync(path.join(store, "compositions", "devlog", "compositions", "chapter.html"))).toBe(false);
   }, 30_000);
+
+  it("goes into an older composition whose cue runtime today's lint would refuse, which gets today's (editor-by-hand 817)", async () => {
+    const cues = path.join(store, "compositions", "devlog", ".hyper", "homestudio-cues.js");
+    const today = await readFile(cues, "utf8");
+    await writeFile(cues, "(function () { var key = 'a'; document.querySelector(`[data-hs-frame=\"${key}\"]`); })();\n");
+    const html = card("chapter").replace("  <script>", '  <script src=".hyper/homestudio-cues.js"></script>\n  <script>');
+    const res = await call("POST", "/api/compositions/devlog/authored", { slot: "chapter", html, seconds: 2 });
+    expect(res.statusCode, res.body).toBe(201);
+    expect(await readFile(cues, "utf8")).toBe(today);
+  });
 
   it("names a producer's shot by reference, as a scene of footage does; a reference to nothing is still refused", async () => {
     const using = (ref: string) => card("chapter").replace("<h2 ", `<video id="chapter-v" class="clip" src="${ref}" data-start="0" data-duration="1" muted playsinline></video><h2 `);
@@ -159,6 +169,12 @@ describe("an authored scene made a recipe", () => {
     expect(scene).toContain("#{{id}}-root");
     expect(scene).toContain('data-duration="{{seconds}}"');
     expect(scene).not.toContain("data-composition-variables");
+    expect(scene).not.toContain("data-brought-in");
+    // One of a composition brought in from elsewhere says so for good (editor-by-hand 817): on every film of the recipe, wherever it plays.
+    const file = path.join(store, "compositions", "devlog", "composition.json");
+    await writeFile(file, JSON.stringify({ ...(JSON.parse(await readFile(file, "utf8")) as object), adopted: { producer: "t", path: "video/videos/concept", at: "2026-12-25T12:00:00.000Z" } }));
+    await new Compositions(new Store(store), () => null, { marks: async () => [] } as never).sceneRecipe("devlog", "chapter", producer, "brought");
+    expect(await readFile(path.join(producer, "recipes", "brought", "scene.html"), "utf8")).toMatch(/<[^>]*data-composition-id="\{\{id\}\}"[^>]*data-brought-in="true"|data-brought-in="true"[^>]*data-composition-id="\{\{id\}\}"/);
     const recipe = JSON.parse(await readFile(path.join(producer, "recipes", "chapter-card", "recipe.json"), "utf8")) as { parameters: { name: string; role?: string; default: unknown }[] };
     expect(recipe.parameters).toEqual([
       { name: "heading", title: "Heading", type: { kind: "text" }, default: "Chapter two", role: "variable" },

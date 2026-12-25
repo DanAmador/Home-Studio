@@ -12,8 +12,9 @@ import { HYPERFRAMES_CLI, hyperframesEnv } from "./compositions/check";
 import { browserNeverRan, browserStartTimedOut, CHROME_RETRY_DELAYS, errorDetail, refuseBrowser, sleep, wakeBrowser } from "./render-browser";
 import { type RangeDress, writeRangeRoot } from "./compositions/render-range";
 import { SHOT_SEGMENT } from "./experiments";
+import { MADE } from "./store";
 import { RENDERER } from "./workers";
-import { missingRefs } from "./refs";
+import { linksOut, missingRefs } from "./refs";
 import { noRoom, writeFailure } from "./disk";
 import { AAC, encode, encodeTimeout, execTimed, ffprobeOf, hostMedia, loudness, MediaError, probeArgs } from "./media";
 import { replaceFile } from "./replace-file";
@@ -24,8 +25,8 @@ import { type Notes, Remembered } from "./remembered";
 export interface Renderer {
   /** The HyperFrames version it renders with, for `render.json`. */
   readonly version: string;
-  /** `entry`: the root file in the folder to render, `index.html` or a format's `index.<id>.html`. */
-  render(folder: string, entry: string, output: string, quality: RenderQuality, onProgress: (percent: number, phase: string) => void, signal: AbortSignal): Promise<void>;
+  /** `entry`: the root file in the folder to render, `index.html` or a format's `index.<id>.html`. `outside`: it may play files kept outside the folder (footage on another drive). */
+  render(folder: string, entry: string, output: string, quality: RenderQuality, onProgress: (percent: number, phase: string) => void, signal: AbortSignal, outside?: boolean): Promise<void>;
 }
 
 /** Renders a stills format (a carousel) into a folder of slides, beside a `stills.json`; tests give a fake. */
@@ -41,18 +42,47 @@ const ANSI = /\u001b\[[0-9;]*[A-Za-z]/g;
 const PROGRESS = /(\d{1,3})%\s+(.+?)\s*$/;
 
 /**
+ * The files HyperFrames says it left out of the picture (`refs/…`, as written). It still ends well, with that picture black: a video, sound or
+ * image kept outside the folder or in a private place it names, and anything else (a stylesheet's picture, a data script) only as not found.
+ */
+export function leftOutOf(said: string): string[] {
+  const found = [
+    /source is missing: it is outside the project folder.*?"src":"([^"]+)"/g,
+    /references (refs\/.+?), which .*?it was left out of the render/g,
+    /\[FileServer\] 404 Not Found: \/(refs\/[^\r\n]+)/g,
+  ].flatMap((line) => [...said.matchAll(line)].map((m) => m[1]!));
+  return [...new Set(found)];
+}
+
+/** A file's path from the text of a page. */
+const decoded = (ref: string): string => {
+  try {
+    return decodeURIComponent(ref);
+  } catch {
+    return ref;
+  }
+};
+
+/** What an export says that would play a file the video renderer may not read. The UI's `plainError` knows the two. */
+const cantUse = (ref: string, why: string) => `The video renderer can't use ${decoded(ref)}: ${why}. Move it into HomeStudio's library, then export again.`;
+
+/**
  * `hyperframes render`, the pinned CLI. It runs in its own process group, so cancelling stops its
  * Chrome workers too. Progress is its `NN%  <phase>` lines; a failure says its last lines. When the computer's own browser
  * won't run, it renders once more with the Chrome HyperFrames downloads.
  */
 export function hyperframesRenderer(cli = HYPERFRAMES_CLI): Renderer {
-  const attempt = (folder: string, entry: string, output: string, quality: RenderQuality, onProgress: (percent: number, phase: string) => void, signal: AbortSignal) =>
+  const attempt = (folder: string, entry: string, output: string, quality: RenderQuality, onProgress: (percent: number, phase: string) => void, signal: AbortSignal, outside: boolean) =>
     new Promise<void>((resolve, reject) => {
-      const child = startHyperframes(["render", "-c", entry, "-o", output, "-q", quality], { cwd: folder, stdio: ["ignore", "pipe", "pipe"], env: hyperframesEnv() });
+      // The owner's yes of 2026-12-25: a composition made here plays its footage from another drive, which HyperFrames calls trusting the
+      // project (it keeps that in its own list, scripts included). Every other render is told to leave such files out, whatever that list says.
+      const child = startHyperframes(["render", "-c", entry, "-o", output, "-q", quality, outside ? "--include-outside-files" : "--refuse-outside-files"], { cwd: folder, stdio: ["ignore", "pipe", "pipe"], env: hyperframesEnv() });
       let tail = "";
+      const leftOut = new Set<string>();
       const read = (chunk: Buffer) => {
         const text = chunk.toString().replace(ANSI, "");
         tail = (tail + text).slice(-4000);
+        for (const ref of leftOutOf(tail)) leftOut.add(ref);
         for (const line of text.split(/[\r\n]/)) {
           const m = PROGRESS.exec(line);
           if (m && line.includes("Downloading Chrome")) onProgress(0, `Downloading Chrome, ${m[1]}%`);
@@ -66,17 +96,20 @@ export function hyperframesRenderer(cli = HYPERFRAMES_CLI): Renderer {
       child.on("error", reject);
       child.on("exit", (code) => {
         signal.removeEventListener("abort", stop);
-        if (signal.aborted) reject(new Error("Cancelled."));
+        if (signal.aborted) return reject(new Error("Cancelled."));
+        // HyperFrames ends well with a black picture where it left footage out: that is no export. A file that isn't there at all isn't one it refused.
+        const refused = [...leftOut].find((ref) => existsSync(path.join(folder, decoded(ref))));
+        if (code === 0 && refused) reject(new Error(cantUse(refused, "it may not read the folder the file is kept in"), { cause: tail }));
         else if (code === 0) resolve();
         else reject(new Error(`hyperframes render ended with ${code}: ${tail.trim().split("\n").slice(-6).join("\n")}`, { cause: tail }));
       });
     });
   return {
     version: cli.split("@")[1] ?? cli,
-    render: async (folder, entry, output, quality, onProgress, signal) => {
+    render: async (folder, entry, output, quality, onProgress, signal, outside = false) => {
       await wakeBrowser();
       if (signal.aborted) throw new Error("Cancelled.");
-      await attempt(folder, entry, output, quality, onProgress, signal);
+      await attempt(folder, entry, output, quality, onProgress, signal, outside);
     },
   };
 }
@@ -313,6 +346,8 @@ export interface RenderContext {
   stillsOf?(composition: string, format: string): Promise<{ width: number; height: number } | null>;
   /** Links what the composition refers to into its folder for the length of the render (ADR 0005); answers what takes the links out. `entry` is the root being rendered. */
   linkRefs?(composition: string, entry: string): Promise<() => Promise<void>>;
+  /** Whether the composition, and each one it holds, was made here and not brought in: only then may a render play files from outside its folder. Asked once its files are linked. */
+  madeHere?(composition: string): Promise<boolean>;
   /** Each producer's commit now, by id. */
   producerCommits(producers: string[]): Promise<Record<string, string | null>>;
   /** The composition's newest edit now (its edit log): the composition as it is rendered. */
@@ -759,6 +794,7 @@ export class RenderLane {
         if (pieces && pieces.length === 0) throw new Error("Nothing left in the range after taking out its `out` stretches.");
         const needsCut = made.head > 0 || pieces !== null;
         if (signal.aborted) throw new Error("Cancelled.");
+        let outside = false;
         const linking = context.linkRefs?.(job.composition, entry);
         if (linking) {
           try {
@@ -771,6 +807,10 @@ export class RenderLane {
           // Footage that isn't there (a drive unplugged) is named now, not by the renderer's own code halfway through.
           const gone = await missingRefs(source);
           if (gone.length) throw new Error(`Can't render "${job.composition}": ${gone.length === 1 ? "a recording it plays isn't" : `${gone.length} recordings it plays aren't`} there${gone.length > 8 ? ` (the first 8: ${gone.slice(0, 8).join(", ")})` : ` (${gone.join(", ")})`}. Plug the drive in or bring them back, then render again.`);
+          const elsewhere = await linksOut(source);
+          outside = elsewhere.length > 0 && ((await context.madeHere?.(job.composition)) ?? false);
+          // Refused now: the renderer would leave it out and end well, with a black picture.
+          if (elsewhere.length && !outside) throw new Error(cantUse(elsewhere[0]!, "it is on another drive, and this video was brought in from elsewhere"));
           if (signal.aborted) throw new Error("Cancelled.");
         }
         limitMs = (this.options.limit ?? renderLimit)(described.seconds);
@@ -795,6 +835,7 @@ export class RenderLane {
                   this.change(job, { progress: { percent, phase } });
                 },
                 signal,
+                outside,
               );
               break;
             } catch (error) {
@@ -836,7 +877,7 @@ export class RenderLane {
         // A format's root, and a range's, live only while it renders: left beside index.html, HyperFrames' lint finds two roots (multiple_root_compositions).
         for (const file of [...made.files, ...(generated !== "index.html" ? [generated] : [])]) await rm(path.join(source, file), { force: true });
         // The wound copies' folder too: one render runs at a time, so it holds only this render's.
-        if (made.files.length > 1) await rm(path.join(source, ".hyper", "range"), { recursive: true, force: true });
+        if (made.files.length > 1) await rm(path.join(source, MADE, "range"), { recursive: true, force: true });
       }
       if (signal.aborted) throw new Error("Cancelled.");
 

@@ -83,7 +83,7 @@ describe("a scene's camera lane", () => {
     expect((await call("POST", "/api/compositions/web/formats", { width: 1080, height: 1920 })).statusCode).toBe(201);
     await setCamera(TRACK);
     expect((await call("GET", "/api/compositions/web/files/index.html?format=9x16")).statusCode).toBe(200);
-    const tall = await readFile(path.join(store, "compositions", "web", ".hyper", "formats", "9x16", "compositions", "clean.html"), "utf8");
+    const tall = await readFile(path.join(store, "compositions", "web", "homestudio-made", "formats", "9x16", "compositions", "clean.html"), "utf8");
     expect(tall).toContain('id="clean-camera-1"');
     expect(tall).toContain('id="clean-camera-2"');
 

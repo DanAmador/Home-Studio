@@ -15,8 +15,13 @@ function throughFile(dir: string, root: string): boolean {
 
 /** The pictures `hyperframes snapshot` takes in a composition's folder (a Claude session looking at a moment): never history. */
 export const SNAPSHOTS = "compositions/*/snapshots/";
+/**
+ * Where a composition's folder holds the scene copies a run makes: a format's or a language's in `formats/`, a range's in
+ * `range/`. Never history, never the owner's. No dot in front: HyperFrames refuses a scene file inside a hidden folder.
+ */
+export const MADE = "homestudio-made";
 /** The store's .gitignore, for the owner's own checkpoints (HomeStudio commits nothing): media stays out of git, and so do the queue's working state, agent sessions' raw transcripts, the connected accounts' tokens, what a composition copies in from its shots and HomeStudio (it can be copied again), and its snapshots. */
-const IGNORED = `*.mp4\nlibrary/\nqueue/\nagents/*.jsonl\nconversations/\nconnections/\ncompositions/*/shots/\ncompositions/*/.hyper/\n${SNAPSHOTS}\n`;
+const IGNORED = `*.mp4\nlibrary/\nqueue/\nagents/*.jsonl\nconversations/\nconnections/\ncompositions/*/shots/\ncompositions/*/.hyper/\ncompositions/*/${MADE}/\n${SNAPSHOTS}\n`;
 const LAYOUT = ["compositions", "renders", "producers", "queue"];
 
 /** The file that says which version of the app wrote the store. */

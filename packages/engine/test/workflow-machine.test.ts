@@ -26,11 +26,11 @@ const report = async (machine: Machine, without: string[] = []) => {
 };
 
 describe("what this machine can run", () => {
-  it("lists the four Mac-only steps as unavailable on Windows, each with its reason", async () => {
+  it("lists the five Mac-only steps as unavailable on Windows, and the one for an NVIDIA card where there is none, each with its reason", async () => {
     const { nodes } = await report(windows);
     const off = nodes.filter((n) => n.runs && !n.runs.ok);
-    expect(off.map((n) => n.id).sort()).toEqual(["audio-events.soundanalysis", "people-boxes.vision", "speaking.light-asd", "who-said"]);
-    for (const n of off) expect((n.runs as { why: string }).why, n.id).toMatch(/needs darwin, this is win32/);
+    expect(off.map((n) => n.id).sort()).toEqual(["audio-events.soundanalysis", "cut-out.corridorkey", "cut-out.person-vision", "people-boxes.vision", "speaking.light-asd", "who-said"]);
+    for (const n of off) expect((n.runs as { why: string }).why, n.id).toMatch(n.id === "cut-out.corridorkey" ? /needs cuda/ : /needs darwin, this is win32/);
     expect((nodes.find((n) => n.id === "who-said")!.runs as { why: string }).why).toMatch(/Light-ASD/);
   });
 
@@ -38,7 +38,8 @@ describe("what this machine can run", () => {
     const noSwift: Machine = { ...mac, hasBinary: async (n) => n !== "swift" };
     expect((await report(noSwift)).nodes.find((n) => n.id === "who-said")!.runs).toMatchObject({ ok: false, why: expect.stringContaining('needs "swift" on PATH') });
     const { nodes } = await report(mac);
-    expect(nodes.filter((n) => n.runs && !n.runs.ok)).toEqual([]);
+    // All but the one for an NVIDIA card, which no Mac has.
+    expect(nodes.filter((n) => n.runs && !n.runs.ok).map((n) => n.id)).toEqual(["cut-out.corridorkey"]);
     expect(nodes.some((n) => n.lacks)).toBe(false);
   });
 

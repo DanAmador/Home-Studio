@@ -68,8 +68,8 @@ describe("the prep routes", () => {
     // The engine's own are found beside the owner's: the library's four, and whatever else ships in packages/prep-modules.
     const own = modules.modules.filter((m) => m.builtin);
     expect(own.map((m) => m.id)).toEqual(expect.arrayContaining(["audio.ffmpeg", "peaks.ffmpeg", "probe.ffprobe", "words.parakeet"]));
-    // Every one runs here, bar those made for another system (the Mac's Vision and SoundAnalysis ones on Linux and Windows).
-    expect(own.filter((m) => m.error !== null || (m.runs?.ok !== true && !/^needs [a-z0-9 ]+, this is /.test(m.runs?.why ?? ""))).map((m) => [m.id, m.error, m.runs])).toEqual([]);
+    // Every one runs here, bar those made for another system (the Mac's Vision and SoundAnalysis ones on Linux and Windows) or for an NVIDIA card.
+    expect(own.filter((m) => m.error !== null || (m.runs?.ok !== true && !/^needs ([a-z0-9 ]+, this is |cuda, which this machine hasn't$)/.test(m.runs?.why ?? ""))).map((m) => [m.id, m.error, m.runs])).toEqual([]);
     expect(modules.modules.filter((m) => !m.builtin).map((m) => [m.id, m.error, m.runs])).toEqual([["numbers.fake", null, { ok: true }], ["sums.fake", null, { ok: true }]]);
     expect((await call("PUT", "/api/preps/fake", prep)).statusCode).toBe(200);
     expect((await call("PUT", "/api/preps/other", prep)).json()).toMatchObject({ error: "bad_request", message: expect.stringContaining('isn\'t the "other"') });

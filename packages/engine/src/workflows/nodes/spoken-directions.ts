@@ -320,9 +320,9 @@ const spokenDirections: StepDef = {
   name: "Spoken directions",
   summary: "Finds spoken directions in the words and marks them to cut.",
   stage: "find",
-  version: "1.1.0",
+  version: "1.1.1",
   about:
-    'Finds spoken directions in the words and marks them to remove from the story. Reads the recording\'s heard word times (from the Words step with Heard on, or directly from a composition or cut), finds each "Direction" spoken after a pause, and takes everything up to the next long pause as one direction: its time (in recording seconds; add shift for the film), its words and the sentence that follows. Hands on the list of directions and the stretches to remove, each holding the cue word, the direction and its pauses, and no word of the story.',
+    'Finds the directions you speak and marks them to remove. Reads the recording\'s heard word times (from the Words step with Heard on, or directly from a composition or cut), finds each "Direction" spoken after a pause, and takes everything up to the next long pause as one direction: its time (in recording seconds; add shift for the film), its words and the sentence that follows. Hands on the list of directions and the stretches to remove, each holding the cue word, the direction and its pauses, and no word of the story.',
   takes: [
     { ...port("words", "words", "The recording's spoken words, from the Words step (with Heard on, unless heard is turned off here).", true), optional: true },
     ...COMPOSITION_OR_CUT("find spoken directions in"),

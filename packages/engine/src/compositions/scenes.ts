@@ -7,7 +7,7 @@ import { findScene, isHolding, slotsOf } from "@homestudio/contract/scenes";
 import { openComposition } from "@hyperframes/sdk";
 import { runtimeScript, threeScript } from "@homestudio/runtime/bundle";
 import { SHOT_SEGMENT, slug } from "../experiments";
-import { shotRef } from "../refs";
+import { dropRefs, shotRef } from "../refs";
 import { shotFile } from "../shots";
 import { aboutOf, whyNotAbout, withAbout } from "./about";
 import { cuesOf, cursorHtml, pointerIsOverlay } from "./cues";
@@ -345,6 +345,7 @@ export function remove(io: CompositionFolders, name: string, keepRenders = false
     const when = new Date().toISOString().replace(/[:.]/g, "-");
     const trash = io.store.path(".trash/compositions");
     await mkdir(trash, { recursive: true });
+    await dropRefs(io.folder(name));
     await moveFile(io.store.path(io.dir(name)), path.join(trash, `${name}-${when}`));
     // Its renders go with it, to `.trash/renders/<name>-<when>`: a render of a composition that is gone is an export nobody can find.
     const renders = io.store.path(`renders/${name}`);

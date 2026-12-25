@@ -493,7 +493,8 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
         const size = (await compositions.read(name)).formats.find((f) => f.id === splitKey(format).format)!;
         return { entry, width: size.width, height: size.height };
       },
-      linkRefs: (name) => compositions.linkRefs(compositions.folder(name)),
+      linkRefs: (name) => compositions.linkRefs(compositions.folder(name), true),
+      madeHere: (name) => compositions.madeHere(name),
       // A range's look (514): the brand kit, its own end card and its picture, read when its render starts.
       rangeLook: async (id) => ({ brand: await brands.read(id), card: await brands.endCardHtml(id), picture: await brands.picturePath(id) }),
       producerCommits: async (ids) => Object.fromEntries(await Promise.all(ids.map(async (id) => [id, byId.has(id) ? await commitOf(byId.get(id)!.path) : null] as const))),
@@ -579,6 +580,7 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
     script: (name) => compositions.script(name),
     // A check reads the folder as a render does, so what it refers to is linked in for its length (ADR 0005).
     checkComposition: async (folder) => {
+      await compositions.freshOldRuntime(path.basename(folder));
       const unlink = await compositions.linkRefs(folder);
       try {
         return await hyperframesCheck(folder);

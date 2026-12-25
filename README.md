@@ -56,7 +56,7 @@ Your projects, edits, exports, and logs live in `~/Documents/HomeStudio Comedian
 
 For developers who want to hack on HomeStudio or build the release zips themselves.
 
-**Requirements:** Node.js 22+, pnpm 10 (`corepack enable`), `ffmpeg`, and `git`.
+**Requirements:** Node.js 22.19+, pnpm 10 (`corepack enable`), `ffmpeg`, and `git`.
 
 ```bash
 git clone https://github.com/DanAmador/Home-Studio.git

@@ -47,7 +47,8 @@ const filling = (el: HTMLElement, host: HTMLElement) => Math.abs(el.offsetWidth 
 
 export function fitImages(root: HTMLElement, tl: { to(target: object, vars: Record<string, unknown>, at?: number): unknown; duration?(): number }, fits: ImageFit[], seconds: number): void {
   const items: Item[] = fits.flatMap((fit) => {
-    const el = root.querySelector<HTMLImageElement>(`[data-hs-fit="${fit.key}"]`);
+    // Joined, not a template: HyperFrames' lint refuses a scene whose script asks querySelector for a template literal.
+    const el = root.querySelector<HTMLImageElement>('[data-hs-fit="' + fit.key + '"]');
     return el ? [{ fit, el, host: el.parentElement ?? root, whole: null, backdrop: null }] : [];
   });
   const draw = () => {

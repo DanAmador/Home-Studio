@@ -288,7 +288,7 @@ describe("what the first Windows CI run failed on (764)", () => {
       </div>
     </template>`);
 
-    const copy = ".hyper/range/compositions/camera.html";
+    const copy = "homestudio-made/range/compositions/camera.html";
     for (const [from, head, mediaStart] of [[5, 5, 29], [700, 0, 729]] as const) {
       const made = await writeRangeRoot(folder, "index.html", { from, to: from + 15, shifts: { "gig/take.mp4": -1 } });
       expect(made).toEqual({ entry: "index.range.html", head, files: [copy, "index.range.html"] });

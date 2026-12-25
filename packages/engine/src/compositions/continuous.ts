@@ -29,6 +29,14 @@ export async function freshRuntime(io: CompositionFolders, name: string): Promis
   const runtime = await runtimeScript(programFile("cues"));
   if ((await io.store.readText(io.rel(name, HYPER.cues))) !== runtime) await io.store.writeText(io.rel(name, HYPER.cues), runtime);
 }
+
+/**
+ * `freshRuntime` before HyperFrames checks a composition's files, for one that has the cue runtime already. Its lint reads that
+ * script beside each scene, and refuses in an older copy what today's no longer holds, which nobody editing the scene could put right.
+ */
+export async function freshOldRuntime(io: CompositionFolders, name: string): Promise<void> {
+  if ((await io.store.readText(io.rel(name, HYPER.cues))) !== null) await freshRuntime(io, name);
+}
 const EPS = 0.0015;
 const FRAME = 1 / 30;
 

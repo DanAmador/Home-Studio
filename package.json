@@ -7,7 +7,7 @@
   "description": "A programmable bridge between real apps and HyperFrames: records footage by driving each app through its own tools, then composes and renders it.",
   "packageManager": "pnpm@10.20.0",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.19"
   },
   "scripts": {
     "dev": "pnpm --parallel --filter @homestudio/app --filter @homestudio/ui dev",

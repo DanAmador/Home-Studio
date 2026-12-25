@@ -1,3 +1,4 @@
+import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { mapLimit } from "../map-limit";
 import { hostMedia } from "../media";
@@ -10,7 +11,7 @@ import type { CompositionLines, LineEdit, Script, StudioState } from "@homestudi
 import type { ResolvedProducer } from "../config";
 import type { Where } from "./timeline";
 import type { ProducerFiles } from "../producer-files";
-import { clearLeftoverRefs, linkRefs, resolveRef } from "../refs";
+import { clearLeftoverRefs, linkRefs, playsBroughtIn, REFS, resolveRef } from "../refs";
 import type { Library } from "../library";
 import type { Store } from "../store";
 import * as about from "./about";
@@ -25,7 +26,7 @@ import * as elements from "./elements";
 import { followSpeakers, type FollowAnswer, type FollowOptions, refollowRange, shiftFraming } from "./follow-speakers";
 import { planShotsIn, type PlanAnswer, type PlanOptions } from "./plan-shots";
 import { Studies, whoSaidIn, type WhoSaidAnswer, type WhoSaidOptions, type WhoSaidTools } from "./who-said";
-import { makeTracksContinuous } from "./continuous";
+import { freshOldRuntime, makeTracksContinuous } from "./continuous";
 import * as footage from "./footage";
 import * as group from "./group";
 import * as linkedFootage from "./linked-footage";
@@ -202,12 +203,23 @@ export class Compositions {
     return resolveRef(this.io.refRoots, ref);
   }
 
-  /** Links what a composition's folder refers to into its `refs/` for the length of one run (a render, a check); answers what takes the links out. */
-  async linkRefs(folder: string): Promise<() => Promise<void>> {
+  /** Links what a composition's folder refers to into its `refs/` for the length of one run (a render, which has them as the folder's `own`, or a check); answers what takes the links out. */
+  async linkRefs(folder: string, own = false): Promise<() => Promise<void>> {
     await this.films(path.basename(folder));
     // A composition it holds may have been given its first 3D scene since this one last changed.
     await scenes.copyThree(this.io, path.basename(folder));
-    return linkRefs(folder, this.io.refRoots);
+    return linkRefs(folder, this.io.refRoots, own);
+  }
+
+  /**
+   * Whether a composition was made here, not brought in from elsewhere (`import`, adopted since or not), and so was all it plays: each one it
+   * holds (in its `refs/composition/` while a run has it linked), and each scene, also one that came by way of a recipe.
+   */
+  async madeHere(name: string): Promise<boolean> {
+    const folder = this.io.folder(name);
+    const held = await readdir(path.join(folder, REFS, "composition")).catch(() => [] as string[]);
+    const records = await Promise.all([...new Set([name, ...held])].map((n) => this.io.record(n).catch(() => null)));
+    return records.every((r) => r !== null && !r.source && !r.adopted) && !(await playsBroughtIn(folder));
   }
 
   /**
@@ -503,6 +515,11 @@ export class Compositions {
   /** Off the list, into the store's trash (`scenes.remove`). */
   remove(name: string, keepRenders = false): Promise<void> {
     return scenes.remove(this.io, name, keepRenders);
+  }
+
+  /** Today's cue runtime in a composition that has an older one, before HyperFrames checks its files. */
+  freshOldRuntime(name: string): Promise<void> {
+    return freshOldRuntime(this.io, name);
   }
 
   refreshRuntime(name: string): Promise<void> {

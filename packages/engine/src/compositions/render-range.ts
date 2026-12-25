@@ -4,6 +4,7 @@ import path from "node:path";
 import type { BrandKit, CaptionGroup, CaptionStyle, RenderRange } from "@homestudio/contract/api";
 import { captionStyleFor, endCardHtml, withRootFonts, wordsOf } from "../looks";
 import { CAPTION_STYLE, captionsHtml, overridesOf, type CaptionWord } from "./captions";
+import { MADE } from "../store";
 import { r3 } from "./record";
 import { isSceneHost, startsOf } from "./root";
 
@@ -301,7 +302,7 @@ export function rangeRoot(html: string, range: RenderRange, canWind: (src: strin
     if (at.end !== Infinity) tag = setAttr(tag, "data-duration", String(r3(at.end - start)));
     const src = attrs["data-composition-src"];
     if (src) {
-      const copy = `.hyper/range/${src}`;
+      const copy = `${MADE}/range/${src}`;
       wound.push({ src, id: attrs["data-composition-id"] ?? attrs.id ?? "", by: r3(start - at.start) });
       tag = setAttr(tag, "data-composition-src", copy);
     }
@@ -339,7 +340,7 @@ function intoRoot(html: string, child: string): string {
 
 /**
  * Writes the range root of the root `entry` in a composition's folder beside it, as `<entry>.range.html`
- * (git-ignored, like a format's), with each wound copy under `.hyper/range/`. Answers the root to render,
+ * (git-ignored, like a format's), with each wound copy under `homestudio-made/range/`. Answers the root to render,
  * what to cut off its start, and the files to remove once the render ends. A range with a look is dressed in `dress` (514).
  */
 export async function writeRangeRoot(folder: string, entry: string, range: RenderRange, dress?: RangeDress): Promise<{ entry: string; head: number; files: string[] }> {
@@ -375,7 +376,7 @@ export async function writeRangeRoot(folder: string, entry: string, range: Rende
     const moved = dressed(src, playPictures(shiftMedia(opens ? openFramed(text, opens.at) : text, range.shifts), range.pictures));
     if (moved === text) continue;
     // A name in the root's HTML: forward slashes on every system (764).
-    const copy = path.posix.join(".hyper", "range", src);
+    const copy = path.posix.join(MADE, "range", src);
     await mkdir(path.dirname(path.join(folder, copy)), { recursive: true });
     await writeFile(path.join(folder, copy), moved);
     files.push(copy);
@@ -392,10 +393,10 @@ export async function writeRangeRoot(folder: string, entry: string, range: Rende
       : /<\/div>\s*<\/template>\s*$/.test(text)
         ? text.replace(/<\/div>(\s*<\/template>\s*)$/, `  ${windOn(id, by)}\n  </div>$1`)
         : text.replace(/<\/template>/, `${windOn(id, by)}\n</template>`);
-    const copy = path.join(folder, ".hyper", "range", src);
+    const copy = path.join(folder, MADE, "range", src);
     await mkdir(path.dirname(copy), { recursive: true });
     await writeFile(copy, wound);
-    files.push(path.posix.join(".hyper", "range", src));
+    files.push(path.posix.join(MADE, "range", src));
   }
   // The brand's end card after the range's end (its own, else the stock one), its picture copied beside it as a look's is.
   if (look && tail > 0) {
@@ -404,12 +405,12 @@ export async function writeRangeRoot(folder: string, entry: string, range: Rende
     const size = { width: num(rootAttrs["data-width"], 1920), height: num(rootAttrs["data-height"], 1080) };
     let picture: string | null = null;
     if (look.picture) {
-      picture = path.posix.join(".hyper", "range", "look", path.basename(look.picture));
+      picture = path.posix.join(MADE, "range", "look", path.basename(look.picture));
       await mkdir(path.join(folder, path.dirname(picture)), { recursive: true });
       await copyFile(look.picture, path.join(folder, picture));
       files.push(picture);
     }
-    const card = path.posix.join(".hyper", "range", `${LOOK_END}.html`);
+    const card = path.posix.join(MADE, "range", `${LOOK_END}.html`);
     await mkdir(path.join(folder, path.dirname(card)), { recursive: true });
     await writeFile(path.join(folder, card), endCardHtml(LOOK_END, size, tail, look.brand, wordsOf(look.brand, { brand: look.brand.id }), picture, look.card));
     files.push(card);

@@ -90,10 +90,10 @@ describe("a grouped composition (review focus 2)", () => {
     expect(root.statusCode).toBe(200);
     expect(root.body).toContain("refs/shots/t/blue/clip.mp4");
     expect(root.body).toContain('data-format="9x16"');
-    const holder = await readFile(path.join(store, "compositions/grouped/.hyper/formats/9x16/compositions/group.html"), "utf8");
-    expect(srcs(holder)).toEqual([".hyper/formats/9x16/compositions/red.html", ".hyper/formats/9x16/compositions/blue.html"]);
+    const holder = await readFile(path.join(store, "compositions/grouped/homestudio-made/formats/9x16/compositions/group.html"), "utf8");
+    expect(srcs(holder)).toEqual(["homestudio-made/formats/9x16/compositions/red.html", "homestudio-made/formats/9x16/compositions/blue.html"]);
     expect(holder).toMatch(/data-width="360"/);
-    expect(await readFile(path.join(store, "compositions/grouped/.hyper/formats/9x16/compositions/blue.html"), "utf8")).toMatch(/data-width="360"/);
+    expect(await readFile(path.join(store, "compositions/grouped/homestudio-made/formats/9x16/compositions/blue.html"), "utf8")).toMatch(/data-width="360"/);
     const framing = await json<FramingScene[]>("GET", "/api/compositions/grouped/framing");
     expect(framing.map((s) => [s.slot, s.start, s.seconds])).toEqual([["red", 0, 1], ["blue", 1, 1]]);
   });

@@ -112,7 +112,7 @@ describe("framing over HTTP", () => {
     expect(await readFile(path.join(store, "compositions", "hook", "compositions", "hook.html"), "utf8")).toContain('data-target-16x9="rect:0,0,3840,2160" data-pad-16x9="0.1"');
     // The 16:9 root plays a copy framed by them.
     await call("GET", "/api/compositions/hook/files/index.html?format=16x9");
-    expect(await readFile(path.join(store, "compositions", "hook", ".hyper", "formats", "16x9", "compositions", "hook.html"), "utf8")).toContain('data-target="rect:0,0,3840,2160" data-pad="0.1"');
+    expect(await readFile(path.join(store, "compositions", "hook", "homestudio-made", "formats", "16x9", "compositions", "hook.html"), "utf8")).toContain('data-target="rect:0,0,3840,2160" data-pad="0.1"');
     // Bad targets, scenes and elements are refused; null gives the format the shared value back.
     expect((await call("PUT", "/api/compositions/hook/framing", { src: "compositions/hook.html", index: 0, format: "16x9", target: "<script>" })).statusCode).toBe(400);
     expect((await call("PUT", "/api/compositions/hook/framing", { src: "../secret.html", index: 0, format: "16x9", target: "p1" })).statusCode).toBe(404);
@@ -182,7 +182,7 @@ describe("framing footage a scene plays by reference", () => {
     expect(el).toMatchObject({ ref: "t:fight/duel", passes: { "9x16": true }, losesAction: { "9x16": [] } });
     // The 9:16 build plays the pass's clip in the element's place, its camera path worked out from the pass's own data (its tall picture).
     expect((await call("GET", "/api/compositions/c/files/index.html?format=9x16")).statusCode).toBe(200);
-    const copy = await readFile(path.join(store, "compositions", "c", ".hyper", "formats", "9x16", "compositions", "fight.html"), "utf8");
+    const copy = await readFile(path.join(store, "compositions", "c", "homestudio-made", "formats", "9x16", "compositions", "fight.html"), "utf8");
     expect(copy).toMatch(/<video[^>]*\sid="v"[^>]*src="refs\/shots\/t\/fight\/duel-in-tall\/clip\.mp4"[^>]*data-hs-frame="0"/);
     const call_ = copy.slice(copy.indexOf("homestudioCues.frame("));
     expect(call_).toContain('"key":"0","fps":30,"width":1080,"height":1920');

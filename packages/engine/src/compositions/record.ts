@@ -9,7 +9,7 @@ import type { ResolvedProducer } from "../config";
 import { linkedOriginal } from "../library";
 import type { ProducerFiles } from "../producer-files";
 import type { RefRoots } from "../refs";
-import type { Store } from "../store";
+import { MADE, type Store } from "../store";
 import { type EditBy, Edits } from "./edits";
 import { formatId } from "./project";
 import type { Transcriber } from "./transcript";
@@ -331,6 +331,7 @@ export class CompositionFolders {
   async ignoreCopies(): Promise<void> {
     await this.store.ignore("compositions/*/shots/");
     await this.store.ignore("compositions/*/.hyper/");
+    await this.store.ignore(`compositions/*/${MADE}/`);
     await this.store.ignore("compositions/*/index.*.html");
     await this.store.ignore("compositions/*/audio/");
     // References are linked in only while a render or a check runs.

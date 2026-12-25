@@ -1,5 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
+import { MADE } from "../store";
 import type { SceneElement } from "@homestudio/contract/api";
 import { parseGsapScript } from "@hyperframes/core/gsap-parser";
 import type { ElementSnapshot } from "@hyperframes/sdk";
@@ -148,7 +149,7 @@ export interface SceneSource {
 }
 
 const SOURCE_EXT = /\.(py|m?js|cjs|ts)$/;
-const NOT_SOURCE = new Set(["compositions", "shots", "refs", "audio", "assets", "renders", "node_modules", ".hyper", ".git"]);
+const NOT_SOURCE = new Set(["compositions", "shots", "refs", "audio", "assets", "renders", "node_modules", ".hyper", MADE, ".git"]);
 
 /**
  * The function in a composition's own generator scripts (`score/build.py`, beside its files, two levels

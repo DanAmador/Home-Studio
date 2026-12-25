@@ -132,7 +132,7 @@ function textAtOf(raw: string | undefined): TextAt {
 }
 
 /** A scene's host. A render names a scene inside another composition's scene by an instance id (`<slot>__hf1`), keeping its own in `data-hf-original-composition-id` (HomeStudio#115). */
-const hostOf = (slot: string): HTMLElement | null => document.querySelector<HTMLElement>(`[data-composition-id="${slot}"]`) ?? document.querySelector<HTMLElement>(`[data-hf-original-composition-id="${slot}"]`);
+const hostOf = (slot: string): HTMLElement | null => document.querySelector<HTMLElement>('[data-composition-id="' + slot + '"]') ?? document.querySelector<HTMLElement>('[data-hf-original-composition-id="' + slot + '"]');
 
 /** The shot's own root: inside a HyperFrames host, the authored one it carries. */
 function rootOf(slot: string): HTMLElement {
@@ -252,7 +252,7 @@ function neighbour(slot: string, host: HTMLElement | null, dir: -1 | 1): Played 
 
 /** A child of a cue the runtime draws into, made once. Its own text stays the cue's words as data. */
 function part(el: HTMLElement, className: string, inner?: string): HTMLElement {
-  let found = el.querySelector<HTMLElement>(`:scope > .${className}`);
+  let found = el.querySelector<HTMLElement>(':scope > .' + className);
   if (!found) {
     found = document.createElement("div");
     found.className = className;
@@ -269,7 +269,7 @@ function timeline(slot: string): Timeline {
   const data = window.__homestudioData?.[slot];
   const host = hostOf(slot);
   const root = rootOf(slot);
-  const camera = root.querySelector<HTMLElement>(`.hs-camera[data-hs-slot="${slot}"]`) ?? root.querySelector<HTMLElement>(".hs-camera");
+  const camera = root.querySelector<HTMLElement>('.hs-camera[data-hs-slot="' + slot + '"]') ?? root.querySelector<HTMLElement>(".hs-camera");
   const fps = data?.fps ?? 30;
   const clipW = data?.width ?? 1920;
   const clipH = data?.height ?? 1080;

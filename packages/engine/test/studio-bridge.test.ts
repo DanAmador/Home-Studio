@@ -125,7 +125,7 @@ describe("a render asked for through HyperFrames' studio API", () => {
   /** What the renderer writes as the render, "mp4" unless a test wants a file larger than one chunk. */
   let film: Buffer | string = "mp4";
   const renderer: Renderer = {
-    version: "0.8.106",
+    version: "0.10.58",
     render: async (_folder, _entry, output, _quality, onProgress, signal) => {
       onProgress(40, "Capturing frames");
       await new Promise<void>((resolve, reject) => {

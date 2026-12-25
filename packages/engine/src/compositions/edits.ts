@@ -3,6 +3,7 @@ import { writeAtomic } from "./atomic";
 import { appendFile, mkdir, open, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { CompositionError } from "./record";
+import { MADE } from "../store";
 
 /**
  * A composition's edits: Undo and Redo as runtime commands, and a log
@@ -77,7 +78,7 @@ export const LOG = "edits.jsonl";
 export const DELIVERY = "delivery.json";
 
 /** The folders and files of a composition that aren't its history (the store's .gitignore leaves them out too). */
-const SKIPPED_DIRS = new Set(["shots", ".hyper", "audio", "refs", "snapshots", "renders", ".thumbnails", ".transcode-cache", ".waveform-cache", "node_modules", ".git"]);
+const SKIPPED_DIRS = new Set(["shots", ".hyper", MADE, "audio", "refs", "snapshots", "renders", ".thumbnails", ".transcode-cache", ".waveform-cache", "node_modules", ".git"]);
 const KEPT_STUDIO = new Set(["studio-manual-edits.json", "studio-motion.json"]);
 const skippedFile = (rel: string) => rel === LOG || rel === DELIVERY || /^index\..+\.html$/.test(rel) || /\.(mp4|tmp)$/.test(rel) || path.basename(rel) === ".DS_Store";
 

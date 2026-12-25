@@ -128,8 +128,8 @@ describe("a composition's languages", () => {
     const es = await call("GET", "/api/compositions/first/files/index.html?language=es");
     expect(es.statusCode, es.body).toBe(200);
     expect(es.body).toMatch(/<html[^>]*lang="es"/);
-    expect(es.body).toContain('data-composition-src=".hyper/formats/16x9.es/compositions/alpha.html"');
-    const copy = await readFile(path.join(folder(), ".hyper", "formats", "16x9.es", "compositions", "alpha.html"), "utf8");
+    expect(es.body).toContain('data-composition-src="homestudio-made/formats/16x9.es/compositions/alpha.html"');
+    const copy = await readFile(path.join(folder(), "homestudio-made", "formats", "16x9.es", "compositions", "alpha.html"), "utf8");
     expect(copy).toMatch(/id="alpha-caption"[^>]*>Corta el modelo<\/div>/);
     expect(copy).not.toContain(">Cut the model<");
     // The English root is the cut as it was: its own scene, its own words.
@@ -162,7 +162,7 @@ describe("a composition's languages", () => {
     const title = lines[1]!;
     expect((await call("PUT", "/api/compositions/first/lines", { src: title.src, id: title.id, language: "es", text: "Vista de sección" })).statusCode).toBe(200);
     await call("GET", "/api/compositions/first/files/index.html?language=es");
-    expect(await readFile(path.join(folder(), ".hyper", "formats", "16x9.es", "compositions", "card.html"), "utf8")).toMatch(/id="card-title"[^>]*>Vista de sección<\/div>/);
+    expect(await readFile(path.join(folder(), "homestudio-made", "formats", "16x9.es", "compositions", "card.html"), "utf8")).toMatch(/id="card-title"[^>]*>Vista de sección<\/div>/);
   }, 60_000);
 
   it("lists the words of title and end cards as labelled lines, edits them in the own language and in Spanish", async () => {
@@ -204,8 +204,8 @@ describe("a composition's languages", () => {
     expect((await put(found[5]!, "es", "Abre un paso")).statusCode).toBe(200);
     const es = await call("GET", "/api/compositions/first/files/index.html?language=es");
     expect(es.statusCode).toBe(200);
-    expect(await readFile(path.join(folder(), ".hyper", "formats", "16x9.es", "compositions", "title.html"), "utf8")).toMatch(/id="title-title"[^>]*>Vista de sección<\/div>/);
-    expect(await readFile(path.join(folder(), ".hyper", "formats", "16x9.es", "compositions", "end.html"), "utf8")).toMatch(/id="end-call"[^>]*>Abre un paso<\/div>/);
+    expect(await readFile(path.join(folder(), "homestudio-made", "formats", "16x9.es", "compositions", "title.html"), "utf8")).toMatch(/id="title-title"[^>]*>Vista de sección<\/div>/);
+    expect(await readFile(path.join(folder(), "homestudio-made", "formats", "16x9.es", "compositions", "end.html"), "utf8")).toMatch(/id="end-call"[^>]*>Abre un paso<\/div>/);
     expect(await readFile(path.join(folder(), "compositions", "title.html"), "utf8")).toContain(">Section Views</div>");
     expect(((await call("GET", "/api/compositions/first/lines")).json() as CompositionLines).missing).toEqual({ es: 5 });
   }, 60_000);
@@ -251,8 +251,8 @@ describe("a composition's languages", () => {
     expect(rendered.map((r) => r.entry)).toEqual(["index.16x9.en.html", "index.16x9.es.html", "index.9x16.en.html", "index.9x16.es.html"]);
     const tallEs = rendered[3]!.root!;
     expect(tallEs).toContain('data-format="9x16"');
-    expect(tallEs).toContain('data-composition-src=".hyper/formats/9x16.es/compositions/alpha.html"');
-    const tallCopy = await readFile(path.join(folder(), ".hyper", "formats", "9x16.es", "compositions", "alpha.html"), "utf8");
+    expect(tallEs).toContain('data-composition-src="homestudio-made/formats/9x16.es/compositions/alpha.html"');
+    const tallCopy = await readFile(path.join(folder(), "homestudio-made", "formats", "9x16.es", "compositions", "alpha.html"), "utf8");
     expect(tallCopy).toContain(">Corta el modelo</div>");
     expect(tallCopy).toContain('data-width="1080" data-height="1920"');
     expect(rendered[0]!.root).toContain('data-composition-src="compositions/alpha.html"');
@@ -273,7 +273,7 @@ describe("a composition's languages", () => {
     expect(((await call("POST", "/api/renders", { composition: "first", formats: ["16x9"], languages: ["en"] })).json() as RenderJob[]).map((j) => j.format)).toEqual(["16x9"]);
     await vi.waitFor(async () => expect((await call("GET", "/api/renders?composition=first")).json()).toHaveLength(3), { timeout: 10_000 });
     expect(rendered.map((r) => r.entry)).toEqual(["index.16x9.html", "index.9x16.html", "index.16x9.html"]);
-    expect(rendered[1]!.root).toContain('data-composition-src=".hyper/formats/9x16/compositions/alpha.html"');
+    expect(rendered[1]!.root).toContain('data-composition-src="homestudio-made/formats/9x16/compositions/alpha.html"');
     const records = (await call("GET", "/api/renders?composition=first")).json() as RenderRecord[];
     expect(records.map((r) => r.format).sort()).toEqual(["16x9", "16x9", "9x16"]);
   }, 30_000);

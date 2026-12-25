@@ -1,6 +1,7 @@
 import { constants } from "node:fs";
-import { copyFile, cp, link, stat, symlink } from "node:fs/promises";
+import { copyFile, cp, link, lstat, realpath, stat, symlink } from "node:fs/promises";
 import path from "node:path";
+import { replaceFile } from "./replace-file";
 
 /** What `linkOrCopy` did: the link the system allowed, a junction for a folder, or a copy. */
 export type LinkKind = "symlink" | "junction" | "copy" | "hardlink";
@@ -25,6 +26,23 @@ const REAL: LinkFs = {
 
 /** Codes a system answers when it refuses a link (Windows without the right, another drive, a drive with none). */
 const REFUSED = new Set(["EPERM", "EACCES", "EXDEV", "ENOTSUP", "EOPNOTSUPP", "ENOSYS", "UNKNOWN"]);
+
+/**
+ * Puts `at` where `target` is as a second name of the same file (a hard link: no copy, no room), so that a program which refuses links
+ * out of a folder reads it as the folder's own; as a symbolic link where the system can't (another drive). A link already at `at` is replaced.
+ */
+export async function sameFileOrLink(target: string, at: string, o: { fs?: Partial<LinkFs> } = {}): Promise<LinkKind> {
+  const fs = { ...REAL, ...o.fs };
+  const made = `${at}.${process.pid}.tmp`;
+  try {
+    await fs.link(await realpath(target), made);
+  } catch (error) {
+    if (!REFUSED.has((error as NodeJS.ErrnoException).code ?? "")) throw error;
+    return (await lstat(at).catch(() => null)) ? "symlink" : linkOrCopy(target, at, o);
+  }
+  await replaceFile(made, at);
+  return "hardlink";
+}
 
 /**
  * Puts `at` where `target` is: a symbolic link (a hard one with `hard`), and where the system refuses it a junction

@@ -14,7 +14,7 @@ When you file a bug report, include:
 ## Running from source
 
 ### Prerequisites
-- **Node.js 22** or newer
+- **Node.js 22.19** or newer
 - **pnpm 10** (`corepack enable`)
 - **ffmpeg** and **ffprobe** on your `PATH`
 - **git**

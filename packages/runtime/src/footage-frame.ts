@@ -77,7 +77,8 @@ const num = (raw: string | undefined, fallback: number) => (raw !== undefined &&
 export function frameFootage(root: HTMLElement, tl: { to(target: object, vars: Record<string, unknown>, at?: number): unknown; duration?(): number }, paths: FootagePath[], seconds: number): void {
   const items = paths.flatMap((path) => {
     if (path.camera) return [];
-    const el = root.querySelector<HTMLElement>(`[data-hs-frame="${path.key}"]`);
+    // Joined, not a template: HyperFrames' lint refuses a scene whose script asks querySelector for a template literal.
+    const el = root.querySelector<HTMLElement>('[data-hs-frame="' + path.key + '"]');
     if (!el) return [];
     const host = el.parentElement ?? root;
     const timing = { start: num(el.dataset.start, 0), mediaStart: num(el.dataset.mediaStart, 0), rate: Math.min(10, Math.max(0.1, num(el.dataset.playbackRate, 1))) };

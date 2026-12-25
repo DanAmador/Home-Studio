@@ -1,4 +1,4 @@
-import { cp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { copyFile, cp, lstat, mkdir, readdir, readlink, rm, writeFile } from "node:fs/promises";
 import { pruneSnapshots } from "../storage";
 import { scratchDir } from "../scratch";
 import path from "node:path";
@@ -7,6 +7,7 @@ import type { CompositionDetail, CompositionFormat, FramingEdit, FramingElement,
 import { runtimeScript } from "@homestudio/runtime/bundle";
 import { linkRefs, REFS, resolveRef, shotRef } from "../refs";
 import { linkOrCopy } from "../links";
+import { MADE } from "../store";
 import { footageOf } from "./footage";
 import { filmReads } from "./film-data";
 import { pictureSize as imageSizeOfFile } from "../media";
@@ -92,11 +93,11 @@ const holdsScenes = (html: string) => /\bdata-composition-src="compositions\//.t
 
 /**
  * The root a format plays: `index.html` at its size, saying its format. Null for a format it doesn't have.
- * A format other than its own plays copies of its scenes sized for it, made now in `.hyper/formats/<id>/`
+ * A format other than its own plays copies of its scenes sized for it, made now in `homestudio-made/formats/<id>/`
  * (git-ignored): HyperFrames sizes a scene's host from the scene's own root.
  *
  * `id` may name a language too (ADR 0008), `16x9.es` (`.es` for its own format): the language pass runs before the
- * format's, in copies under `.hyper/formats/16x9.es/`, made even in its own shape for each scene the language changes,
+ * format's, in copies under `homestudio-made/formats/16x9.es/`, made even in its own shape for each scene the language changes,
  * and the root says the language on `<html lang>`. Null for a language it doesn't speak.
  */
 export async function formatRoot(io: CompositionFolders, name: string, id?: string): Promise<{ format: CompositionFormat; language: string | null; html: string } | null> {
@@ -112,6 +113,8 @@ export async function formatRoot(io: CompositionFolders, name: string, id?: stri
   const spoken = (text: string) => (language ? languageScene(text, language, languages[0]!) : text);
   const html = language ? withLanguage(spoken(index), language) : index;
   const dir = language ? `${format.id}.${language}` : format.id;
+  // Where these copies were before HyperFrames refused scene files in a hidden folder: old ones only name footage that may be gone.
+  await rm(io.store.path(io.rel(name, ".hyper/formats")), { recursive: true, force: true });
   const scenes: Record<string, string> = {};
   // How big each scene's copy for this format is laid out, by the copy's path: what a host's fit is made true from (HomeStudio#131).
   const sizes: Record<string, { width: number; height: number }> = {};
@@ -133,7 +136,7 @@ export async function formatRoot(io: CompositionFolders, name: string, id?: stri
         same.add(src);
         return null;
       }
-      const copy = `.hyper/formats/${dir}/${src}`;
+      const copy = `${MADE}/formats/${dir}/${src}`;
       await io.store.writeText(io.rel(name, copy), scene);
       return (scenes[src] = copy);
     };
@@ -172,7 +175,7 @@ export async function formatRoot(io: CompositionFolders, name: string, id?: stri
         const copied = await copyOf(inner, depth + 1);
         if (copied) scene = scene.replaceAll(`data-composition-src="${inner}"`, `data-composition-src="${copied}"`);
       }
-      const copy = `.hyper/formats/${dir}/${src}`;
+      const copy = `${MADE}/formats/${dir}/${src}`;
       // In order: the language, the format, the composition's own passes, the linked passes, then Auto.
       const formatted = withPasses(formatScene(spoken(scene), own, format), passed, format.id);
       sizes[copy] = sizeOf(formatted);
@@ -209,14 +212,15 @@ export async function snapshot(io: CompositionFolders, name: string, id: string 
   if (!root) throw new CompositionError(404, `"${name}" doesn't render in ${id}.`);
   const folder = io.folder(name);
   // What it refers to is linked in for the length of the snapshot (ADR 0005), before the scratch folder links the project's entries.
-  const unlink = await linkRefs(folder, io.refRoots);
+  const unlink = await linkRefs(folder, io.refRoots, false, [root.html]);
   const scratch = await scratchDir(`snapshot-${name}`);
   try {
     for (const entry of await readdir(folder)) {
       if (entry === "index.html" || /^index\..+\.html$/.test(entry)) continue;
       // The scene files, and what a run linked into refs/ (links as links), go in as real files: HyperFrames' bundler skips a
       // sub-composition reached through a link, and a composition holding another reaches the inner one's through both (HomeStudio#115).
-      if (entry === REFS || entry === "compositions") await cp(path.join(folder, entry), path.join(scratch, entry), { recursive: true, verbatimSymlinks: true });
+      if (entry === REFS) await refsBeside(path.join(folder, REFS), path.join(scratch, REFS));
+      else if (entry === MADE || entry === "compositions") await cp(path.join(folder, entry), path.join(scratch, entry), { recursive: true, verbatimSymlinks: true });
       else await linkOrCopy(path.join(folder, entry), path.join(scratch, entry));
     }
     await writeFile(path.join(scratch, "index.html"), root.html);
@@ -230,6 +234,18 @@ export async function snapshot(io: CompositionFolders, name: string, id: string 
   } finally {
     await rm(scratch, { recursive: true, force: true });
     await unlink();
+  }
+}
+
+/** A composition's `refs/` again in a snapshot's folder: links as links, files as copies, but for a second name a render under way put in: a link, as its copy would be all of the footage. */
+async function refsBeside(from: string, to: string): Promise<void> {
+  await mkdir(to, { recursive: true });
+  for (const entry of await readdir(from, { withFileTypes: true })) {
+    const [at, beside] = [path.join(from, entry.name), path.join(to, entry.name)];
+    if (entry.isDirectory()) await refsBeside(at, beside);
+    else if (entry.isSymbolicLink()) await linkOrCopy(path.resolve(from, await readlink(at)), beside);
+    else if ((await lstat(at)).nlink > 1) await linkOrCopy(at, beside);
+    else await copyFile(at, beside);
   }
 }
 

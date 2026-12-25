@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import sharp from "sharp";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { link, lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CompositionDetail, RenderJob, RenderRecord } from "@homestudio/contract/api";
@@ -128,10 +128,10 @@ describe("a scene's fit", () => {
     <div id="card" data-composition-id="card" data-composition-src="compositions/card.html" data-start="0" data-duration="4" data-fit="whole" style="transform-origin: 0 0; transform: translate(0px, 656.25px) scale(0.5625);"></div>
   </div>
 </body></html>`;
-    const scenes = { "compositions/card.html": ".hyper/formats/16x9/compositions/card.html" };
+    const scenes = { "compositions/card.html": "homestudio-made/formats/16x9/compositions/card.html" };
     const out = formatHtml(root, tall, { id: "16x9", ...wide }, scenes, { [scenes["compositions/card.html"]]: wide });
     // A 16:9 block in a 9:16 cut is the 16:9 format's own size: whole there is the whole picture, so no transform.
-    expect(out).toContain('data-composition-src=".hyper/formats/16x9/compositions/card.html" data-start="0" data-duration="4" data-fit="whole"');
+    expect(out).toContain('data-composition-src="homestudio-made/formats/16x9/compositions/card.html" data-start="0" data-duration="4" data-fit="whole"');
     expect(out).not.toContain("transform");
     // The composition's own format plays index.html as written, transforms and all.
     expect(formatHtml(root, tall, { id: "9x16", ...tall })).toContain("transform: translate(0px, 656.25px) scale(0.5625);");
@@ -188,8 +188,8 @@ describe("a composition's formats", () => {
     expect(tall.body).toContain('data-format="9x16"');
     expect(tall.body).toContain('data-width="1080" data-height="1920"');
     // Its scenes are copies sized for it: HyperFrames sizes a host from the scene it loads.
-    expect(tall.body).toContain('data-composition-src=".hyper/formats/9x16/compositions/alpha.html"');
-    const scene = await readFile(path.join(store, "compositions", "first", ".hyper", "formats", "9x16", "compositions", "alpha.html"), "utf8");
+    expect(tall.body).toContain('data-composition-src="homestudio-made/formats/9x16/compositions/alpha.html"');
+    const scene = await readFile(path.join(store, "compositions", "first", "homestudio-made", "formats", "9x16", "compositions", "alpha.html"), "utf8");
     expect(scene).toContain('data-composition-id="alpha" data-start="0" data-duration="0.1" data-width="1080" data-height="1920"');
     expect(await readFile(path.join(store, "compositions", "first", "compositions", "alpha.html"), "utf8")).toContain('data-width="1920" data-height="1080"');
     // Its own shape plays the scenes as they are.
@@ -203,16 +203,16 @@ describe("a composition's formats", () => {
     await call("POST", "/api/compositions/first/formats", { width: 1080, height: 1920 });
     const before = (await call("GET", "/api/compositions/first")).json() as CompositionDetail;
     expect(before.footage.map((f) => f.passes)).toEqual([[{ format: "9x16", present: false }]]);
-    const crop = await readFile(path.join(store, "compositions", "first", ".hyper", "formats", "9x16", "compositions", "alpha.html"), "utf8").catch(() => "");
+    const crop = await readFile(path.join(store, "compositions", "first", "homestudio-made", "formats", "9x16", "compositions", "alpha.html"), "utf8").catch(() => "");
     await call("GET", "/api/compositions/first/files/index.html?format=9x16");
-    const cropped = await readFile(path.join(store, "compositions", "first", ".hyper", "formats", "9x16", "compositions", "alpha.html"), "utf8");
+    const cropped = await readFile(path.join(store, "compositions", "first", "homestudio-made", "formats", "9x16", "compositions", "alpha.html"), "utf8");
     expect(cropped).toContain("refs/shots/t/alpha/clip.mp4");
     expect(crop === "" || crop === cropped).toBe(true);
     // A pass filmed for 9:16 sits beside the film; that format's copy plays it, its own shape keeps the film.
     await writeFile(path.join(store, "compositions", "first", "shots", "alpha", "9x16.mp4"), "mp4");
     expect(((await call("GET", "/api/compositions/first")).json() as CompositionDetail).footage[0]!.passes).toEqual([{ format: "9x16", present: true }]);
     await call("GET", "/api/compositions/first/files/index.html?format=9x16");
-    const passed = await readFile(path.join(store, "compositions", "first", ".hyper", "formats", "9x16", "compositions", "alpha.html"), "utf8");
+    const passed = await readFile(path.join(store, "compositions", "first", "homestudio-made", "formats", "9x16", "compositions", "alpha.html"), "utf8");
     expect(passed).toContain("shots/alpha/9x16.mp4");
     expect(passed).not.toContain("clip.mp4");
     expect(passed).toContain("shots/alpha/9x16.data.js");
@@ -237,7 +237,7 @@ describe("a composition's formats", () => {
     // Building the format's root writes its copies of the scenes.
     expect((await call("GET", "/api/compositions/first/files/index.html?format=9x16")).statusCode).toBe(200);
     expect(await readFile(cues, "utf8")).toContain("frame");
-    const copy = await readFile(path.join(store, "compositions", "first", ".hyper", "formats", "9x16", "compositions", "fight.html"), "utf8");
+    const copy = await readFile(path.join(store, "compositions", "first", "homestudio-made", "formats", "9x16", "compositions", "fight.html"), "utf8");
     expect(copy).toContain('data-hs-frame="0"');
     expect(copy).toContain('window.homestudioCues.frame("fight"');
     expect(await readFile(path.join(store, "compositions", "first", "compositions", "fight.html"), "utf8")).not.toContain("data-hs-frame");
@@ -256,7 +256,7 @@ describe("a composition's formats", () => {
     expect(added.statusCode, added.body).toBe(201);
     expect((await call("POST", "/api/compositions/first/formats", { width: 1080, height: 1920 })).statusCode).toBe(201);
     expect((await call("GET", "/api/compositions/first/files/index.html?format=9x16")).statusCode).toBe(200);
-    const copy = await readFile(path.join(folder, ".hyper", "formats", "9x16", "compositions", "pic.html"), "utf8");
+    const copy = await readFile(path.join(folder, "homestudio-made", "formats", "9x16", "compositions", "pic.html"), "utf8");
     expect(copy).toMatch(/<img [^>]*id="i" src="assets\/wide\.png" alt="" data-hs-fit="0">/);
     expect(copy).toContain('window.homestudioCues.fit("pic", [{"key":"0","width":1600,"height":900}], 2)');
     expect(await readFile(path.join(folder, ".hyper", "homestudio-cues.js"), "utf8")).toContain("data-hs-fit");
@@ -315,6 +315,24 @@ describe("a composition's formats", () => {
     expect(existsSync(path.join(store, "compositions", "first", shot.files[0]!))).toBe(true);
     // The project's own files are as they were: links, never moves.
     expect(existsSync(path.join(store, "compositions", "first", "compositions", "alpha.html"))).toBe(true);
+  });
+
+  it("are seen during a render without a copy of its footage: a second name goes in as a link (editor-by-hand 817)", async () => {
+    const { Compositions } = await import("../src/compositions/compositions");
+    const { Store } = await import("../src/store");
+    const direct = new Compositions(new Store(store), () => null, { marks: async () => [] } as never);
+    const refs = path.join(store, "compositions", "first", "refs", "library", "devlog");
+    await mkdir(refs, { recursive: true });
+    await writeFile(path.join(store, "long.mp4"), "footage");
+    await link(path.join(store, "long.mp4"), path.join(refs, "long.mp4"));
+    await writeFile(path.join(refs, "own.html"), "<template></template>");
+    await direct.snapshot("first", undefined, [1], async (folder) => {
+      const beside = path.join(folder, "refs", "library", "devlog");
+      expect((await lstat(path.join(beside, "long.mp4"))).isSymbolicLink()).toBe(true);
+      expect(await readFile(path.join(beside, "long.mp4"), "utf8")).toBe("footage");
+      expect((await lstat(path.join(beside, "own.html"))).isFile()).toBe(true);
+      return [];
+    });
   });
 
   it("are told to Claude: with two, every scene lays itself out for each, and snapshot shows the others", async () => {

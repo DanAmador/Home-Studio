@@ -5,7 +5,7 @@ import path from "node:path";
 import type { CompositionDetail, Conversation, ConversationEntry, ConversationMessage, Mention, ResolvedMention, Script } from "@homestudio/contract/api";
 import { placedLeaves, sceneOf } from "@homestudio/contract/scenes";
 import { SHOT_SEGMENT } from "../experiments";
-import type { Store } from "../store";
+import { MADE, type Store } from "../store";
 import { COMPOSE_TOOLS } from "./compose";
 import { firstPrompt, turnPrompt } from "./conversation-prompt";
 import { NO_AGENT, type AgentSessions } from "./session";
@@ -17,7 +17,7 @@ const RESTARTED = "Stopped: the engine restarted during this turn.";
 const INPUT_CUT = 240;
 const RESULT_CUT = 400;
 /** Folders a composition's file listing leaves out: its footage, HyperFrames' own state, and git's. */
-const UNLISTED = new Set(["shots", ".hyper", ".git", "node_modules", "fonts"]);
+const UNLISTED = new Set(["shots", ".hyper", MADE, ".git", "node_modules", "fonts"]);
 
 /** A message the conversations can't take: no agent, no such composition, or a turn already running. */
 export class ConversationError extends Error {
@@ -563,7 +563,7 @@ export class Conversations {
     let timer: NodeJS.Timeout | null = null;
     try {
       return watch(folder, { recursive: true }, (_event, file) => {
-        if (file && /(^|\/)(\.git|\.hyper)(\/|$)/.test(file)) return;
+        if (file && (/(^|\/)(\.git|\.hyper)(\/|$)/.test(file) || file.split(/[\\/]/)[0] === MADE)) return;
         if (timer) clearTimeout(timer);
         timer = setTimeout(() => this.options.filesChanged(name), 500);
       });

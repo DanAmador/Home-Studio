@@ -484,8 +484,8 @@ describe("captions", () => {
     await cut();
     await ok("POST", "/api/compositions/mix/formats", { width: 1080, height: 1920 });
     const tall = await call("GET", "/api/compositions/mix/files/index.html?format=9x16");
-    expect(tall.body).toMatch(/data-track-kind="captions"[^>]*data-composition-src="\.hyper\/formats\/9x16\/compositions\/captions\.html"|data-composition-src="\.hyper\/formats\/9x16\/compositions\/captions\.html"[^>]*data-track-kind="captions"/);
-    const copy = await readFile(path.join(store, "compositions", "mix", ".hyper", "formats", "9x16", "compositions", "captions.html"), "utf8");
+    expect(tall.body).toMatch(/data-track-kind="captions"[^>]*data-composition-src="homestudio-made\/formats\/9x16\/compositions\/captions\.html"|data-composition-src="homestudio-made\/formats\/9x16\/compositions\/captions\.html"[^>]*data-track-kind="captions"/);
+    const copy = await readFile(path.join(store, "compositions", "mix", "homestudio-made", "formats", "9x16", "compositions", "captions.html"), "utf8");
     expect(copy).toContain('data-width="1080"');
     expect(copy).toContain('data-height="1920"');
     // Lower third in a wide frame, 600–700 px up in a tall one: the rail's place read off the frame's shape.

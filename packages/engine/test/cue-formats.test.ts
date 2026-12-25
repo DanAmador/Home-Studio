@@ -96,7 +96,7 @@ describe("a cue's own values over HTTP", () => {
 
     // The 9:16 root plays a copy taking it.
     await call("GET", "/api/compositions/first/files/index.html?format=9x16");
-    const copy = await readFile(path.join(store, "compositions", "first", ".hyper", "formats", "9x16", "compositions", "alpha.html"), "utf8");
+    const copy = await readFile(path.join(store, "compositions", "first", "homestudio-made", "formats", "9x16", "compositions", "alpha.html"), "utf8");
     expect(attrsOf(copy, CUE.id)).toMatchObject({ "data-text-at": "top", "data-crop": "0.1,0.2,0.3,0.4" });
 
     // Editing the shared cue keeps the format's own.

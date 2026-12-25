@@ -1,6 +1,7 @@
-import { linkOrCopy } from "./links";
-import { copyFile, lstat, stat, mkdir, readdir, readFile, realpath, rm, rmdir, unlink } from "node:fs/promises";
+import { linkOrCopy, sameFileOrLink } from "./links";
+import { appendFile, copyFile, lstat, stat, mkdir, readdir, readFile, realpath, rm, rmdir, unlink } from "node:fs/promises";
 import path from "node:path";
+import { MADE } from "./store";
 
 /**
  * References (ADR 0005): a composition's files name what they use where it's kept, by a path under `refs/`
@@ -74,15 +75,33 @@ export function refsIn(text: string): string[] {
   return [...found];
 }
 
-/** The HTML files a run reads references from: the root files, the scenes and the formats' copies of them. */
+/** The HTML files of a folder a run reads references from: the root files and the scenes. */
 async function htmlFiles(folder: string, dir = ""): Promise<string[]> {
   const files: string[] = [];
   for (const entry of await readdir(path.join(folder, dir), { withFileTypes: true }).catch(() => [])) {
     const rel = path.join(dir, entry.name);
-    if (entry.isDirectory() && !["refs", "shots", "audio", "snapshots", "node_modules"].includes(entry.name)) files.push(...(await htmlFiles(folder, rel)));
+    if (entry.isDirectory() && !["refs", "shots", "audio", "snapshots", "node_modules", ".hyper", MADE].includes(entry.name)) files.push(...(await htmlFiles(folder, rel)));
     else if (entry.isFile() && /\.html?$/i.test(entry.name)) files.push(path.join(folder, rel));
   }
   return files;
+}
+
+/**
+ * The text of every HTML file a run plays: `htmlFiles`, `also` (a root kept elsewhere), and the scene copies (`MADE`) these name, not
+ * the ones an earlier run left there: those name footage that may be gone since.
+ */
+async function htmlTexts(folder: string, also: string[] = []): Promise<string[]> {
+  const read = (file: string) => readFile(file, "utf8").catch(() => "");
+  const texts = [...also, ...(await Promise.all((await htmlFiles(folder)).map(read)))];
+  const seen = new Set<string>();
+  for (let i = 0; i < texts.length; i++) {
+    for (const [copy] of texts[i]!.matchAll(new RegExp(`${MADE}/[^"'\\s<>]+\\.html`, "g"))) {
+      if (seen.has(copy) || copy.includes("..")) continue;
+      seen.add(copy);
+      texts.push(await read(path.join(folder, copy)));
+    }
+  }
+  return texts;
 }
 
 /** Another composition's own HTML (its scene files, played by a composition holding it): copied in for a run, never linked. */
@@ -117,6 +136,16 @@ const held = new Map<string, number>();
 /** Links `linkOrCopy` could only make as copies (a system that refuses links): taken out with the rest, even a folder. */
 const copied = new Set<string>();
 
+/**
+ * The files a render put in under a second name, one `<device>:<inode>` a line, written before each goes in: what the next start
+ * takes out after a run that never ended, also where the original was replaced or deleted since and its path no longer says so.
+ */
+const SECOND_NAMES = path.join(".hyper", "second-names");
+const idOf = async (file: string, look: typeof stat | typeof lstat = stat) => {
+  const s = await look(file, { bigint: true });
+  return `${s.dev}:${s.ino}`;
+};
+
 const exists = (file: string) => lstat(file).then(() => true, () => false);
 
 /**
@@ -126,11 +155,15 @@ const exists = (file: string) => lstat(file).then(() => true, () => false);
  * linked sub-composition and its bundler calls it empty. Another composition's scene files, which a
  * composition holding it plays (HomeStudio#115), go in as copies for the run, and what they refer to is linked too. A real file already in `refs/` is left alone;
  * a reference to nothing is left dangling for HyperFrames to say so.
+ *
+ * `own` is for a render: HyperFrames' renderer (since 0.10) leaves out a file that a link brings in from outside the folder, and
+ * the picture is black there. Each file goes in as a second name of itself instead, where it is on the same drive.
+ * `also`: the text of a root the run plays that isn't in the folder.
  */
-export async function linkRefs(folder: string, roots: RefRoots): Promise<() => Promise<void>> {
+export async function linkRefs(folder: string, roots: RefRoots, own = false, also: string[] = []): Promise<() => Promise<void>> {
   const wanted = new Set<string>();
   const found: string[] = [];
-  for (const file of await htmlFiles(folder)) found.push(...refsIn(await readFile(file, "utf8").catch(() => "")));
+  for (const text of await htmlTexts(folder, also)) found.push(...refsIn(text));
   // Another composition's scene files (a composition inside this one, HomeStudio#115) are read for what they refer to in turn.
   for (let i = 0; i < found.length; i++) {
     const ref = path.posix.normalize(found[i]!);
@@ -151,6 +184,11 @@ export async function linkRefs(folder: string, roots: RefRoots): Promise<() => P
   }
   const mine: string[] = [];
   const inside = path.join(folder, REFS) + path.sep;
+  const secondName = async (target: string, link: string) => {
+    await mkdir(path.join(folder, ".hyper"), { recursive: true });
+    await appendFile(path.join(folder, SECOND_NAMES), `${await idOf(target)}\n`);
+    return sameFileOrLink(target, link);
+  };
   for (const ref of wanted) {
     const link = path.join(folder, ref);
     if ((/\.html?$/i.test(ref) && !isCopiedScene(ref)) || !link.startsWith(inside)) continue;
@@ -159,13 +197,15 @@ export async function linkRefs(folder: string, roots: RefRoots): Promise<() => P
     if (held.has(link)) {
       held.set(link, held.get(link)! + 1);
       mine.push(link);
+      // A check's link, and now a render needs it too.
+      if (own && (await lstat(link).catch(() => null))?.isSymbolicLink()) await secondName(target, link);
       continue;
     }
     if (await exists(link)) continue;
     await mkdir(path.dirname(link), { recursive: true });
     // A sub-composition's HTML goes in as a real file: HyperFrames' lint skips a linked one and its bundler calls it empty.
     if (isCopiedScene(ref) || isSceneFile(ref)) await copyFile(target, link);
-    else if ((await linkOrCopy(target, link)) === "copy") copied.add(link);
+    else if ((await (own ? secondName(target, link) : linkOrCopy(target, link))) === "copy") copied.add(link);
     held.set(link, 1);
     mine.push(link);
   }
@@ -174,7 +214,8 @@ export async function linkRefs(folder: string, roots: RefRoots): Promise<() => P
     if (ended) return;
     ended = true;
     for (const link of mine) {
-      const left = held.get(link)! - 1;
+      // Taken out already where the composition was deleted meanwhile (`dropRefs`).
+      const left = (held.get(link) ?? 1) - 1;
       if (left > 0) {
         held.set(link, left);
         continue;
@@ -187,7 +228,16 @@ export async function linkRefs(folder: string, roots: RefRoots): Promise<() => P
         if (await rmdir(dir).then(() => false, () => true)) break;
       }
     }
+    if (![...held.keys()].some((link) => link.startsWith(inside))) await rm(path.join(folder, SECOND_NAMES), { force: true });
   };
+}
+
+/** Takes out what runs under way have linked into a composition that is being deleted, so its footage doesn't go to the trash with it. */
+export async function dropRefs(folder: string): Promise<void> {
+  for (const link of [...held.keys()].filter((link) => link.startsWith(path.join(folder, REFS) + path.sep))) {
+    held.delete(link);
+    await rm(link, { recursive: copied.delete(link), force: true });
+  }
 }
 
 /**
@@ -197,8 +247,8 @@ export async function linkRefs(folder: string, roots: RefRoots): Promise<() => P
  */
 export async function missingRefs(folder: string): Promise<string[]> {
   const gone = new Set<string>();
-  for (const file of await htmlFiles(folder)) {
-    for (const ref of refsIn(await readFile(file, "utf8").catch(() => ""))) {
+  for (const text of await htmlTexts(folder)) {
+    for (const ref of refsIn(text)) {
       if (/\.html?$/i.test(ref) && !isCopiedScene(path.posix.normalize(ref))) continue;
       if (!(await stat(path.join(folder, ref)).then(() => true, () => false))) {
         const parts = ref.split("/");
@@ -209,29 +259,55 @@ export async function missingRefs(folder: string): Promise<string[]> {
   return [...gone];
 }
 
+/** The files in a folder's `refs/` that are still symbolic links once a render's `linkRefs` has run (`refs/…`): on another drive, where they can't have a second name here. */
+export async function linksOut(folder: string, dir: string = REFS): Promise<string[]> {
+  const out: string[] = [];
+  for (const entry of await readdir(path.join(folder, dir), { withFileTypes: true }).catch(() => [])) {
+    if (entry.isSymbolicLink()) out.push(`${dir}/${entry.name}`);
+    else if (entry.isDirectory()) out.push(...(await linksOut(folder, `${dir}/${entry.name}`)));
+  }
+  return out;
+}
+
+/**
+ * Said on a scene's HTML that came with a composition brought in from elsewhere, once it is made a recipe: it stays on every film of the
+ * recipe and every copy, so a composition made here that plays one is known by it.
+ */
+export const BROUGHT_IN = "data-brought-in";
+
+/** Whether a folder, with a run's scenes in its `refs/`, plays a scene that was brought in from elsewhere (`BROUGHT_IN`). */
+export async function playsBroughtIn(folder: string): Promise<boolean> {
+  const held = (await filesUnder(path.join(folder, REFS))).filter((f) => /\.html?$/i.test(f)).map((f) => path.join(folder, REFS, f));
+  for (const file of [...(await htmlFiles(folder)), ...held]) if ((await readFile(file, "utf8").catch(() => "")).includes(BROUGHT_IN)) return true;
+  return false;
+}
+
 /**
  * Takes out what runs that never ended left in `refs/` (the engine stopped mid-render, a check or a snapshot: the
  * clean-up `linkRefs` answers is held in memory). Called once as the engine starts, before any run: nothing is
- * held then, so every link in a composition's `refs/` is a leftover. Only symlinks go, and a real file only when
- * it is a copy of another composition's scene file (`linkRefs` puts those in as copies), identical to the file it
- * names; any other real file is the owner's and stays. The folders left empty go too. One `readdir` of the
+ * held then, so every link in a composition's `refs/` is a leftover. Only links go (a symbolic one, or a second name
+ * a render wrote down, `SECOND_NAMES`), and a real file only when it is a copy of another composition's scene file (`linkRefs`
+ * puts those in as copies), identical to the file it names; any other real file is the owner's and stays. The folders left empty go too. One `readdir` of the
  * compositions folder and a walk of each `refs/`, which is nearly always absent.
  */
 export async function clearLeftoverRefs(compositions: string, roots: RefRoots): Promise<void> {
   for (const entry of await readdir(compositions, { withFileTypes: true }).catch(() => [])) {
     if (!entry.isDirectory()) continue;
     const folder = path.join(compositions, entry.name);
-    await clearDir(path.join(folder, REFS), folder, roots);
+    const names = path.join(folder, SECOND_NAMES);
+    const ours = new Set((await readFile(names, "utf8").catch(() => "")).split("\n").filter(Boolean));
+    await clearDir(path.join(folder, REFS), folder, roots, ours);
+    if (ours.size) await rm(names, { force: true });
   }
 }
 
 /** Clears one directory of a `refs/` tree, answering whether it is left empty (and so removed). */
-async function clearDir(dir: string, folder: string, roots: RefRoots): Promise<void> {
+async function clearDir(dir: string, folder: string, roots: RefRoots, ours: ReadonlySet<string>): Promise<void> {
   for (const entry of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
     const file = path.join(dir, entry.name);
     if (entry.isSymbolicLink()) await unlink(file).catch(() => undefined);
-    else if (entry.isDirectory()) await clearDir(file, folder, roots);
-    else if (entry.isFile() && (await isSceneCopy(file, folder, roots))) await unlink(file).catch(() => undefined);
+    else if (entry.isDirectory()) await clearDir(file, folder, roots, ours);
+    else if (entry.isFile() && ((ours.size > 0 && ours.has(await idOf(file, lstat).catch(() => ""))) || (await isSceneCopy(file, folder, roots)))) await unlink(file).catch(() => undefined);
   }
   // Not empty: something real is in it, so it stays.
   await rmdir(dir).catch(() => undefined);

@@ -598,8 +598,8 @@ describe("the Steps list holds one-job steps (494)", () => {
     const shown = nodes.filter((n) => !n.hidden).map((n) => n.id);
     expect(shown).toEqual(expect.arrayContaining(["prep", "words", "render", "who-said", "name-speakers", "promote", "compile"]));
     expect(shown.filter((id) => HIDDEN.includes(id) || PARTS.includes(id))).toEqual([]);
-    // 31 with Composition (285) -> 30 once film is hidden (560) -> 32 with Cuts from lines and Caption lines (568) -> 33 with Row of takes (733).
-    expect(shown.length).toBeLessThanOrEqual(33);
+    // 31 with Composition (285) -> 30 once film is hidden (560) -> 32 with Cuts from lines and Caption lines (568) -> 33 with Row of takes (733) -> 34 with Spoken directions (807).
+    expect(shown.length).toBeLessThanOrEqual(34);
     // What runs a step isn't served.
     expect(JSON.stringify(nodes)).not.toMatch(/"refuses"|"uncached"/);
   });

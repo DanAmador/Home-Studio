@@ -39,6 +39,15 @@ describe("plainError", () => {
     expect(plainError("Something odd happened. More words here.")).toEqual({ says: "Something odd happened.", again: true });
   });
 
+  it("names the footage an export could not use from another drive", () => {
+    expect(plainError("The video renderer can't use refs/library/Drive/take 1.mp4: it is on another drive, and this video was brought in from elsewhere. Move it into HomeStudio's library, then export again.")).toEqual({
+      says: "take 1.mp4 is on another drive, and this video was brought in from elsewhere, so the export can't use it.",
+      next: "Move the file into HomeStudio's library, then try again.",
+      again: true,
+    });
+    expect(plainError("The video renderer can't use refs/library/Drive/take 1.mp4: it may not read the folder the file is kept in. Move it into HomeStudio's library, then export again.")?.says).toBe("The video renderer may not read the folder take 1.mp4 is kept in.");
+  });
+
   it("turns each of the six common export failures into one plain line (W5)", () => {
     const cases: [string, string, string][] = [
       [

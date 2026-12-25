@@ -50,7 +50,7 @@ describe("rangeRoot", () => {
     expect(clip(html, "a")).toBeNull();
     expect(clip(html, "sting")).toBeNull();
     // The caption track crosses the start: it starts at 0 and plays a copy wound on by 5 s.
-    expect(clip(html, "captions")).toContain('data-composition-src=".hyper/range/compositions/captions.html"');
+    expect(clip(html, "captions")).toContain('data-composition-src="homestudio-made/range/compositions/captions.html"');
     expect(attr(clip(html, "captions"), "data-start")).toBe("0");
     expect(attr(clip(html, "captions"), "data-duration")).toBe("15");
     expect(wound).toEqual([{ src: "compositions/captions.html", id: "captions", by: 5 }]);
@@ -106,7 +106,7 @@ describe("a scene that began long before from", () => {
     const { html, start, wound } = rangeRoot(LONG, { from: 700, to: 720 }, () => true);
     expect(start).toBe(700);
     expect(attr(clip(html, "root"), "data-duration")).toBe("20");
-    expect(clip(html, "camera-1")).toContain('data-composition-src=".hyper/range/compositions/camera-1.html"');
+    expect(clip(html, "camera-1")).toContain('data-composition-src="homestudio-made/range/compositions/camera-1.html"');
     expect(attr(clip(html, "camera-1"), "data-start")).toBe("0");
     expect(attr(clip(html, "camera-1"), "data-duration")).toBe("2000");
     expect(wound).toEqual([{ src: "compositions/camera-1.html", id: "camera-1", by: 700 }]);
@@ -192,9 +192,9 @@ describe("writeRangeRoot", () => {
       `<template id="captions">\n  <div id="captions-root" data-composition-id="captions">\n    <script>\n      window.__timelines["captions"] = gsap.timeline({ paused: true });\n    </script>\n  </div>\n</template>\n`,
     );
     const made = await writeRangeRoot(folder, "index.1080x1920.html", { from: 7, to: 12 });
-    expect(made).toEqual({ entry: "index.1080x1920.range.html", head: 2, files: [".hyper/range/compositions/captions.html", "index.1080x1920.range.html"] });
+    expect(made).toEqual({ entry: "index.1080x1920.range.html", head: 2, files: ["homestudio-made/range/compositions/captions.html", "index.1080x1920.range.html"] });
     expect(existsSync(path.join(folder, made.entry))).toBe(true);
-    const copy = readFileSync(path.join(folder, ".hyper/range/compositions/captions.html"), "utf8");
+    const copy = readFileSync(path.join(folder, "homestudio-made/range/compositions/captions.html"), "utf8");
     // Wound inside the scene's element, after the script that makes its timeline.
     expect(copy).toMatch(/gsap\.timeline\(\{ paused: true \}\);\s*<\/script>\s*<script>[\s\S]*var id = "captions", by = 5,[\s\S]*<\/script>\s*<\/div>\s*<\/template>/);
   });
@@ -205,8 +205,8 @@ describe("writeRangeRoot", () => {
     await writeFile(path.join(folder, "index.html"), LONG);
     await writeFile(path.join(folder, "compositions/camera-1.html"), LONG_FILE);
     const made = await writeRangeRoot(folder, "index.html", { from: 700, to: 720 });
-    expect(made).toEqual({ entry: "index.range.html", head: 0, files: [".hyper/range/compositions/camera-1.html", "index.range.html"] });
-    const copy = readFileSync(path.join(folder, ".hyper/range/compositions/camera-1.html"), "utf8");
+    expect(made).toEqual({ entry: "index.range.html", head: 0, files: ["homestudio-made/range/compositions/camera-1.html", "index.range.html"] });
+    const copy = readFileSync(path.join(folder, "homestudio-made/range/compositions/camera-1.html"), "utf8");
     expect(copy).toContain('data-media-start="730"');
     expect(copy).toMatch(/var id = "camera-1", by = 700,/);
     // The scene's own file is untouched.
@@ -228,7 +228,7 @@ describe("writeRangeRoot", () => {
     const made = await writeRangeRoot(folder, "index.html", { from: 700, to: 720 });
     // Wound, not started on: nothing to cut off, the render reads only the range's frames.
     expect(made.head).toBe(0);
-    const copy = readFileSync(path.join(folder, ".hyper/range/compositions/camera-1.html"), "utf8");
+    const copy = readFileSync(path.join(folder, "homestudio-made/range/compositions/camera-1.html"), "utf8");
     expect(attr(clip(copy, "camera-1-footage"), "data-media-start")).toBe("730");
     // The key before the range stays before 0 (it sets the starting view); the one inside moves with the footage.
     expect(attr(clip(copy, "camera-1-camera-1"), "data-start")).toBe("-50");
@@ -246,15 +246,15 @@ describe("writeRangeRoot", () => {
     const shifts = { "mic/camera-1.mp4": -0.018, "mic/room.wav": -0.02 };
     // Wound: the camera's copy is on by the range's 700 s, less 18 ms; the room sound by 700 s less 20 ms, never before its file's start.
     let made = await writeRangeRoot(folder, "index.html", { from: 700, to: 720, shifts });
-    expect(readFileSync(path.join(folder, ".hyper/range/compositions/camera-1.html"), "utf8")).toContain('data-media-start="729.982"');
+    expect(readFileSync(path.join(folder, "homestudio-made/range/compositions/camera-1.html"), "utf8")).toContain('data-media-start="729.982"');
     const root = readFileSync(path.join(folder, made.entry), "utf8");
     expect(attr(clip(root, "room"), "data-media-start")).toBe("699.99");
     expect(attr(clip(root, "voice"), "data-media-start")).toBe("750");
     // Not wound (the range starts on the scene): a shifted copy all the same.
     made = await writeRangeRoot(folder, "index.html", { from: 5, to: 20, shifts });
-    expect(made.files).toContain(".hyper/range/compositions/camera-1.html");
-    expect(readFileSync(path.join(folder, made.entry), "utf8")).toContain('data-composition-src=".hyper/range/compositions/camera-1.html"');
-    expect(readFileSync(path.join(folder, ".hyper/range/compositions/camera-1.html"), "utf8")).toContain('data-media-start="29.982"');
+    expect(made.files).toContain("homestudio-made/range/compositions/camera-1.html");
+    expect(readFileSync(path.join(folder, made.entry), "utf8")).toContain('data-composition-src="homestudio-made/range/compositions/camera-1.html"');
+    expect(readFileSync(path.join(folder, "homestudio-made/range/compositions/camera-1.html"), "utf8")).toContain('data-media-start="29.982"');
     expect(attr(clip(readFileSync(path.join(folder, made.entry), "utf8"), "room"), "data-media-start")).toBe("0");
     expect(readFileSync(path.join(folder, "compositions/camera-1.html"), "utf8")).toBe(LONG_FILE);
     // No shifts, nothing moved.
@@ -274,10 +274,10 @@ describe("writeRangeRoot", () => {
     );
     await writeFile(path.join(folder, "compositions/camera-1.html"), keyed);
     const made = await writeRangeRoot(folder, "index.html", { from: 7, to: 12 });
-    expect(made).toEqual({ entry: "index.range.html", head: 7, files: [".hyper/range/compositions/camera-1.html", "index.range.html"] });
+    expect(made).toEqual({ entry: "index.range.html", head: 7, files: ["homestudio-made/range/compositions/camera-1.html", "index.range.html"] });
     const root = readFileSync(path.join(folder, made.entry), "utf8");
-    expect(attr(clip(root, "camera-1"), "data-composition-src")).toBe(".hyper/range/compositions/camera-1.html");
-    const copy = readFileSync(path.join(folder, ".hyper/range/compositions/camera-1.html"), "utf8");
+    expect(attr(clip(root, "camera-1"), "data-composition-src")).toBe("homestudio-made/range/compositions/camera-1.html");
+    const copy = readFileSync(path.join(folder, "homestudio-made/range/compositions/camera-1.html"), "utf8");
     // The pan 0.3 s in is on from the range's first frame, without a blend; the footage plays from the scene's start.
     expect([attr(clip(copy, "camera-1-camera-2"), "data-start"), attr(clip(copy, "camera-1-camera-2"), "data-blend")]).toEqual(["7", "0"]);
     expect(attr(clip(copy, "camera-1-footage"), "data-media-start")).toBe("30");
@@ -337,7 +337,7 @@ describe("a range dressed in a look (514)", () => {
     expect(root).not.toContain("hs-range-look-end");
     // What plays on past `to` is cut there by the render's end, as today.
     expect(attr(clip(root, "captions"), "data-duration")).toBe("15");
-    const copy = readFileSync(path.join(folder, ".hyper/range/compositions/captions.html"), "utf8");
+    const copy = readFileSync(path.join(folder, "homestudio-made/range/compositions/captions.html"), "utf8");
     expect(copy).toContain('font-family: "Archivo Black"');
     expect(copy).toContain(".word[data-lit=\"1\"] { color: #FF4FD8; }");
     expect(copy).toContain('data-lit="0"');
@@ -355,12 +355,12 @@ describe("a range dressed in a look (514)", () => {
     // The range root starts at b's 5 s: the range is 12 s of it, the card 4 s after.
     expect(attr(clip(root, "root"), "data-duration")).toBe("16");
     const card = clip(root, "hs-range-look-end");
-    expect([attr(card, "data-start"), attr(card, "data-duration"), attr(card, "data-composition-src")]).toEqual(["12", "4", ".hyper/range/hs-range-look-end.html"]);
+    expect([attr(card, "data-start"), attr(card, "data-duration"), attr(card, "data-composition-src")]).toEqual(["12", "4", "homestudio-made/range/hs-range-look-end.html"]);
     // Last in the root, so it paints over the rest.
     expect(root.indexOf("hs-range-look-end")).toBeGreaterThan(root.indexOf('id="captions"'));
-    expect(readFileSync(path.join(folder, ".hyper/range/hs-range-look-end.html"), "utf8")).toBe(own.replace(/\{\{slot\}\}/g, "hs-range-look-end").replace("{{seconds}}", "4").replace("{{width}}", "1920").replace("{{height}}", "1080").replace("{{picture}}", ".hyper/range/look/brand.png"));
-    expect(readFileSync(path.join(folder, ".hyper/range/look/brand.png"), "utf8")).toBe("png");
-    expect(made.files).toEqual(expect.arrayContaining([".hyper/range/look/brand.png", ".hyper/range/hs-range-look-end.html"]));
+    expect(readFileSync(path.join(folder, "homestudio-made/range/hs-range-look-end.html"), "utf8")).toBe(own.replace(/\{\{slot\}\}/g, "hs-range-look-end").replace("{{seconds}}", "4").replace("{{width}}", "1920").replace("{{height}}", "1080").replace("{{picture}}", "homestudio-made/range/look/brand.png"));
+    expect(readFileSync(path.join(folder, "homestudio-made/range/look/brand.png"), "utf8")).toBe("png");
+    expect(made.files).toEqual(expect.arrayContaining(["homestudio-made/range/look/brand.png", "homestudio-made/range/hs-range-look-end.html"]));
     // The captions, the music and the scene playing at `to` end there; what came after the range stays after the card.
     expect(attr(clip(root, "captions"), "data-duration")).toBe("12");
     expect(attr(clip(root, "music"), "data-duration")).toBe("12");
@@ -373,9 +373,9 @@ describe("a range dressed in a look (514)", () => {
     const picture = path.join(folder, "brand.png");
     await writeFile(picture, "png");
     await writeRangeRoot(folder, "index.html", { from: 7, to: 17, look: { brand: BRAND.id, endSeconds: 2 } }, { brand: BRAND, card: null, picture });
-    const card = readFileSync(path.join(folder, ".hyper/range/hs-range-look-end.html"), "utf8");
+    const card = readFileSync(path.join(folder, "homestudio-made/range/hs-range-look-end.html"), "utf8");
     expect(card).toContain('data-look="end"');
-    expect(card).toContain('src=".hyper/range/look/brand.png"');
+    expect(card).toContain('src="homestudio-made/range/look/brand.png"');
   });
 
   it("a range without a look renders as today, and one with a look isn't rendered undressed", async () => {
@@ -383,7 +383,7 @@ describe("a range dressed in a look (514)", () => {
     const plain = await writeRangeRoot(folder, "index.html", { from: 7, to: 17 });
     const root = readFileSync(path.join(folder, plain.entry), "utf8");
     expect(root).toBe(rangeRoot(readFileSync(path.join(folder, "index.html"), "utf8"), { from: 7, to: 17 }).html);
-    expect(readFileSync(path.join(folder, ".hyper/range/compositions/captions.html"), "utf8")).not.toContain("Archivo");
+    expect(readFileSync(path.join(folder, "homestudio-made/range/compositions/captions.html"), "utf8")).not.toContain("Archivo");
     await expect(writeRangeRoot(folder, "index.html", { from: 7, to: 17, look: { brand: BRAND.id } })).rejects.toThrow(/cellar-club/);
   });
 
@@ -428,7 +428,7 @@ describe("a range dressed in a look (514)", () => {
     await writeFile(path.join(folder, "compositions/captions.html"), plain);
 
     await writeRangeRoot(folder, "index.html", { from: 7, to: 19, out: [{ from: 8.4, to: 8.9 }, { from: 12.8, to: 13.8 }] });
-    const bareCopy = readFileSync(path.join(folder, ".hyper/range/compositions/captions.html"), "utf8");
+    const bareCopy = readFileSync(path.join(folder, "homestudio-made/range/compositions/captions.html"), "utf8");
     expect(bareCopy).not.toContain("stumble");
     expect(bareCopy).not.toContain("gone");
     expect(bareCopy).toContain("Hello");
@@ -440,7 +440,7 @@ describe("a range dressed in a look (514)", () => {
       { from: 7, to: 19, out: [{ from: 8.4, to: 8.9 }, { from: 12.8, to: 13.8 }], look: { brand: BRAND.id } },
       { brand: BRAND, card: null, picture: null },
     );
-    const dressedCopy = readFileSync(path.join(folder, ".hyper/range/compositions/captions.html"), "utf8");
+    const dressedCopy = readFileSync(path.join(folder, "homestudio-made/range/compositions/captions.html"), "utf8");
     expect(dressedCopy).not.toContain("stumble");
     expect(dressedCopy).not.toContain("gone");
     expect(dressedCopy).toContain('font-family: "Archivo Black"');

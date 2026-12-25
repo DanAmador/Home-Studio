@@ -175,9 +175,9 @@ describe("Settings", () => {
   };
   const sections = (out: string) => [...out.matchAll(/<h3[^>]*>([^<]+)<\/h3>/g)].map((m) => m[1]);
 
-  it("holds 5 sections for a comedian, with no ids, paths or developer links, and the owner tools switch off (759)", () => {
+  it("holds 6 sections for a comedian, with no ids, paths or developer links, and the owner tools switch off (759)", () => {
     const out = comedian(false);
-    expect(sections(out)).toEqual(["Accounts", "AI agent", "Models", "Storage", "Version"]);
+    expect(sections(out)).toEqual(["Post folder", "Accounts", "AI agent", "Models", "Storage", "Version"]);
     expect(out).toContain("Owner tools");
     expect(out).not.toMatch(/ checked/);
     expect(out).not.toContain("HomeStudio-1a2b3c4d");
@@ -203,9 +203,9 @@ describe("Settings", () => {
     expect(comedian(true)).toContain("small-one · middle-one · big-one");
   });
 
-  it("holds 10 sections with owner tools on (759)", () => {
+  it("holds 11 sections with owner tools on (759)", () => {
     const out = comedian(true);
-    expect(sections(out)).toEqual(["Accounts", "AI agent", "Models", "Producers", "Plug-ins", "Engine", "Configuration", "Storage", "Version", "Owner pages"]);
+    expect(sections(out)).toEqual(["Post folder", "Accounts", "AI agent", "Models", "Producers", "Plug-ins", "Engine", "Configuration", "Storage", "Version", "Owner pages"]);
     expect(out).toContain("HomeStudio-1a2b3c4d");
     expect(out).toContain('href="#/:runs"');
   });
