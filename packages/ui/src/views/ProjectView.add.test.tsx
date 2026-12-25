@@ -85,8 +85,10 @@ const bar = (li: Element | undefined) => li?.querySelector("[role=progressbar]")
 describe("videos dropped on a project", () => {
   it("shows a card with its own progress for each of two files, then Ready", async () => {
     const { host, until, came, card, button } = await open();
-    // With nothing in it, adding is the next step: Choose files is the page's one main button.
-    expect([...host.querySelectorAll("[data-variant=default]")].map((b) => b.textContent)).toEqual(["Choose files"]);
+    // With nothing in it, adding is the next step: Choose files is the page's one main button, once every list the step is worked out from is read.
+    const main = () => [...host.querySelectorAll("[data-variant=default]")].map((b) => b.textContent);
+    await until(() => main().length > 0, "the main button");
+    expect(main()).toEqual(["Choose files"]);
     expect(button("Add a whole folder")).toBeDefined();
 
     await drop([video("set-1.mp4"), video("set-2.mp4")]);
