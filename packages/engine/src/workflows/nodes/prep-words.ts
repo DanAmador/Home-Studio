@@ -13,4 +13,5 @@ export const PREP_WORDS: Record<string, { name: string; summary: string }> = {
   "clean-sound.dpdfnet": { name: "Clean sound", summary: "Separates the voice and removes room noise, once per recording." },
   "clean-picture.ffmpeg": { name: "Better picture", summary: "Cleans noise and brightens a dark room, once per recording." },
   "cut-out.screen-ffmpeg": { name: "Cut out screen", summary: "Keys out a green or blue cloth into a see-through WebM for a chosen stretch." },
+  "cut-out.corridorkey": { name: "Cut out with CorridorKey", summary: "Runs your own CorridorKey 2.0 on an NVIDIA card and turns its ProRes 4444 into a see-through WebM." },
 };

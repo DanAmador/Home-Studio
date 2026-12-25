@@ -710,7 +710,10 @@ export class PrepRunner {
         });
       } else {
         const dir = s.dir!;
-        const env = childEnv({ pass: m.uses?.includes("agent") ? CLAUDE_SIGN_IN : [], extra: { ...m.run.env, ...(m.uses?.includes("agent") ? this.o.agentEnv : {}) } });
+        const env = childEnv({
+          pass: [...(m.uses?.includes("agent") ? CLAUDE_SIGN_IN : []), ...(m.requires.env ?? [])],
+          extra: { ...m.run.env, ...(m.uses?.includes("agent") ? this.o.agentEnv : {}) },
+        });
         if (!adopt && m.run.setup && !(await this.setup(m, m.run.setup, dir, env, cache, run.signal))) failure = `${m.id}'s setup failed.`;
         if (!failure) {
           const out = await flyModule({ dir: flight, command: m.run.command, cwd: dir, env, request, key, adopt, signal: run.signal, timeoutMs, onLine, onSpawn: (pid) => run.opts.onProgress?.({ step: s.id, state: "running", pid }) });
