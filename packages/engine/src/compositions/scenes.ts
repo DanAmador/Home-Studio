@@ -5,12 +5,13 @@ import { createRequire } from "node:module";
 import type { CaseRef, ClipCopyEdit, CompositionDetail, Mark, NewComposition, SceneVariables } from "@homestudio/contract/api";
 import { findScene, isHolding, slotsOf } from "@homestudio/contract/scenes";
 import { openComposition } from "@hyperframes/sdk";
-import { runtimeScript } from "@homestudio/runtime/bundle";
+import { runtimeScript, threeScript } from "@homestudio/runtime/bundle";
 import { SHOT_SEGMENT, slug } from "../experiments";
 import { shotRef } from "../refs";
 import { shotFile } from "../shots";
 import { aboutOf, whyNotAbout, withAbout } from "./about";
 import { cuesOf, cursorHtml, pointerIsOverlay } from "./cues";
+import { filesReached } from "./player";
 import { dataRef, dataScript, HYPER, indexHtml, slotHtml, STYLESHEET } from "./project";
 import { CompositionError, type CompositionFolders, type CompositionRecord, hashOf, r3, type ShotRecord } from "./record";
 import { holderFile, hostIn, plan, sceneFile, sceneRel, syncHosts } from "./root";
@@ -271,6 +272,23 @@ export async function copyHyperMissing(io: CompositionFolders, name: string): Pr
 export async function refreshRuntime(io: CompositionFolders, name: string): Promise<void> {
   await io.writable(name);
   await copyHyper(io, name);
+  await copyThree(io, name, true);
+}
+
+/** Whether a document loads the 3D script: a `<script src>` naming it, not one in a comment. */
+const loadsThree = (html: string) => /<script\b[^>]*\ssrc\s*=\s*["']?(?:\.{0,2}\/)*\.hyper\/three-gpu\.js(?=["'?#\s>])/i.test(html.replace(/<!--[\s\S]*?-->/g, ""));
+
+/**
+ * three.js into `.hyper/` when a scene loads it: one of its own, or of a composition it holds at any level, since those load
+ * it from this folder. One already there is kept, so a film keeps the three.js it was made with, until `again` (a refresh).
+ */
+export async function copyThree(io: CompositionFolders, name: string, again = false): Promise<void> {
+  const file = io.rel(name, HYPER.three);
+  if (!again && existsSync(io.store.path(file))) return;
+  const html = await io.store.readText(io.rel(name, "index.html"));
+  if (html === null) return;
+  if (![html, ...(await filesReached(io, name, html)).values()].some(loadsThree)) return;
+  await io.store.writeText(file, await threeScript(programFile("three")));
 }
 
 /** A composition copied under a new name at another size (the 9:16 copy). Its cues follow regions, so they re-frame. */

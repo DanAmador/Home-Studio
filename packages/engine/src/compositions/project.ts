@@ -18,6 +18,8 @@ export const HYPER = {
   gsap: ".hyper/gsap.min.js",
   cues: ".hyper/homestudio-cues.js",
   css: ".hyper/homestudio.css",
+  /** three.js, there only when a scene loads it (`copyThree`). */
+  three: ".hyper/three-gpu.js",
 } as const;
 
 const r3 = (n: number) => Math.round(n * 1000) / 1000;

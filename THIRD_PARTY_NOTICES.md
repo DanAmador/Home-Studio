@@ -47,6 +47,10 @@ Not shipped or fetched: Light-ASD (Liao et al., CVPR 2023, MIT) is only read fro
 
 - **GSAP** (GreenSock Animation Platform) by GreenSock, Inc. draws every cue and camera move, in the composition runtime and the render. It is under GSAP's [Standard "no charge" licence](https://gsap.com/standard-license): free to use, including commercially, but it is not open source, may not be modified and redistributed as a different library, and may not be used to build a tool that lets people make visual animation builders that compete with GreenSock's own products. HomeStudio uses it as an unmodified dependency installed from npm (`gsap`). Anyone who redistributes a build should read the licence themselves.
 
+## 3D library
+
+- **three.js** (`three`) by the three.js authors (<https://threejs.org>), MIT, © 2010-2026. HomeStudio builds its WebGPU version into one script (`packages/runtime/src/three.ts`) and copies it into a composition that has a 3D scene; the notice goes with every copy, at its head.
+
 ## Libraries the engine installs
 
 Installed from npm by `pnpm install` (the downloads carry them in `node_modules` or the built `ui/` bundle), each with its own licence file in `node_modules`:

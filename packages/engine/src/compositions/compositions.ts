@@ -92,7 +92,10 @@ export class Compositions {
     ffmpeg = hostMedia().ffmpeg,
   ) {
     this.io = new CompositionFolders(store, producerOf, files, ffmpeg, (name) => detail.read(this.io, name));
-    this.io.settle = (name) => anchors.settle(this.io, name);
+    this.io.settle = async (name) => {
+      await anchors.settle(this.io, name);
+      await scenes.copyThree(this.io, name);
+    };
     // A composition inside another (HomeStudio#115): what holds it follows each change, and an undone one too.
     this.io.afterEdit = (name) => nesting.propagate(this.io, name, (holder) => this.followed(holder));
     // After an Undo or a Redo: what it holds followed, then each scene's footage data put back to the film its record plays.
@@ -202,6 +205,8 @@ export class Compositions {
   /** Links what a composition's folder refers to into its `refs/` for the length of one run (a render, a check); answers what takes the links out. */
   async linkRefs(folder: string): Promise<() => Promise<void>> {
     await this.films(path.basename(folder));
+    // A composition it holds may have been given its first 3D scene since this one last changed.
+    await scenes.copyThree(this.io, path.basename(folder));
     return linkRefs(folder, this.io.refRoots);
   }
 
@@ -392,6 +397,7 @@ export class Compositions {
     const before = await this.io.store.readText(this.io.rel(name, "index.html"));
     await this.films(name);
     await this.captions(name);
+    await scenes.copyThree(this.io, name);
     const after = await this.io.store.readText(this.io.rel(name, "index.html"));
     if (after !== null && after !== before) html = format ? ((await this.formatRoot(name, format).catch(() => null))?.html ?? html) : after;
     return (await player.holdsAnother(this.io, name)) ? player.inlinedDocument(this.io, name, html) : html;
@@ -845,6 +851,7 @@ export class Compositions {
   async snapshot(name: string, id: string | undefined, at: number[], take: (folder: string, at: number[], out: string) => Promise<string[]>): Promise<{ format: string; files: string[] }> {
     await this.films(name);
     await this.captions(name);
+    await scenes.copyThree(this.io, name);
     return formats.snapshot(this.io, name, id, at, take);
   }
 

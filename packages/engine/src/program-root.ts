@@ -17,6 +17,7 @@ const FILES = {
   guide: { source: "docs/guide", packaged: "docs/guide" },
   /** A composition's cue runtime: its source here, already built in a program folder. */
   cues: { source: "packages/runtime/src/index.ts", packaged: "runtime/homestudio-cues.js" },
+  three: { source: "packages/runtime/src/three.ts", packaged: "runtime/three-gpu.js" },
   neverCaptioned: { source: "packages/engine/src/compositions/never-captioned.txt", packaged: "never-captioned.txt" },
   /** The comment pass's instructions. */
   workComments: { source: ".claude/commands/work-comments.md", packaged: ".claude/commands/work-comments.md" },

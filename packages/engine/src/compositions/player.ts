@@ -21,7 +21,7 @@ const MAX_DEPTH = 20;
 const srcsIn = (html: string) => [...html.matchAll(/\bdata-composition-src="([^"]+)"/g)].map((m) => m[1]!);
 
 /** Every sub-composition file the root reaches, any level down, by the path it's named by; `known` are files already read. */
-async function filesReached(io: CompositionFolders, name: string, html: string, known?: ReadonlyMap<string, string>): Promise<Map<string, string>> {
+export async function filesReached(io: CompositionFolders, name: string, html: string, known?: ReadonlyMap<string, string>): Promise<Map<string, string>> {
   const files = new Map<string, string>();
   const folder = io.folder(name);
   let level = srcsIn(html);

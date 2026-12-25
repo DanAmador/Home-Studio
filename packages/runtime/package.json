@@ -20,9 +20,10 @@
     "esbuild": "0.28.1"
   },
   "devDependencies": {
+    "@homestudio/contract": "workspace:*",
     "@types/node": "22.13.9",
+    "three": "0.187.0",
     "typescript": "5.9.3",
-    "vitest": "4.1.11",
-    "@homestudio/contract": "workspace:*"
+    "vitest": "4.1.11"
   }
 }

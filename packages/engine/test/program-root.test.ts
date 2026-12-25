@@ -175,7 +175,7 @@ describe("where the program's files are", () => {
   it("is the source tree from source, each piece in its place", () => {
     expect(programRoot({})).toBe(repo);
     expect(isPackaged({})).toBe(false);
-    for (const piece of ["prepModules", "configurations", "guide", "cues", "neverCaptioned", "workComments"] as const) expect(existsSync(programFile(piece, {})), piece).toBe(true);
+    for (const piece of ["prepModules", "configurations", "guide", "cues", "three", "neverCaptioned", "workComments"] as const) expect(existsSync(programFile(piece, {})), piece).toBe(true);
   });
 });
 

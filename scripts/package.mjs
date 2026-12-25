@@ -144,14 +144,16 @@ async function bundle(out) {
   return outside;
 }
 
-/** The cue runtime a composition carries, made by the engine's own recipe (packages/runtime/src/bundle.ts) so the two can't differ. */
+/** The scripts a composition carries (the cue runtime, and three.js for a 3D scene), made by the engine's own recipe (packages/runtime/src/bundle.ts) so the two can't differ. */
 async function cues(out) {
   const built = await from("runtime")("esbuild").build({ entryPoints: [path.join(packages, "runtime/src/bundle.ts")], bundle: true, platform: "node", format: "cjs", external: ["esbuild"], write: false, logLevel: "silent" });
   const module = { exports: {} };
   new Function("module", "exports", "require", built.outputFiles[0].text)(module, module.exports, from("runtime"));
-  const script = await module.exports.runtimeScript(path.join(packages, "runtime/src/index.ts"));
+  const { runtimeScript, threeScript } = module.exports;
+  const [script, three] = await Promise.all([runtimeScript(path.join(packages, "runtime/src/index.ts")), threeScript(path.join(packages, "runtime/src/three.ts"))]);
   await mkdir(path.join(out, "runtime"), { recursive: true });
   await writeFile(path.join(out, "runtime/homestudio-cues.js"), script);
+  await writeFile(path.join(out, "runtime/three-gpu.js"), three);
 }
 
 /** pnpm: the one that started this script, else the PATH's. */
