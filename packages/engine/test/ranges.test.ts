@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { CompositionDetail, CutRange, CutRangeAnswer, Recording, RenderJob, RenderRecord, SourceCuts } from "@homestudio/contract/api";
+import type { WorkflowRun, CompositionDetail, CutRange, CutRangeAnswer, Recording, RenderJob, RenderRecord, SourceCuts } from "@homestudio/contract/api";
 import { bringBack, joinNext, listed, splitAt, takeOut } from "../src/compositions/ranges";
 import { resolveConfig } from "../src/config";
 import type { Renderer } from "../src/renders";
@@ -17,6 +17,8 @@ import { makeProducer, makeStore } from "./fixtures";
  */
 
 let engine: Engine;
+/** Starts the engine over the test's store: again after a close, as a restart. */
+let open: () => Promise<void>;
 let store: string;
 let media: string;
 
@@ -43,8 +45,11 @@ beforeAll(async () => {
 beforeEach(async () => {
   const made = await makeProducer();
   store = await makeStore();
-  const config = resolveConfig({ port: 80, store, producers: [{ id: "t", adapter: "fake", path: made.project, shotsDir: made.shots }] }, made.project, { HOMESTUDIO_FFMPEG: "ffmpeg" });
-  engine = await createEngine({ config, adapters: { fake: { create: () => new FakeProducer({ active: 0, peak: 0, log: [] }, "t") } }, commitOf: async () => null, transcriber: async () => ({ model: "parakeet-tdt-0.6b-v3", words: WORDS }), renderer });
+  open = async () => {
+    const config = resolveConfig({ port: 80, store, producers: [{ id: "t", adapter: "fake", path: made.project, shotsDir: made.shots }] }, made.project, { HOMESTUDIO_FFMPEG: "ffmpeg" });
+    engine = await createEngine({ config, adapters: { fake: { create: () => new FakeProducer({ active: 0, peak: 0, log: [] }, "t") } }, commitOf: async () => null, transcriber: async () => ({ model: "parakeet-tdt-0.6b-v3", words: WORDS }), renderer });
+  };
+  await open();
   const res = await engine.app.inject({ method: "POST", url: "/api/library/recordings?folder=g&name=rec.mp4", payload: await readFile(path.join(media, "rec.mp4")), headers: { "content-type": "application/octet-stream" } });
   expect(res.statusCode, res.body).toBe(201);
   for (let i = 0; i < 400; i++) {
@@ -108,6 +113,61 @@ describe("a source's cuts as ranges", () => {
     expect((await cuts()).ranges[0]).toMatchObject({ from: 10, to: 11.5 });
     // By seconds too.
     expect((await ok<CutRangeAnswer>("POST", `/api/compositions/src/cuts/ranges/${range!.id}/edges`, { from: 9 })).range).toMatchObject({ from: 9, to: 11.5 });
+  });
+
+  it("says who kept it, whether its run exports it by itself, and tells only that run", async () => {
+    const { range } = await ok<CutRangeAnswer>("POST", "/api/compositions/src/cuts/ranges", { from: 1, to: 5, run: "r1", item: "cut@bit:a" });
+    const cut = { kind: "cut", id: range!.id, data: { source: "src" } };
+    const item = (node: string, state: string, more: object = {}) => ({ id: `${node}@bit:a`, node, key: "bit:a", parent: null, state, inputs: {}, ...more });
+    const run = (picture: string, review: object, render: string, state = "running") =>
+      writeFile(path.join(store, "workflow-runs", "r1.json"), JSON.stringify({ id: "r1", workflow: "find-moments", state, startedAt: "2026-01-01T00:00:00.000Z", claude: { used: 0, cap: 0 }, input: {}, project: null, nodes: ["cut", "picture", "review", "render"].map((id) => ({ id, node: { cut: "cut-bits", picture: "better-picture" }[id] ?? id })), items: [item("cut", "done", { outputs: { cut } }), item("picture", picture), { ...item("review", "planned"), ...review }, item("render", render)] }));
+    await mkdir(path.join(store, "workflow-runs"), { recursive: true });
+    const now = async () => (await cuts()).ranges[0]!;
+    const set = (state: string) => ok<CutRangeAnswer>("PUT", `/api/compositions/src/cuts/ranges/${range!.id}/state`, { state });
+
+    await run("running", {}, "planned");
+    expect((await now()).runExports).toBe(true);
+    await set("approved");
+    expect(await now()).toMatchObject({ state: "approved", decided: { by: "person" }, runExports: true });
+    await set("rejected");
+    expect((await now()).runExports).toBeUndefined();
+    await set("proposed");
+    expect((await now()).decided).toBeUndefined();
+    await set("approved");
+    // Stopped before the render, waiting for its answer still, ended, or cancelled: the owner exports it.
+    for (const [picture, review, render, state] of [["failed", {}, "skipped", "failed"], ["done", { state: "parked", parked: "review", inputs: { cut } }, "planned", "parked"], ["done", { state: "done" }, "done", "done"], ["running", {}, "planned", "cancelled"]] as const) {
+      await run(picture, review, render, state);
+      expect((await now()).runExports, `${picture} ${render} ${state}`).toBeUndefined();
+    }
+    await run("done", { state: "done" }, "running");
+    expect((await now()).runExports).toBe(true);
+    // A step that takes every cut at once and hands each on gives its later steps a key of their own (Who said each word): not there yet, then there.
+    const gathered = (more: object[]) =>
+      writeFile(path.join(store, "workflow-runs", "r1.json"), JSON.stringify({ id: "r1", workflow: "find-moments", state: "running", startedAt: "2026-01-01T00:00:00.000Z", claude: { used: 0, cap: 0 }, input: {}, project: null, nodes: ["cut", "all", "look", "render"].map((id) => ({ id, node: id })), items: [item("cut", "done", { outputs: { cut } }), { ...item("all", more.length > 0 ? "done" : "running"), id: "all@run", key: "run", outputs: { cut: [cut] } }, ...more] }));
+    await gathered([]);
+    expect((await now()).runExports).toBe(true);
+    const later = (render: string) => [{ ...item("look", "running", { inputs: { cut } }), key: "cut:x" }, { ...item("render", render), key: "cut:x" }];
+    await gathered(later("planned"));
+    expect((await now()).runExports).toBe(true);
+    await gathered(later("failed"));
+    expect((await now()).runExports).toBeUndefined();
+  });
+
+  it("tells the run it is of when a person keeps, rejects or un-rejects it on the clip itself, and says so to the run's page", async () => {
+    const { range } = await ok<CutRangeAnswer>("POST", "/api/compositions/src/cuts/ranges", { from: 1, to: 5, run: "r1", item: "cut@bit:a" });
+    const review = { id: "review@run", node: "review", key: "run", parent: null, state: "parked", parked: "review", inputs: { cut: { kind: "cut", id: range!.id, data: { source: "src" } } } };
+    await engine.close();
+    await mkdir(path.join(store, "workflow-runs"), { recursive: true });
+    await writeFile(path.join(store, "workflow-runs", "r1.json"), JSON.stringify({ id: "r1", workflow: "w", state: "parked", startedAt: "2026-01-01T00:00:00.000Z", claude: { used: 0, cap: 0 }, input: {}, project: null, params: {}, nodes: [{ id: "review", node: "review", from: { cut: "cut" } }], items: [review] }));
+    await open();
+    const run = () => ok<WorkflowRun>("GET", "/api/workflow-runs/r1");
+    const set = (state: string) => ok<CutRangeAnswer>("PUT", `/api/compositions/src/cuts/ranges/${range!.id}/state`, { state });
+    expect((await set("rejected")).range!.review).toBeUndefined();
+    expect(await run()).toMatchObject({ state: "done", items: [{ state: "skipped", error: "rejected by the owner" }] });
+    expect((await set("proposed")).range!.review).toEqual({ run: "r1", item: "review@run" });
+    expect((await run()).state).toBe("parked");
+    expect((await set("approved")).range!).toMatchObject({ state: "approved", approved: true });
+    expect(await run()).toMatchObject({ state: "done", items: [{ state: "done", outputs: { approved: { id: "src", data: { cut: range!.id } } } }] });
   });
 
   it("sets a state, refuses what isn't one, and takes a range off", async () => {

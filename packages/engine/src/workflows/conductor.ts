@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { stretchOf, TRY_MOST_SECONDS, type AgentJob, type EngineEvent, type Job, type MadeBy, type RecordingPrep, type WorkflowAsk, type WorkflowPlan, type WorkflowRunRequest, type WorkflowValues, type ProjectsAnswer } from "@homestudio/contract/api";
+import { stretchOf, TRY_MOST_SECONDS, type AgentJob, type EngineEvent, type Job, type MadeBy, type RecordingPrep, type WorkflowAsk, type WorkflowPlan, type WorkflowRunRequest, type WorkflowValues, type ProjectsAnswer, type SourceRange } from "@homestudio/contract/api";
 import type { AgentSessions, TurnAnswer } from "../agent/session";
 import { AGENT_TIMEOUT_MS } from "../config";
 import type { CheckResponse } from "@homestudio/contract";
@@ -12,6 +12,7 @@ import { DEFAULT_PREP } from "../prep/builtins";
 import { presetHash, PrepRecipes } from "../prep/recipes";
 import { shippedPreps } from "../prep/routes";
 import type { RunAt } from "../compositions/edits";
+import { answeredSince } from "../compositions/ranges";
 import { madeByNow } from "../made-by";
 import { gate } from "../map-limit";
 import { writeFailure } from "../disk";
@@ -578,6 +579,68 @@ export class Conductor {
         await this.callAs(run, item)("set_cut_state", { name: cut.data.source, id: cut.id, state, run: run.id, item: item.id, node: item.node }).catch((error) => this.options.log?.(`run ${run.id} ${item.id}: the cut ${cut.id} wasn't set ${state}: ${messageOf(error)}`));
   }
 
+  /** The range one cut a Review item is given is, on its source; null for a composition, or several. */
+  private rangeOf(item: Item): { source: string; id: string } | null {
+    const cut = item.inputs.cut;
+    return cut && !Array.isArray(cut) && cut.kind === "cut" && typeof cut.data?.source === "string" ? { source: cut.data.source, id: cut.id } : null;
+  }
+
+  /**
+   * What a person said already of the cut this run made and a Review item now asks about (`answeredSince`); null when nobody did or its
+   * source can't say. One answer is for the first Review that asks: a later one of the same cut (before a post, say) asks for itself.
+   */
+  private async answered(run: Run, item: Item): Promise<"approved" | "rejected" | null> {
+    const at = this.rangeOf(item);
+    if (!at) return null;
+    const asks = (i: Item) => run.nodes.find((n) => n.id === i.node)?.node === "review" && this.rangeOf(i)?.id === at.id;
+    if (run.items.some((i) => i !== item && (i.state === "done" || i.state === "skipped") && asks(i))) return null;
+    const list = (await Promise.resolve(this.options.call("cuts", { name: at.source })).catch(() => null)) as { ranges?: SourceRange[] } | null;
+    const range = list?.ranges?.find((r) => r.id === at.id);
+    return range ? answeredSince(range, run) : null;
+  }
+
+  /** A Review item takes the answer its cut's own state says: the state is set, so only the run goes on (or ends there). */
+  private async take(run: Run, item: Item, said: "approved" | "rejected"): Promise<void> {
+    if (said === "rejected") Object.assign(item, { state: "skipped", error: REJECTED });
+    else
+      try {
+        item.outputs = await this.entry(run, item).outputs(null, item.inputs, this.options.call);
+        item.state = "done";
+      } catch (error) {
+        Object.assign(item, { state: "failed", error: messageOf(error) });
+      }
+    delete item.parked;
+    item.endedAt = now();
+  }
+
+  /**
+   * A person set the state of a cut run `id` made, on the cut and not in the run: its Review waiting on that cut takes it as its
+   * answer, and one that ended by a reject waits again once the cut is proposed again. No other run's Review does: one that posts asks for itself.
+   */
+  async decided(id: string, source: string, cut: string, state: "approved" | "rejected" | "proposed"): Promise<void> {
+    const holds = (i: Item) => {
+      const at = this.rangeOf(i);
+      return at?.source === source && at.id === cut;
+    };
+    if (state === "proposed") {
+      const item = await this.serial(async () => {
+        const run = await this.get(id);
+        return run?.state === "cancelled" ? undefined : run?.items.find((i) => i.state === "skipped" && i.error === REJECTED && holds(i));
+      });
+      if (item) await this.undrop(id, item.id);
+      return;
+    }
+    await this.serial(async () => {
+      const run = this.runs.get(id);
+      const item = run?.items.find((i) => i.state === "parked" && i.parked === "review" && holds(i));
+      // As the cut says now: another answer may have come while this one waited its turn.
+      const said = run && item ? await this.answered(run, item) : null;
+      if (!run || !item || !said) return;
+      await this.take(run, item, said);
+      await this.tick(run, [item]);
+    });
+  }
+
   /** A composition was deleted: each Review parked on it is dropped, as a reject is (330 R4, F3), so its run never renders it. */
   dropComposition(name: string): Promise<void> {
     return this.serial(async () => {
@@ -864,7 +927,13 @@ export class Conductor {
         const entry = this.entry(run, item, nodes);
         const at = now();
         Object.assign(item, { state: "done", inputs: move.inputs, inputHash: sha256(move.inputs), outputs: await entry.outputs(null, move.inputs!, this.options.call), startedAt: at, endedAt: at });
-      } else if (move.state === "parked") Object.assign(item, { state: "parked", parked: move.parked, inputs: move.inputs });
+      } else if (move.state === "parked") {
+        item.inputs = move.inputs!;
+        // Said already, while the clip was still being worked on: asked again it would wait for good, as its page shows it answered.
+        const said = move.parked === "review" ? await this.answered(run, item) : null;
+        if (said) await this.take(run, item, said);
+        else Object.assign(item, { state: "parked", parked: move.parked });
+      }
       else {
         const entry = this.entry(run, item, nodes);
         if (entry.cache && (await this.cached(run, item, entry, nodes, move.inputs!))) continue;
@@ -1244,6 +1313,14 @@ export class Conductor {
         } else item.state = "queued";
       }
     }
-    await this.tick(run, []);
+    // Kept or rejected on the clip itself just before the engine stopped: the run never heard of it.
+    const told: Item[] = [];
+    for (const item of run.items) {
+      const said = item.state === "parked" && item.parked === "review" ? await this.answered(run, item) : null;
+      if (!said) continue;
+      await this.take(run, item, said);
+      told.push(item);
+    }
+    await this.tick(run, told);
   }
 }

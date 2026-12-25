@@ -377,11 +377,20 @@ export function moveEdges(range: CutRange, request: CutRecut, words: readonly Wo
   return { from, to };
 }
 
-/** Sets a range's state; a range promoted to a composition is that composition's to review. */
-export function setState(range: CutRange, state: RangeSetState): void {
+/** Sets a range's state, `by` whoever decided it; a range promoted to a composition is that composition's to review. */
+export function setState(range: CutRange, state: RangeSetState, by: MadeBy): void {
   if (!["proposed", "approved", "rejected"].includes(state)) throw new CompositionError(400, "A cut's state is set to proposed, approved or rejected; rendered is read from its renders.");
   range.state = state;
+  if (state === "proposed") delete range.decided;
+  else range.decided = by;
 }
+
+/**
+ * What a person said of a cut `run` made since it started, before or without its Review asking: the answer there. Claude's word isn't
+ * one (a run waits on the owner's own yes), nor is a yes to another run's cut. Null when nobody did.
+ */
+export const answeredSince = (range: Pick<SourceRange, "state" | "approved" | "decided" | "madeBy">, run: { id: string; startedAt: string }): "approved" | "rejected" | null =>
+  range.madeBy.run !== run.id || range.decided?.by !== "person" || range.decided.at < run.startedAt ? null : range.state === "rejected" ? "rejected" : range.approved ? "approved" : null;
 
 /** Merges overlapping or adjacent `out` stretches in time order. */
 function mergeOut(spans: readonly OutSpan[]): OutSpan[] {

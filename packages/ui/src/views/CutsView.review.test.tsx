@@ -13,7 +13,7 @@ import "@/views/CutsView";
 const CUTS = "/api/compositions/e2e-cut/cuts";
 const RUNS = "/api/workflow-runs?project=e2e-show";
 const recorded = answers[CUTS];
-type Range = Omit<(typeof recorded.ranges)[number], "state"> & { state: string; review?: { run: string; item: string } };
+type Range = Omit<(typeof recorded.ranges)[number], "state"> & { runExports?: true; state: string; review?: { run: string; item: string } };
 
 // jsdom's frames have no `sandbox`, which the video player sets as it is made.
 Object.defineProperty(HTMLIFrameElement.prototype, "sandbox", { configurable: true, value: { add() {} } });
@@ -93,6 +93,38 @@ async function review(ranges: Range[], change: Answers = {}) {
 }
 
 describe("reviewing clips one after another", () => {
+  it("asks no export of a clip its run exports by itself, and counts one exported once as exported while its run betters it", async () => {
+    const [a, c, d] = clipsCalled("the first bit", "the second bit", "the third bit");
+    const p = await review([{ ...a!, state: "approved", runExports: true }, { ...c!, state: "stale", runExports: true }, { ...d!, state: "stale" }]);
+    expect(p.counts()).toEqual({ "To review": 0, Kept: 2, Rejected: 0, Exported: 1 });
+    // Only the one changed since its export, that nothing else exports.
+    expect([...p.section.querySelectorAll("button")].map((x) => x.textContent)).toContain("Export 1 kept");
+  });
+
+  it("lets a clip exported before it was kept answer the run that waits on it", async () => {
+    const [a] = clipsWaitedOn("the first bit");
+    const p = await review([{ ...a!, state: "stale" }]);
+    expect(p.counts()).toMatchObject({ "To review": 1, Kept: 0, Exported: 0 });
+    await p.pressed("a");
+    await p.until(() => p.engine.told.length > 0, "the run told");
+    expect(p.engine.told).toEqual(["r0 run continue"]);
+  });
+
+  it("offers Undo of an early Keep until its run has exported it", async () => {
+    const [a, c] = clipsCalled("the first bit", "the second bit");
+    const p = await review([{ ...a!, runExports: true }, c!]);
+    await p.pressed("a");
+    const undo = () => [...p.section.querySelectorAll("button")].some((x) => x.textContent === "Undo");
+    await p.until(undo, "Undo offered");
+    p.engine.ranges = p.engine.ranges.map((r) => (r.id === "r0" ? { ...r, state: "rendered", runExports: undefined } : r));
+    // The page comes back to the front, and reads its clips again.
+    await act(async () => void window.dispatchEvent(new Event("visibilitychange")));
+    await p.until(() => p.counts().Exported === 1, "the export read");
+    expect(undo()).toBe(false);
+    await p.pressed("z");
+    expect(p.engine.told).toEqual(["r0 approved"]);
+  });
+
   it("keeps a clip with A, picks the next one, and Undo brings it back", async () => {
     const p = await review(clipsCalled("the first bit", "the second bit", "the third bit"));
     await p.until(() => p.watched() === "the first bit", "the first clip");

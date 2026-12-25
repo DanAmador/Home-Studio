@@ -64,6 +64,8 @@ export type ProjectState = {
   unprepared: number;
   proposed: number;
   approved: number;
+  /** Kept clips whose export comes by itself: their run, or a render under way, makes it. */
+  exporting?: number;
   exports: number;
   runId?: string | null;
   /** Shots filmed by the project's producers (read only for a kind that `readsShots`), and how many of them have no clip; null while unknown. */

@@ -25,10 +25,23 @@ export function countsLine(counts: Record<CutState, number>): string {
   return [`${total} ${total === 1 ? "cut" : "cuts"}`, ...CUT_STATES.filter((s) => counts[s] > 0).map((s) => `${counts[s]} ${s}`)].join(" · ");
 }
 
+/** A range nobody has to export: its render waits or runs, or the run that made it renders it by itself once it is done with it. */
+export const exportComing = (range: Pick<SourceRange, "renders" | "runExports">): boolean => !!range.runExports || range.renders.some((r) => r.state === "queued" || r.state === "rendering");
+
+/** How a range stands for the owner: one exported before it was kept, that its run waits on, is still to review, or nothing would ever answer that run. */
+export const rangeStateOf = (range: Pick<SourceRange, "state" | "review" | "approved">): SourceRange["state"] => (range.review && !range.approved && (range.state === "rendered" || range.state === "stale") ? "proposed" : range.state);
+
+/** Counts by state; `exporting` (said when there are any) are the kept ones whose export comes by itself, counted there and not as approved or stale. */
+export type SpanCounts = Record<CutState | "stale", number> & { exporting?: number };
+
 /** How many of the spans the lane draws are in each state (a range's `stale` is its own): what the header counts, so it says what the lane shows. */
-export function spanCounts(spans: readonly LaneSpan[], stateOf: (cut: SourceCut) => CutState): Record<CutState | "stale", number> {
-  const counts: Record<CutState | "stale", number> = { proposed: 0, approved: 0, rejected: 0, rendered: 0, stale: 0 };
-  for (const s of spans) counts[s.kind === "range" ? s.range.state : stateOf(s.cut)] += 1;
+export function spanCounts(spans: readonly LaneSpan[], stateOf: (cut: SourceCut) => CutState): SpanCounts {
+  const counts: SpanCounts = { proposed: 0, approved: 0, rejected: 0, rendered: 0, stale: 0 };
+  for (const s of spans) {
+    const state = s.kind === "range" ? rangeStateOf(s.range) : stateOf(s.cut);
+    if (s.kind === "range" && (state === "approved" || state === "stale") && exportComing(s.range)) counts.exporting = (counts.exporting ?? 0) + 1;
+    else counts[state] += 1;
+  }
   return counts;
 }
 
@@ -79,7 +92,7 @@ export function afterLeaving<T extends { key: string }>(list: readonly T[], key:
 }
 
 /** A run's cuts by state, counted as its board's header counts them (its lane's spans): the one reading the project card, the Next line and the board share. */
-export function runCutCounts(run: { sources: readonly { ranges: readonly SourceRange[]; cuts: readonly SourceCut[] }[] } | undefined): Record<CutState | "stale", number> {
+export function runCutCounts(run: { sources: readonly { ranges: readonly SourceRange[]; cuts: readonly SourceCut[] }[] } | undefined): SpanCounts {
   return spanCounts((run?.sources ?? []).flatMap((b) => laneSpans(b.ranges, b.cuts)), (c) => c.state);
 }
 

@@ -161,6 +161,108 @@ describe("Find clips, clip by clip (785)", { timeout: 120_000 }, () => {
     await r.c.stop();
   });
 
+  /** Sets a clip's state as the Clips page does on one no Review waits on yet; the run hears of it as the engine's own does. */
+  const say = async (r: ReturnType<typeof rig>, run: string, name: string, state: "approved" | "rejected" | "proposed") => {
+    const { id } = (await cuts()).find((x) => x.name === name)!;
+    expect((await b.call("PUT", `/api/compositions/${show}/cuts/ranges/${id}/state`, { state })).statusCode).toBe(200);
+    await r.c.decided(run, show, id, state);
+  };
+  const reviewOf = async (r: WorkflowRun, name: string) => {
+    const { id } = (await cuts()).find((x) => x.name === name)!;
+    return reviews(r).find((i) => (i.inputs.cut as WorkflowValue | undefined)?.id === id);
+  };
+
+  it("takes the answers given before a clip reaches its Review: a yes goes on to the render, a no ends there, and neither waits", async () => {
+    const g = gate();
+    const store = await newStore();
+    const r = rig(store, (tool) => (tool === "better_picture" ? g.shut : undefined));
+    const { id } = await r.start();
+    await r.wait(id, (x) => x.items.filter((i) => i.node === "finish/better-picture" && i.state === "running").length > 0 && x.items.filter((i) => i.node === "cut" && i.state === "done").length === 3);
+    await say(r, id, "Opener", "approved");
+    await say(r, id, "Middle", "rejected");
+    // Taken back before the run came to it: it is asked as if nothing was said.
+    await say(r, id, "Closer", "approved");
+    await say(r, id, "Closer", "proposed");
+    g.open();
+    const end = await r.wait(id, (x) => parked(x).length > 0 && settled(x) && reviews(x).every((i) => i.state !== "planned"));
+    expect(parked(end).map(nameOf)).toEqual(["Closer"]);
+    expect((await reviewOf(end, "Opener"))!.state).toBe("done");
+    expect(await reviewOf(end, "Middle")).toMatchObject({ state: "skipped", error: "rejected by the owner" });
+    expect(r.calls.filter((x) => x.startsWith("render_cut")).every((x) => x === "render_cut Opener")).toBe(true);
+    expect(r.calls).toContain("render_cut Opener");
+    await r.c.continue(id, parked(end)[0]!.id, undefined, true);
+    expect((await r.wait(id, (x) => x.state !== "running")).state).toBe("done");
+    // A no taken back once its run ended by it: the run waits on it again, and a yes goes on.
+    await say(r, id, "Middle", "proposed");
+    expect((await r.c.get(id))!.state).toBe("parked");
+    await say(r, id, "Middle", "approved");
+    await r.wait(id, (x) => x.state === "done");
+    expect(r.calls).toContain("render_cut Middle");
+    await r.c.stop();
+  });
+
+  it("goes on when a clip its Review waits on is kept or rejected on the clip itself", async () => {
+    const r = rig(await newStore());
+    const { id } = await r.start();
+    await r.wait(id, (x) => parked(x).length === 3 && settled(x));
+    await say(r, id, "Opener", "approved");
+    await say(r, id, "Middle", "rejected");
+    const run = await r.wait(id, (x) => settled(x) && x.items.some((i) => i.node === "finish/render" && i.state === "done"));
+    expect(parked(run).map(nameOf)).toEqual(["Closer"]);
+    expect(run.items.filter((i) => i.state === "failed")).toEqual([]);
+    await r.c.stop();
+  });
+
+  it("hears an answer given just before the engine stopped once it starts again", async () => {
+    const store = await newStore();
+    const before = rig(store);
+    const { id } = await before.start();
+    await before.wait(id, (x) => parked(x).length === 3 && settled(x));
+    await before.c.stop();
+    const opener = (await cuts()).find((x) => x.name === "Opener")!;
+    expect((await b.call("PUT", `/api/compositions/${show}/cuts/ranges/${opener.id}/state`, { state: "approved" })).statusCode).toBe(200);
+    const after = rig(store);
+    await after.c.start();
+    const run = await after.wait(id, (x) => settled(x) && x.items.some((i) => i.node === "finish/render" && i.state === "done"));
+    expect(parked(run).map(nameOf).sort()).toEqual(["Closer", "Middle"]);
+    await after.c.stop();
+  });
+
+  it("takes an early yes at the first Review only, and by what the clip says now", async () => {
+    const twice: Workflow = { ...finding, nodes: [...finding.nodes, { id: "again", node: "review", from: { cut: "cut.cut" } }] };
+    const g = gate();
+    const r = rig(await newStore(), (tool) => (tool === "hook_trim" || tool === "set_cut_edges" || tool === "clean_sound" ? g.shut : undefined));
+    const { id } = await r.c.run(twice, { input: { composition: { kind: "composition", id: show } } });
+    // The second Review waits at once, the first after the sound and picture: an answer on the clip is taken by the one asking.
+    await r.wait(id, (x) => x.items.filter((i) => i.node === "again" && i.state === "parked").length === 3);
+    await say(r, id, "Opener", "approved");
+    // A yes told late, after the clip was rejected: the clip's word counts.
+    await say(r, id, "Middle", "rejected");
+    await r.c.decided(id, show, (await cuts()).find((x) => x.name === "Middle")!.id, "approved");
+    g.open();
+    const end = await r.wait(id, (x) => settled(x) && reviews(x).filter((i) => i.state === "parked").length === 3);
+    const again = (name: string) => end.items.find((i) => i.node === "again" && nameOf(i) === name)!;
+    expect([again("Opener").state, again("Middle").state, again("Closer").state]).toEqual(["done", "skipped", "parked"]);
+    // Neither answer went on to the other Review.
+    expect(parked(end).map(nameOf).sort()).toEqual(["Closer", "Middle", "Opener"]);
+    expect(r.calls.filter((x) => x.startsWith("render_cut"))).toEqual([]);
+    await r.c.stop();
+  });
+
+  it("still asks when only Claude set the clip approved", async () => {
+    const g = gate();
+    const r = rig(await newStore(), (tool) => (tool === "better_picture" ? g.shut : undefined));
+    const { id } = await r.start();
+    await r.wait(id, (x) => x.items.some((i) => i.node === "finish/better-picture" && i.state === "running"));
+    const opener = (await cuts()).find((x) => x.name === "Opener")!;
+    const tool = b.engine.operations.tools(true).find((t) => t.name === "set_cut_state")!;
+    expect((await tool.call({ name: show, id: opener.id, state: "approved" }, "127.0.0.1:80")).status).toBe(200);
+    g.open();
+    const end = await r.wait(id, (x) => parked(x).length === 3 && settled(x));
+    expect(parked(end).map(nameOf)).toContain("Opener");
+    await r.c.stop();
+  });
+
   it("takes the run up where it was when the engine starts again: the waiting cut still waits, and no step already done runs again", async () => {
     const store = await newStore();
     const g = gate();

@@ -5,7 +5,7 @@ import path from "node:path";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { madeByOfEdit } from "../made-by";
 import * as z from "zod/v4";
-import type { CompositionDetail, CompositionSummary, CutBringBack, CutRange, CutRangeAdd, CutRangeAnswer, CutRangeEdges, CutRangePromoted, CutRecut, CutFrame, CutRename, CutRestore, CutSplit, CutsFoldBack, CutState, CutTakeOut, CutUnit, MadeBy, RangeSetState, RenderJob, RenderRequest, SourceCut, SourceCuts, SourceDropped, SourceRange, WorkflowRun } from "@homestudio/contract/api";
+import type { CompositionDetail, CompositionSummary, CutBringBack, CutRange, CutRangeAdd, CutRangeAnswer, CutRangeEdges, CutRangePromoted, CutRecut, CutFrame, CutRename, CutRestore, CutSplit, CutsFoldBack, CutState, CutTakeOut, CutUnit, MadeBy, RangeSetState, RenderJob, RenderRequest, SourceCut, SourceCuts, SourceDropped, SourceRange, WorkflowRun, WorkflowValues } from "@homestudio/contract/api";
 import { QueryError } from "@homestudio/contract/tracks";
 import { BrandError } from "../brands";
 import { cutBits, placeStackSpan, planStackSpan, stackReach, stackReference, type CutBitsDeps, type StackTimeline } from "../cut-bits";
@@ -17,7 +17,7 @@ import { TrackError } from "../tracks/edits";
 import { REJECTED } from "../workflows/conductor";
 import { CompositionError, type Compositions } from "./compositions";
 import { editing } from "./edits";
-import { bringBack, foldedRenders, joinNext, labelOf, listed, madeByNow, mark, moveEdges, newCutId, newRange, playedOf, pruneOut, rangeIn, setState, splitAt, takeOut, touch, wordsOfVoices } from "./ranges";
+import { answeredSince, bringBack, foldedRenders, joinNext, labelOf, listed, madeByNow, mark, moveEdges, newCutId, newRange, playedOf, pruneOut, rangeIn, setState, splitAt, takeOut, touch, wordsOfVoices } from "./ranges";
 import { syncedOf } from "./recut";
 import { r3 } from "./record";
 import { CAROUSEL_SIZE } from "@homestudio/contract/carousel";
@@ -49,11 +49,14 @@ export interface CutsDeps {
   sound?: Pick<Library, "cleanSound" | "cutSound"> & Pick<CutBitsDeps["library"], "read">;
   /** What Better picture makes a recording's cleaned picture with (511): `Library` itself fits; none, and it is refused. */
   picture?: Pick<Library, "cleanPicture">;
+  /** Told a person set the state of a range `run` made, on the range itself: that run's Review may wait on it. */
+  decided?: (run: string, source: string, id: string, state: RangeSetState) => Promise<void>;
 }
 
 type Ref = { id: string; data?: Record<string, unknown> };
 const RUN_ID = /^[\w.-]+$/;
 const FINISHED = new Set(["done", "cached"]);
+const TO_END = new Set(["planned", "queued", "running"]);
 const text = (v: unknown): string | undefined => (typeof v === "string" && v.trim() !== "" ? v : undefined);
 
 const runOf = (store: Store, id: string): Promise<WorkflowRun | null> => (RUN_ID.test(id) ? store.readJson<WorkflowRun>(`workflow-runs/${id}.json`).catch(() => null) : Promise.resolve(null));
@@ -183,8 +186,27 @@ async function rangesOf(deps: CutsDeps, source: string, seconds: number): Promis
     const run = r.madeBy.run ? runs.get(r.madeBy.run) : null;
     // Parked while other items of its run go on (a render): the run's file says each item's state.
     const review = run && run.state !== "cancelled" ? run.items.find((i) => i.state === "parked" && i.parked === "review" && [i.inputs?.cut].flat().some((v) => v?.kind === "cut" && v.id === r.id && v.data?.source === source)) : undefined;
-    return review ? { ...r, review: { run: run!.id, item: review.id } } : r;
+    return { ...r, ...(review ? { review: { run: run!.id, item: review.id } } : {}), ...(run && runExports(run, source, r) ? { runExports: true as const } : {}) };
   });
+}
+
+/**
+ * Whether `run` renders the cut by itself once it is kept, and that render is still to end: its render waits, runs or is still to be
+ * planned, and nothing before it is stopped, bar the Review it is kept at. One kept already goes on only when the run takes that as its answer.
+ */
+export function runExports(run: WorkflowRun, source: string, range: SourceRange): boolean {
+  if ((run.state !== "running" && run.state !== "parked") || range.state === "rejected") return false;
+  const kind = new Map((run.nodes ?? []).map((n) => [n.id, n.node]));
+  const holds = (v: WorkflowValues[string] | undefined) => !!v && !Array.isArray(v) && v.kind === "cut" && v.id === range.id && v.data?.source === source;
+  // Its steps' keys: another one after a step that takes every cut at once and hands each on.
+  const keys = new Set(run.items.filter((i) => holds(i.inputs?.cut) || holds(i.outputs?.cut)).map((i) => i.key));
+  const chain = run.items.filter((i) => keys.has(i.key));
+  if (chain.length === 0 || chain.some((i) => i.state === "parked" && i.parked !== "review")) return false;
+  const renders = chain.filter((i) => kind.get(i.node) === "render");
+  const coming = renders.length > 0 ? renders.some((i) => TO_END.has(i.state)) : [...kind.values()].includes("render") && !chain.some((i) => i.state === "failed" || i.state === "skipped") && run.items.some((i) => TO_END.has(i.state));
+  // One exported before anyone kept it still waits for that yes.
+  if (!coming || !range.approved) return coming && range.state === "proposed";
+  return !chain.some((i) => i.state === "parked") && (answeredSince(range, run) === "approved" || chain.some((i) => kind.get(i.node) === "review" && FINISHED.has(i.state)));
 }
 
 type CutSound = { clean?: boolean; laughs?: number | "off"; room?: number; run?: string; item?: string; node?: string };
@@ -678,13 +700,16 @@ export function registerCuts(app: FastifyInstance, deps: CutsDeps): void {
     try {
       const { name: source, id } = req.params;
       const { state, ...at } = req.body;
+      const by = madeByNow(at);
       let label = "";
-      await deps.compositions.changeRanges(source, () => label, (ranges) => {
+      const run = await deps.compositions.changeRanges(source, () => label, (ranges) => {
         const range = rangeIn(ranges, id, source);
-        setState(range, state);
-        touch(range, madeByNow(at));
+        setState(range, state, by);
+        touch(range, by);
         label = `cut "${range.name}" ${state}`;
+        return range.madeBy.run;
       });
+      if (run && by.by === "person") await deps.decided?.(run, source, id, state);
       return await answerOf(deps, source, id);
     } catch (error) {
       return fail(reply, error);

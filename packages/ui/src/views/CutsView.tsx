@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type SourceCuts, type SourceRange, stillFinding } from "@homestudio/contract/api";
 import { Button, Notice, Page, Switch } from "@/components/parts";
-import { afterLeaving, alreadyDone, at, type Clip, clipsProjectOf, goingRangeExportsOf, keepOrder, laneSpans, matchCutParam, nextSpan, type Pile, pileCounts, pileOf, PILES, rangeRef, rangeRenders, type RangeState, renderGoing, rendersOf, shownState, studioHref } from "@/components/cuts/board";
+import { afterLeaving, alreadyDone, at, type Clip, clipsProjectOf, exportComing, goingRangeExportsOf, keepOrder, laneSpans, matchCutParam, nextSpan, type Pile, pileCounts, pileOf, PILES, rangeRef, rangeRenders, rangeStateOf, type RangeState, renderGoing, rendersOf, shownState, studioHref } from "@/components/cuts/board";
 import { ClipEdit, type MakeEdit } from "@/components/cuts/ClipEdit";
 import { ClipMore } from "@/components/cuts/ClipMore";
 import { ClipList, ClipQuote, ClipSide, EmptyPile, SourceTitles } from "@/components/cuts/ClipReview";
@@ -99,7 +99,7 @@ export function ProjectCutsBoard({ project, sources }: { project: string; source
 /** What the owner said of a clip before the engine did: it stands until the engine's own word (`from`) changes. */
 type Held = ReadonlyMap<string, { state: RangeState; from: RangeState }>;
 /** What the last action did, and how to take it back; an error is read out at once. */
-type Said = { text: string; undo?: () => void; error?: boolean };
+type Said = { text: string; undo?: () => void; error?: boolean; /** The clip kept, whose Undo is over once its run has gone on to export it. */ kept?: string };
 
 /**
  * Clips reviewed one after another (790): one switch with the page's only counts, the list, the clip playing, and Keep or Reject beside
@@ -160,18 +160,21 @@ function CutsBoard({ source, run: runScope, projectScope = null, projectSources 
   const clips = useMemo(() => {
     const found = (boards ?? []).flatMap((b) =>
       laneSpans(b.ranges, b.cuts, b.source).map((span): Clip => {
-        const raw = span.kind === "range" ? span.range.state : shownState(span.cut, renders.going);
+        const raw = span.kind === "range" ? rangeStateOf(span.range) : shownState(span.cut, renders.going);
         const h = held.get(span.key);
         const range = span.kind === "range" ? rangeRenders(span.range) : null;
+        const exporting = span.kind === "range" ? exportComing(span.range) || goingRanges.has(rangeRef(b.source, span.range.id)) : renderGoing(span.cut) || renders.going.has(span.cut.name);
+        const state = h && (working > 0 || h.from === raw) ? h.state : raw;
         return {
           key: span.key,
           source: b.source,
           span,
           raw,
-          state: h && (working > 0 || h.from === raw) ? h.state : raw,
+          // Exported once, and its next export comes by itself: its run bettered it since, and asks nothing more of anyone.
+          state: state === "stale" && exporting ? "rendered" : state,
           title: span.kind === "range" ? (titles.get(b.source)?.get(span.range.id) ?? span.range.name) : span.cut.title,
           seconds: span.kind === "range" ? playedDuration(span.range.start ?? span.from, span.to, span.range.out) : span.cut.seconds,
-          exporting: span.kind === "range" ? range!.going || goingRanges.has(rangeRef(b.source, span.range.id)) : renderGoing(span.cut) || renders.going.has(span.cut.name),
+          exporting,
           failed: !!range?.failed && raw !== "rendered" && raw !== "rejected",
         };
       }),
@@ -306,7 +309,7 @@ function CutsBoard({ source, run: runScope, projectScope = null, projectSources 
     const undoable = c.span.kind === "range" ? !answered || to === "rejected" : to === "rejected" && !!c.span.cut.review && !!c.span.cut.run;
     hold(c, to);
     show(c.key === clip?.key ? (next?.key ?? null) : chosen);
-    setSaid({ text: `${word} “${c.title}”`, ...(undoable ? { undo } : {}) });
+    setSaid({ text: `${word} “${c.title}”`, ...(undoable ? { undo } : {}), ...(to === "approved" ? { kept: c.key } : {}) });
     tell(() => send(c, to)).catch((e) => !alreadyDone(e) && failed(c, to === "approved" ? "keep" : "reject", e));
   };
   const failed = (c: Clip, what: string, e: unknown) => {
@@ -357,9 +360,11 @@ function CutsBoard({ source, run: runScope, projectScope = null, projectSources 
     }
   };
 
+  const undo = said?.kept && clips.some((c) => c.key === said.kept && c.span.kind === "range" && (c.raw === "rendered" || rangeRenders(c.span.range).going || goingRanges.has(rangeRef(c.source, c.span.range.id)))) ? undefined : said?.undo;
+
   // The keys: ↑ ↓ (J K, ← →) pick and play the clip before or after, Space plays or stops, A keeps, R rejects, Z takes the last one back.
-  const latest = useRef({ step, decide, clip, canKeep, canReject, undo: said?.undo });
-  latest.current = { step, decide, clip, canKeep, canReject, undo: said?.undo };
+  const latest = useRef({ step, decide, clip, canKeep, canReject, undo });
+  latest.current = { step, decide, clip, canKeep, canReject, undo };
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || isTyping(e)) return;
@@ -447,8 +452,8 @@ function CutsBoard({ source, run: runScope, projectScope = null, projectSources 
         {said && (
           <p role={said.error ? "alert" : "status"} className={said.error ? "min-w-0 text-destructive" : "min-w-0 text-muted-foreground"}>
             {said.text}
-            {said.undo && (
-              <Button look="bare" className="ml-1 text-foreground" aria-keyshortcuts="Z" onClick={said.undo}>
+            {undo && (
+              <Button look="bare" className="ml-1 text-foreground" aria-keyshortcuts="Z" onClick={undo}>
                 Undo
               </Button>
             )}

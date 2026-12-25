@@ -47,6 +47,8 @@ describe("projectNext", () => {
   it("clips waiting or kept come before missing footage", () => {
     expect(projectNext({ ...base, recordings: 0, proposed: 68 }, "panel").word).toBe("Review 68 clips");
     expect(projectNext({ ...base, recordings: 0, approved: 1 }, "panel").word).toBe("Export 1 clip");
+    // Kept, and exported by its run: nothing to ask for, and no search for clips it has.
+    expect(projectNext({ ...base, approved: 0, exporting: 1 }, "panel").word).toBe("Open exports");
   });
 
   it("offers Find clips once footage is ready and no cuts exist yet", () => {

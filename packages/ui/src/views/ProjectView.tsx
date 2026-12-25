@@ -66,6 +66,7 @@ export function projectNext(s: ProjectState, name: string, kind: ProjectKind = "
     if (s.proposed > 0) return { key: "review", word: `Review ${n(s.proposed, "clip")}`, href: projectHref(name, "cuts") };
     if (s.approved > 0) return { key: "export", word: `Export ${n(s.approved, "clip")}`, href: projectHref(name, "cuts") };
     if (s.exports > 0) return afterExport(s, name);
+    if (s.exporting) return { key: "done", word: "Open exports", href: projectHref(name, "exports") };
     return null;
   };
   const own = projectKindOf(kind)?.next;
@@ -176,6 +177,7 @@ export function ProjectView({ name, producers, compositions, children }: { name:
       unprepared,
       proposed: boardCounts.proposed,
       approved: boardCounts.approved + boardCounts.stale,
+      exporting: boardCounts.exporting,
       exports: doneExports,
       runId: latestRunId,
       shots: readsShots ? (filmProducers.length === 0 ? 0 : shotsLoaded ? allShots.length : null) : undefined,

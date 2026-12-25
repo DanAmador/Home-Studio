@@ -2511,6 +2511,8 @@ export interface CutRange {
   promoted?: string;
   /** The last change made to it by anyone but the run that made it (349): an edge moved, its state set. A re-run keeps a range someone touched. */
   edited?: MadeBy;
+  /** Who set its state to approved or rejected, and when; gone once it is proposed again. A person's answer given while its run still works on it is the run's Review's answer too. */
+  decided?: MadeBy;
   /**
    * The cut composition it was folded back from (350): that composition went to the store's trash, and its renders, kept where they
    * were, are this range's, made of the span it played then (`from`..`to`, the source's seconds). A re-run never replaces it.
@@ -2574,6 +2576,8 @@ export interface SourceRange extends Omit<CutRange, "state"> {
   renders: RangeRender[];
   /** The Review of the run that made it, parked on it now (349): approving or rejecting it there goes on with that run. */
   review?: { run: string; item: string };
+  /** The run that made it renders it by itself once it is kept, and that render is still to end: nobody has to ask for one. */
+  runExports?: true;
 }
 
 /**

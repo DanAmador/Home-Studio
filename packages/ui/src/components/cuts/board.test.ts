@@ -301,6 +301,18 @@ describe("ranges (348)", () => {
     expect(spanCounts(laneSpans([{ ...range(), promoted: "c1" }], [cut]), (c) => c.state).proposed).toBe(1);
   });
 
+  it("counts a kept range whose export comes by itself apart from those waiting for one", () => {
+    const render = (state: string) => [{ state, format: null, from: 0, to: 1 }] as SourceRange["renders"];
+    const ranges = [range({ id: "a", state: "approved", runExports: true }), range({ id: "b", state: "stale", renders: render("rendering") }), range({ id: "c", state: "stale", renders: render("done") }), range({ id: "d", state: "proposed", runExports: true })];
+    expect(spanCounts(laneSpans(ranges, []), (c) => c.state)).toEqual({ proposed: 1, approved: 0, rejected: 0, rendered: 0, stale: 1, exporting: 2 });
+  });
+
+  it("counts one exported before anyone kept it as to review while its run waits on it", () => {
+    const review = { run: "r", item: "review@a" };
+    const ranges = [range({ id: "a", state: "stale", review }), range({ id: "b", state: "rendered", review }), range({ id: "c", state: "rendered", approved: true, review }), range({ id: "d", state: "rendered" })];
+    expect(spanCounts(laneSpans(ranges, []), (c) => c.state)).toMatchObject({ proposed: 2, rendered: 2, stale: 0 });
+  });
+
   it("moves to the span after or before the one picked, from either end when none is, and stops at the ends", () => {
     const spans = laneSpans([range({ id: "a", from: 1, to: 2 }), range({ id: "b", from: 5, to: 6 }), range({ id: "c", from: 9, to: 10 })], []);
     expect(nextSpan(spans, null, 1)?.key).toBe("range:a");

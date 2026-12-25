@@ -10,7 +10,7 @@ import Fastify, { type FastifyInstance, type FastifyPluginAsync, type FastifyRep
 import type { CatalogResponse, CheckRequest, CheckResponse, DescribeResponse, Producer, ShotManifest } from "@homestudio/contract";
 import type { Problem, RecordRequest } from "@homestudio/contract";
 import { placedLeaves } from "@homestudio/contract/scenes";
-import type { ConfigurationBundle, ConfigurationImportAnswer, ConfigurationSummary, ProducerCheckLine, ProducerCheckResult, ModelsView, ProgramsView, StorageRowId, StorageView, ConversationMessage, Export, ExportsView, FilmJob, FilmJobRequest, HoldRequest, Job, JobsView, ProducerSummary, RecordRun, RenderJob, RenderQuality, RenderRecord, RenderRequest, Requester, ReviewRequest, ShotMarks, VerifyAllReport, VerifyAllStarted, Worker } from "@homestudio/contract/api";
+import type { ConfigurationBundle, ConfigurationImportAnswer, ConfigurationSummary, ProducerCheckLine, ProducerCheckResult, ModelsView, ProgramsView, StorageRowId, StorageView, ConversationMessage, Export, ExportsView, FilmJob, FilmJobRequest, HoldRequest, Job, JobsView, ProducerSummary, RecordRun, RenderJob, RenderQuality, RenderRecord, RangeSetState, RenderRequest, Requester, ReviewRequest, ShotMarks, VerifyAllReport, VerifyAllStarted, Worker } from "@homestudio/contract/api";
 import type { Adapters } from "./adapter";
 import type { KeepAwake } from "./awake";
 import { pluginFolders } from "./agent/claude-cli";
@@ -1071,7 +1071,8 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
   };
   registerCutBits(app, { library, store, recipeQueries, compositions, brands });
   // A range's render (348) joins the lane as any render asked for does.
-  const cutsDeps = { compositions, store, rendersRoot, bits: { library, store, recipeQueries, compositions, brands }, sound: library, picture: library, render: (request: RenderRequest) => queueRenders(request), jobs: () => [...renders.view().live, ...renders.view().ended] };
+  const cutsDeps = { compositions, store, rendersRoot, bits: { library, store, recipeQueries, compositions, brands }, sound: library, picture: library, render: (request: RenderRequest) => queueRenders(request), jobs: () => [...renders.view().live, ...renders.view().ended],
+    decided: (run: string, source: string, id: string, state: RangeSetState) => conductor.decided(run, source, id, state).catch((error: unknown) => app.log.error(`Run ${run} wasn't told its cut is ${state}: ${error instanceof Error ? error.message : String(error)}`)) };
   registerCuts(app, cutsDeps);
   registerProjects(app, { compositions, library, rendersRoot, picks, producerOf, producerBrand: async (id) => (byId.has(id) ? producerBrand(byId.get(id)!) : null) });
   // One catalog read for both: the search the studio shows and the check an install makes before it runs anything.
