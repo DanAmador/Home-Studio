@@ -1,0 +1,26 @@
+{
+  "id": "cut-out.person-vision",
+  "version": "1.0.0",
+  "name": "Cut out person by Apple Vision",
+  "about": "Separates the person from any background on a Mac using Apple Vision's person segmentation at its most accurate setting, with no green cloth and no download, writing a VP9 WebM with a see-through background for a chosen stretch.",
+  "capability": "cut-out",
+  "priority": 10,
+  "takes": [{ "name": "recording", "kind": "recording", "media": ["video"] }],
+  "makes": [{ "name": "cut-out", "kind": "artifact", "format": "cut-out", "ext": "webm" }],
+  "params": {
+    "type": "object",
+    "properties": {
+      "from": { "type": "number", "minimum": 0, "default": 0, "description": "Start of the stretch to cut out, in seconds." },
+      "to": { "type": "number", "minimum": 0, "description": "End of the stretch to cut out, in seconds. Unset cuts to the end of the recording." },
+      "quality": { "type": "string", "enum": ["accurate", "balanced", "fast"], "default": "accurate", "description": "Apple Vision person segmentation quality level." },
+      "crf": { "type": "integer", "minimum": 4, "maximum": 63, "default": 28, "description": "VP9 quality (lower is sharper, 28 is balanced)." }
+    },
+    "additionalProperties": false
+  },
+  "requires": { "os": ["darwin"], "binaries": ["swift", "node"] },
+  "run": {
+    "command": ["node", "run.mjs"],
+    "setup": ["sh", "build.sh"]
+  },
+  "timeout": { "base": 300, "perMinute": 240 }
+}

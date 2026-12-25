@@ -13,4 +13,5 @@ export const PREP_WORDS: Record<string, { name: string; summary: string }> = {
   "clean-sound.dpdfnet": { name: "Clean sound", summary: "Separates the voice and removes room noise, once per recording." },
   "clean-picture.ffmpeg": { name: "Better picture", summary: "Cleans noise and brightens a dark room, once per recording." },
   "cut-out.screen-ffmpeg": { name: "Cut out screen", summary: "Keys out a green or blue cloth into a see-through WebM for a chosen stretch." },
+  "cut-out.person-vision": { name: "Cut out person", summary: "Cuts out the person on a Mac with Apple Vision, with no green cloth." },
 };
