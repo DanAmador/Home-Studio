@@ -5,15 +5,13 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, stat } from "node:fs/promises";
 import path from "node:path";
+import { convertAlphaToWebm, probeVideoStream, resolveStretch } from "../cut-out.mjs";
 import {
   buildCorridorKeyArgs,
-  convertAlphaToWebm,
   CORRIDORKEY_ENV,
   findAlphaOutputInDir,
   findPython,
   inspectCorridorKeyDir,
-  probeVideoStream,
-  resolveStretch,
 } from "./corridorkey.mjs";
 
 const say = (line) => console.log(JSON.stringify(line));

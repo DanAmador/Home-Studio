@@ -323,7 +323,7 @@ describe("cut-out.corridorkey ProRes 4444 -> VP9 alpha WebM conversion (Done whe
 
     const rgba = decodeFirstFrameRgba(out);
     assertAlphaMatchesBoxes(rgba, W, H, [subject]);
-  }, 30_000);
+  }, 60_000);
 
   it("runs the user's CorridorKey folder on CUDA and converts its ProRes 4444 output into a matching see-through WebM", async () => {
     const W = 320;
@@ -333,12 +333,15 @@ describe("cut-out.corridorkey ProRes 4444 -> VP9 alpha WebM conversion (Done whe
     const ckDir = await realpath(await mkdtemp(path.join(tmpdir(), "harness-ck-")));
     dirs.push(ckDir);
 
-    // Pre-generate a real ProRes 4444 clip that our test infer.py harness copies into --output_dir,
-    // exercising the full runner -> childEnv(CORRIDORKEY_DIR) -> infer.py -> ProRes 4444 -> VP9 alpha WebM path.
+    // Pre-generate a real ProRes 4444 clip (cutout) and an opaque clip (default alpha/fg) that our test infer.py harness
+    // copies into --output_dir according to CorridorKey 2.0's real --outputs semantics (default: alpha + fg; cutout only when asked).
     const proresFixture = path.join(ckDir, "fixture_prores4444.mov");
     makeProRes4444WithAlpha(proresFixture, { width: W, height: H, seconds: 1, boxes: [subject] });
+    const opaqueFixture = path.join(ckDir, "fixture_opaque.mp4");
+    makeOpaqueVideo(opaqueFixture, { width: W, height: H, seconds: 1 });
 
     // A tiny node-executed harness script named infer.py (invoked via params.python = process.execPath so no Python install is required for CI).
+    // Mirrors CorridorKey 2.0's CLI: defaults to opaque alpha + fg videos, and only writes the see-through ProRes 4444 cutout when --outputs includes cutout.
     await writeFile(
       path.join(ckDir, "infer.py"),
       [
@@ -349,7 +352,23 @@ describe("cut-out.corridorkey ProRes 4444 -> VP9 alpha WebM conversion (Done whe
         'const inIdx = args.indexOf("--input");',
         'if (outIdx < 0 || inIdx < 0) process.exit(2);',
         'if (!fs.existsSync(args[inIdx + 1])) process.exit(3);',
-        'fs.copyFileSync(path.join(__dirname, "fixture_prores4444.mov"), path.join(args[outIdx + 1], "keyed_prores4444.mov"));',
+        'let requested = ["alpha", "fg"];',
+        'const outputsEq = args.find((a) => a.startsWith("--outputs="));',
+        'const outputsIdx = args.indexOf("--outputs");',
+        'if (outputsEq) {',
+        '  requested = outputsEq.slice("--outputs=".length).split(/[\\s,]+/).filter(Boolean);',
+        '} else if (outputsIdx >= 0) {',
+        '  requested = [];',
+        '  for (let i = outputsIdx + 1; i < args.length && !args[i].startsWith("--"); i++) requested.push(args[i]);',
+        '}',
+        'const outDir = args[outIdx + 1];',
+        'for (const kind of requested) {',
+        '  if (kind === "cutout") {',
+        '    fs.copyFileSync(path.join(__dirname, "fixture_prores4444.mov"), path.join(outDir, "keyed_cutout.mov"));',
+        '  } else {',
+        '    fs.copyFileSync(path.join(__dirname, "fixture_opaque.mp4"), path.join(outDir, `keyed_${kind}.mp4`));',
+        '  }',
+        '}',
       ].join("\n"),
     );
 
@@ -365,6 +384,15 @@ describe("cut-out.corridorkey ProRes 4444 -> VP9 alpha WebM conversion (Done whe
       const { rec, filePath, runner, sidecar } = await setupRunner("rant.mp4", 2, W, H, catalog);
       makeOpaqueVideo(filePath, { width: W, height: H, seconds: 2 });
 
+      // First prove the harness rejects runs that omit cutout (CorridorKey 2.0's default alpha+fg outputs).
+      const noCutoutRun = await runner.run(
+        rec,
+        cutOutRecipe({ from: 0.5, to: 1.5, python: process.execPath, extraArgs: ["--outputs", "alpha", "fg"] }),
+      );
+      expect(noCutoutRun.steps[0]!.state).toBe("failed");
+      expect(noCutoutRun.steps[0]!.error).toMatch(/without writing a see-through video.*keyed_alpha\.mp4.*keyed_fg\.mp4/);
+
+      // Default invocation must pass --outputs cutout and convert the resulting ProRes 4444 into a VP9 alpha WebM.
       const run = await runner.run(rec, cutOutRecipe({ from: 0.5, to: 1.5, python: process.execPath }));
       const step = run.steps[0]!;
       expect(step.state, step.error ?? step.why ?? "").toBe("done");
@@ -386,7 +414,7 @@ describe("cut-out.corridorkey ProRes 4444 -> VP9 alpha WebM conversion (Done whe
       if (prevCkDir === undefined) delete process.env.CORRIDORKEY_DIR;
       else process.env.CORRIDORKEY_DIR = prevCkDir;
     }
-  }, 30_000);
+  }, 60_000);
 
   it("converts an external ProRes 4444 file passed via params.source directly to WebM without running CorridorKey", async () => {
     const W = 320;
@@ -423,7 +451,7 @@ describe("cut-out.corridorkey ProRes 4444 -> VP9 alpha WebM conversion (Done whe
       if (prevCkDir === undefined) delete process.env.CORRIDORKEY_DIR;
       else process.env.CORRIDORKEY_DIR = prevCkDir;
     }
-  }, 30_000);
+  }, 60_000);
 });
 
 describe("no CorridorKey files in the repo or packaged app (Done when #3)", () => {

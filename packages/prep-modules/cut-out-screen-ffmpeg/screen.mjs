@@ -141,24 +141,6 @@ export function detectClothColor(frames, width = SAMPLE_WIDTH, height = SAMPLE_H
   };
 }
 
-/** Resolves and validates the chosen stretch `[from, to]` against the recording's total duration. */
-export function resolveStretch(from, to, totalSeconds) {
-  const start = typeof from === "number" && Number.isFinite(from) ? from : 0;
-  if (start < 0) return { error: `Invalid stretch: 'from' (${start} s) cannot be negative.` };
-  if (typeof to === "number" && Number.isFinite(to)) {
-    if (to <= start) return { error: `Invalid stretch: 'to' (${to} s) must be greater than 'from' (${start} s).` };
-  }
-  if (typeof totalSeconds === "number" && Number.isFinite(totalSeconds) && totalSeconds > 0) {
-    if (start >= totalSeconds) {
-      return { error: `Invalid stretch: 'from' (${start} s) is past the end of the recording (${totalSeconds.toFixed(2)} s).` };
-    }
-    const end = typeof to === "number" && Number.isFinite(to) ? Math.min(to, totalSeconds) : totalSeconds;
-    return { from: start, duration: Math.max(0, end - start) };
-  }
-  const duration = typeof to === "number" && Number.isFinite(to) ? to - start : null;
-  return { from: start, duration };
-}
-
 /** Picks up to 3 evenly spaced sample timestamps inside the chosen stretch. */
 export function sampleTimestamps(from, duration) {
   if (typeof duration !== "number" || !Number.isFinite(duration) || duration <= 0.2) return [from];

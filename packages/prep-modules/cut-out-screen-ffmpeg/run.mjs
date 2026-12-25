@@ -4,12 +4,11 @@
 import { execFile, spawn } from "node:child_process";
 import { stat } from "node:fs/promises";
 import { promisify } from "node:util";
-import { convertAlphaToWebm, probeVideoStream } from "../cut-out-corridorkey/corridorkey.mjs";
+import { convertAlphaToWebm, probeVideoStream, resolveStretch } from "../cut-out.mjs";
 import {
   buildKeyArgs,
   detectClothColor,
   normalizeHexColor,
-  resolveStretch,
   SAMPLE_HEIGHT,
   SAMPLE_WIDTH,
   sampleTimestamps,
