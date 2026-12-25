@@ -263,6 +263,127 @@ describe("linked sound follows its clip", () => {
     expect(soundOfClip(deleted, "second-2")!.mediaStart).toBeCloseTo(2, 1);
   });
 
+  /** A text on `slot`, as the page adds one. */
+  const text = (name: string, slot: string, id: string) =>
+    ok("PUT", `/api/compositions/${name}/cues`, { slot, cue: { id, kind: "caption", start: 0.5, duration: 1, text: id, target: null, crop: { x: 0, y: 0, w: 1, h: 1 }, pad: 0.25, textAt: "bottom", mark: null } });
+  const texts = (d: CompositionDetail) => placedLeaves(d.shotsInOrder).flatMap((s) => s.elements.map((e) => `${s.slot} ${e.id}`));
+  const tool = async (name: string, args: Record<string, unknown>) => {
+    const { status, body } = await engine.operations.tools(true).find((t) => t.name === name)!.call(args, "localhost:80");
+    expect(status, JSON.stringify(body)).toBeLessThan(300);
+  };
+  const read = (name: string) => ok("GET", `/api/compositions/${name}`);
+
+  it("deletes two clips, a music clip and a text together and brings them all back with one Undo", async () => {
+    await seed("mixed", ["first.mp4", "second.mp4", "third.mp4"], { music: true });
+    await text("mixed", "first", "going");
+    await text("mixed", "third", "gone");
+    const before = await text("mixed", "third", "stays");
+    const music = soundOfFile(before, "music.wav")!.id;
+
+    // The first clip's own text and its own sound are named too: they go with it, once.
+    const deleted = await ok("POST", "/api/compositions/mixed/delete", {
+      slots: ["first", "second"],
+      sounds: [music, soundOfClip(before, "first")!.id],
+      texts: [{ slot: "third", id: "gone" }, { slot: "first", id: "going" }],
+    });
+    expect(pictures(deleted)).toEqual(["third 0-5"]);
+    expect(sounds(deleted)).toEqual(["third 0-5"]);
+    expect(deleted.audio.clips).toHaveLength(1);
+    expect(texts(deleted)).toEqual(["third stays"]);
+
+    await ok("POST", "/api/compositions/mixed/undo");
+    const undone = await read("mixed");
+    expect(pictures(undone)).toEqual(pictures(before));
+    expect(undone.audio.clips).toEqual(before.audio.clips);
+    expect(texts(undone)).toEqual(texts(before));
+
+    // Claude's tool is the same delete.
+    await tool("delete_items", { name: "mixed", slots: ["first", "second"], sounds: [music], texts: [{ slot: "third", id: "gone" }] });
+    const again = await read("mixed");
+    expect(pictures(again)).toEqual(["third 0-5"]);
+    expect(texts(again)).toEqual(["third stays"]);
+  });
+
+  it("refuses a delete naming one thing that isn't there, or every clip, and changes nothing", async () => {
+    await seed("refused", ["first.mp4", "second.mp4"], { music: true });
+    const before = await text("refused", "second", "words");
+    const music = soundOfFile(before, "music.wav")!.id;
+    const index = path.join(store, "compositions", "refused", "index.html");
+    const html = await readFile(index, "utf8");
+    const all = { slots: ["first"], sounds: [music], texts: [{ slot: "second", id: "words" }] };
+    for (const [wrong, status] of [
+      [{ ...all, slots: ["first", "nope"] }, 404],
+      [{ ...all, sounds: [music, "nope"] }, 404],
+      [{ ...all, texts: [...all.texts, { slot: "second", id: "nope" }] }, 404],
+      [{ ...all, slots: ["first", "second"] }, 409],
+      [{}, 400],
+    ] as const) {
+      expect((await call("POST", "/api/compositions/refused/delete", wrong)).statusCode).toBe(status);
+      const now = await read("refused");
+      expect(await readFile(index, "utf8")).toBe(html);
+      expect(pictures(now)).toEqual(pictures(before));
+      expect(texts(now)).toEqual(texts(before));
+    }
+  });
+
+  it("deletes a group with a clip inside it named as well, and the last clips of a group with the group", async () => {
+    await seed("holder", ["first.mp4", "second.mp4", "third.mp4"]);
+    const holder = (await ok("POST", "/api/compositions/holder/scenes/group", { slots: ["first", "second"] })).shotsInOrder[0]!.slot;
+    for (const slots of [[holder, "first"], ["first", holder], ["first", "second"]]) {
+      const deleted = await ok("POST", "/api/compositions/holder/delete", { slots });
+      expect(deleted.shotsInOrder.map((s) => s.slot)).toEqual(["third"]);
+      expect(sounds(deleted)).toEqual(["third 0-5"]);
+      await ok("POST", "/api/compositions/holder/undo");
+    }
+  });
+
+  // An older edit's sounds have no link written yet: unlinking one is that edit's first change.
+  for (const older of [false, true]) {
+    it(`keeps an unlinked sound when its clip goes, and moves it again once linked${older ? ", on an older edit" : ""}`, async () => {
+      const name = older ? "older" : "loose";
+      const seeded = await seed(name, ["first.mp4", "second.mp4", "third.mp4"]);
+      const id = soundOfClip(seeded, "second")!.id;
+      if (older) {
+        const index = path.join(store, "compositions", name, "index.html");
+        await writeFile(index, (await readFile(index, "utf8")).replace(/ data-hs-clip="[^"]*"/g, ""));
+      }
+      const byId = (d: CompositionDetail) => d.audio.clips.find((c) => c.id === id);
+
+      // Unlinked where it lies, still in step with its picture: nothing matches it again.
+      const unlinked = await ok("DELETE", `/api/compositions/${name}/audio/clips/${id}/link`);
+      expect(byId(unlinked)).toMatchObject({ start: 3, duration: byId(seeded)!.duration, clip: null });
+      expect(sounds(unlinked)).toEqual(["first 0-3", "third 7-12"]);
+
+      const trimmed = await ok("PUT", `/api/compositions/${name}/scenes/third/length`, { seconds: 4 });
+      expect(byId(trimmed)).toMatchObject({ start: 3, clip: null });
+      const deleted = await ok("DELETE", `/api/compositions/${name}/shots/second`);
+      expect(pictures(deleted)).toEqual(["first 0-3", "third 3-7"]);
+      expect(byId(deleted)).toMatchObject({ start: 3, duration: byId(seeded)!.duration, clip: null });
+
+      // Its clip back, linked again: where it is, then with its clip.
+      await ok("POST", `/api/compositions/${name}/undo`);
+      const linked = await ok("PUT", `/api/compositions/${name}/audio/clips/${id}/link`, { clip: "second" });
+      expect(byId(linked)).toMatchObject({ start: 3, clip: "second" });
+      const moved = await ok("POST", `/api/compositions/${name}/shots/second/move`, { to: 0 });
+      expect(pictures(moved)).toEqual(["second 0-4", "first 4-7", "third 7-11"]);
+      expect(byId(moved)).toMatchObject({ start: 0, clip: "second" });
+    });
+  }
+
+  it("links and unlinks through Claude's tools, and refuses a clip or a sound that isn't there or a group", async () => {
+    const seeded = await seed("tools", ["first.mp4", "second.mp4"], { music: true });
+    const music = soundOfFile(seeded, "music.wav")!.id;
+    await tool("link_sound", { name: "tools", id: music, clip: "second" });
+    expect(soundOfFile(await read("tools"), "music.wav")).toMatchObject({ start: 0, clip: "second" });
+    await tool("unlink_sound", { name: "tools", id: music });
+    expect(soundOfFile(await read("tools"), "music.wav")).toMatchObject({ start: 0, clip: null });
+    const link = async (id: string, clip: string) => (await call("PUT", `/api/compositions/tools/audio/clips/${id}/link`, { clip })).statusCode;
+    expect(await link(music, "nope")).toBe(404);
+    expect(await link("nope", "second")).toBe(404);
+    const holder = (await ok("POST", "/api/compositions/tools/scenes/group", { slots: ["first", "second"] })).shotsInOrder[0]!.slot;
+    expect(await link(music, holder)).toBe(409);
+  });
+
   it("exports an edit whose first clip was deleted and has the second clip's 440 Hz tone at the start", async () => {
     // The suite gives each file its own HOME; HyperFrames CLI's cache and browser live in the real one.
     vi.stubEnv("HOME", userInfo().homedir);

@@ -75,6 +75,9 @@ export async function outOfScope(scope: EditScope, call: ScopedCall, reads: Scop
     return `\`${call.tool}\` would ${call.tool === "undo" ? "take back" : "bring back"} ${next ? `"${next}"` : "nothing"}, which this session didn't make: it may only ${call.tool} its own edits of ${where}. Make the opposite edit instead.`;
   }
 
+  // `delete_items` names scenes and sounds together: a sound is the whole composition's, whatever scenes come with it.
+  if (Array.isArray(call.args.sounds) && call.args.sounds.length) return `\`${call.tool}\` with sounds changes the whole composition's sound: this session may only edit ${where}.`;
+
   const slots = slotsIn(call.args);
   let outside = slots.filter((s) => !scope.slots.includes(s));
   // A scene inside a holding scene of the scope is the scope's too.

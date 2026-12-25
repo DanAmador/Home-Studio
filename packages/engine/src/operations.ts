@@ -185,7 +185,8 @@ export class Operations {
     const base = tool.input ? z.object(tool.input) : derivedInput(pathParams, schema, omitted, words, url);
     // An edit of a composition may be made for one of its comments.
     const answers = WRITE_METHODS.has(method) && url.startsWith("/api/compositions/:name") && tool.effect !== "read" && tool.answers !== false;
-    const inputSchema = answers ? base.extend({ answers: z.string().optional().describe(ANSWERS_WORDS) }) : base;
+    // Listed without its `additionalProperties: {}`: the same schema said shorter, on every tool a session loads.
+    const inputSchema = (answers ? base.extend({ answers: z.string().optional().describe(ANSWERS_WORDS) }) : base).meta({ additionalProperties: undefined });
     const readOnly = tool.effect === "read" || (tool.effect === undefined && !WRITE_METHODS.has(method));
     const destructive = tool.effect === "destroy";
     const annotations: ToolAnnotations = {

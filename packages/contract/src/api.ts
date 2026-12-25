@@ -2287,6 +2287,19 @@ export interface SceneSplit {
  */
 export type RangeCut = TimeRange;
 
+/** A cue element, by its scene's slot and its id. */
+export interface CueElementRef {
+  slot: string;
+  id: string;
+}
+
+/** `POST /api/compositions/:name/delete`: scenes (each with its linked sound), sounds by audio clip id, and cue elements, deleted as one change. */
+export interface RemoveItems {
+  slots?: string[];
+  sounds?: string[];
+  texts?: CueElementRef[];
+}
+
 /** `POST /api/compositions/:name/elements/copy`: a cue element copied beside itself under a new id, at `start` (its own when unsaid). */
 export interface CueElementCopy {
   slot: string;

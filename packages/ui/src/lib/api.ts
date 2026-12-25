@@ -32,6 +32,7 @@ import type {
   SetSceneJoint,
   ElementTimes,
   AudioClipEdit,
+  RemoveItems,
   AudioPeaks,
   Transcript,
   AudioTrackEdit,
@@ -655,6 +656,8 @@ export const api = {
   applyFormula: (name: string, id: string) => post<AppliedFormula>(`compositions/${encodeURIComponent(name)}/formulas/${encodeURIComponent(id)}`, {}),
   addShots: (name: string, shots: NewComposition["shots"], spans?: NewComposition["spans"], within?: string) => post<CompositionDetail>(`compositions/${encodeURIComponent(name)}/shots`, { shots, spans, ...inside(within) }),
   removeShot: (name: string, slot: string) => request<CompositionDetail>(`compositions/${encodeURIComponent(name)}/shots/${encodeURIComponent(slot)}`, { method: "DELETE" }),
+  /** Scenes, sounds and cue elements deleted together: one Undo. */
+  removeItems: (name: string, items: RemoveItems) => post<CompositionDetail>(`compositions/${encodeURIComponent(name)}/delete`, items),
   moveShot: (name: string, slot: string, to: number) => post<CompositionDetail>(`compositions/${encodeURIComponent(name)}/shots/${encodeURIComponent(slot)}/move`, { to }),
   refreshMarks: (name: string, slot: string, spans?: NewComposition["spans"]) => post<CompositionDetail>(`compositions/${encodeURIComponent(name)}/shots/${encodeURIComponent(slot)}/marks`, { spans }),
   /** A cue; with `format`, only that format's own box and words of it, `cue.formats[format]` (none: it plays the shared ones). */
@@ -722,6 +725,9 @@ export const api = {
   addAudioClip: (name: string, clip: NewAudioClip) => post<CompositionDetail>(`compositions/${encodeURIComponent(name)}/audio/clips`, clip),
   editAudioClip: (name: string, id: string, edit: AudioClipEdit) => send<CompositionDetail>("PATCH", `compositions/${encodeURIComponent(name)}/audio/clips/${encodeURIComponent(id)}`, edit),
   removeAudioClip: (name: string, id: string) => request<CompositionDetail>(`compositions/${encodeURIComponent(name)}/audio/clips/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  /** A sound linked to a scene, so it moves and goes with it; and let go again, staying where it is. */
+  linkAudioClip: (name: string, id: string, clip: string) => send<CompositionDetail>("PUT", `compositions/${encodeURIComponent(name)}/audio/clips/${encodeURIComponent(id)}/link`, { clip }),
+  unlinkAudioClip: (name: string, id: string) => request<CompositionDetail>(`compositions/${encodeURIComponent(name)}/audio/clips/${encodeURIComponent(id)}/link`, { method: "DELETE" }),
   editAudioTrack: (name: string, n: number, edit: AudioTrackEdit) => send<CompositionDetail>("PATCH", `compositions/${encodeURIComponent(name)}/audio/tracks/${n}`, edit),
   /** What is held to a voice's words (HomeStudio#106): a scene's start, a cue's start or end, a camera keyframe; a null word lets go. */
   setAnchor: (name: string, anchor: SetAnchor) => send<CompositionDetail>("PUT", `compositions/${encodeURIComponent(name)}/anchors`, anchor),

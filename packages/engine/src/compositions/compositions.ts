@@ -6,7 +6,7 @@ import { Remembered } from "../remembered";
 import { type VoiceWordsAnswer, voiceWordsIn } from "./voice-words";
 import type { CameraAction, RecipeSpec } from "@homestudio/contract";
 import type { AddAlternative, ChooseAlternative, FootageCandidates, GroupScenes, LinkedChoice, LinkedFootage, ProjectTake, SceneChoices, SwapAnswer, SwapFootage, CompositionDelivery, CompositionDeliveryEdit, SentVideo } from "@homestudio/contract/api";
-import type { CommentEdit, CommentWho, NewComment, AudioClipEdit, AudioPeaks, AudioTrackEdit, CaptionEdit, CaseRef, SetAnchor, WordCut, WordEdit, ClipCopyEdit, ElementTimes, NewAudioClip, NarrationBrief, Transcript, TranscriptState, CompositionAboutEdit, CompositionDetail, CompositionFormat, CutRecut, CutRange, CompositionSource, CompositionSummary, Cue, CueElementCopy, CueElementEdit, FramingEdit, FramingScene, NewComposition, RangeCut, RecordingSpan, SceneData, SceneVariables, SetSceneJoint } from "@homestudio/contract/api";
+import type { CommentEdit, CommentWho, RemoveItems, NewComment, AudioClipEdit, AudioPeaks, AudioTrackEdit, CaptionEdit, CaseRef, SetAnchor, WordCut, WordEdit, ClipCopyEdit, ElementTimes, NewAudioClip, NarrationBrief, Transcript, TranscriptState, CompositionAboutEdit, CompositionDetail, CompositionFormat, CutRecut, CutRange, CompositionSource, CompositionSummary, Cue, CueElementCopy, CueElementEdit, FramingEdit, FramingScene, NewComposition, RangeCut, RecordingSpan, SceneData, SceneVariables, SetSceneJoint } from "@homestudio/contract/api";
 import type { CompositionLines, LineEdit, Script, StudioState } from "@homestudio/contract/api";
 import type { ResolvedProducer } from "../config";
 import type { Where } from "./timeline";
@@ -501,7 +501,12 @@ export class Compositions {
   }
 
   removeShot(name: string, slot: string): Promise<CompositionDetail> {
-    return scenes.removeShot(this.io, name, slot);
+    return scenes.removeItems(this.io, name, { slots: [slot] });
+  }
+
+  /** Scenes, sounds and cue elements deleted together: one change. */
+  removeItems(name: string, items: RemoveItems): Promise<CompositionDetail> {
+    return scenes.removeItems(this.io, name, items);
   }
 
   moveShot(name: string, slot: string, to: number): Promise<CompositionDetail> {
@@ -631,7 +636,12 @@ export class Compositions {
   }
 
   removeAudioClip(name: string, id: string): Promise<CompositionDetail> {
-    return audio.removeClip(this.io, name, id);
+    return scenes.removeItems(this.io, name, { sounds: [id] });
+  }
+
+  /** A sound linked to a scene, or with null unlinked. */
+  linkAudioClip(name: string, id: string, clip: string | null): Promise<CompositionDetail> {
+    return audio.linkClip(this.io, name, id, clip);
   }
 
   editAudioTrack(name: string, n: number, change: AudioTrackEdit): Promise<CompositionDetail> {
@@ -803,7 +813,7 @@ export class Compositions {
   }
 
   removeElement(name: string, slot: string, id: string): Promise<CompositionDetail> {
-    return elements.removeElement(this.io, name, slot, id);
+    return scenes.removeItems(this.io, name, { texts: [{ slot, id }] });
   }
 
   /** An overlay taken off its scene, by its id: one change. */

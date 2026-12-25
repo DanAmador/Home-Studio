@@ -2,7 +2,7 @@ import { readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import * as z from "zod/v4";
-import type { AudioClipEdit, AudioTrackEdit, CaptionEdit, CutRecut, ClipCopyEdit, SetAnchor, WordCut, WordEdit, ElementTimes, GroupScenes, NewAudioClip, SceneOrder, Within, RangeCut, SceneSplit, CompositionAboutEdit, CompositionDeliveryEdit, CompositionHistory, LineEdit, CueElementCopy, CueElementEdit, FramingEdit, ImportComposition, NewComposition, SceneVariables, SetCamera, SetCue, SetSceneJoint } from "@homestudio/contract/api";
+import type { RemoveItems, AudioClipEdit, AudioTrackEdit, CaptionEdit, CutRecut, ClipCopyEdit, SetAnchor, WordCut, WordEdit, ElementTimes, GroupScenes, NewAudioClip, SceneOrder, Within, RangeCut, SceneSplit, CompositionAboutEdit, CompositionDeliveryEdit, CompositionHistory, LineEdit, CueElementCopy, CueElementEdit, FramingEdit, ImportComposition, NewComposition, SceneVariables, SetCamera, SetCue, SetSceneJoint } from "@homestudio/contract/api";
 import { MetaError, scriptForMeta, writeMeta, type MetaTurn } from "../agent/delivery-meta";
 import type { AgentSessions } from "../agent/session";
 import { sendFile } from "../files";
@@ -303,6 +303,18 @@ export function registerCompositions(app: FastifyInstance, compositions: Composi
     run(reply, () => compositions.addShots(req.params.name, req.body.shots, req.body.spans, req.body.in)),
   );
   app.delete<Slotted>("/api/compositions/:name/shots/:slot", { config: { tool: TOOLS.removeShot } }, async (req, reply) => run(reply, () => compositions.removeShot(req.params.name, req.params.slot)));
+  const removeBody = {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      slots: { type: "array", items: { type: "string" } },
+      sounds: { type: "array", items: { type: "string" } },
+      texts: { type: "array", items: { type: "object", required: ["slot", "id"], additionalProperties: false, properties: { slot: { type: "string" }, id: { type: "string" } } } },
+    },
+  } as const;
+  app.post<Named & { Body: RemoveItems }>("/api/compositions/:name/delete", { schema: { body: removeBody }, config: { tool: TOOLS.removeItems } }, async (req, reply) =>
+    run(reply, () => compositions.removeItems(req.params.name, req.body)),
+  );
   const moveBody = { type: "object", required: ["to"], additionalProperties: false, properties: { to: { type: "integer", minimum: 0 } } } as const;
   app.post<Slotted & { Body: { to: number } }>("/api/compositions/:name/shots/:slot/move", { schema: { body: moveBody } }, async (req, reply) =>
     run(reply, () => compositions.moveShot(req.params.name, req.params.slot, req.body.to)),
@@ -535,6 +547,11 @@ export function registerCompositions(app: FastifyInstance, compositions: Composi
     run(reply, () => compositions.editAudioClip(req.params.name, req.params.id, req.body)),
   );
   app.delete<Clipped>("/api/compositions/:name/audio/clips/:id", { config: { tool: TOOLS.removeAudioClip } }, async (req, reply) => run(reply, () => compositions.removeAudioClip(req.params.name, req.params.id)));
+  const linkBody = { type: "object", required: ["clip"], additionalProperties: false, properties: { clip: { type: "string" } } } as const;
+  app.put<Clipped & { Body: { clip: string } }>("/api/compositions/:name/audio/clips/:id/link", { schema: { body: linkBody }, config: { tool: TOOLS.linkSound } }, async (req, reply) =>
+    run(reply, () => compositions.linkAudioClip(req.params.name, req.params.id, req.body.clip)),
+  );
+  app.delete<Clipped>("/api/compositions/:name/audio/clips/:id/link", { config: { tool: TOOLS.unlinkSound } }, async (req, reply) => run(reply, () => compositions.linkAudioClip(req.params.name, req.params.id, null)));
   // A voice's words (HomeStudio#106): cut out of its clip.
   const wordId = { type: "string", pattern: "^([A-Za-z][\\w-]*:)?w\\d+$" } as const;
   const cutBody = {
@@ -788,6 +805,13 @@ const TOOLS = {
     args: { shots: "Shots by producer and shot id, from `shots`.", spans: "Leave out: the studio page's own placing of marks.", in: "The scene that holds scenes to add them inside; leave out for the top level." },
   },
   removeShot: { name: "remove_shot", set: "scenes", title: "Remove a shot", description: `Destructive: takes a scene out, at any depth, with every scene inside it; the rest of its level close up end to end, and a scene left holding none goes too. ${UNDO}`, effect: "destroy" },
+  removeItems: {
+    name: "delete_items", set: "scenes",
+    title: "Delete several things",
+    description: `Destructive: deletes scenes (each with its linked sound), sounds and cue elements together, all or none. ${UNDO}`,
+    effect: "destroy",
+    args: { slots: "Scenes' slots.", sounds: "Audio clips' ids.", texts: "Cue elements of any kind." },
+  },
   setCue: {
     name: "set_cue", set: "cues",
     title: "Set a cue",
@@ -1126,6 +1150,13 @@ const TOOLS = {
     args: { id: "The clip's id, from `timeline`." },
   },
   removeAudioClip: { name: "remove_audio_clip", set: "sound", title: "Remove a sound clip", description: `Destructive: takes an audio clip off its track (its file stays in audio/). ${UNDO}`, effect: "destroy", args: { id: "The clip's id, from `timeline`." } },
+  linkSound: {
+    name: "link_sound", set: "sound",
+    title: "Link a sound to a scene",
+    description: `Links an audio clip to a scene, so it moves, trims and is deleted with it; it stays where it is now. ${UNDO}`,
+    args: { id: "The clip's id, from `timeline`.", clip: "The scene's slot." },
+  },
+  unlinkSound: { name: "unlink_sound", set: "sound", title: "Unlink a sound", description: `Unlinks an audio clip from its scene: it stays where it is when the scene moves or goes, until \`link_sound\`. ${UNDO}`, effect: "write", args: { id: "The clip's id, from `timeline`." } },
   editAudioTrack: {
     name: "edit_audio_track", set: "sound",
     title: "Edit an audio track",

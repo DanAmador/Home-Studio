@@ -108,7 +108,7 @@ export async function rangeIn(io: CompositionFolders, name: string, startAt: num
   // From the last scene back, each edit in that scene's own seconds as planned, at its own level.
   for (const c of [...cuts].reverse()) {
     const s = scenes.find((x) => x.slot === c.slot)!;
-    if (c.do === "remove") await removeIn(io, name, c.slot);
+    if (c.do === "remove") await removeIn(io, name, [c.slot]);
     else if (c.do === "head") await headIn(io, name, c.slot, r3(s.head + c.by * s.rate));
     else if (c.do === "tail") await lengthIn(io, name, c.slot, c.keep);
     else {

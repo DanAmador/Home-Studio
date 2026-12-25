@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { copyFile, cp, mkdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { createRequire } from "node:module";
-import type { CaseRef, ClipCopyEdit, CompositionDetail, Mark, NewComposition, SceneVariables } from "@homestudio/contract/api";
+import type { CaseRef, ClipCopyEdit, CompositionDetail, Mark, NewComposition, RemoveItems, SceneVariables } from "@homestudio/contract/api";
 import { findScene, isHolding, slotsOf } from "@homestudio/contract/scenes";
 import { openComposition } from "@hyperframes/sdk";
 import { runtimeScript, threeScript } from "@homestudio/runtime/bundle";
@@ -11,8 +11,9 @@ import { dropRefs, shotRef } from "../refs";
 import { shotFile } from "../shots";
 import { aboutOf, whyNotAbout, withAbout } from "./about";
 import { dropOwnWordPins } from "./anchors";
-import { adoptIfNeeded, followClipsIn, recordSpans } from "./audio";
+import { adoptIfNeeded, followClipsIn, recordSpans, removeClipsIn, soundsIn } from "./audio";
 import { cuesOf, cursorHtml, pointerIsOverlay } from "./cues";
+import { removeElementsIn } from "./elements";
 import { filesReached } from "./player";
 import { dataRef, dataScript, HYPER, indexHtml, slotHtml, STYLESHEET } from "./project";
 import { CompositionError, type CompositionFolders, type CompositionRecord, hashOf, r3, type ShotRecord } from "./record";
@@ -135,34 +136,66 @@ export function setClipCopy(io: CompositionFolders, name: string, slot: string, 
   });
 }
 
-export function removeShot(io: CompositionFolders, name: string, slot: string): Promise<CompositionDetail> {
+/**
+ * Clips (each with everything inside it and its linked sound), sounds and cue elements taken out together, as one
+ * change Undo takes back whole. Everything asked for is found before anything is written, so a refused delete
+ * leaves the composition as it was. A cue element on a scene that goes, goes with it.
+ */
+export function removeItems(io: CompositionFolders, name: string, items: RemoveItems): Promise<CompositionDetail> {
   return io.one(name, async () => {
-    const beforeRecord = await io.writable(name);
-    if (!findScene(beforeRecord.shots, slot)) throw new CompositionError(404, `"${name}" has no shot "${slot}".`);
-    const before = recordSpans(beforeRecord.shots);
-    await adoptIfNeeded(io, name);
-    await removeIn(io, name, slot);
-    const after = recordSpans((await io.record(name)).shots);
-    await followClipsIn(io, name, before, after);
-    await dropOwnWordPins(io, name);
-    return io.editRead(name, `Composition: ${name}, without ${slot}`);
+    const slots = [...new Set(items.slots ?? [])];
+    const sounds = [...new Set(items.sounds ?? [])];
+    const asked = items.texts ?? [];
+    if (slots.length + sounds.length + asked.length === 0) throw new CompositionError(400, "Say what to delete: scenes, sounds or cue elements.");
+    // Tried on a copy of the record first: what isn't there, or a cut left with no scene, is refused here.
+    const gone = new Set(slots.length ? takeOut(await io.writable(name), slots, name).gone : []);
+    const texts = asked.filter((t) => !gone.has(t.slot));
+    if (sounds.length) await soundsIn(io, name, sounds);
+    if (texts.length) await removeElementsIn(io, name, texts);
+    if (slots.length + sounds.length) {
+      await adoptIfNeeded(io, name);
+      await dropOwnWordPins(io, name);
+    }
+    if (sounds.length) await removeClipsIn(io, name, sounds);
+    if (slots.length) {
+      const before = recordSpans((await io.writable(name)).shots);
+      await removeIn(io, name, slots);
+      await followClipsIn(io, name, before, recordSpans((await io.record(name)).shots));
+    }
+    const said = [...slots.map((s) => `without ${s}`), ...sounds.map((id) => `audio ${id} removed`), ...asked.map((t) => `cue ${t.id} removed`)];
+    return io.editRead(name, `Composition: ${name}, ${said.length === 1 ? said[0] : `${said.length} things deleted`}`);
   });
 }
 
-/**
- * `removeShot`'s change made, inside a change already queued (`io.one`) and left for it to commit: the
- * scene goes from its level with everything inside it, a holder left with no scenes goes too, and the
- * files of all of them. A composition keeps at least one scene at the top level.
- */
-export async function removeIn(io: CompositionFolders, name: string, slot: string): Promise<void> {
-  const record = await io.writable(name);
-  const found = findScene(record.shots, slot);
-  if (!found) throw new CompositionError(404, `"${name}" has no shot "${slot}".`);
-  const rels = await Promise.all(slotsOf([found.scene]).map((s) => sceneRel(io, name, s)));
-  found.siblings.splice(found.index, 1);
+/** Scenes taken out of a record in memory, holders left with none too: every slot that went, and the holders emptied. */
+function takeOut(record: CompositionRecord, slots: readonly string[], name: string): { gone: string[]; emptied: string[] } {
+  const found = slots.map((slot) => {
+    const at = findScene(record.shots, slot);
+    if (!at) throw new CompositionError(404, `"${name}" has no shot "${slot}".`);
+    return at.scene;
+  });
+  const gone = [...new Set(slotsOf(found))];
+  for (const slot of slots) {
+    // One inside another that went already is gone with it.
+    const at = findScene(record.shots, slot);
+    if (at) at.siblings.splice(at.index, 1);
+  }
   const emptied = prune(record);
   if (record.shots.length === 0) throw new CompositionError(409, "A composition keeps at least one shot.");
   resum(record);
+  return { gone, emptied };
+}
+
+/**
+ * Scenes taken out inside a change already queued (`io.one`) and left for it to commit: each goes from its
+ * level with everything inside it, a holder left with no scenes goes too, and the files of all of them.
+ * A composition keeps at least one scene at the top level.
+ */
+export async function removeIn(io: CompositionFolders, name: string, slots: readonly string[]): Promise<void> {
+  const record = await io.writable(name);
+  const { gone, emptied } = takeOut(record, slots, name);
+  // Read while the hosts still say which file each scene plays.
+  const rels = await Promise.all(gone.map((s) => sceneRel(io, name, s)));
   await io.writeRecord(name, record);
   await syncHosts(io, name, record);
   for (const rel of [...rels, ...emptied.map((s) => io.rel(name, holderFile(s)))]) await rm(io.store.path(rel), { force: true });

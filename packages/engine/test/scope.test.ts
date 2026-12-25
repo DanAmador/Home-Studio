@@ -45,6 +45,12 @@ describe("a scope", () => {
     expect(await check("trim_scene_head", "/api/compositions/:name/scenes/:slot/head", { name: "other", slot: "round1", head: 1 })).toMatch(/"other"/);
     expect(await check("set_scene_order", "/api/compositions/:name/order", { name: "playtest", slots: ["round1", "open", "shop"] })).toMatch(/"open"/);
     expect(await check("edit_audio_track", "/api/compositions/:name/audio/tracks/:n", { name: "playtest", n: 1, volume: 0.5 })).toMatch(/whole composition/);
+    // Several things at once: every scene and cue its own, and never a sound beside them.
+    const del = "/api/compositions/:name/delete";
+    expect(await check("delete_items", del, { name: "playtest", slots: ["round1"], texts: [{ slot: "round1", id: "a" }] })).toBeNull();
+    expect(await check("delete_items", del, { name: "playtest", slots: ["shop"], texts: [{ slot: "round1", id: "a" }] })).toMatch(/"shop"/);
+    expect(await check("delete_items", del, { name: "playtest", slots: ["round1"], sounds: ["music"] })).toMatch(/whole composition/);
+    expect(await check("link_sound", "/api/compositions/:name/audio/clips/:id/link", { name: "playtest", id: "music", clip: "round1" })).toMatch(/whole composition/);
     expect(await check("film", "/api/films", { producer: "t", recipe: "r" })).toMatch(/doesn't edit/);
     expect(await check("render", "/api/renders", { composition: "playtest" })).toBeNull();
   });

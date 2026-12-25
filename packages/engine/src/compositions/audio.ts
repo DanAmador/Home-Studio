@@ -3,12 +3,13 @@ import { writeAtomic } from "./atomic";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { AudioClip, AudioClipEdit, AudioFile, AudioPeaks, AudioTrack, AudioTrackEdit, CompositionAudio, CompositionDetail, CompositionShot, NewAudioClip, Transcript } from "@homestudio/contract/api";
-import { isHolding, placedLeaves, placedScenes } from "@homestudio/contract/scenes";
+import { findScene, isHolding, placedLeaves, placedScenes } from "@homestudio/contract/scenes";
 import { analyseCarveBands, analyseCarveDuck, analyseCarveDynamics, carveBandsToChain, carveProfile, mixCarveSources } from "@hyperframes/core/audio-carve";
 import { defaultAudioFxParams, mintAudioFxNodeId, parseAudioFxChain, serializeAudioFxChain, type HfAudioFxChain, type HfAudioFxNode } from "@hyperframes/core/audio-fx";
 import { openComposition } from "@hyperframes/sdk";
 import { slug } from "../experiments";
 import { MediaError, sound } from "../media";
+import { dropOwnWordPins } from "./anchors";
 import { CompositionError, type CompositionFolders, r3, type ShotRecord } from "./record";
 import { readTranscript, stateOf } from "./transcript";
 
@@ -356,11 +357,41 @@ export function editClip(io: CompositionFolders, name: string, id: string, chang
   });
 }
 
-/** A clip taken off the timeline; its file stays in the library. */
-export function removeClip(io: CompositionFolders, name: string, id: string): Promise<CompositionDetail> {
+/** Refuses (404) the first of these sounds the timeline doesn't have. */
+export async function soundsIn(io: CompositionFolders, name: string, ids: readonly string[]): Promise<void> {
+  const index = await io.openIndex(name);
+  for (const id of ids) if (!clipOf(index, id)) throw new CompositionError(404, `"${name}" has no audio clip "${id}".`);
+}
+
+/** Sounds taken off the timeline, left for the change it is part of to commit; their files stay in `audio/`. */
+export function removeClipsIn(io: CompositionFolders, name: string, ids: readonly string[]): Promise<void> {
+  return editIn(io, name, (root) => {
+    for (const id of ids) {
+      const el = clipOf(root.doc, id);
+      if (el) root.doc.removeElement(el.id);
+    }
+  });
+}
+
+/**
+ * Which clip a sound belongs to, set by hand (editor-by-hand 819): a scene's slot links it, so it moves, trims and
+ * goes with that scene; null unlinks it for good (`data-hs-clip=""`, which matching never touches). It stays where
+ * it is either way. The sounds never matched yet are matched first, as on any first change.
+ */
+export function linkClip(io: CompositionFolders, name: string, id: string, clip: string | null): Promise<CompositionDetail> {
   return io.one(name, async () => {
-    if (!clipOf(await io.openIndex(name), id)) throw new CompositionError(404, `"${name}" has no audio clip "${id}".`);
-    return edit(io, name, `audio ${id} removed`, (root) => root.doc.removeElement(clipOf(root.doc, id)!.id));
+    if (clip !== null) {
+      const scene = findScene((await io.writable(name)).shots, clip)?.scene;
+      if (!scene) throw new CompositionError(404, `"${name}" has no scene "${clip}".`);
+      if (isHolding(scene)) throw new CompositionError(409, `"${clip}" holds scenes: link the sound to one of them (${scene.scenes.map((s) => s.slot).join(", ")}).`);
+    }
+    await soundsIn(io, name, [id]);
+    await adoptIfNeeded(io, name);
+    // A scene held to a word of its own sound lets go: before an unlink, while the sound is still its own, or once linked.
+    if (clip === null) await dropOwnWordPins(io, name);
+    await editIn(io, name, (root) => root.doc.setAttribute(clipOf(root.doc, id)!.id, "data-hs-clip", clip ?? ""));
+    if (clip !== null) await dropOwnWordPins(io, name);
+    return io.editRead(name, `Composition: ${name}, audio ${id} ${clip === null ? "unlinked" : `linked to ${clip}`}`);
   });
 }
 

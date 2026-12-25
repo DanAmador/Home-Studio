@@ -1,5 +1,5 @@
 import type { CameraAction } from "@homestudio/contract";
-import type { CompositionDetail, Cue, CueElementCopy, CueElementEdit, NewComposition, SetSceneJoint } from "@homestudio/contract/api";
+import type { CompositionDetail, Cue, CueElementCopy, CueElementEdit, CueElementRef, NewComposition, SetSceneJoint } from "@homestudio/contract/api";
 import { findScene, isHolding, sceneOf, slotsOf } from "@homestudio/contract/scenes";
 import { cameraCues, cameraProblem } from "@homestudio/runtime/camera-track";
 import { openComposition } from "@hyperframes/sdk";
@@ -311,14 +311,24 @@ export function copyElement(io: CompositionFolders, name: string, copy: CueEleme
   });
 }
 
-/** A cue element taken out, whatever its kind. */
-export function removeElement(io: CompositionFolders, name: string, slot: string, id: string): Promise<CompositionDetail> {
-  return io.one(name, async () => {
-    const { doc, rel, el } = await cueElement(io, name, slot, id);
-    doc.removeElement(el.id);
-    await io.store.writeText(rel, doc.serialize());
-    return io.editRead(name, `Composition: ${name}, cue ${id} removed`);
-  });
+/**
+ * Cue elements taken out, whatever their kind, left for the change it is part of to commit: each is found before
+ * any file is written.
+ */
+export async function removeElementsIn(io: CompositionFolders, name: string, elements: readonly CueElementRef[]): Promise<void> {
+  const docs = new Map<string, Doc>();
+  const taken = new Set<string>();
+  for (const { slot, id } of elements) {
+    const key = JSON.stringify([slot, id]);
+    if (taken.has(key)) continue;
+    taken.add(key);
+    const found = await cueElement(io, name, slot, id);
+    const doc = docs.get(found.rel) ?? found.doc;
+    docs.set(found.rel, doc);
+    // Found again in the opened file the others come out of too: the SDK's own ids are each opening's.
+    doc.removeElement(doc.getElements().find((e) => e.attributes.id === id && e.attributes["data-cue"])!.id);
+  }
+  for (const [rel, doc] of docs) await io.store.writeText(rel, doc.serialize());
 }
 
 /** A slot's scene opened, and the cue element with `id` in it. */
