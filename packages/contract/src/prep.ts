@@ -24,7 +24,7 @@ export interface PrepModuleManifest {
   version: string;
   name: string;
   about?: string;
-  /** What it computes, named in preps: "words", "audio-events", "speakers", "people-boxes", "people", "sections". */
+  /** What it computes, named in preps: "words", "audio-events", "speakers", "people-boxes", "people", "sections", "cut-out". */
   capability: string;
   /** Higher wins among the implementations that can run here. Built-ins use 0–100. */
   priority: number;

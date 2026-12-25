@@ -12,4 +12,5 @@ export const PREP_WORDS: Record<string, { name: string; summary: string }> = {
   "speaking.light-asd": { name: "Active speaker", summary: "Scores which face on screen is speaking." },
   "clean-sound.dpdfnet": { name: "Clean sound", summary: "Separates the voice and removes room noise, once per recording." },
   "clean-picture.ffmpeg": { name: "Better picture", summary: "Cleans noise and brightens a dark room, once per recording." },
+  "cut-out.screen-ffmpeg": { name: "Cut out screen", summary: "Keys out a green or blue cloth into a see-through WebM for a chosen stretch." },
 };

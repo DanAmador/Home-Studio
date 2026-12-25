@@ -15,6 +15,7 @@ const DOING: Record<string, string> = {
   sections: "Finding the parts",
   "clean-sound": "Cleaning the sound",
   "clean-picture": "Cleaning the picture",
+  "cut-out": "Cutting out the background",
 };
 
 /** How a recording stands on its card: a bar with what is happening while it is prepared, else one of the shared states. */
