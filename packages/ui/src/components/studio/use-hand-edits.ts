@@ -23,18 +23,17 @@ export function drawOn(detail: CompositionDetail, to: Timeline): CompositionDeta
   const inside = (s: CompositionShot): CompositionShot[] => [s, ...(s.scenes ?? []).flatMap(inside)];
   /** Every clip as it was, a block's too: one lifted or brought down is looked for where it came from. */
   const all: CompositionShot[] = [...detail.shotsInOrder.flatMap(inside), ...(detail.above ?? []).map(({ row: _, over: _o, at: _a, ...shot }) => shot)];
+  /** The new half of a clip cut in two, which stands after the half it was cut from. */
+  const halfOf = <S extends CompositionShot>(first: S, slot: string): S => {
+    const plays = detail.source ? undefined : footage.find((f) => f.shot === first.slot);
+    if (plays) footage.push({ ...plays, shot: slot });
+    return pieceOf(first, slot);
+  };
   /** The clips of a level that begins at `from`, on the shots it had. */
   const level = (clips: readonly TimelineClip[], was: CompositionShot[], from: number): CompositionShot[] => {
     const out: CompositionShot[] = [];
     for (const c of clips) {
-      let shot = was.find((s) => s.slot === c.slot) ?? all.find((s) => s.slot === c.slot);
-      if (!shot) {
-        // The new half of a clip cut in two stands after the half it was cut from.
-        const first = out.at(-1)!;
-        shot = pieceOf(first, c.slot);
-        const plays = detail.source ? undefined : footage.find((f) => f.shot === first.slot);
-        if (plays) footage.push({ ...plays, shot: c.slot });
-      }
+      const shot = was.find((s) => s.slot === c.slot) ?? all.find((s) => s.slot === c.slot) ?? halfOf(out.at(-1)!, c.slot);
       const drawn = shotAt(shot, c, r3(c.start - from), !detail.source);
       out.push(isHolding(c) ? changed(drawn, { scenes: level(c.scenes, shot.scenes ?? [], c.start) }) : drawn);
     }
@@ -42,14 +41,14 @@ export function drawOn(detail: CompositionDetail, to: Timeline): CompositionDeta
   };
   const shotsInOrder = level(to.clips, detail.shotsInOrder, 0);
   const wasAbove = detail.above ?? [];
-  const above = alike(
-    (to.above ?? []).map((c): AboveShot => {
-      const place = { row: c.row, over: c.over, at: c.at };
-      const own = wasAbove.find((s) => s.slot === c.slot) ?? { ...all.find((s) => s.slot === c.slot)!, ...place };
-      return changed(shotAt(own, c, r3(c.start), !detail.source), place);
-    }),
-    wasAbove,
-  );
+  const nowAbove: AboveShot[] = [];
+  for (const c of to.above ?? []) {
+    const place = { row: c.row, over: c.over, at: c.at };
+    const lifted = all.find((s) => s.slot === c.slot);
+    const own = wasAbove.find((s) => s.slot === c.slot) ?? (lifted ? { ...lifted, ...place } : halfOf(nowAbove.at(-1)!, c.slot));
+    nowAbove.push(changed(shotAt(own, c, r3(c.start), !detail.source), place));
+  }
+  const above = alike(nowAbove, wasAbove);
   const { clips, tracks } = detail.audio;
   const { above: _, ...rest } = detail;
   return {
@@ -79,10 +78,10 @@ function changed<T extends object>(was: T, fields: Partial<T>): T {
   return now;
 }
 
-function pieceOf(first: CompositionShot, slot: string): CompositionShot {
+function pieceOf<S extends CompositionShot>(first: S, slot: string): S {
   const { anchor: _, ...same } = first;
   const named = <T extends { id: string }>(x: T): T => ({ ...x, id: renamedId(x.id, first.slot, slot) });
-  return { ...same, slot, elements: first.elements.map(named), cues: first.cues.map(named) };
+  return { ...same, slot, elements: first.elements.map(named), cues: first.cues.map(named) } as S;
 }
 
 function shotAt<S extends CompositionShot>(shot: S, c: TimelineClip, start: number, ours: boolean): S {
@@ -168,6 +167,10 @@ export function send(name: string, edit: HandEdit): Promise<CompositionDetail> {
       const { do: _, ...clips } = edit;
       return api.lowerClips(name, clips);
     }
+    case "moveAbove": {
+      const { do: _, ...clips } = edit;
+      return api.moveAbove(name, clips);
+    }
     case "paste": {
       const { do: _, source: _s, ...items } = edit;
       return api.pasteItems(name, items);
@@ -197,11 +200,12 @@ export function named(t: Timeline, edit: HandEdit): HandEdit {
     const made = applyEdit(t, edit).sounds.find((s) => !ids.has(s.id));
     return made ? { ...edit, next: made.id } : edit;
   }
-  const found = findScene(t.clips, edit.slot);
+  const above = t.above ?? [];
+  const found = findScene(t.clips, edit.slot) ?? findScene<TimelineClip>(above, edit.slot);
   if (!found) return edit;
   const inBlock = isHolding(found.scene) || found.path.length > 0;
   const leaf = isHolding(found.scene) ? leafUnder(found.scene, edit.at).leaf : found.scene;
-  const next = freeSlot(leaf.slot, [...slotsOf(t.clips), ...t.sounds.flatMap((s) => [s.id, s.wordsOf])]);
+  const next = freeSlot(leaf.slot, [...slotsOf(t.clips), ...slotsOf<TimelineClip>(above), ...t.sounds.flatMap((s) => [s.id, s.wordsOf])]);
   const split: HandEdit = { ...edit, next };
   // A block's one sound is cut where its clips meet as well, and those pieces have no name to give.
   if (inBlock) return split;

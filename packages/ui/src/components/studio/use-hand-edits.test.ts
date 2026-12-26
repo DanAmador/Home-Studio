@@ -150,6 +150,26 @@ describe("the queue", () => {
     expect(remove).toHaveBeenCalledWith("edit", { slots: [next] });
   });
 
+  it("moves a clip above and names the new half of one cut there, never as another clip above", async () => {
+    const i = STEPS.findIndex((x) => x.edit?.do === "moveAbove");
+    const [was, moved, cut] = [STEPS[i - 1]!, STEPS[i]!, STEPS[i + 1]!];
+    client.setQueryData(KEY, was.detail);
+    const move = vi.spyOn(api, "moveAbove").mockResolvedValue(moved.detail);
+    const split = vi.spyOn(api, "splitScene").mockResolvedValue(cut.detail);
+    void queue.edit(moved.edit!);
+    void queue.edit(cut.edit!);
+    const drawn = queue.now().detail!.above!.map((s) => s.slot);
+    expect(drawn).toEqual(cut.detail.above!.map((s) => s.slot));
+    await vi.waitFor(() => expect(queue.now().waiting).toBe(0));
+    const { do: _, ...clips } = moved.edit as Extract<HandEdit, { do: "moveAbove" }>;
+    expect(move).toHaveBeenCalledWith("edit", clips);
+    expect(split.mock.calls[0]![2].next).toBe(drawn[1]);
+    // Cut again, the next half gets a name of its own.
+    const again = named(timelineOf(cut.detail), { ...cut.edit!, at: 0.2 } as HandEdit) as { next?: string };
+    expect(again.next).toBeDefined();
+    expect(drawn).not.toContain(again.next);
+  });
+
   it("sends a paste, without the timeline it was copied from, and draws it with its answer", async () => {
     const one = held<CompositionDetail>();
     const paste = vi.spyOn(api, "pasteItems").mockReturnValue(one.promise);
