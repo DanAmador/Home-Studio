@@ -175,7 +175,11 @@ export const KEYS = [
     ],
   },
 
-  { id: "format", keys: "F", words: "Next format", group: "View", press: [{ key: "f" }], keepDefault: true },
+  { id: "zoom-fit", keys: "⇧Z", words: "Show the whole edit", group: "View", press: [{ key: "z", shift: true }] },
+  { id: "zoom-in", keys: "=", words: "Zoom the timeline in", group: "View", press: [{ key: "=" }, { key: "+" }] },
+  { id: "zoom-out", keys: "-", words: "Zoom the timeline out", group: "View", press: [{ key: "-" }] },
+  { id: "fullscreen", keys: "F", words: "Picture full screen, or back", group: "View", press: [{ key: "f", shift: false }] },
+  { id: "format", keys: "⇧F", words: "Next format", group: "View", press: [{ key: "f", shift: true }], keepDefault: true },
   { id: "comment", keys: "C", words: "Comment here", group: "View", press: [{ key: "c", shift: false }], by: "comments" },
   { id: "comment-mode", keys: "⇧C", words: "Show or hide the comments", group: "View", press: [{ key: "c", shift: true }], by: "comments" },
 ] as const satisfies readonly StudioKey[];

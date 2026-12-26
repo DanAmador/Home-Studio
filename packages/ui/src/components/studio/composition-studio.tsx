@@ -48,6 +48,8 @@ import { useOwnerTools } from "@/lib/owner-tools";
 import { StudioInspector } from "./studio-inspector";
 import { MakeCutProvider, useCutsLane } from "./cuts-lane";
 import { StudioTimeline } from "./studio-timeline";
+import { MAX_ZOOM } from "../recipe-editor/timeline";
+import { clampZoom, ZOOM_STEP } from "./timeline-panel";
 import { layoutById, type LayoutId, pickLayout, rememberLayout, SHOW_LAYOUT, storedLayout } from "./layouts";
 import { ItemMenuHost } from "./studio-toolbar";
 import { WaitingBar } from "@/components/workflows/WaitingBar";
@@ -336,7 +338,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   // The playhead is a live value, not state: it moving renders only what shows it, not this page (`playhead.get()` where it's read when acting).
   // What the player goes round: the range marked, or else the scene gone into.
   const loop = useMemo(() => (range ? { from: range.start, to: range.end } : (inside ?? cropSeconds)), [range, inside, cropSeconds]);
-  const { playhead, seek, hold, peek, toggle: togglePlay, shuttle, player: playerTime } = usePlayhead({ fps: FPS, shift: outer?.offset ?? 0, outerSeconds: outer?.seconds ?? null, loop });
+  const { playhead, playing, seek, hold, peek, toggle: togglePlay, shuttle, player: playerTime } = usePlayhead({ fps: FPS, shift: outer?.offset ?? 0, outerSeconds: outer?.seconds ?? null, loop });
 
   /**
    * Into a scene of the level the studio is at, as a double-click on it does: one that holds scenes shows them as the
@@ -755,6 +757,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
     const a = groupActs.find((x) => x.kind === kind);
     return { takes: () => (locked ? pick?.kind === "scene" : !!a), run: () => (locked ? locked() : a && regroup(a)) };
   };
+  const zoomBy = (by: number) => setZoom(clampZoom(zoom$.get() * by));
   const picksAny = pick?.kind === "scene" || pick?.kind === "cue" || pick?.kind === "audio";
   // The moments picked on a scene's row take their keys themselves, before the page (moment-lane.tsx).
   const held = { element: elementEditing.canDelete, moments: false, range: !!range && !comments.holdsRange, words: !!wordEd.picked, picked: picksAny, copiedMoments: clipActions.moments };
@@ -801,8 +804,10 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
           },
         },
         escape: {
-          can: () => !!range || path.length > 0 || !!outer || !!pick || !!wordEd.picked || elementEditing.picked,
+          can: () => !!document.fullscreenElement || !!range || path.length > 0 || !!outer || !!pick || !!wordEd.picked || elementEditing.picked,
           run: () => {
+            // Full screen goes before anything on the page under it.
+            if (document.fullscreenElement) return void document.exitFullscreen();
             // An element picked goes first: back to the scene's inspector.
             if (elementEditing.picked) return elementEditing.clear();
             // A range marked goes first.
@@ -840,6 +845,13 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
         "words-break": { run: () => wordEd.toggleBreak() },
         "words-correct": { run: () => wordEd.startCorrecting() },
         "words-move": { run: (e) => wordEd.move(e.key === "ArrowLeft" ? -1 : 1, e.shiftKey) },
+        "zoom-fit": { can: () => zoom$.get() !== 1, run: () => setZoom(1) },
+        "zoom-in": { can: () => zoom$.get() < MAX_ZOOM, run: () => zoomBy(ZOOM_STEP) },
+        "zoom-out": { can: () => zoom$.get() > 1, run: () => zoomBy(1 / ZOOM_STEP) },
+        fullscreen: {
+          // The whole stage, not the player: the player an edit loads takes the old one's place inside it.
+          run: () => void (document.fullscreenElement ? document.exitFullscreen() : document.querySelector("[data-monitor]")?.requestFullscreen()),
+        },
         format: {
           can: () => detail.formats.length > 1,
           takes: () => detail.formats.length > 1,
@@ -872,7 +884,6 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
     // The camera moves Add ▾ offered, now that it is gone: frame a region or go wide at the playhead.
     { id: "camera-frame", group: "Cues", label: "Frame the camera at the playhead", can: () => !simpleShow && !!detail && !detail.source, run: () => detail && addCamera(detail, run, playhead.get(), "frame", regionsOf) },
     { id: "camera-wide", group: "Cues", label: "Go wide at the playhead", can: () => !simpleShow && !!detail && !detail.source, run: () => detail && addCamera(detail, run, playhead.get(), "wide", regionsOf) },
-    { id: "zoom-fit", group: "View", label: "Zoom to fit", can: () => zoom$.get() !== 1, run: () => setZoom(1) },
   ];
 
   // What the page shows, told to the engine once it settles, for an agent's `studio_state` (HomeStudio#107).
@@ -1161,6 +1172,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
             setMarked={setMarked}
             zoom={zoom$}
             setZoom={setZoom}
+            playing={playing}
             pick={pick}
             setPick={setPick}
             scenePicks={scenePicks}
@@ -1234,7 +1246,7 @@ function PublishStudio({ state }: { state: Omit<StudioPublish, "time"> | null })
 function Fitted({ aspect, children }: { aspect: number; children: (size: { w: number; h: number }) => React.ReactNode }) {
   const { ref, size } = useFit(aspect, 44);
   return (
-    <div ref={ref} className="absolute inset-0 grid place-items-center">
+    <div ref={ref} data-monitor className="absolute inset-0 grid place-items-center">
       {size && <div className="overflow-hidden rounded-lg shadow-[0_24px_60px_-20px_rgb(0_0_0/0.8)] ring-1 ring-white/10">{children(size)}</div>}
     </div>
   );

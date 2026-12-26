@@ -13,6 +13,8 @@ export interface Seekable {
   paused?: boolean;
   /** How fast it plays: 1 is as it is. */
   playbackRate?: number;
+  /** HfPlayer's says "play", "pause" and "ended". */
+  addEventListener?(type: string, listener: () => void): void;
 }
 
 /** The fastest J and L go, in times as fast. */
@@ -71,6 +73,10 @@ export function usePlayhead({ fps, shift, outerSeconds, loop }: { fps: number; s
   const [time] = useState(() => liveValue(0));
   const startAt = useRef(0);
   const player = useRef<Seekable | null>(null);
+  /** Whether it plays, forward or back: what the timeline follows. A loop going round is no new play. */
+  const [playing] = useState(() => liveValue(false));
+  const listened = useRef(new WeakSet<Seekable>());
+  const wrapping = useRef(false);
   const [teller] = useState(() => frameTeller(() => player.current));
   useEffect(() => teller.stop, [teller]);
   const bounds = useRef({ outerSeconds, loop, shift });
@@ -82,8 +88,9 @@ export function usePlayhead({ fps, shift, outerSeconds, loop }: { fps: number; s
   const back = useRef<{ speed: number; raf: number } | null>(null);
   const stopBack = useCallback(() => {
     if (back.current) cancelAnimationFrame(back.current.raf);
+    if (back.current) playing.set(false);
     back.current = null;
-  }, []);
+  }, [playing]);
   useEffect(() => stopBack, [stopBack]);
 
   const go = useCallback(
@@ -98,9 +105,11 @@ export function usePlayhead({ fps, shift, outerSeconds, loop }: { fps: number; s
   const seek = useCallback(
     (frame: number) => {
       stopBack();
+      // HyperFrames' seek pauses the player without saying so.
+      playing.set(false);
       go(frame);
     },
-    [stopBack, go],
+    [stopBack, go, playing],
   );
 
   /** Puts it at a frame of a document still to load: its player starts there, and the one showing keeps its picture until then. */
@@ -108,10 +117,11 @@ export function usePlayhead({ fps, shift, outerSeconds, loop }: { fps: number; s
     (frame: number) => {
       stopBack();
       teller.stop();
+      playing.set(false);
       startAt.current = frame / fps;
       time.set(frame / fps);
     },
-    [fps, time, teller, stopBack],
+    [fps, time, teller, stopBack, playing],
   );
 
   /**
@@ -143,14 +153,18 @@ export function usePlayhead({ fps, shift, outerSeconds, loop }: { fps: number; s
         time.set(from);
         startAt.current = from;
         teller.stop();
+        wrapping.current = true;
         player.current?.seek(from + shift);
         player.current?.play?.();
+        wrapping.current = false;
         return;
       }
+      // Stopped by its own scrubber, which says nothing either.
+      if (!wrapping.current && player.current?.paused === true) playing.set(false);
       startAt.current = t;
       time.set(t);
     },
-    [fps, seek, time, teller],
+    [fps, seek, time, teller, playing],
   );
 
   /**
@@ -200,10 +214,12 @@ export function usePlayhead({ fps, shift, outerSeconds, loop }: { fps: number; s
         const frame = Math.round(at * fps);
         if (frame !== Math.round(time.get() * fps)) go(frame);
         back.current = at > first ? { speed, raf: requestAnimationFrame(tick) } : null;
+        if (!back.current) playing.set(false);
       };
       back.current = { speed, raf: requestAnimationFrame(tick) };
+      playing.set(true);
     },
-    [fps, go, time, toggle, stopBack],
+    [fps, go, time, toggle, stopBack, playing],
   );
 
   /** The player showing now, as HfPlayer hands each one over: what a seek tells. */
@@ -211,7 +227,15 @@ export function usePlayhead({ fps, shift, outerSeconds, loop }: { fps: number; s
     // One that takes over while it plays goes on as fast.
     if (player.current && player.current !== p) p.playbackRate = player.current.playbackRate ?? 1;
     player.current = p;
-  }, []);
+    if (!listened.current.has(p)) {
+      listened.current.add(p);
+      // Only the one showing is heard: the one it replaced may still pause as it goes.
+      const hear = (on: boolean) => () => player.current === p && !back.current && playing.set(on);
+      p.addEventListener?.("play", hear(true));
+      p.addEventListener?.("pause", hear(false));
+      p.addEventListener?.("ended", hear(false));
+    }
+  }, [playing]);
 
   // Where a new player starts: the open composition's time, `shift` on from the edited one's.
   const playerStartAt = useMemo(
@@ -227,5 +251,5 @@ export function usePlayhead({ fps, shift, outerSeconds, loop }: { fps: number; s
   );
 
   const playhead: Playhead = time;
-  return { playhead, seek, hold, peek, toggle, shuttle, player: { startAt: playerStartAt, onTime, onPlayer } };
+  return { playhead, playing, seek, hold, peek, toggle, shuttle, player: { startAt: playerStartAt, onTime, onPlayer } };
 }

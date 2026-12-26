@@ -23,6 +23,10 @@ import type { Pick } from "./selection";
  * the other way for as long as it's held. Otherwise the drag scrubs.
  */
 
+/** How much one press of a zoom button or key zooms by, and a zoom held to what the axis takes. */
+export const ZOOM_STEP = 1.4;
+export const clampZoom = (z: number): number => Math.min(MAX_ZOOM, Math.max(1, +z.toFixed(2)));
+
 /** The range on the axis, in frames, and in words for the tool row. */
 export interface RangeBand {
   from: number;
@@ -68,7 +72,8 @@ export function TimelinePanel({
   view?: ReactNode;
   guides?: Guide[];
   end?: number;
-  follow?: boolean;
+  /** The view follows the playhead: always, or while the live value says it plays (Timeline's `follow`). */
+  follow?: boolean | LiveValue<boolean>;
   /** A span to zoom to with the rest dimmed: the scene gone into. */
   focus?: { from: number; to: number } | null;
   /** The only span held, in the composition's frames (a cut opened on its own): the clock reads from its start. */
@@ -83,7 +88,7 @@ export function TimelinePanel({
   onBox?: (picks: Pick[], add: boolean) => void;
   children: ReactNode;
 }) {
-  const set = (z: number) => setZoom(Math.min(MAX_ZOOM, Math.max(1, +z.toFixed(2))));
+  const set = (z: number) => setZoom(clampZoom(z));
   const { snapping, setSnapping } = useStudioDnd();
   const [ranging, setRanging] = useState(false);
   // A comedian's show has the slider alone; ⌘ scroll and Fit are there too.
@@ -129,17 +134,20 @@ export function TimelinePanel({
               )}
               <DropdownMenuItem className="text-xs" disabled={zoom === 1} onSelect={() => set(1)}>
                 <Maximize2 className="size-3.5" /> Fit the whole timeline
+                <DropdownMenuShortcut>
+                  <Keys keys={keysOf("zoom-fit")} />
+                </DropdownMenuShortcut>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
           {!simpleShow && (
-            <Button size="icon-sm" variant="ghost" onClick={() => set(zoom / 1.4)} disabled={zoom <= 1} aria-label="Zoom out" title="Zoom out (⌘ scroll)">
+            <Button size="icon-sm" variant="ghost" onClick={() => set(zoom / ZOOM_STEP)} disabled={zoom <= 1} aria-label="Zoom out" title="Zoom out (⌘ scroll)">
               <Minus />
             </Button>
           )}
           <input type="range" min={1} max={MAX_ZOOM} step={0.1} value={zoom} onChange={(e) => set(Number(e.target.value))} aria-label="Zoom" className="h-1 w-24 cursor-pointer accent-[var(--primary)]" />
           {!simpleShow && (
-            <Button size="icon-sm" variant="ghost" onClick={() => set(zoom * 1.4)} disabled={zoom >= MAX_ZOOM} aria-label="Zoom in" title="Zoom in (⌘ scroll)">
+            <Button size="icon-sm" variant="ghost" onClick={() => set(zoom * ZOOM_STEP)} disabled={zoom >= MAX_ZOOM} aria-label="Zoom in" title="Zoom in (⌘ scroll)">
               <Plus />
             </Button>
           )}

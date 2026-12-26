@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { tickStep } from "@/lib/track";
 import { liveValue, useLiveSelect, type LiveValue, type SettableValue } from "@/lib/live-value";
@@ -127,8 +127,11 @@ export function Timeline({
   end?: number;
   /** ⌘/Ctrl + scroll (or a trackpad pinch) zooms the axis around the pointer, and asks for the new zoom here. */
   onZoom?: (zoom: number) => void;
-  /** Keep the playhead in view while it moves (a playing clip, on a zoomed axis). */
-  follow?: boolean;
+  /**
+   * Keep the playhead in view while it moves, on a zoomed axis: always, or (a live value, whether it plays) only while it plays,
+   * until the person scrolls the axis themselves, and again from the next play.
+   */
+  follow?: boolean | LiveValue<boolean>;
   /** A span the axis zooms to and scrolls to its start whenever it changes, the rest dimmed: a scene gone into. */
   focus?: { from: number; to: number } | null;
   /** The only span the axis holds, its frames kept as the composition's: a cut opened on its own. Rows draw clipped to it. */
@@ -207,26 +210,71 @@ export function Timeline({
       asked.current = null;
     };
   }, [zoomable]);
+  // Where the axis was last scrolled to, by the person or by the timeline itself: what a zoom starts from
+  // (a narrower plot has the browser move the scroller before an effect can read it), and what tells the two apart.
+  const scrolled = useRef(0);
+  /** The person scrolled while it played: the view is theirs until the next play. */
+  const letGo = useRef(false);
+  const scrollTo = useCallback((left: number) => {
+    const el = scroller.current;
+    if (!el) return;
+    el.scrollLeft = Math.max(0, left);
+    scrolled.current = el.scrollLeft;
+  }, []);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const moved = () => {
+      if (Math.abs(el.scrollLeft - scrolled.current) <= 1) return;
+      scrolled.current = el.scrollLeft;
+      // A clip carried along it scrolls it too (studio/timeline-dnd.tsx).
+      if (el.dataset.carrying === undefined) letGo.current = true;
+    };
+    el.addEventListener("scroll", moved, { passive: true });
+    return () => el.removeEventListener("scroll", moved);
+  }, []);
+  const drawn = useRef({ zoom, plotW });
   useLayoutEffect(() => {
     const el = scroller.current;
-    const a = anchor.current;
-    if (!el || !a) return;
+    if (!el) return;
+    const was = drawn.current;
+    drawn.current = { zoom, plotW };
+    let a = anchor.current;
     anchor.current = null;
-    el.scrollLeft = a.frac * (plotW - PAD * 2) + gutter + PAD - a.off;
-  }, [plotW, gutter]);
+    // A zoom by the slider, a button or a key keeps the playhead where it is when it's on screen, else the middle.
+    if (!a && was.zoom !== zoom && was.plotW !== plotW) {
+      const inner = was.plotW - PAD * 2;
+      let off = gutter + PAD + ((live$.get() - origin) / span) * inner - scrolled.current;
+      if (off < gutter || off > viewW) off = gutter + (viewW - gutter) / 2;
+      a = { frac: (scrolled.current + off - gutter - PAD) / Math.max(1, inner), off };
+    }
+    // Else the width changed and the browser may have moved the scroller to fit: that is not the person.
+    if (a) scrollTo(a.frac * (plotW - PAD * 2) + gutter + PAD - a.off);
+    else scrolled.current = el.scrollLeft;
+  }, [zoom, plotW, gutter, viewW, live$, origin, span, scrollTo]);
   // A playing playhead that leaves the view takes the view with it.
+  const playing = typeof follow === "object" ? follow : null;
+  useEffect(
+    () =>
+      playing?.subscribe(() => {
+        if (playing.get()) letGo.current = false;
+      }),
+    [playing],
+  );
   useEffect(() => {
     const el = scroller.current;
     if (!el || !follow || plotW <= viewW - gutter + 1) return;
     const keep = () => {
       // A clip carried along it scrolls it by hand (studio/timeline-dnd.tsx).
       if (el.dataset.carrying !== undefined) return;
+      if (playing && (!playing.get() || letGo.current)) return;
       const x = gutter + PAD + ((live$.get() - origin) / span) * (plotW - PAD * 2);
-      if (x < el.scrollLeft + gutter + 8 || x > el.scrollLeft + viewW - 24) el.scrollLeft = Math.max(0, x - gutter - (viewW - gutter) * 0.25);
+      if (x < el.scrollLeft + gutter + 8 || x > el.scrollLeft + viewW - 24) scrollTo(x - gutter - (viewW - gutter) * 0.25);
     };
     keep();
-    return live$.subscribe(keep);
-  }, [follow, live$, plotW, viewW, gutter, origin, span]);
+    const unsubscribe = [live$.subscribe(keep), playing?.subscribe(keep)];
+    return () => unsubscribe.forEach((u) => u?.());
+  }, [follow, playing, live$, plotW, viewW, gutter, origin, span, scrollTo]);
   // A focus that changes zooms the axis to fit it, then scrolls its start to the left once that zoom has landed.
   const focusKey = focus ? `${focus.from}:${focus.to}` : "";
   const wantFocus = useRef<{ from: number; zoom: number } | null>(null);
@@ -242,8 +290,8 @@ export function Timeline({
     const w = wantFocus.current;
     if (!el || !w || Math.abs(zoom - w.zoom) > 0.006) return;
     wantFocus.current = null;
-    el.scrollLeft = Math.max(0, PAD + (w.from / Math.max(1, frames)) * (plotW - PAD * 2) - 24);
-  }, [zoom, plotW, frames, focusKey]);
+    scrollTo(PAD + (w.from / Math.max(1, frames)) * (plotW - PAD * 2) - 24);
+  }, [zoom, plotW, frames, focusKey, scrollTo]);
   const axis = useMemo<Axis>(() => {
     const inner = plotW - PAD * 2;
     const n = span;
@@ -305,7 +353,7 @@ function PlayheadLine({ playhead }: { playhead: LiveValue<number> }) {
     place();
     return playhead.subscribe(place);
   }, [playhead, a]);
-  return <div ref={line} className="pointer-events-none absolute inset-y-0 left-0 z-[15] w-[1.5px] bg-primary" />;
+  return <div ref={line} data-playhead className="pointer-events-none absolute inset-y-0 left-0 z-[15] w-[1.5px] bg-primary" />;
 }
 
 /**

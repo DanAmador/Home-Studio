@@ -58,6 +58,18 @@ function endedMediaIsLoaded(win: Window | null | undefined) {
 }
 
 /**
+ * HyperFrames' controls are one row under the picture, as wide as it is: under a tall picture they don't fit, and the speed
+ * button is cut off. A narrow player closes them up, then leaves out the time (the timeline shows it) and its own full screen
+ * button (F does that), and narrower still the sound button, so what's left is inside it.
+ */
+const NARROW_CONTROLS = `
+  :host { container-type: inline-size; }
+  @container (max-width: 360px) { .hfp-controls.hfp-controls { gap: 6px; padding: 8px 6px; } }
+  @container (max-width: 300px) { .hfp-controls .hfp-time, .hfp-controls .hfp-fullscreen-btn { display: none; } }
+  @container (max-width: 180px) { .hfp-controls .hfp-volume-wrap { display: none; } }
+`;
+
+/**
  * The composition's HyperFrames player; it reports its time as it plays. A new src (an edit, Claude's
  * or the owner's) loads a second player beneath the one showing, takes it to the same moment, and
  * swaps them once its picture is painted, so the monitor never goes black while the project reloads.
@@ -105,6 +117,9 @@ export function HfPlayer({
     const speed = el.shadowRoot?.querySelector(".hfp-speed-btn");
     speed?.removeAttribute("aria-label");
     speed?.setAttribute("title", "Playback speed");
+    const narrow = document.createElement("style");
+    narrow.textContent = NARROW_CONTROLS;
+    el.shadowRoot?.appendChild(narrow);
     Object.assign(el.style, { display: "block", position: "absolute", inset: "0", width: "100%", height: "100%", zIndex: "0" });
     const at = () => latest.current.startAt?.current ?? 0;
     // Until it's ready, a player's time is its own 0, not the playhead. Once ready, any seek (at ready,

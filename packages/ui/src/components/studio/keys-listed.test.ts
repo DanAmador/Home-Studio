@@ -16,7 +16,7 @@ const holds = Array.from({ length: 2 ** HELD.length }, (_, n) => Object.fromEntr
 
 const letters = [..."abcdefghijklmnopqrstuvwxyz"].map((k) => ({ key: k, code: `Key${k.toUpperCase()}` }));
 const others = ["Delete", "Backspace", "Escape", "Enter", "Home", "End", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab"].map((k) => ({ key: k, code: k }));
-const signs = [{ key: " ", code: "Space" }, { key: "?", code: "Slash" }, { key: ",", code: "Comma" }, { key: ".", code: "Period" }, { key: "[", code: "BracketLeft" }, { key: "]", code: "BracketRight" }];
+const signs = [{ key: " ", code: "Space" }, { key: "?", code: "Slash" }, { key: ",", code: "Comma" }, { key: ".", code: "Period" }, { key: "[", code: "BracketLeft" }, { key: "]", code: "BracketRight" }, { key: "=", code: "Equal" }, { key: "+", code: "Equal" }, { key: "-", code: "Minus" }];
 const yes = [false, true];
 const presses = [...letters, ...others, ...signs].flatMap((k) =>
   yes.flatMap((command) => yes.flatMap((shiftKey) => yes.map((altKey) => ({ ...k, key: shiftKey && k.key.length === 1 ? k.key.toUpperCase() : k.key, metaKey: command, ctrlKey: false, shiftKey, altKey })))),

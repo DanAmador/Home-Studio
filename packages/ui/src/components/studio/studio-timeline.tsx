@@ -55,6 +55,7 @@ export function StudioTimeline({
   range,
   setMarked,
   zoom: zoom$,
+  playing,
   setZoom,
   pick,
   setPick,
@@ -114,6 +115,8 @@ export function StudioTimeline({
   /** The axis's zoom, kept outside the page: a change draws the timeline, not the page. */
   zoom: LiveValue<number>;
   setZoom: (zoom: number) => void;
+  /** Whether the picture plays: the timeline follows it then. */
+  playing: LiveValue<boolean>;
   pick: Pick;
   setPick: (p: Pick) => void;
   scenePicks: ReadonlySet<string>;
@@ -560,6 +563,7 @@ export function StudioTimeline({
         seek={seek}
         zoom={zoom}
         setZoom={setZoom}
+        follow={playing}
         tools={<StudioToolbar back={backNode} tools={tools} modes={commentToolNode} />}
         view={viewItems}
       >
