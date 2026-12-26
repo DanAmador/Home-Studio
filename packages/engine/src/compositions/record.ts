@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { mkdir, readdir, rm } from "node:fs/promises";
 import path from "node:path";
+import { type Above, keepAbove, spansWithAbove } from "@homestudio/contract/scenes";
 import { openComposition } from "@hyperframes/sdk";
 import type { RecipeSpec } from "@homestudio/contract";
 import type { CaseRef, CompositionDetail, CompositionRole, CompositionFormat, CompositionSource, Mark, SceneAlternative, Transcript, TranscriptState } from "@homestudio/contract/api";
@@ -80,6 +81,9 @@ export interface ShotRecord {
   playing?: number;
 }
 
+/** A clip in a row above the main one: a recording's, playing alone. */
+export type AboveRecord = ShotRecord & Above;
+
 /**
  * The film a scene plays and the case it comes from: its playing alternative, else the shot it was made
  * from (or the film of its case put in since, `played`). What its marks, a refilm and the Script read.
@@ -102,6 +106,8 @@ export interface CompositionRecord {
   name: string;
   createdAt: string;
   shots: ShotRecord[];
+  /** The clips in the rows above the main one, each over the clip of `shots` it starts on; absent when there are none. */
+  above?: AboveRecord[];
   /** A project brought in from a producer's folder as it was: HomeStudio plays and renders it, and doesn't edit it. */
   source?: CompositionSource;
   /** A brought-in project's shots, once its cases are saved. */
@@ -323,8 +329,18 @@ export class CompositionFolders {
     return openComposition((await this.store.readText(this.rel(name, "index.html"))) ?? "");
   }
 
-  writeRecord(name: string, record: CompositionRecord) {
-    return this.store.writeJson(this.rel(name, "composition.json"), record);
+  /**
+   * The record written, each clip above put back over the clip of the main row it now starts on (`keepAbove`): here, so no
+   * edit of the main row can leave one over a clip that is gone. One this edit put somewhere itself is left where it put it.
+   */
+  async writeRecord(name: string, record: CompositionRecord) {
+    const file = this.rel(name, "composition.json");
+    if (record.above?.length) {
+      const was = await this.store.readJson<CompositionRecord>(file);
+      const stayed = record.above.filter((a) => was?.above?.some((b) => b.slot === a.slot && b.over === a.over && b.at === a.at));
+      if (was) keepAbove(spansWithAbove(was.shots, was.above), record.shots, stayed);
+    } else delete record.above;
+    await this.store.writeJson(file, record);
   }
 
   /** Stores made before compositions keep their copied files out of git too. */

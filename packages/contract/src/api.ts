@@ -2321,6 +2321,37 @@ export interface RemoveItems {
 }
 
 /**
+ * A clip in a row above the main one: a recording's, over the clip of the main row it starts on (`over`), `at` seconds
+ * into it. `start` is in seconds of the composition. It plays until it ends, whatever plays under it, and no longer than the main row.
+ */
+export interface AboveShot extends CompositionShot {
+  /** 1 to 3, the top one. */
+  row: number;
+  over: string;
+  at: number;
+}
+
+/**
+ * `POST /api/compositions/:name/lift` and the MCP tool `lift_clips`: clips of the main row put in a row above it, each
+ * with its linked sound, as one change. The main row closes up behind them.
+ */
+export interface LiftClips {
+  slots: string[];
+  /** 1 to 3; the lowest with room for them all when left out. */
+  row?: number;
+  /** Where the first of them starts, in seconds of the composition once the main row has closed up; where it played when left out. The others keep their distance from it. */
+  at?: number;
+}
+
+/** `POST /api/compositions/:name/lower` and the MCP tool `lower_clips`: clips of the rows above put in the main row, end to end in the order they start, as one change. */
+export interface LowerClips {
+  slots: string[];
+  /** The clip of the main row they go before, or after; at the end when neither is said. */
+  before?: string;
+  after?: string;
+}
+
+/**
  * `POST /api/compositions/:name/paste` and the MCP tool `paste_items`: copies of clips, sounds and cue elements put into
  * the composition as one change. What is copied must still be there. A new thing's name is used as asked, refused (409)
  * when taken, a free one when left out.
@@ -3179,6 +3210,8 @@ export interface CompositionDetail extends CompositionSummary {
   /** Free facts about the video for whoever composes it (`<meta name="meta:<key>">`): its product, its channel. */
   meta: Record<string, string>;
   shotsInOrder: CompositionShot[];
+  /** The clips in the rows above the main one, by row, then by start; absent where none is. Each plays over the main row, under the captions. */
+  above?: AboveShot[];
   /** Where the player loads it from: the engine serves the project's folder. */
   src: string;
   /** The project's folder on disk, to open it in HyperFrames Studio (`npx hyperframes preview` there). */

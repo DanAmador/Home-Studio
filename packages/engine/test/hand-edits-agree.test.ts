@@ -100,6 +100,11 @@ function ask(edit: HandEdit): Parameters<typeof send> {
       const { do: _, ...items } = edit;
       return ["POST", `${EDIT}/delete`, items];
     }
+    case "lift":
+    case "lower": {
+      const { do: _, ...clips } = edit;
+      return ["POST", `${EDIT}/${edit.do}`, clips];
+    }
     case "split": {
       const { do: _, slot, ...how } = edit;
       return ["POST", `${EDIT}/scenes/${slot}/split`, how];
@@ -168,6 +173,13 @@ function differences(mine: Timeline, engines: Timeline): string[] {
     }
   };
   level("main row", mine.clips, engines.clips);
+  level("above", mine.above ?? [], engines.above ?? []);
+  for (const a of mine.above ?? []) {
+    const e = engines.above?.find((x) => x.slot === a.slot);
+    if (!e) continue;
+    same(`${a.slot} lies`, [a.row, a.over], [e.row, e.over]);
+    near(`${a.slot} at`, a.at, e.at);
+  }
   same("sounds", mine.sounds.map((s) => s.id).sort(), engines.sounds.map((s) => s.id).sort());
   for (const s of mine.sounds) {
     const e = engines.sounds.find((x) => x.id === s.id);
@@ -245,6 +257,25 @@ describe("the page's timeline after an edit by hand is the engine's", () => {
     await agree({ do: "delete", slots: ["second-b"] });
     await agree({ do: "delete", slots: ["nothing-there"] });
     await agree({ do: "delete", slots: slots(await now()) });
+  }, LIMIT);
+
+  it("for clips lifted to a row above, brought down and deleted there, and for the main row changed under them", async () => {
+    const [a, block, long, fast, held] = slots(await now()) as [string, string, string, string, string];
+    await agree({ do: "lift", slots: [a, fast] });
+    await agree({ do: "lift", slots: ["second-a"], row: 1 });
+    await agree({ do: "lift", slots: ["second-a"], row: 3, at: 2.5 });
+    await agree({ do: "lift", slots: [block] });
+    await agree({ do: "lift", slots: [long, held, "second-b"] });
+    await agree({ do: "trimStart", slot: long, head: 1.5 });
+    await agree({ do: "move", order: slots(await now()).reverse() });
+    await agree({ do: "trimEnd", slot: long, seconds: 5 });
+    await agree({ do: "speed", slot: long, rate: 2 });
+    await agree({ do: "cutRange", start: 1, end: 2.2 });
+    await agree({ do: "trimEnd", slot: a, seconds: 1 });
+    await agree({ do: "delete", slots: [held] });
+    await agree({ do: "lower", slots: ["second-a", a], before: long });
+    await agree({ do: "lower", slots: ["nothing-there"] });
+    await agree({ do: "delete", slots: [fast, long] });
   }, LIMIT);
 
   it("for a split of a clip, under names given and without, in a block and at 2x", async () => {
@@ -401,9 +432,10 @@ describe("200 edits in a row", () => {
       const all = leaves(t);
       const c = one(all);
       const s = one(t.sounds);
+      const above = t.above ?? [];
       const texts = all.flatMap((x) => x.texts.map((y) => ({ slot: x.slot, id: y.id, at: y.start, long: y.duration })));
       const few = all.length < 5;
-      const kinds: HandEdit["do"][] = ["move", "move", "trimStart", "trimStart", "trimEnd", "trimEnd", "trimEnd", "split", "speed", "textTimes", ...(all.length < 9 ? (["paste"] as const) : []), ...(few ? (["split", "split", "trimEnd"] as const) : (["delete", "delete", "cutRange"] as const)), ...(s ? (["splitSound", "moveSound", "trimSound", "unlink", "link"] as const) : [])];
+      const kinds: (HandEdit["do"] | "deleteAbove")[] = ["move", "move", "trimStart", "trimStart", "trimEnd", "trimEnd", "trimEnd", "split", "speed", "textTimes", ...(all.length < 9 ? (["paste"] as const) : []), "lift", ...(above.length ? (["lower", "deleteAbove"] as const) : []), ...(few ? (["split", "split", "trimEnd"] as const) : (["delete", "delete", "cutRange"] as const)), ...(s ? (["splitSound", "moveSound", "trimSound", "unlink", "link"] as const) : [])];
       const kind = one(kinds);
       switch (kind) {
         case "move": {
@@ -421,6 +453,12 @@ describe("200 edits in a row", () => {
           return { do: "delete", ...(next() < 0.7 ? { slots: [c.slot] } : {}), ...(s && next() < 0.2 ? { sounds: [s.id] } : {}), ...(texts.length > 2 && next() < 0.2 ? { texts: [(({ slot, id }) => ({ slot, id }))(one(texts))] } : {}) };
         case "split":
           return { do: "split", slot: c.slot, at: upTo(c.seconds), ...(next() < 0.7 ? { next: `cut-${made}` } : {}) };
+        case "lift":
+          return { do: "lift", slots: [c.slot, ...(next() < 0.3 ? [one(all).slot] : [])], ...(next() < 0.4 ? { row: 1 + Math.floor(next() * 3) } : {}), ...(next() < 0.4 ? { at: upTo(12) } : {}) };
+        case "lower":
+          return { do: "lower", slots: [one(above).slot, ...(next() < 0.3 ? [one(above).slot] : [])], ...(next() < 0.5 ? { before: one(t.clips).slot } : {}) };
+        case "deleteAbove":
+          return { do: "delete", slots: [one(above).slot, ...(next() < 0.3 && !few ? [c.slot] : [])] };
         case "splitSound":
           return { do: "splitSound", id: s!.id, at: Math.round((s!.start + upTo(s!.duration)) * 1000) / 1000, ...(next() < 0.7 ? { next: `sound-${made}` } : {}) };
         case "speed":
@@ -464,6 +502,6 @@ describe("200 edits in a row", () => {
       if (mine !== was) done.set(edit.do, (done.get(edit.do) ?? 0) + 1);
     }
     // Every kind was really made, not refused each time.
-    expect([...done.keys()].sort()).toEqual(["cutRange", "delete", "link", "move", "moveSound", "paste", "speed", "split", "splitSound", "textTimes", "trimEnd", "trimSound", "trimStart", "unlink"]);
+    expect([...done.keys()].sort()).toEqual(["cutRange", "delete", "lift", "link", "lower", "move", "moveSound", "paste", "speed", "split", "splitSound", "textTimes", "trimEnd", "trimSound", "trimStart", "unlink"]);
   }, LIMIT);
 });

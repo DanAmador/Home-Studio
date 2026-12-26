@@ -3,7 +3,7 @@ import { writeAtomic } from "./atomic";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { AudioClip, AudioClipEdit, AudioFile, AudioPeaks, AudioTrack, AudioTrackEdit, CompositionAudio, CompositionDetail, CompositionShot, NewAudioClip, SoundSplit, Transcript } from "@homestudio/contract/api";
-import { findScene, isHolding, placedLeaves, placedScenes, type SceneSpan } from "@homestudio/contract/scenes";
+import { findScene, isHolding, placedLeaves, placedScenes, type SceneSpan, spansWithAbove, trackWithRoom } from "@homestudio/contract/scenes";
 import { soundPlay } from "@homestudio/contract/sound";
 import { analyseCarveBands, analyseCarveDuck, analyseCarveDynamics, carveBandsToChain, carveProfile, mixCarveSources } from "@hyperframes/core/audio-carve";
 import { defaultAudioFxParams, mintAudioFxNodeId, parseAudioFxChain, serializeAudioFxChain, type HfAudioFxChain, type HfAudioFxNode } from "@hyperframes/core/audio-fx";
@@ -11,8 +11,10 @@ import { openComposition } from "@hyperframes/sdk";
 import { SHOT_SEGMENT, slug } from "../experiments";
 import { MediaError, sound } from "../media";
 import { dropOwnWordPins } from "./anchors";
-import { CompositionError, type CompositionFolders, r3, type ShotRecord } from "./record";
+import { CompositionError, type CompositionFolders, type CompositionRecord, r3, type ShotRecord } from "./record";
+import { isAboveHost } from "./root";
 import { readTranscript, stateOf } from "./transcript";
+import { clipIn } from "./tree";
 
 /**
  * A composition's sound on its timeline (HomeStudio#103), HyperFrames' own all through: HomeStudio
@@ -370,6 +372,30 @@ export async function soundsIn(io: CompositionFolders, name: string, ids: readon
   for (const id of ids) if (!clipOf(index, id)) throw new CompositionError(404, `"${name}" has no audio clip "${id}".`);
 }
 
+/** The sounds of clips put in another row, each on a track where it lies on no other sound (`trackWithRoom`): inside a change already queued. */
+export async function makeRoomIn(io: CompositionFolders, name: string, slots: readonly string[]): Promise<void> {
+  const { clips, tracks } = audioOf((await io.openIndex(name)).getElements(), []);
+  const moves = new Map<string, { n: number; voice: boolean }>();
+  for (const c of clips.filter((x) => x.clip && slots.includes(x.clip))) {
+    const n = trackWithRoom(c, clips, tracks);
+    if (n === c.track) continue;
+    const voice = tracks.some((t) => t.n === c.track && t.voice);
+    if (!tracks.some((t) => t.n === n)) tracks.push({ ...tracks.find((t) => t.n === c.track)!, n, voice });
+    tracks.sort((a, b) => a.n - b.n);
+    moves.set(c.id, { n, voice });
+    c.track = n;
+  }
+  if (moves.size === 0) return;
+  await editIn(io, name, (root) => {
+    for (const [id, { n, voice }] of moves) {
+      ensureTrack(root, n, voice);
+      const el = clipOf(root.doc, id)!;
+      root.doc.setAttribute(el.id, "data-audio-group", trackId(n));
+      root.doc.setTiming(el.id, { trackIndex: 9 + n });
+    }
+  });
+}
+
 /** Sounds taken off the timeline, left for the change it is part of to commit; their files stay in `audio/`. */
 export function removeClipsIn(io: CompositionFolders, name: string, ids: readonly string[]): Promise<void> {
   return editIn(io, name, (root) => {
@@ -388,7 +414,7 @@ export function removeClipsIn(io: CompositionFolders, name: string, ids: readonl
 export function linkClip(io: CompositionFolders, name: string, id: string, clip: string | null): Promise<CompositionDetail> {
   return io.one(name, async () => {
     if (clip !== null) {
-      const scene = findScene((await io.writable(name)).shots, clip)?.scene;
+      const scene = clipIn(await io.writable(name), clip);
       if (!scene) throw new CompositionError(404, `"${name}" has no scene "${clip}".`);
       if (isHolding(scene)) throw new CompositionError(409, `"${clip}" holds scenes: link the sound to one of them (${scene.scenes.map((s) => s.slot).join(", ")}).`);
     }
@@ -511,9 +537,10 @@ export async function voiceCutIn(io: CompositionFolders, name: string, id: strin
   await editIn(io, name, (root) => {
     const now = clipOf(root.doc, piece.attributes.id!)!;
     const voices = new Set(root.doc.getElements().filter((g) => g.tag === "hf-audio-group" && has(g.attributes, "data-hs-voice")).map((g) => g.attributes.id));
-    // The voice clips after the cut move up.
+    const above = aboveIn(root.doc);
+    // The voice clips after the cut move up, those of a clip in a row above aside: that one doesn't.
     for (const c of root.doc.getElements()) {
-      if (c.tag !== "audio" || c.id === now.id || !voices.has(c.attributes["data-audio-group"]) || c.attributes["data-start"] === undefined) continue;
+      if (c.tag !== "audio" || c.id === now.id || !voices.has(c.attributes["data-audio-group"]) || c.attributes["data-start"] === undefined || above.has(c.attributes["data-hs-clip"] ?? "")) continue;
       const start = num(c.attributes["data-start"], 0);
       if (start >= at + removed - 1e-6) root.doc.setTiming(c.id, { start: r3(start - removed) });
     }
@@ -545,13 +572,14 @@ export async function voiceCutIn(io: CompositionFolders, name: string, id: strin
  * (starting later in its file when cut at its head), one it cuts through is split around it as words
  * are (the second piece named for the first's words, the two meeting with a 10 ms fade), and every clip
  * after it moves up by its length. Made inside a change already queued, left for it to commit; how many
- * clips it touched. `own` keeps it to the sounds of recordings, or to those it says. A range of no length
+ * clips it touched. The sound of a clip in a row above is left whole: the range is the main row's. `own` keeps it to the sounds of recordings, or to those it says. A range of no length
  * only cuts them there: the two pieces play on as the one did, so neither fades at the join. `names` is what
  * the second pieces are called, by the sound's id, and `reserved` ids a free one is none of.
  */
 export async function cutRangeIn(io: CompositionFolders, name: string, start: number, end: number, own: boolean | ((a: Readonly<Record<string, string>>) => boolean) = false, names: Readonly<Record<string, string>> = {}, reserved: readonly string[] = []): Promise<number> {
-  const only = typeof own === "function" ? own : (a: Readonly<Record<string, string>>) => !own || a["data-hs-recording"] !== undefined;
   const index = await io.openIndex(name);
+  const above = aboveIn(index);
+  const only = typeof own === "function" ? own : (a: Readonly<Record<string, string>>) => (!own || a["data-hs-recording"] !== undefined) && !above.has(a["data-hs-clip"] ?? "");
   if (!index.getElements().some((e) => e.tag === "audio" && only(e.attributes) && num(e.attributes["data-start"], 0) + num(e.attributes["data-duration"], 0) > start + 1e-6)) return 0;
   let touched = 0;
   await editIn(io, name, (root) => {
@@ -729,8 +757,13 @@ export async function extendHeadIn(io: CompositionFolders, name: string, at: num
   return touched;
 }
 
-/** Every scene's absolute start and duration from a composition's record, holders and leaves alike. */
-export { type SceneSpan, spansOf as recordSpans } from "@homestudio/contract/scenes";
+export type { SceneSpan } from "@homestudio/contract/scenes";
+
+/** Every scene's absolute start and duration from a composition's record, holders and leaves alike, and the clips above (`row`). */
+export const recordSpans = (record: Pick<CompositionRecord, "shots" | "above">) => spansWithAbove(record.shots, record.above);
+
+/** The clips above that `index.html` hosts, by slot: a cut of the main row leaves the sounds that go with them alone. */
+const aboveIn = (doc: Doc): Set<string> => new Set(doc.getElements().flatMap((e) => (isAboveHost(e.attributes) ? [e.attributes["data-composition-id"]!] : [])));
 
 /** Every scene's absolute start and duration from a read detail, holders and leaves alike. */
 export function sceneSpansOf(shots: readonly CompositionShot[]): Map<string, SceneSpan> {
@@ -908,15 +941,17 @@ export async function followClipsIn(
 
 /**
  * After a range cut or word cut splits linked sound, links each linked piece (`data-hs-clip` non-empty)
- * to the leaf clip it now lies under. Unlinked sounds (`data-hs-clip=""`) stay unlinked.
+ * to the leaf clip it now lies under. Unlinked sounds (`data-hs-clip=""`) stay unlinked, and those of a clip in a row above stay its own.
  */
 export async function relinkUnderIn(
   io: CompositionFolders,
   name: string,
   leaves: readonly Pick<CompositionShot, "slot" | "start" | "seconds" | "recording">[],
-  only: (a: Readonly<Record<string, string>>) => boolean = () => true,
+  which: (a: Readonly<Record<string, string>>) => boolean = () => true,
 ): Promise<void> {
   const index = await io.openIndex(name);
+  const above = aboveIn(index);
+  const only = (a: Readonly<Record<string, string>>) => which(a) && !above.has(a["data-hs-clip"] ?? "");
   const pick = (a: Readonly<Record<string, string>>): string | null => {
     const p = span(a);
     const rec = a["data-hs-recording"] || null;

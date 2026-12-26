@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { madeByOfEdit } from "../made-by";
-import type { ClipCopy, CompositionAudio, CompositionDetail, CompositionShot, CompositionSummary, CompositionVariable, Cue, CueElement, LinkedFootage, Mark, ProjectTake } from "@homestudio/contract/api";
+import type { AboveShot, ClipCopy, CompositionAudio, CompositionDetail, CompositionShot, CompositionSummary, CompositionVariable, Cue, CueElement, LinkedFootage, Mark, ProjectTake } from "@homestudio/contract/api";
 import { isHolding, leavesOf } from "@homestudio/contract/scenes";
 import { openComposition } from "@hyperframes/sdk";
 import { cameraTrackOf } from "@homestudio/runtime/camera-track";
@@ -24,7 +24,7 @@ import { playOfHtml } from "./retime";
 import { footageEnd, sceneData } from "./scene-length";
 import { sceneRefOf } from "./scene-shots";
 import { sceneElementsOf } from "./scene-elements";
-import { isSceneHost, madeOf, overlaysIn, sceneFile, sceneSecondsOf, startsOf } from "./root";
+import { isClipHost, isSceneHost, madeOf, overlaysIn, sceneFile, sceneSecondsOf, startsOf } from "./root";
 import { withAnchors } from "./anchors";
 import { valuesOf } from "./variables";
 
@@ -228,6 +228,7 @@ async function footageIn(record: CompositionRecord, text: ReadText): Promise<Foo
     }
   };
   walk(record.shots);
+  walk(record.above ?? []);
   if (folders.length === 0)
     for (const slot of authored) {
       const html = (await text(`compositions/${slot}.html`).catch(() => null)) ?? "";
@@ -275,7 +276,7 @@ export async function read(io: CompositionFolders, name: string): Promise<Compos
   const root = index.getRootElements()[0];
   const width = Number(root?.attributes["data-width"] ?? 1920);
   const height = Number(root?.attributes["data-height"] ?? 1080);
-  const hostsOf = (doc: Doc) => new Map(doc.getElements().filter((e) => isSceneHost(e.attributes)).map((e) => [e.attributes["data-composition-id"], e]));
+  const hostsOf = (doc: Doc) => new Map(doc.getElements().filter((e) => isClipHost(e.attributes)).map((e) => [e.attributes["data-composition-id"], e]));
   const hosts = hostsOf(index);
   /**
    * The overlays of one level by the scene each covers (HomeStudio#144): read from the same file as that
@@ -395,6 +396,9 @@ export async function read(io: CompositionFolders, name: string): Promise<Compos
     );
   const shots = await readLevel(listed, hosts, overlaysOf(index), startsOf(index.getElements().map((e) => e.attributes)), []);
   shots.sort((a, b) => a.start - b.start);
+  // The clips above, each as long as it is: its host stops with the main row, which it may run past.
+  const rows = await readLevel(record.above ?? [], hosts, new Map(), startsOf(index.getElements().map((e) => e.attributes)), []);
+  const above: AboveShot[] = (record.above ?? []).map(({ row, over, at, seconds }, i) => ({ ...rows[i]!, seconds, row, over, at })).sort((a, b) => a.row - b.row || a.start - b.start);
   const about = aboutOf(html, name);
   const formats = formatsOf(record, width, height);
   const footage = await footageOf(io, name, record);
@@ -417,6 +421,7 @@ export async function read(io: CompositionFolders, name: string): Promise<Compos
     role: roleOf(record, about.meta, (await io.store.readText(io.rel(name, RANGES)).catch(() => null)) !== null),
     ...withCut(about.meta),
     shotsInOrder: shots,
+    ...(above.length ? { above } : {}),
     src: `/api/compositions/${name}/files/index.html`,
     folder: io.folder(name),
     source: record.source ?? null,

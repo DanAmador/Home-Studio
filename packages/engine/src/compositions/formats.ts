@@ -19,7 +19,7 @@ import { filmableAtSize, passOutdated } from "./pass-needs";
 import { viewFor, withLinkedPasses, withPasses } from "./passes";
 import { fitHosts, formatHtml, formatId, formatScene, HYPER } from "./project";
 import { CompositionError, type CompositionFolders, formatsOf, r3, sizeOf } from "./record";
-import { isSceneHost, startsOf } from "./root";
+import { isClipHost, ROW, startsOf } from "./root";
 import { programFile } from "../program-root";
 import { languageScene, languagesOf, splitKey, withLanguage } from "./languages";
 
@@ -276,13 +276,13 @@ interface PlayedScene {
   start: number;
 }
 
-/** The scenes a composition plays, any level down: a holding scene's own walked into in its place, the caption track (HomeStudio#106) left out. Reads the files only. */
+/** The scenes a composition plays, any level down and in the rows above: a holding scene's own walked into in its place, the caption track (HomeStudio#106) left out. Reads the files only. */
 async function playedScenes(io: CompositionFolders, name: string): Promise<PlayedScene[]> {
   const index = (await io.store.readText(io.rel(name, "index.html"))) ?? "";
   const out: PlayedScene[] = [];
   /** A file's scenes from `offset` seconds of the composition: a holding scene's own, any level down, by where they play. */
   const walk = async (text: string, offset: number, depth: number): Promise<void> => {
-    const tags = [...text.matchAll(/<[a-zA-Z][^<>]*\bdata-composition-src="[^"]*"[^<>]*>/g)].map((m) => m[0]).filter((t) => isSceneHost({ "data-composition-src": attrOf(t, "data-composition-src") ?? "", "data-track-kind": attrOf(t, "data-track-kind") ?? "" }));
+    const tags = [...text.matchAll(/<[a-zA-Z][^<>]*\bdata-composition-src="[^"]*"[^<>]*>/g)].map((m) => m[0]).filter((t) => isClipHost({ "data-composition-src": attrOf(t, "data-composition-src") ?? "", "data-track-kind": attrOf(t, "data-track-kind") ?? "", [ROW]: attrOf(t, ROW) ?? "" }));
     const startOf = startsOf((text.match(/<[a-zA-Z][^<>]*>/g) ?? []).map((t) => ({ id: attrOf(t, "id"), "data-start": attrOf(t, "data-start"), "data-duration": attrOf(t, "data-duration") })));
     for (const tag of tags) {
       const src = attrOf(tag, "data-composition-src")!;

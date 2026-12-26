@@ -6,7 +6,7 @@ import { captionStyleFor, endCardHtml, withRootFonts, wordsOf } from "../looks";
 import { CAPTION_STYLE, captionsHtml, overridesOf, type CaptionWord } from "./captions";
 import { MADE } from "../store";
 import { r3 } from "./record";
-import { isSceneHost, startsOf } from "./root";
+import { isClipHost, startsOf } from "./root";
 
 /**
  * Rendering part of a composition (a range, `from` to `to` in its seconds). HyperFrames renders a root
@@ -264,7 +264,7 @@ export function rangeRoot(html: string, range: RenderRange, canWind: (src: strin
       return [c.match, { start, end: Number.isFinite(length) ? start + length : Infinity }] as const;
     }),
   );
-  const isScene = (a: Record<string, string>) => isSceneHost(a);
+  const isScene = (a: Record<string, string>) => isClipHost(a);
   // A scene begun long before from, whose file can be wound, doesn't pull the start back to it.
   const winds = (c: (typeof clips)[number]) => from - timed.get(c.match)!.start > HEAD_MAX && canWind(c.attrs["data-composition-src"] ?? "");
   const start = r3(Math.min(from, ...clips.filter((c) => isScene(c.attrs) && timed.get(c.match)!.start < from && timed.get(c.match)!.end > from && !winds(c)).map((c) => timed.get(c.match)!.start)));

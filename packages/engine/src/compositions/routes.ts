@@ -2,7 +2,8 @@ import { readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import * as z from "zod/v4";
-import type { PasteItems, RemoveItems, AudioClipEdit, AudioTrackEdit, CaptionEdit, CutRecut, ClipCopyEdit, SetAnchor, WordCut, WordEdit, ElementTimes, GroupScenes, NewAudioClip, SceneOrder, Within, RangeCut, SceneSplit, SoundSplit, CompositionAboutEdit, CompositionDeliveryEdit, CompositionHistory, LineEdit, CueElementCopy, CueElementEdit, FramingEdit, ImportComposition, NewComposition, SceneVariables, SetCamera, SetCue, SetSceneJoint } from "@homestudio/contract/api";
+import { ROWS } from "@homestudio/contract/scenes";
+import type { LiftClips, LowerClips, PasteItems, RemoveItems, AudioClipEdit, AudioTrackEdit, CaptionEdit, CutRecut, ClipCopyEdit, SetAnchor, WordCut, WordEdit, ElementTimes, GroupScenes, NewAudioClip, SceneOrder, Within, RangeCut, SceneSplit, SoundSplit, CompositionAboutEdit, CompositionDeliveryEdit, CompositionHistory, LineEdit, CueElementCopy, CueElementEdit, FramingEdit, ImportComposition, NewComposition, SceneVariables, SetCamera, SetCue, SetSceneJoint } from "@homestudio/contract/api";
 import { MetaError, scriptForMeta, writeMeta, type MetaTurn } from "../agent/delivery-meta";
 import type { AgentSessions } from "../agent/session";
 import { sendFile } from "../files";
@@ -314,6 +315,15 @@ export function registerCompositions(app: FastifyInstance, compositions: Composi
   } as const;
   app.post<Named & { Body: RemoveItems }>("/api/compositions/:name/delete", { schema: { body: removeBody }, config: { tool: TOOLS.removeItems } }, async (req, reply) =>
     run(reply, () => compositions.removeItems(req.params.name, req.body)),
+  );
+  const clipSlots = { type: "array", minItems: 1, items: { type: "string" } } as const;
+  const liftBody = { type: "object", required: ["slots"], additionalProperties: false, properties: { slots: clipSlots, row: { type: "integer", minimum: 1, maximum: ROWS }, at: { type: "number", minimum: 0 } } } as const;
+  app.post<Named & { Body: LiftClips }>("/api/compositions/:name/lift", { schema: { body: liftBody }, config: { tool: TOOLS.liftClips } }, async (req, reply) =>
+    run(reply, () => compositions.liftClips(req.params.name, req.body)),
+  );
+  const lowerBody = { type: "object", required: ["slots"], additionalProperties: false, properties: { slots: clipSlots, before: { type: "string" }, after: { type: "string" } } } as const;
+  app.post<Named & { Body: LowerClips }>("/api/compositions/:name/lower", { schema: { body: lowerBody }, config: { tool: TOOLS.lowerClips } }, async (req, reply) =>
+    run(reply, () => compositions.lowerClips(req.params.name, req.body)),
   );
   const pasteBody = {
     type: "object",
@@ -835,6 +845,18 @@ const TOOLS = {
     description: `Destructive: deletes scenes (each with its linked sound), sounds and cue elements together, all or none. ${UNDO}`,
     effect: "destroy",
     args: { slots: "Scenes' slots.", sounds: "Audio clips' ids.", texts: "Cue elements of any kind." },
+  },
+  liftClips: {
+    name: "lift_clips", set: "scenes",
+    title: "Lift clips to a row above",
+    description: `Puts clips of recordings from the main row in a row above it, over whatever plays there, with their linked sound and the distances between them; the main row closes up. ${UNDO}`,
+    args: { slots: "Clips of the main row.", row: "1 to 3, the top one; the lowest with room when left out.", at: "Where the first starts, in seconds once the main row has closed up; where it played when left out." },
+  },
+  lowerClips: {
+    name: "lower_clips", set: "scenes",
+    title: "Bring clips down to the main row",
+    description: `Puts clips of the rows above in the main row, end to end, with their linked sound. ${UNDO}`,
+    args: { slots: "Clips of the rows above.", before: "The clip of the main row to go before.", after: "Or the one to go after; at the end when neither is said." },
   },
   pasteItems: {
     name: "paste_items", set: "scenes",

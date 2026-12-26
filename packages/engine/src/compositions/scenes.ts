@@ -2,9 +2,9 @@ import { existsSync } from "node:fs";
 import { copyFile, cp, mkdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { createRequire } from "node:module";
-import type { CaseRef, ClipCopyEdit, CompositionDetail, Mark, NewComposition, RemoveItems, SceneVariables } from "@homestudio/contract/api";
+import type { CaseRef, ClipCopyEdit, CompositionDetail, LiftClips, LowerClips, Mark, NewComposition, RemoveItems, SceneVariables } from "@homestudio/contract/api";
 import { freeSlot } from "@homestudio/contract/hand-edits";
-import { findScene, isHolding, slotsOf } from "@homestudio/contract/scenes";
+import { canLift, findScene, isHolding, keepAbove, liftedStarts, overAt, ROWS, rowTaken, slotsOf } from "@homestudio/contract/scenes";
 import { openComposition } from "@hyperframes/sdk";
 import { runtimeScript, threeScript } from "@homestudio/runtime/bundle";
 import { SHOT_SEGMENT, slug } from "../experiments";
@@ -12,15 +12,15 @@ import { dropRefs, shotRef } from "../refs";
 import { shotFile } from "../shots";
 import { aboutOf, whyNotAbout, withAbout } from "./about";
 import { dropOwnWordPins } from "./anchors";
-import { adoptIfNeeded, followClipsIn, recordSpans, removeClipsIn, soundsIn } from "./audio";
+import { adoptIfNeeded, followClipsIn, makeRoomIn, recordSpans, removeClipsIn, soundsIn } from "./audio";
 import { cuesOf, cursorHtml, pointerIsOverlay } from "./cues";
 import { removeElementsIn } from "./elements";
 import { filesReached } from "./player";
 import { dataRef, dataScript, HYPER, indexHtml, slotHtml, STYLESHEET } from "./project";
 import { CompositionError, type CompositionFolders, type CompositionRecord, hashOf, r3, type ShotRecord } from "./record";
-import { holderFile, hostIn, plan, sceneFile, sceneRel, syncHosts } from "./root";
+import { holderFile, hostIn, overlaysIn, plan, sceneFile, sceneRel, syncHosts } from "./root";
 import { cueHtmlOf, declareOn, SCENE_FILE, type SceneRoot, sceneRootOf, sceneSlotHtml, sceneVariables } from "./scene-shots";
-import { levelIn, prune, resum, takenSlots } from "./tree";
+import { clipIn, everySlot, levelIn, prune, resum, takenSlots } from "./tree";
 import { LOG } from "./edits";
 import { writeVariables } from "./variables";
 import { moveFile } from "../replace-file";
@@ -125,7 +125,7 @@ export function addCaseScene(io: CompositionFolders, name: string, scene: { slot
 export function setClipCopy(io: CompositionFolders, name: string, slot: string, edit: ClipCopyEdit): Promise<CompositionDetail> {
   return io.one(name, async () => {
     const record = await io.writable(name);
-    if (!findScene(record.shots, slot)) throw new CompositionError(404, `"${name}" has no scene "${slot}".`);
+    if (!clipIn(record, slot)) throw new CompositionError(404, `"${name}" has no scene "${slot}".`);
     for (const v of [edit.title, edit.about]) if (v !== undefined && v !== null && (typeof v !== "string" || v.length > 2000)) throw new CompositionError(400, "A clip's title and what it shows are text of at most 2000 characters.");
     const host = await hostIn(io, name, slot);
     if (!host) throw new CompositionError(404, `"${name}" has no host for "${slot}".`);
@@ -159,9 +159,9 @@ export function removeItems(io: CompositionFolders, name: string, items: RemoveI
     }
     if (sounds.length) await removeClipsIn(io, name, sounds);
     if (slots.length) {
-      const before = recordSpans((await io.writable(name)).shots);
+      const before = recordSpans(await io.writable(name));
       await removeIn(io, name, slots);
-      await followClipsIn(io, name, before, recordSpans((await io.record(name)).shots));
+      await followClipsIn(io, name, before, recordSpans(await io.record(name)));
     }
     const said = [...slots.map((s) => `without ${s}`), ...sounds.map((id) => `audio ${id} removed`), ...asked.map((t) => `cue ${t.id} removed`)];
     return io.editRead(name, `Composition: ${name}, ${said.length === 1 ? said[0] : `${said.length} things deleted`}`);
@@ -171,9 +171,9 @@ export function removeItems(io: CompositionFolders, name: string, items: RemoveI
 /** Scenes taken out of a record in memory, holders left with none too: every slot that went, and the holders emptied. */
 function takeOut(record: CompositionRecord, slots: readonly string[], name: string): { gone: string[]; emptied: string[] } {
   const found = slots.map((slot) => {
-    const at = findScene(record.shots, slot);
-    if (!at) throw new CompositionError(404, `"${name}" has no shot "${slot}".`);
-    return at.scene;
+    const clip = clipIn(record, slot);
+    if (!clip) throw new CompositionError(404, `"${name}" has no shot "${slot}".`);
+    return clip;
   });
   const gone = [...new Set(slotsOf(found))];
   for (const slot of slots) {
@@ -181,6 +181,7 @@ function takeOut(record: CompositionRecord, slots: readonly string[], name: stri
     const at = findScene(record.shots, slot);
     if (at) at.siblings.splice(at.index, 1);
   }
+  if (record.above) record.above = record.above.filter((a) => !slots.includes(a.slot));
   const emptied = prune(record);
   if (record.shots.length === 0) throw new CompositionError(409, "A composition keeps at least one shot.");
   resum(record);
@@ -202,19 +203,93 @@ export async function removeIn(io: CompositionFolders, name: string, slots: read
   for (const rel of [...rels, ...emptied.map((s) => io.rel(name, holderFile(s)))]) await rm(io.store.path(rel), { force: true });
 }
 
+/**
+ * Clips of the main row put in a row above it (editor-by-hand 826), each with its linked sound, as far apart as they were:
+ * the main row closes up behind them, and each is over the clip it now starts on. Everything is checked before anything is written.
+ */
+export function liftClips(io: CompositionFolders, name: string, { slots, row, at }: LiftClips): Promise<CompositionDetail> {
+  return io.one(name, async () => {
+    const record = await io.writable(name);
+    if (!slots?.length) throw new CompositionError(400, "Say which clips to lift.");
+    if (row !== undefined && !(Number.isInteger(row) && row >= 1 && row <= ROWS)) throw new CompositionError(400, `The rows above the main one are 1 to ${ROWS}.`);
+    if (at !== undefined && !(Number.isFinite(at) && at >= 0)) throw new CompositionError(400, "A clip starts at 0 or later.");
+    const before = recordSpans(record);
+    const clips: ShotRecord[] = [];
+    for (const slot of [...new Set(slots)]) {
+      const clip = findScene(record.shots, slot)?.scene;
+      if (!clip) throw new CompositionError(404, `"${name}" has no clip "${slot}" on its main row.`);
+      const host = await hostIn(io, name, slot);
+      if (!canLift(clip, !!host && overlaysIn(host.doc).some((o) => o.over === slot))) throw new CompositionError(409, `${slot} stays on the main row: only a clip of a recording, with no block over it, goes in a row above.`);
+      clips.push(clip);
+    }
+    clips.sort((a, b) => before.get(a.slot)!.start - before.get(b.slot)!.start);
+    const moved = clips.map((c) => c.slot);
+    const { emptied } = takeOut(record, moved, name);
+    const end = record.shots.reduce((n, s) => n + s.seconds, 0);
+    const starts = liftedStarts(clips.map((c) => before.get(c.slot)!), end, at);
+    if (!starts) throw new CompositionError(409, "Those clips lie too far apart for what would be left under them.");
+    const others = lifted(record, before);
+    const fits = (n: number) => !clips.some((c, i) => rowTaken(n, starts[i]!, c.seconds, others));
+    const to = Array.from({ length: ROWS }, (_, i) => i + 1).find((n) => (row === undefined || n === row) && fits(n));
+    if (to === undefined) throw new CompositionError(409, row === undefined ? "Every row above has a clip there." : `Row ${row} has a clip there.`);
+    record.above = [...(record.above ?? []), ...clips.map((c, i) => ({ ...c, row: to, ...overAt(record.shots, starts[i]!, c.seconds) }))];
+    await rerow(io, name, record, before, moved, emptied);
+    return io.editRead(name, `Composition: ${name}, ${moved.length === 1 ? moved[0] : `${moved.length} clips`} lifted to row ${to}`);
+  });
+}
+
+/** Where the clips above are once the main row has changed, as `writeRecord` will put them. */
+function lifted(record: CompositionRecord, before: ReturnType<typeof recordSpans>) {
+  const above = structuredClone(record.above ?? []);
+  keepAbove(before, record.shots, above);
+  return [...recordSpans({ shots: record.shots, above }).values()];
+}
+
+/** Clips of the rows above put in the main row, end to end in the order they start, before or after a clip of it, at its end when neither is said. */
+export function lowerClips(io: CompositionFolders, name: string, { slots, before: ahead, after: behind }: LowerClips): Promise<CompositionDetail> {
+  return io.one(name, async () => {
+    const record = await io.writable(name);
+    if (!slots?.length) throw new CompositionError(400, "Say which clips to lower.");
+    if (ahead !== undefined && behind !== undefined) throw new CompositionError(400, "Before one clip or after one, not both.");
+    const before = recordSpans(record);
+    for (const slot of slots) if (!record.above?.some((a) => a.slot === slot)) throw new CompositionError(404, `"${name}" has no clip "${slot}" in a row above.`);
+    const clips = record.above!.filter((a) => slots.includes(a.slot)).sort((a, b) => before.get(a.slot)!.start - before.get(b.slot)!.start);
+    const beside = ahead ?? behind;
+    const at = beside === undefined ? record.shots.length : record.shots.findIndex((s) => s.slot === beside) + (behind === undefined ? 0 : 1);
+    if (beside !== undefined && !record.shots.some((s) => s.slot === beside)) throw new CompositionError(404, `"${name}" has no scene "${beside}" on its main row.`);
+    record.above = record.above!.filter((a) => !clips.includes(a));
+    record.shots.splice(at, 0, ...clips.map(({ row: _, over: __, at: ___, ...clip }) => clip));
+    const moved = clips.map((c) => c.slot);
+    await rerow(io, name, record, before, moved);
+    return io.editRead(name, `Composition: ${name}, ${moved.length === 1 ? moved[0] : `${moved.length} clips`} brought down to the main row`);
+  });
+}
+
+/** Clips in another row, in the record already: the files written, the sounds after their clips, those that moved each on a track with room. */
+async function rerow(io: CompositionFolders, name: string, record: CompositionRecord, before: ReturnType<typeof recordSpans>, moved: string[], emptied: string[] = []): Promise<void> {
+  // While the record on disk still says where the clips were.
+  await adoptIfNeeded(io, name);
+  await dropOwnWordPins(io, name);
+  await io.writeRecord(name, record);
+  await syncHosts(io, name, record);
+  await followClipsIn(io, name, before, recordSpans(record));
+  await makeRoomIn(io, name, moved);
+  for (const slot of emptied) await rm(io.store.path(io.rel(name, holderFile(slot))), { force: true });
+}
+
 /** Moves a scene to `to` in the order of its level, everything inside it with it; the rest keep theirs. */
 export function moveShot(io: CompositionFolders, name: string, slot: string, to: number): Promise<CompositionDetail> {
   return io.one(name, async () => {
     const record = await io.writable(name);
     const found = findScene(record.shots, slot);
     if (!found) throw new CompositionError(404, `"${name}" has no shot "${slot}".`);
-    const before = recordSpans(record.shots);
+    const before = recordSpans(record);
     await adoptIfNeeded(io, name);
     const [moved] = found.siblings.splice(found.index, 1);
     found.siblings.splice(Math.max(0, Math.min(to, found.siblings.length)), 0, moved!);
     await io.writeRecord(name, record);
     await syncHosts(io, name, record);
-    const after = recordSpans(record.shots);
+    const after = recordSpans(record);
     await followClipsIn(io, name, before, after);
     await dropOwnWordPins(io, name);
     return io.editRead(name, `Composition: ${name}, ${slot} moved`);
@@ -355,7 +430,7 @@ export async function copy(io: CompositionFolders, name: string, to: string, wid
     });
     return io.one(to, async () => {
       const index = io.rel(to, "index.html");
-      for (const rel of [index, ...(await Promise.all(slotsOf(record.shots).map((slot) => sceneRel(io, to, slot))))]) {
+      for (const rel of [index, ...(await Promise.all(everySlot(record).map((slot) => sceneRel(io, to, slot))))]) {
         const doc = await openComposition((await io.store.readText(rel)) ?? "");
         const root = doc.getRootElements()[0];
         if (!root) continue;

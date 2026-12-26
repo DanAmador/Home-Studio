@@ -3,7 +3,7 @@ import { findScene, isHolding } from "@homestudio/contract/scenes";
 import { openComposition } from "@hyperframes/sdk";
 import { fitOf, fitTransform, formatId, type SlotPlan } from "./project";
 import { DEFAULT_BLEND, TRANSITIONS } from "./cues";
-import { CompositionError, type CompositionFolders, type CompositionRecord, r3, type ShotRecord } from "./record";
+import { type AboveRecord, CompositionError, type CompositionFolders, type CompositionRecord, r3, type ShotRecord } from "./record";
 import { sceneRootOf } from "./scene-shots";
 import { resolveRef } from "../refs";
 
@@ -69,6 +69,12 @@ export const OVER = "data-over";
 export const OVER_AT = "data-over-at";
 export const OVER_SECONDS = "data-over-seconds";
 
+/**
+ * The row a clip above the main one lies in, 1 to 3: what tells its host from a block's (`isAboveHost`). All it says of
+ * where it is (`data-over`, `data-over-at`, its length, its row) is written from the record on every sync.
+ */
+export const ROW = "data-row";
+
 /** A scene shorter than this holds no overlay: it has been trimmed away, and the overlay goes with it. */
 const OVER_MIN = 0.05;
 
@@ -93,8 +99,16 @@ export function isSceneHost(attributes: Readonly<Record<string, string>>): boole
 
 /** An overlay's host: it plays a block over the scene `data-over` names, from `data-over-at` seconds into it. */
 export function isOverlayHost(attributes: Readonly<Record<string, string>>): boolean {
-  return !!attributes["data-composition-src"] && attributes["data-track-kind"] === OVERLAY_KIND && !!attributes[OVER];
+  return !!attributes["data-composition-src"] && attributes["data-track-kind"] === OVERLAY_KIND && !!attributes[OVER] && !attributes[ROW];
 }
+
+/** The host of a clip in a row above: an overlay that holds a recording's clip, not a block. It lasts as long as the clip, whatever the scenes under it do. */
+export function isAboveHost(attributes: Readonly<Record<string, string>>): boolean {
+  return !!attributes["data-composition-src"] && attributes["data-track-kind"] === OVERLAY_KIND && !!attributes[ROW];
+}
+
+/** A host that plays a clip, on the main row or above it. */
+export const isClipHost = (attributes: Readonly<Record<string, string>>): boolean => isSceneHost(attributes) || isAboveHost(attributes);
 
 /** The file a scene plays from: the one its host loads, when that's a file of the project, or `compositions/<slot>.html`. */
 export function sceneFile(slot: string, host: Readonly<Record<string, string>> | undefined): string {
@@ -114,7 +128,7 @@ export async function hostIn(io: CompositionFolders, name: string, slot: string)
   const holder = record && !record.source ? findScene(record.shots, slot)?.path.at(-1) : undefined;
   const rel = io.rel(name, holder ? holderFile(holder) : "index.html");
   const doc = await openComposition((await io.store.readText(rel)) ?? "");
-  const host = doc.getElements().find((e) => e.attributes["data-composition-id"] === slot && isSceneHost(e.attributes));
+  const host = doc.getElements().find((e) => e.attributes["data-composition-id"] === slot && isClipHost(e.attributes));
   return host ? { rel, doc, id: host.id, attributes: host.attributes } : null;
 }
 
@@ -158,7 +172,10 @@ ${plan.map((p) => `    ${hostTag(p.slot, holderFile(p.slot), p.start, p.seconds,
  * of (`BLOCK`, `COMPONENTS`) is on neither side of this: it is not a host's attribute at all, and the end of
  * this file says why.
  */
-const OWN = new Set(["id", "data-hf-id", "data-composition-id", "data-composition-src", "data-start", "data-duration", "data-end", "style", "data-track-kind", "data-track-index", "data-tail"]);
+const OWN = new Set(["id", "data-hf-id", "data-composition-id", "data-composition-src", "data-start", "data-duration", "data-end", "style", "data-track-kind", "data-track-index", "data-tail", ROW, OVER, OVER_AT, OVER_SECONDS]);
+
+/** What a scene's host says of it beyond where it is that a half of it, or a copy, says too, in whatever row: its title, its variables, how it fits each format. Its anchor and its joint with the scene before are its start's, so the first half's alone. */
+export const SAID = /^data-(clip-title|clip-about|variable-values|fit(-.+)?)$/;
 
 /**
  * How long a scene plays on past its own end, under the next scene blending in (ADR 0009, scenes-blend 395):
@@ -223,6 +240,7 @@ async function hostsNow(io: CompositionFolders, name: string, record: Compositio
   const leaves = new Set<string>();
   const walk = (level: ShotRecord[]) => level.forEach((s) => (isHolding(s) ? walk(s.scenes) : leaves.add(s.slot)));
   walk(record.shots);
+  for (const a of record.above ?? []) leaves.add(a.slot);
   const out = new Map<string, Readonly<Record<string, string>>>();
   const read = new Set<string>();
   const readFrom = async (file: string): Promise<void> => {
@@ -232,7 +250,7 @@ async function hostsNow(io: CompositionFolders, name: string, record: Compositio
     if (!text?.includes("data-composition-src")) return;
     for (const e of (await openComposition(text)).getElements()) {
       const slot = e.attributes["data-composition-id"];
-      if (!slot || !ownHost(e.attributes) || out.has(slot)) continue;
+      if (!slot || !(ownHost(e.attributes) || isAboveHost(e.attributes)) || out.has(slot)) continue;
       out.set(slot, e.attributes);
       if (!leaves.has(slot)) await readFrom(e.attributes["data-composition-src"]!);
     }
@@ -277,7 +295,51 @@ function syncOverlays(doc: Doc, placed: SlotPlan[], timing: Record<string, { sta
   }
 }
 
-function syncLevel(doc: Doc, scenes: ShotRecord[], before: Map<string, Readonly<Record<string, string>>>, says: HostSays, top: boolean): void {
+/**
+ * The clips above made the record's, in `index.html` whatever holds the scenes under them: each starts `at` seconds into
+ * the clip it is over and plays its own length out, up to the end of the main row, which is the video's.
+ */
+function syncAbove(doc: Doc, above: readonly AboveRecord[], placed: SlotPlan[], before: Map<string, Readonly<Record<string, string>>>, timing: Record<string, { start: number; duration: number }>): void {
+  const total = r3(placed.reduce((end, p) => Math.max(end, p.start + p.seconds), 0));
+  const have = new Map(doc.getElements().filter((e) => isAboveHost(e.attributes)).map((e) => [e.attributes["data-composition-id"], e.id]));
+  for (const a of above) {
+    const start = r3((placed.find((p) => p.slot === a.over)?.start ?? 0) + a.at);
+    const where = { [ROW]: String(a.row), [OVER]: a.over, [OVER_AT]: String(a.at), [OVER_SECONDS]: String(a.seconds) };
+    const was = before.get(a.slot);
+    const said = Object.fromEntries(Object.entries(was ?? {}).filter(([k]) => SAID.test(k)));
+    const tag = { id: a.slot, "data-composition-id": a.slot, "data-composition-src": sceneFile(a.slot, was), "data-track-kind": OVERLAY_KIND, "data-start": String(start), "data-duration": String(a.seconds), "data-track-index": String(a.row), ...said, ...where };
+    const id = have.get(a.slot) ?? doc.addElement(doc.getRootElements()[0]?.id ?? null, 999, divOf(tag));
+    for (const [k, v] of Object.entries(where)) if (have.has(a.slot)) doc.setAttribute(id, k, v);
+    timing[id] = { start, duration: r3(Math.min(a.seconds, total - start)) };
+  }
+}
+
+/** The root's hosts in the order they paint, which is the order they stand in (HyperFrames gives them no z-index): the main row, the rows above from the lowest, the blocks. The captions are put last as the change settles. */
+function paintInOrder(doc: Doc): void {
+  const kids = () => doc.getRootElements()[0]?.children ?? [];
+  const above = kids().filter((e) => isAboveHost(e.attributes));
+  if (above.length === 0) return;
+  const place = (e: (typeof above)[number]) => [Number(e.attributes[ROW]), Number(e.attributes["data-start"])] as const;
+  const wanted = [...above.sort((a, b) => place(a)[0] - place(b)[0] || place(a)[1] - place(b)[1]), ...kids().filter((e) => isOverlayHost(e.attributes))];
+  const at = new Map(kids().map((e, i) => [e.id, i]));
+  const lastScene = () => kids().findLastIndex((e) => isSceneHost(e.attributes));
+  if (wanted.every((e, i) => at.get(e.id)! > (i ? at.get(wanted[i - 1]!.id)! : lastScene()))) return;
+  for (const e of wanted) doc.removeElement(e.id);
+  const root = doc.getRootElements()[0]!.id;
+  const from = lastScene() + 1;
+  wanted.forEach((e, i) => doc.addElement(root, from + i, divOf(e.attributes)));
+}
+
+/** A host's tag from what it says. */
+export const divOf = (attributes: Readonly<Record<string, string>>): string =>
+  `<div ${Object.entries(attributes)
+    .filter(([k]) => k !== "data-hf-id")
+    .map(([k, v]) => `${k}="${quoted(v)}"`)
+    .join(" ")}></div>`;
+
+function syncLevel(doc: Doc, scenes: ShotRecord[], before: Map<string, Readonly<Record<string, string>>>, says: HostSays, top: boolean, above: readonly AboveRecord[] = []): void {
+  // First, so one that comes down to the main row is not there twice.
+  for (const h of doc.getElements()) if (isAboveHost(h.attributes) && !above.some((a) => a.slot === h.attributes["data-composition-id"])) doc.removeElement(h.id);
   const root = doc.getRootElements()[0];
   const hosts = doc.getElements().filter((e) => ownHost(e.attributes));
   const wanted = new Set(scenes.map((s) => s.slot));
@@ -306,7 +368,9 @@ function syncLevel(doc: Doc, scenes: ShotRecord[], before: Map<string, Readonly<
   }
   // The overlays after the scenes, so each reads the start and length its scene has just been given.
   syncOverlays(doc, placed, timing);
+  if (above.length) syncAbove(doc, above, placed, before, timing);
   doc.setElementTiming(timing);
+  paintInOrder(doc);
   const total = placed.reduce((end, p) => Math.max(end, p.start + p.seconds), 0);
   if (root) doc.setAttribute(root.id, "data-duration", String(r3(total)));
 }
@@ -430,7 +494,7 @@ async function sceneSize(io: CompositionFolders, name: string, src: string): Pro
 async function syncFits(io: CompositionFolders, name: string, doc: Doc, format: string): Promise<void> {
   const root = doc.getRootElements()[0];
   const frame = { width: Number(root?.attributes["data-width"] ?? 0) || 0, height: Number(root?.attributes["data-height"] ?? 0) || 0 };
-  for (const host of doc.getElements().filter((e) => isSceneHost(e.attributes))) {
+  for (const host of doc.getElements().filter((e) => isClipHost(e.attributes))) {
     const fit = fitOf(host.attributes, format);
     const said = host.inlineStyles;
     if (!fit && !said.transform && !said.transformOrigin) continue;
@@ -458,7 +522,7 @@ export async function syncHosts(io: CompositionFolders, name: string, record: Co
   const level = async (rel: string, scenes: ShotRecord[], fresh: () => string, top: boolean) => {
     const text = (await io.store.readText(rel)) ?? fresh();
     const doc = await openComposition(text);
-    syncLevel(doc, scenes, before, says, top);
+    syncLevel(doc, scenes, before, says, top, top ? record.above : []);
     await syncFits(io, name, doc, format);
     const next = doc.serialize();
     if (next !== text) await io.store.writeText(rel, next);

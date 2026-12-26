@@ -1,6 +1,6 @@
 import type { CameraAction } from "@homestudio/contract";
 import type { CompositionDetail, Cue, CueElementCopy, CueElementEdit, CueElementRef, NewComposition, SetSceneJoint } from "@homestudio/contract/api";
-import { findScene, isHolding, sceneOf, slotsOf } from "@homestudio/contract/scenes";
+import { findScene, isHolding, sceneOf } from "@homestudio/contract/scenes";
 import { cameraCues, cameraProblem } from "@homestudio/runtime/camera-track";
 import { openComposition } from "@hyperframes/sdk";
 import { freshRuntime } from "./continuous";
@@ -9,6 +9,7 @@ import { formatId } from "./project";
 import { CompositionError, type CompositionFolders, formatsOf, hashOf, playingOfRecord, r3 } from "./record";
 import { footageOf, playOf, retimeCues } from "./retime";
 import { hostIn, hostOf, sceneFile, sceneRel, syncHosts } from "./root";
+import { clipIn, everySlot } from "./tree";
 import { readScript } from "./script";
 
 /**
@@ -214,7 +215,7 @@ export function editElement(io: CompositionFolders, name: string, edit: CueEleme
     const group = el.attributes[PIECE_OF];
     if (group && (look.kind !== undefined || look.props || look.words)) {
       const record = await io.record(name);
-      for (const slot of slotsOf(record.shots)) {
+      for (const slot of everySlot(record)) {
         const sceneRelNow = await sceneRel(io, name, slot);
         const text = await io.store.readText(sceneRelNow);
         if (text === null || !text.includes(PIECE_OF)) continue;
@@ -336,7 +337,7 @@ export async function cueElement(io: CompositionFolders, name: string, slot: str
   const record = await io.record(name);
   // A brought-in project's scene is any its index.html hosts now, in the file its host loads.
   const host = await hostOf(io, name, slot);
-  if (record.source ? !host : !findScene(record.shots, slot)) throw new CompositionError(404, `"${name}" has no shot "${slot}".`);
+  if (record.source ? !host : !clipIn(record, slot)) throw new CompositionError(404, `"${name}" has no shot "${slot}".`);
   const rel = io.rel(name, sceneFile(slot, host));
   const doc = await openComposition((await io.store.readText(rel)) ?? "");
   const el = doc.getElements().find((e) => e.attributes.id === id && e.attributes["data-cue"]);

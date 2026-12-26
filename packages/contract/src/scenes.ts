@@ -206,3 +206,93 @@ export function spansOf<T extends TimedNode<T>>(top: readonly T[], from = 0, out
   }
   return out;
 }
+
+// ---- clips in the rows above --------------------------------------------------------------------------------------
+
+/** How many rows of clips there are above the main one. */
+export const ROWS = 3;
+/** A frame of the timeline: the least of a clip above that plays before the main row ends. */
+const FRAME = 1 / 30;
+
+/** Where a clip above the main row is: its row (1 is the lowest, `ROWS` the top one), the clip of the main row it starts over, and how far into it. */
+export interface Above {
+  row: number;
+  over: string;
+  at: number;
+}
+
+type AboveNode = { slot: string; seconds: number } & Above;
+
+/** `spansOf` with the clips above: each starts `at` seconds into the clip it is over. Theirs say their `row`. */
+export function spansWithAbove<T extends TimedNode<T>>(top: readonly T[], above: readonly AboveNode[] = []): Map<string, SceneSpan & { row?: number }> {
+  const out: Map<string, SceneSpan & { row?: number }> = spansOf(top);
+  for (const a of above) out.set(a.slot, { start: r3((out.get(a.over)?.start ?? 0) + a.at), seconds: a.seconds, row: a.row });
+  return out;
+}
+
+/**
+ * The clip of the main row a clip above starts over when it starts at `start`, and how far into it. The video ends with
+ * its main row, so one that would start past that starts over the last clip and ends with it, or starts with it when it is longer.
+ */
+export function overAt<T extends TimedNode<T>>(top: readonly T[], start: number, seconds: number): { over: string; at: number } {
+  let from = 0;
+  const starts = top.map((s) => {
+    const at = r3(from);
+    from += s.seconds;
+    return at;
+  });
+  const lands = start > from - FRAME + 1e-6 ? Math.max(starts.at(-1) ?? 0, from - seconds) : Math.max(0, start);
+  const i = Math.max(0, starts.findLastIndex((s) => s <= lands + 1e-6));
+  return { over: top[i]!.slot, at: r3(Math.max(0, lands - starts[i]!)) };
+}
+
+/**
+ * The clips above after a change of the main row, `before` being where everything was (`spansWithAbove`). Each goes with the
+ * clip it started over; when that one is gone, with the one that takes its place, as far into it. One left with less
+ * under it than where it starts is over the clip that plays there now.
+ */
+export function keepAbove<T extends TimedNode<T>>(before: ReadonlyMap<string, SceneSpan & { row?: number }>, top: readonly T[], above: readonly AboveNode[]): void {
+  if (above.length === 0 || top.length === 0) return;
+  const main = [...before].filter(([, s]) => s.row === undefined);
+  const now = spansOf(top);
+  for (const a of above) {
+    const was = before.get(a.slot);
+    if (!was) continue;
+    const i = main.findLastIndex(([, s]) => s.start <= was.start + 1e-6);
+    const home = main.slice(Math.max(0, i)).find(([slot]) => now.has(slot));
+    const start = home ? now.get(home[0])!.start + was.start - main[i]![1].start : Infinity;
+    Object.assign(a, overAt(top, start, a.seconds));
+  }
+}
+
+/** What a clip must be to lie in a row above: one that plays a library recording and nothing else (`copiesOf`), with no block of the catalog over it. */
+export const canLift = (s: { recording?: string; shot?: string; scene?: string; composition?: string; scenes?: unknown }, overlaid: boolean): boolean => !!s.recording && !s.shot && !s.scene && !s.composition && !s.scenes && !overlaid;
+
+/**
+ * Where the clips lifted together start: the first at `at`, else where it was, the others as far after it as they were.
+ * `clips` say where they were, `end` is where the main row ends without them. Null when they lie too far apart for all to start over it.
+ */
+export function liftedStarts(clips: readonly SceneSpan[], end: number, at?: number): number[] | null {
+  const first = Math.min(...clips.map((c) => c.start));
+  const starts = clips.map((c) => (at ?? first) + c.start - first);
+  // Past the main row's end they come back together, until the last to start plays to that end, or its first frame does.
+  const over = Math.max(0, ...clips.map((c, i) => (starts[i]! > end - FRAME + 1e-6 ? starts[i]! - Math.max(0, end - c.seconds) : 0)));
+  const back = Math.min(over, Math.min(...starts));
+  const moved = starts.map((s) => r3(s - back));
+  return moved.some((s) => s > end - FRAME + 1e-6) ? null : moved;
+}
+
+/** Whether a clip would lie on another of its row. */
+export const rowTaken = (row: number, start: number, seconds: number, others: Iterable<SceneSpan & { row?: number }>): boolean => [...others].some((o) => o.row === row && start < o.start + o.seconds - 0.001 && o.start < start + seconds - 0.001);
+
+/** The track for a sound that came to lie on another: its own while there is room, else the first of its kind with room, else a new one after the rest. */
+export function trackWithRoom(
+  s: { id: string; track: number } & { start: number; duration: number },
+  sounds: readonly { id: string; track: number; start: number; duration: number }[],
+  tracks: readonly { n: number; voice: boolean }[],
+): number {
+  const room = (n: number) => !sounds.some((x) => x.id !== s.id && x.track === n && s.start < x.start + x.duration - 0.001 && x.start < s.start + s.duration - 0.001);
+  if (room(s.track)) return s.track;
+  const voice = tracks.some((t) => t.n === s.track && t.voice);
+  return tracks.find((t) => t.voice === voice && room(t.n))?.n ?? Math.max(s.track, ...tracks.map((t) => t.n)) + 1;
+}

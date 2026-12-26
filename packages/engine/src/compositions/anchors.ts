@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import type { AnchorState, AudioClip, CaptionEdit, CompositionAudio, CompositionDetail, CompositionShot, SetAnchor, Transcript } from "@homestudio/contract/api";
-import { GONE_WORD, isHolding, leavesOf, placedLeaves, slotsOf } from "@homestudio/contract/scenes";
+import { GONE_WORD, isHolding, placedLeaves, slotsOf, spansWithAbove } from "@homestudio/contract/scenes";
 import { openComposition } from "@hyperframes/sdk";
 import { type AnchorRef, anchorRef, parseAnchor } from "./anchor-ref";
 import { audioOf, filesOf } from "./audio";
@@ -11,8 +11,8 @@ import { cueElement } from "./elements";
 import { CompositionError, type CompositionFolders, type CompositionRecord, r3, type ShotRecord } from "./record";
 import { playOfHtml } from "./retime";
 import { projectScenes } from "./brought-in";
-import { holderFile, isSceneHost, sceneFile, sceneRel, sceneSecondsOf, startsOf, syncHosts } from "./root";
-import { leafUnder, resum } from "./tree";
+import { divOf, holderFile, isSceneHost, sceneFile, sceneRel, sceneSecondsOf, startsOf, syncHosts } from "./root";
+import { everyLeaf, leafUnder, resum } from "./tree";
 import { Moments, type SceneTime } from "./script";
 import { readTranscript } from "./transcript";
 
@@ -420,12 +420,13 @@ export async function settle(io: CompositionFolders, name: string): Promise<bool
   const files = new Map<string, string>();
   let leaves = await leavesUnder(io, name, record, scenesOf(doc));
   for (const l of leaves) files.set(l.slot, (await io.store.readText(l.rel)) ?? "");
+  for (const a of record.above ?? []) files.set(a.slot, (await io.store.readText(io.rel(name, sceneFile(a.slot, undefined)))) ?? "");
   const anchored = indexHtml.includes("data-anchor") || [...files.values()].some((t) => t.includes("data-anchor"));
   if (!anchored && !indexHtml.includes('data-track-kind="captions"') && !indexHtml.includes("data-hs-voice")) return false;
   const voices = await Voices.load(io, name, audioOf(doc.getElements(), await filesOf(io, name)));
   let changed = false;
   // The Script's moments, read only when something holds to one (T3.3), of the scenes that play footage; each one's head and speed, which nothing here changes.
-  const listed = record.source ? await projectScenes(io, name, record, new Map(doc.getElements().filter((e) => isSceneHost(e.attributes)).map((e) => [e.attributes["data-composition-id"], e]))) : leavesOf(record.shots).map((l) => l.scene);
+  const listed = record.source ? await projectScenes(io, name, record, new Map(doc.getElements().filter((e) => isSceneHost(e.attributes)).map((e) => [e.attributes["data-composition-id"], e]))) : everyLeaf(record);
   const moments = MOMENT_ANCHOR.test(indexHtml) || [...files.values()].some((t) => MOMENT_ANCHOR.test(t)) ? await Moments.load(io, name, { shotsInOrder: listed, source: record.source }) : null;
   const shotOf = (slot: string) => (record.source ? (listed.find((x) => x.slot === slot)?.shot ?? slot) : slot);
   const timed = (list: Leaf[]) => list.map((l) => ({ ...l, ...playOfHtml(files.get(l.slot) ?? "", shotOf(l.slot)) }));
@@ -463,8 +464,10 @@ export async function settle(io: CompositionFolders, name: string): Promise<bool
   }
 
   // Cues and camera keyframes on their words and moments, in seconds of their scenes: each leaf by where it starts in the composition.
-  const land = lander(voices, moments, timed(leaves));
-  for (const l of leaves) {
+  const rows = spansWithAbove(record.shots, record.above);
+  const above: Leaf[] = (record.above ?? []).map((a) => ({ slot: a.slot, rel: io.rel(name, sceneFile(a.slot, undefined)), start: rows.get(a.slot)!.start, seconds: a.seconds, top: -1, into: 0, last: false }));
+  const land = lander(voices, moments, timed([...leaves, ...above]));
+  for (const l of [...leaves, ...above]) {
     const html = files.get(l.slot) ?? "";
     if (!html.includes("data-anchor")) continue;
     const scene = await openComposition(html);
@@ -676,9 +679,8 @@ async function placeCaptions(io: CompositionFolders, name: string, doc: Doc, voi
   host = captionHostOf(doc)!;
   const kids = doc.getRootElements()[0]?.children ?? [];
   if (root && kids.slice(kids.findIndex((k) => k.id === host!.id) + 1).some((k) => !SOUND_TAGS.has(k.tag))) {
-    const attrs = Object.entries(host.attributes).filter(([k]) => k !== "data-hf-id");
     doc.removeElement(host.id);
-    doc.addElement(root.id, 999, `<div ${attrs.map(([k, v]) => `${k}="${v.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}"`).join(" ")}></div>`);
+    doc.addElement(root.id, 999, divOf(host.attributes));
     host = captionHostOf(doc)!;
     changed = true;
   }

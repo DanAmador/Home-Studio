@@ -5,7 +5,7 @@ import { scratchRoot } from "../scratch";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { CompositionDetail, RecordingSpan, Transcript } from "@homestudio/contract/api";
-import { findScene, isHolding, leavesOf } from "@homestudio/contract/scenes";
+import { findScene, isHolding } from "@homestudio/contract/scenes";
 import { slug } from "../experiments";
 import { LibraryError, type Library } from "../library";
 import { speakWords } from "./languages";
@@ -17,7 +17,7 @@ import { settleFilmsIn } from "./recording-film";
 import { sceneFile, syncHosts } from "./root";
 import { freeSlot } from "./scenes";
 import { levelEnd } from "./level";
-import { levelIn, resum, takenSlots } from "./tree";
+import { everyLeaf, levelIn, resum, takenSlots } from "./tree";
 
 /**
  * A library recording put on a composition (HomeStudio#112, ADR 0005). A recording with a picture
@@ -96,7 +96,7 @@ export async function reachSoundIn(io: CompositionFolders, source: VoiceSource, 
       throw refusal(error);
     });
     const gone = !rec || rec.missing;
-    const length = rec?.seconds ?? leavesOf((await io.record(name)).shots).find((l) => l.scene.recording === recording)?.scene.footage ?? Infinity;
+    const length = rec?.seconds ?? everyLeaf(await io.record(name)).find((s) => s.recording === recording)?.footage ?? Infinity;
     const from = Math.max(0, Math.min(...needs.map((n) => n.from)));
     const to = Math.min(length, Math.max(...needs.map((n) => n.to)));
     const early = from < holds.from - 0.001;
@@ -173,7 +173,7 @@ export async function playing(io: CompositionFolders, recording: string): Promis
   const out: string[] = [];
   for (const name of await io.folders()) {
     const record = await io.record(name).catch(() => null);
-    if (record && leavesOf(record.shots).some((l) => l.scene.recording === recording)) out.push(name);
+    if (record && everyLeaf(record).some((s) => s.recording === recording)) out.push(name);
   }
   return out;
 }

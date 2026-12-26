@@ -6,7 +6,7 @@ import { Remembered } from "../remembered";
 import { type VoiceWordsAnswer, voiceWordsIn } from "./voice-words";
 import type { CameraAction, RecipeSpec } from "@homestudio/contract";
 import type { AddAlternative, ChooseAlternative, FootageCandidates, GroupScenes, LinkedChoice, LinkedFootage, ProjectTake, SceneChoices, SwapAnswer, SwapFootage, CompositionDelivery, CompositionDeliveryEdit, SentVideo } from "@homestudio/contract/api";
-import type { CommentEdit, CommentWho, PasteItems, RemoveItems, NewComment, AudioClipEdit, AudioPeaks, AudioTrackEdit, CaptionEdit, CaseRef, SetAnchor, WordCut, WordEdit, ClipCopyEdit, ElementTimes, NewAudioClip, NarrationBrief, Transcript, TranscriptState, CompositionAboutEdit, CompositionDetail, CompositionFormat, CutRecut, CutRange, CompositionSource, CompositionSummary, Cue, CueElementCopy, CueElementEdit, FramingEdit, FramingScene, NewComposition, RangeCut, RecordingSpan, SceneData, SceneSplit, SceneVariables, SoundSplit, SetSceneJoint } from "@homestudio/contract/api";
+import type { CommentEdit, CommentWho, LiftClips, LowerClips, PasteItems, RemoveItems, NewComment, AudioClipEdit, AudioPeaks, AudioTrackEdit, CaptionEdit, CaseRef, SetAnchor, WordCut, WordEdit, ClipCopyEdit, ElementTimes, NewAudioClip, NarrationBrief, Transcript, TranscriptState, CompositionAboutEdit, CompositionDetail, CompositionFormat, CutRecut, CutRange, CompositionSource, CompositionSummary, Cue, CueElementCopy, CueElementEdit, FramingEdit, FramingScene, NewComposition, RangeCut, RecordingSpan, SceneData, SceneSplit, SceneVariables, SoundSplit, SetSceneJoint } from "@homestudio/contract/api";
 import type { CompositionLines, LineEdit, Script, StudioState } from "@homestudio/contract/api";
 import type { ResolvedProducer } from "../config";
 import type { Where } from "./timeline";
@@ -513,6 +513,16 @@ export class Compositions {
   /** Scenes, sounds and cue elements deleted together: one change. */
   removeItems(name: string, items: RemoveItems): Promise<CompositionDetail> {
     return scenes.removeItems(this.io, name, items);
+  }
+
+  /** Clips of the main row put in a row above it: one change. */
+  liftClips(name: string, clips: LiftClips): Promise<CompositionDetail> {
+    return scenes.liftClips(this.io, name, clips);
+  }
+
+  /** Clips of the rows above put back in the main row: one change. */
+  lowerClips(name: string, clips: LowerClips): Promise<CompositionDetail> {
+    return scenes.lowerClips(this.io, name, clips);
   }
 
   /** Copies of clips, sounds and cue elements put in, from this composition or another (`paste.ts`): one change. */

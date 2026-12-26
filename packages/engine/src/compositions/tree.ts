@@ -1,4 +1,4 @@
-import { findScene, isHolding, slotsOf, sumUp, withoutEmpty } from "@homestudio/contract/scenes";
+import { findScene, isHolding, leavesOf, slotsOf, sumUp, withoutEmpty } from "@homestudio/contract/scenes";
 import { CompositionError, type CompositionRecord, hashOf, r3, type ShotRecord } from "./record";
 
 /**
@@ -10,9 +10,19 @@ import { CompositionError, type CompositionRecord, hashOf, r3, type ShotRecord }
 /** The scene with this slot at any depth: the live array it's in, its index there and the holders it's inside, outermost first. A 404 when there's none. */
 export function sceneIn(record: CompositionRecord, slot: string, name: string): { scene: ShotRecord; siblings: ShotRecord[]; index: number; path: string[] } {
   const found = findScene(record.shots, slot);
+  if (!found && record.above?.some((a) => a.slot === slot)) throw new CompositionError(409, `${slot} lies in a row above the main one: bring it down first (lower_clips), then edit it.`);
   if (!found) throw new CompositionError(404, `"${name}" has no scene "${slot}".`);
   return found;
 }
+
+/** The clip with this slot, on the main row at any depth or in a row above it. */
+export const clipIn = (record: CompositionRecord, slot: string): ShotRecord | undefined => findScene(record.shots, slot)?.scene ?? record.above?.find((a) => a.slot === slot);
+
+/** Every clip that plays something of its own: the main row's in order, then those in the rows above. */
+export const everyLeaf = (record: CompositionRecord): ShotRecord[] => [...leavesOf(record.shots).map((l) => l.scene), ...(record.above ?? [])];
+
+/** Every slot there is, at any depth and in every row. */
+export const everySlot = (record: CompositionRecord): string[] => [...slotsOf(record.shots), ...(record.above ?? []).map((a) => a.slot)];
 
 /** The scenes of a level: the top level when `within` is undefined, else that holding scene's (a 404 unless it is one). The live array. */
 export function levelIn(record: CompositionRecord, within: string | undefined, name: string): ShotRecord[] {
@@ -37,7 +47,7 @@ export function prune(record: CompositionRecord): string[] {
 /** Every slot and scene id the composition uses, at any depth, and `around` (the ids of every tree it plays in): what a new slot is none of. */
 export function takenSlots(record: CompositionRecord, around: string[]): string[] {
   const scenes = (level: ShotRecord[]): string[] => level.flatMap((s) => [...(s.scene ? [s.scene] : []), ...(isHolding(s) ? scenes(s.scenes) : [])]);
-  return [...slotsOf(record.shots), ...scenes(record.shots), ...around];
+  return [...everySlot(record), ...scenes(record.shots), ...around];
 }
 
 /** A holding scene's record: no producer, shot or recipe of its own, as long as its scenes together. */

@@ -33,6 +33,8 @@ import type {
   ElementTimes,
   AudioClipEdit,
   PasteItems,
+  LiftClips,
+  LowerClips,
   RemoveItems,
   AudioPeaks,
   Transcript,
@@ -660,6 +662,8 @@ export const api = {
   /** Scenes, sounds and cue elements deleted together: one Undo. */
   removeItems: (name: string, items: RemoveItems) => post<CompositionDetail>(`compositions/${encodeURIComponent(name)}/delete`, items),
   /** Copies of clips, sounds and cue elements put in together: one Undo. */
+  liftClips: (name: string, clips: LiftClips) => post<CompositionDetail>(`compositions/${encodeURIComponent(name)}/lift`, clips),
+  lowerClips: (name: string, clips: LowerClips) => post<CompositionDetail>(`compositions/${encodeURIComponent(name)}/lower`, clips),
   pasteItems: (name: string, items: PasteItems) => post<CompositionDetail>(`compositions/${encodeURIComponent(name)}/paste`, items),
   moveShot: (name: string, slot: string, to: number) => post<CompositionDetail>(`compositions/${encodeURIComponent(name)}/shots/${encodeURIComponent(slot)}/move`, { to }),
   refreshMarks: (name: string, slot: string, spans?: NewComposition["spans"]) => post<CompositionDetail>(`compositions/${encodeURIComponent(name)}/shots/${encodeURIComponent(slot)}/marks`, { spans }),

@@ -1,5 +1,5 @@
-import type { AnchorState, AudioClip, CompositionDetail, CompositionShot, CueElement, CueElementRef, ElementTimes, PasteItems, RangeCut, RemoveItems, SceneSplit, SoundSplit } from "./api";
-import { findScene, isHolding, leafUnder, leavesOf, type SceneSpan, slotsOf, spansOf, sumUp, withoutEmpty } from "./scenes";
+import type { AnchorState, AudioClip, CompositionDetail, CompositionShot, CueElement, CueElementRef, ElementTimes, LiftClips, LowerClips, PasteItems, RangeCut, RemoveItems, SceneSplit, SoundSplit } from "./api";
+import { type Above, findScene, isHolding, keepAbove, leafUnder, leavesOf, liftedStarts, overAt, ROWS, rowTaken, type SceneSpan, slotsOf, spansOf, spansWithAbove, sumUp, trackWithRoom, withoutEmpty } from "./scenes";
 import { soundPlay } from "./sound";
 
 /**
@@ -10,6 +10,7 @@ import { soundPlay } from "./sound";
  *
  * - `timelineOf` reads a timeline from the engine's answer, `applyEdit` gives the one an edit leaves.
  * - Clips play end to end, so the main row closes its gaps. Texts are timed in their clip's seconds, so they go with it.
+ * - A clip in a row above starts over a clip of the main row and goes with it (`keepAbove`).
  * - An edit the engine refuses gives back the very timeline it was given.
  * - Times are the timeline's seconds, except a clip's `head`, `footageSeconds` and a sound's `from`, `holds` and
  *   `footageSeconds`: those are seconds of the recording (or the file) it plays. One second at `rate` plays `rate` of them.
@@ -20,6 +21,8 @@ import { soundPlay } from "./sound";
 export interface Timeline {
   /** The main row, in order. A clip that holds clips (`scenes`) is a block, as a split made one before ticket 823. */
   clips: TimelineClip[];
+  /** The clips in the rows above, by row, then by start; absent when there are none. */
+  above?: TimelineAbove[];
   sounds: TimelineSound[];
   /** The sound tracks: a `voice` one is what a clip pinned to a word is as long as. */
   tracks: { n: number; voice: boolean }[];
@@ -53,6 +56,9 @@ export interface TimelineClip {
   texts: TimelineText[];
   scenes?: TimelineClip[];
 }
+
+/** A clip in a row above: a recording's. It may play past the clip it starts over, and leaves gaps in its row. */
+export type TimelineAbove = TimelineClip & Above;
 
 /** A text (any cue element) on a clip, in the clip's seconds. */
 export interface TimelineText {
@@ -117,6 +123,8 @@ export type HandEdit =
   /** A sound in two at `at`, seconds of the timeline. */
   | ({ do: "splitSound"; id: string } & SoundSplit)
   | { do: "speed"; slot: string; rate: number }
+  | ({ do: "lift" } & LiftClips)
+  | ({ do: "lower" } & LowerClips)
   | { do: "moveSound"; id: string; start: number; track?: number }
   /** `mediaStart` is in seconds of the sound's file, as the engine takes it (`from - holds.from`). */
   | { do: "trimSound"; id: string; start?: number; duration?: number; mediaStart?: number }
@@ -146,7 +154,7 @@ function refuse(why: string): never {
 
 // ---- the engine's answer as a timeline ----------------------------------------------------------------------------
 
-export function timelineOf(detail: Pick<CompositionDetail, "shotsInOrder" | "audio" | "source">): Timeline {
+export function timelineOf(detail: Pick<CompositionDetail, "shotsInOrder" | "above" | "audio" | "source">): Timeline {
   const sounds = detail.audio.clips.map(soundFrom);
   const clipFrom = (s: CompositionShot, from: number): TimelineClip => {
     const start = from + s.start;
@@ -170,6 +178,7 @@ export function timelineOf(detail: Pick<CompositionDetail, "shotsInOrder" | "aud
   };
   return {
     clips: detail.shotsInOrder.map((s) => clipFrom(s, 0)),
+    ...(detail.above?.length ? { above: detail.above.map((s) => ({ ...clipFrom(s, 0), row: s.row, over: s.over, at: s.at })) } : {}),
     sounds,
     tracks: detail.audio.tracks.map((t) => ({ n: t.n, voice: t.voice })),
     ...(detail.source ? { broughtIn: true } : {}),
@@ -236,11 +245,13 @@ export function applyEdit(timeline: Timeline, edit: HandEdit): Timeline {
   }
   settle(next);
   inOrder(next.sounds);
+  if (next.above?.length) next.above.sort((a, b) => a.row - b.row || a.start - b.start);
+  else delete next.above;
   return next;
 }
 
 function change(t: Timeline, edit: HandEdit): void {
-  if (t.broughtIn && ["move", "trimStart", "split", "speed", "link", "cutRange"].includes(edit.do)) refuse("a brought-in project's clips are its own");
+  if (t.broughtIn && ["move", "trimStart", "split", "speed", "link", "lift", "lower", "cutRange"].includes(edit.do)) refuse("a brought-in project's clips are its own");
   switch (edit.do) {
     case "move":
       return move(t, edit.order, edit.within);
@@ -256,6 +267,10 @@ function change(t: Timeline, edit: HandEdit): void {
       return splitSound(t, edit.id, edit);
     case "speed":
       return speed(t, edit.slot, edit.rate);
+    case "lift":
+      return lift(t, edit);
+    case "lower":
+      return lower(t, edit);
     case "moveSound":
       return editSound(t, edit.id, { start: edit.start, track: edit.track });
     case "trimSound":
@@ -416,11 +431,11 @@ function splitSound(t: Timeline, id: string, { at, next }: SoundSplit): void {
 function remove(t: Timeline, { slots = [], sounds = [], texts = [] }: RemoveItems): void {
   if (slots.length + sounds.length + texts.length === 0) refuse("nothing to delete");
   if (slots.length && t.broughtIn) refuse("a brought-in project's clips are its own");
-  const gone = new Set(slotsOf(slots.map((slot) => found(t, slot).scene)));
+  const gone = new Set(slotsOf(slots.map((slot) => anyClip(t, slot))));
   for (const id of sounds) soundIn(t, id);
   for (const x of texts) if (!gone.has(x.slot)) textIn(t, x);
   for (const x of texts) {
-    const clip = findScene(t.clips, x.slot)?.scene;
+    const clip = anywhere(t, x.slot);
     if (clip && !gone.has(x.slot)) clip.texts = clip.texts.filter((y) => y.id !== x.id);
   }
   if (slots.length + sounds.length === 0) return;
@@ -440,8 +455,61 @@ function takeOut(t: Timeline, slots: readonly string[]): void {
     const at = findScene(t.clips, slot);
     if (at) at.siblings.splice(at.index, 1);
   }
+  t.above = t.above?.filter((c) => !slots.includes(c.slot));
   t.clips = withoutEmpty(t.clips).kept;
   if (t.clips.length === 0) refuse("a composition keeps a clip");
+}
+
+/** Clips of the main row put in a row above it, their sounds with them; the main row closes up. */
+function lift(t: Timeline, { slots, row, at }: LiftClips): void {
+  if (slots.length === 0) refuse("nothing to lift");
+  if (at !== undefined && !(Number.isFinite(at) && at >= 0)) refuse("a clip starts at 0 or later");
+  if (row !== undefined && !(Number.isInteger(row) && row >= 1 && row <= ROWS)) refuse("there is no such row");
+  const before = spansIn(t);
+  const clips = leavesOf(t.clips).map((l) => l.scene).filter((c) => slots.includes(c.slot));
+  if (clips.length !== new Set(slots).size) refuse("only a clip of the main row goes up");
+  if (clips.some((c) => c.copies !== "anywhere")) refuse("only a recording's clip goes up");
+  const were = clips.map((c) => before.get(c.slot)!);
+  matchSounds(t);
+  dropOwnWordPins(t);
+  takeOut(t, slots);
+  layOut(t, before);
+  const end = t.clips.reduce((n, c) => n + c.seconds, 0);
+  const starts = liftedStarts(were, end, at) ?? refuse("they lie too far apart for what is left under them");
+  const others = [...spansIn(t).values()];
+  const fits = (n: number) => !clips.some((c, i) => rowTaken(n, starts[i]!, c.seconds, others));
+  const to = [1, 2, 3].find((n) => (row === undefined || n === row) && fits(n)) ?? refuse("another clip is there");
+  t.above = [...(t.above ?? []), ...clips.map(({ pin: _, ...c }, i) => ({ ...c, start: starts[i]!, row: to, ...overAt(t.clips, starts[i]!, c.seconds) }))];
+  followClips(t, before);
+  makeRoom(t, slots);
+}
+
+/** Clips of the rows above put in the main row, end to end in the order they start. */
+function lower(t: Timeline, { slots, before, after }: LowerClips): void {
+  if (slots.length === 0) refuse("nothing to lower");
+  if (before !== undefined && after !== undefined) refuse("before one clip or after one, not both");
+  const were = spansIn(t);
+  const clips = (t.above ?? []).filter((c) => slots.includes(c.slot)).sort((a, b) => a.start - b.start);
+  if (clips.length !== new Set(slots).size) refuse("only a clip above comes down");
+  const beside = before ?? after;
+  const index = beside === undefined ? t.clips.length : t.clips.findIndex((c) => c.slot === beside) + (after === undefined ? 0 : 1);
+  if (beside !== undefined && !t.clips.some((c) => c.slot === beside)) refuse(`no clip ${beside} on the main row`);
+  matchSounds(t);
+  dropOwnWordPins(t);
+  t.above = t.above!.filter((c) => !clips.includes(c));
+  t.clips.splice(index, 0, ...clips.map(({ row: _, over: __, at: ___, ...c }) => c));
+  layOut(t, were);
+  followClips(t, were);
+  makeRoom(t, slots);
+}
+
+/** The sounds of clips put in another row, each on a track where it lies on no other sound. */
+function makeRoom(t: Timeline, slots: readonly string[]): void {
+  for (const s of inOrder(t.sounds.filter((x) => x.clip && slots.includes(x.clip)))) {
+    const n = trackWithRoom(s, t.sounds, t.tracks);
+    if (!t.tracks.some((x) => x.n === n)) t.tracks = [...t.tracks, { n, voice: t.tracks.some((x) => x.n === s.track && x.voice) }].sort((a, b) => a.n - b.n);
+    s.track = n;
+  }
 }
 
 function editSound(t: Timeline, id: string, to: { start?: number; duration?: number; mediaStart?: number; track?: number }): void {
@@ -459,7 +527,7 @@ function editSound(t: Timeline, id: string, to: { start?: number; duration?: num
 }
 
 function link(t: Timeline, id: string, clip: string | null): void {
-  if (clip !== null && isHolding(found(t, clip).scene)) refuse("a sound is linked to one clip, not to a block");
+  if (clip !== null && isHolding(anyClip(t, clip))) refuse("a sound is linked to one clip, not to a block");
   const s = soundIn(t, id);
   matchSounds(t);
   // A clip held to a word of its own sound lets go: while the sound is still its own, or once it is.
@@ -496,16 +564,25 @@ function cutRange(t: Timeline, startAt: number, endAt: number): void {
   matchSounds(t);
   for (const c of [...cuts].reverse()) {
     const leaf = bySlot.get(c.slot)!;
+    let was = spansIn(t);
     if (c.do === "remove") takeOut(t, [c.slot]);
     else if (c.do === "head") headIn(leaf, r3(leaf.head + c.by * leaf.rate));
     else {
-      if (c.do === "through") splitApart(t, leaf, c.from, freeSlot(leaf.slot, slotsOf(t.clips)));
+      if (c.do === "through") {
+        splitApart(t, leaf, c.from, freeSlot(leaf.slot, [...slotsOf(t.clips), ...(t.above ?? []).map((a) => a.slot)]));
+        layOut(t, was);
+        was = spansIn(t);
+      }
       leaf.seconds = heldTo(leaf, c.keep);
     }
+    layOut(t, was);
   }
-  layOut(t, before);
-  cutSounds(t, start, end, () => true);
-  relink(t, leavesOf(t.clips).map((l) => l.scene), () => true);
+  // A range is cut out of the main row: a clip above goes on whole, its sound with it.
+  const above = new Set((t.above ?? []).map((a) => a.slot));
+  const main = (s: TimelineSound) => !s.clip || !above.has(s.clip);
+  cutSounds(t, start, end, main);
+  relink(t, leavesOf(t.clips).map((l) => l.scene), main);
+  followClips(t, new Map([...before].filter(([slot]) => above.has(slot))));
   dropOwnWordPins(t);
 }
 
@@ -592,9 +669,14 @@ function copyOf({ pin: _, ...clip }: TimelineClip, slots: ReadonlyMap<string, st
 const frameOf = (c: TimelineClip) => 1 / (c.fps || FPS);
 const found = (t: Timeline, slot: string) => findScene(t.clips, slot) ?? refuse(`no clip ${slot}`);
 const soundIn = (t: Timeline, id: string) => t.sounds.find((s) => s.id === id) ?? refuse(`no sound ${id}`);
-const textIn = (t: Timeline, { slot, id }: CueElementRef) => found(t, slot).scene.texts.find((x) => x.id === id) ?? refuse(`no text ${id} on ${slot}`);
+const textIn = (t: Timeline, { slot, id }: CueElementRef) => anyClip(t, slot).texts.find((x) => x.id === id) ?? refuse(`no text ${id} on ${slot}`);
+/** A clip of the main row, at any depth, or of a row above. */
+const anywhere = (t: Timeline, slot: string): TimelineClip | undefined => findScene(t.clips, slot)?.scene ?? t.above?.find((c) => c.slot === slot);
+const anyClip = (t: Timeline, slot: string): TimelineClip => anywhere(t, slot) ?? refuse(`no clip ${slot}`);
+/** Every clip that plays footage: the main row's, then those above. */
+const allLeaves = (t: Timeline): TimelineClip[] => [...leavesOf(t.clips).map((l) => l.scene), ...(t.above ?? [])];
 /** Every name a clip or a sound has: what a new one's is none of. */
-const namesIn = (t: Timeline) => [...slotsOf(t.clips), ...t.sounds.map((s) => s.id)];
+const namesIn = (t: Timeline) => [...slotsOf(t.clips), ...(t.above ?? []).map((c) => c.slot), ...t.sounds.map((s) => s.id)];
 const freeName = (name: string, taken: readonly string[]): string => (NAME.test(name) && name !== "captions" && !taken.includes(name) ? name : refuse(`${name} is taken`));
 
 const overlaps = (x: TimelineSound, track: number, start: number, duration: number) => x.track === track && start < x.start + x.duration - 0.001 && x.start < start + duration - 0.001;
@@ -614,11 +696,11 @@ const playOf = (s: TimelineSound) => soundPlay({ start: s.start, duration: s.dur
 
 // ---- clips --------------------------------------------------------------------------------------------------------
 
-/** Where every clip is: end to end, or where a brought-in project puts its own. */
-const spansIn = (t: Timeline): Map<string, SceneSpan> => (t.broughtIn ? new Map(t.clips.map((c) => [c.slot, { start: c.start, seconds: c.seconds }])) : spansOf(t.clips));
+/** Where every clip is, those above too: end to end, or where a brought-in project puts its own. */
+const spansIn = (t: Timeline): Map<string, SceneSpan & { row?: number }> => (t.broughtIn ? new Map(t.clips.map((c) => [c.slot, { start: c.start, seconds: c.seconds }])) : spansWithAbove(t.clips, t.above));
 
 /** Every clip's start from the lengths before it, a block as long as its clips. A brought-in project's move by what the clips before them grew since `before`. */
-function layOut(t: Timeline, before: ReadonlyMap<string, SceneSpan>): void {
+function layOut(t: Timeline, before: ReadonlyMap<string, SceneSpan & { row?: number }>): void {
   if (t.broughtIn) {
     let by = 0;
     for (const c of t.clips) {
@@ -637,6 +719,9 @@ function layOut(t: Timeline, before: ReadonlyMap<string, SceneSpan>): void {
     }
   };
   place(t.clips);
+  if (!t.above?.length) return;
+  keepAbove(before, t.clips, t.above);
+  for (const c of t.above) c.start = r3(spans.get(c.over)!.start + c.at);
 }
 
 /** A text retimed by `map` (its clip's second before, to one after) and its length by `scale`: hidden when it ends before its clip starts, shown from the clip's start when it runs into it. */
@@ -737,7 +822,7 @@ function reachSound(t: Timeline, spans: ReadonlyMap<string, SceneSpan>, slots: R
       const clip = spans.get(s.clip!)!;
       return at === "head" ? { from: s.from - by * s.rate, to: s.from + s.duration * s.rate } : { from: s.from, to: s.from + (clip.seconds - lagOf(s, clip) + by) * s.rate };
     });
-    const length = (recordingGone ? leavesOf(t.clips).find((l) => l.scene.recording === recording)?.scene.footageSeconds : footageSeconds) ?? Infinity;
+    const length = (recordingGone ? allLeaves(t).find((c) => c.recording === recording)?.footageSeconds : footageSeconds) ?? Infinity;
     const from = Math.max(0, Math.min(...needs.map((n) => n.from)));
     const to = Math.min(length, Math.max(...needs.map((n) => n.to)));
     const early = from < holds.from - 0.001;
@@ -860,7 +945,7 @@ function settle(t: Timeline): void {
     last.seconds = r3(Math.max(FRAME, last.seconds + by));
   });
   layOut(t, before);
-  const leaves = leavesOf(t.clips).map((l) => l.scene);
+  const leaves = allLeaves(t);
   for (const c of leaves) settleTexts(c, t.sounds, leaves);
 }
 

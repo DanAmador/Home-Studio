@@ -1,8 +1,8 @@
-import { leavesOf } from "@homestudio/contract/scenes";
 import { clipRefOf } from "../refs";
 import { LibraryError, type Library } from "../library";
 import { r3, type CompositionFolders, type CompositionRecord } from "./record";
 import { sceneRel } from "./root";
+import { everyLeaf } from "./tree";
 
 /**
  * A library recording's film in the scenes that play it (prep-recipes#171). The recording keeps one script of its
@@ -53,7 +53,7 @@ export function withFilmScript(html: string, slot: string, recording: string): s
 export async function settleFilmsIn(io: CompositionFolders, library: Library, name: string, record: CompositionRecord): Promise<number> {
   if (record.source) return 0;
   let rewritten = 0;
-  for (const { scene } of leavesOf(record.shots)) {
+  for (const scene of everyLeaf(record)) {
     if (!scene.recording) continue;
     const rel = await sceneRel(io, name, scene.slot);
     const html = await io.store.readText(rel);
@@ -97,7 +97,7 @@ async function ensure(library: Library, recording: string) {
 export function settleFilms(io: CompositionFolders, library: Library, name: string): Promise<void> {
   return io.one(name, async () => {
     const record = await io.record(name).catch(() => null);
-    if (!record || record.source || !leavesOf(record.shots).some((l) => l.scene.recording)) return;
+    if (!record || record.source || !everyLeaf(record).some((s) => s.recording)) return;
     if ((await settleFilmsIn(io, library, name, record)) > 0) await io.edit(name, `Composition: ${name}, its recordings' films by reference`, { follow: true });
   });
 }

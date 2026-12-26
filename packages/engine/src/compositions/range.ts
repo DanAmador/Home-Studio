@@ -2,7 +2,7 @@ import type { CompositionDetail, RangeCut } from "@homestudio/contract/api";
 import { planCut } from "@homestudio/contract/hand-edits";
 import { isHolding, placedLeaves } from "@homestudio/contract/scenes";
 import { dropOwnWordPins } from "./anchors";
-import { adoptIfNeeded, cutRangeIn, relinkUnderIn } from "./audio";
+import { adoptIfNeeded, cutRangeIn, followClipsIn, recordSpans, relinkUnderIn } from "./audio";
 import { markCutAway } from "./ranges";
 import { CompositionError, type CompositionFolders, type CompositionRecord, r3, type ShotRecord } from "./record";
 import { headIn, playsFootage, splitApart } from "./retime";
@@ -51,6 +51,7 @@ export async function rangeIn(io: CompositionFolders, name: string, startAt: num
     throw new CompositionError(400, "A range runs from a moment to a later one, in seconds of the composition, 0 or more.");
   }
   const record = await io.writable(name);
+  const before = recordSpans(record);
   const detail = await io.read(name);
   // Planned on the scenes that play footage, at any depth: a holder is cut through its scenes.
   const scenes = placedLeaves(detail.shotsInOrder);
@@ -90,6 +91,9 @@ export async function rangeIn(io: CompositionFolders, name: string, startAt: num
     }
   }
   const clips = await cutRangeIn(io, name, start, end);
+  // A clip above plays on whole, over the clip it starts on now: its sound goes with it.
+  const above = new Set(record.above?.map((a) => a.slot));
+  if (above.size) await followClipsIn(io, name, new Map([...before].filter(([slot]) => above.has(slot))), recordSpans(await io.record(name)));
   await relinkUnderIn(io, name, placedLeaves((await io.read(name)).shotsInOrder));
   await dropOwnWordPins(io, name);
 

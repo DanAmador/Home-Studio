@@ -193,7 +193,7 @@ export function setSceneLength(io: CompositionFolders, source: VoiceSource, name
   return io.one(name, async () => {
     if (!Number.isFinite(seconds) || seconds <= 0) throw new CompositionError(400, "A scene lasts longer than 0 s.");
     const beforeRecord = await io.record(name);
-    const before = beforeRecord.source ? sceneSpansOf((await io.read(name)).shotsInOrder) : recordSpans(beforeRecord.shots);
+    const before = beforeRecord.source ? sceneSpansOf((await io.read(name)).shotsInOrder) : recordSpans(beforeRecord);
     if (before.has(slot)) {
       await soundFirst(io, name, async () => {
         await adoptIfNeeded(io, name);
@@ -206,7 +206,7 @@ export function setSceneLength(io: CompositionFolders, source: VoiceSource, name
     }
     const length = await lengthIn(io, name, slot, seconds);
     const afterRecord = await io.record(name);
-    const after = afterRecord.source ? sceneSpansOf((await io.read(name)).shotsInOrder) : recordSpans(afterRecord.shots);
+    const after = afterRecord.source ? sceneSpansOf((await io.read(name)).shotsInOrder) : recordSpans(afterRecord);
     await followClipsIn(io, name, before, after);
     await dropOwnWordPins(io, name);
     return io.editRead(name, `Composition: ${name}, ${slot} lasts ${length} s`);

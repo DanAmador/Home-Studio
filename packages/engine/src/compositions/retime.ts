@@ -10,7 +10,7 @@ import { adoptIfNeeded, followClipsIn, freeSounds, recordSpans, rootIds, soundFi
 import { reachSoundIn, type VoiceSource } from "./recordings";
 import { footageEnd, sceneData } from "./scene-length";
 import { CompositionError, type CompositionFolders, type CompositionRecord, r3, type ShotRecord } from "./record";
-import { hostIn, hostOf, overlaysAfter, sceneFile, sceneRel, syncHosts } from "./root";
+import { hostIn, hostOf, overlaysAfter, SAID, sceneFile, sceneRel, syncHosts } from "./root";
 import { leafUnder, levelIn, resum, sceneIn, takenSlots } from "./tree";
 import { unanchorMoved } from "./elements";
 import { newSlot } from "./scenes";
@@ -138,7 +138,7 @@ export function setHead(io: CompositionFolders, source: VoiceSource, name: strin
     const beforeRecord = await io.writable(name);
     const found = sceneIn(beforeRecord, slot, name);
     const leafSlot = isHolding(found.scene) ? leafUnder(found.scene, 0).leaf.slot : found.scene.slot;
-    const before = recordSpans(beforeRecord.shots);
+    const before = recordSpans(beforeRecord);
     const beforePlay = await openScene(io, name, leafSlot);
     const slots = new Set([slot, leafSlot]);
     await soundFirst(io, name, async () => {
@@ -149,7 +149,7 @@ export function setHead(io: CompositionFolders, source: VoiceSource, name: strin
     });
     const to = await headIn(io, name, slot, head);
     const by = r3((to - beforePlay.head) / (beforePlay.rate || 1));
-    const after = recordSpans((await io.record(name)).shots);
+    const after = recordSpans(await io.record(name));
     await followClipsIn(io, name, before, after, Math.abs(by) > 1e-6 ? { headTrim: { slots, by } } : undefined);
     await dropOwnWordPins(io, name);
     return io.editRead(name, `Composition: ${name}, ${slot} starts ${to} s into its footage`);
@@ -189,7 +189,7 @@ export function setSpeed(io: CompositionFolders, name: string, slot: string, rat
     const s = await openScene(io, name, slot);
     if (!s.video) throw new CompositionError(409, `${slot} plays no footage of its own to speed up.`);
     const to = r3(rate);
-    const before = recordSpans(record.shots);
+    const before = recordSpans(record);
     await adoptIfNeeded(io, name);
     await soundPerSceneIn(io, name, path);
     const scale = s.rate / to;
@@ -199,7 +199,7 @@ export function setSpeed(io: CompositionFolders, name: string, slot: string, rat
     await lengthen(io, name, record, shot, s.doc, s.root?.id, Math.min(shot.seconds * scale, footage / to));
     await io.store.writeText(s.rel, s.doc.serialize());
     await syncHosts(io, name, record);
-    await followClipsIn(io, name, before, recordSpans(record.shots), { speed: { slot, from: s.rate, to } });
+    await followClipsIn(io, name, before, recordSpans(record), { speed: { slot, from: s.rate, to } });
     await dropOwnWordPins(io, name);
     return io.editRead(name, `Composition: ${name}, ${slot} at ${to}×`);
   });
@@ -234,9 +234,6 @@ export async function copyFootageData(io: CompositionFolders, name: string, slot
   }
 }
 
-/** What a scene's host says of it beyond where it is that a half of it, or a copy, says too: its title, its variables, how it fits each format. Its anchor and its joint with the scene before are its start's, so the first half's alone. */
-export const SAID = /^data-(clip-title|clip-about|variable-values|fit(-.+)?)$/;
-
 /** What an edit that makes something is told to call it: `next` the second half of a clip or a sound, `nextSounds` the second piece of each sound cut with a clip, by the sound's id. */
 export type SplitNames = Omit<SceneSplit, "at">;
 
@@ -264,7 +261,7 @@ export function splitScene(io: CompositionFolders, name: string, slot: string, a
       const used = [...taken, ...(await rootIds(io, name))];
       next = next ? newSlot(name, next, used) : freeSlot(first, used);
       await freeSounds(io, name, Object.values(names.nextSounds ?? {}), [...used, next]);
-      await splitLinkedIn(io, name, first, next, recordSpans(record.shots).get(first)!.start + cut, names.nextSounds);
+      await splitLinkedIn(io, name, first, next, recordSpans(record).get(first)!.start + cut, names.nextSounds);
     });
     await splitApart(io, name, first, cut, next);
     await dropOwnWordPins(io, name);
@@ -338,12 +335,12 @@ export function setOrder(io: CompositionFolders, name: string, slots: string[], 
     if (slots.length !== have.length || new Set(slots).size !== slots.length || slots.some((s) => !have.includes(s))) {
       throw new CompositionError(400, `An order names every scene of ${within === undefined ? `"${name}"` : within} once: ${have.join(", ")}.`);
     }
-    const before = recordSpans(record.shots);
+    const before = recordSpans(record);
     await adoptIfNeeded(io, name);
     level.splice(0, level.length, ...slots.map((slot) => level.find((s) => s.slot === slot)!));
     await io.writeRecord(name, record);
     await syncHosts(io, name, record);
-    const after = recordSpans(record.shots);
+    const after = recordSpans(record);
     await followClipsIn(io, name, before, after);
     await dropOwnWordPins(io, name);
     return io.editRead(name, `Composition: ${name}, ${within === undefined ? "scenes" : `${within}'s scenes`} in a new order`);

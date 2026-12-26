@@ -144,6 +144,44 @@ describe("an edit that can't be made", () => {
   });
 });
 
+describe("a clip above the main row", () => {
+  const four = () => timeline([clip("a", 0, 3), clip("b", 3, 4), clip("c", 7, 2), clip("d", 9, 6)].map((c) => ({ ...c, copies: "anywhere" as const })));
+  const aboveOf = (t: Timeline) => t.above?.map((c) => [c.slot, c.row, c.start, c.seconds, c.over]);
+  /** Every clip above has its sound with it, on a track with room. */
+  function expectSounds(t: Timeline): void {
+    for (const c of t.above ?? []) expect(t.sounds.filter((s) => s.clip === c.slot).map((s) => [s.start, s.duration])).toEqual([[c.start, c.seconds]]);
+    for (const s of t.sounds) expect(t.sounds.filter((o) => o !== s && o.track === s.track && o.start < s.start + s.duration && s.start < o.start + o.duration)).toEqual([]);
+  }
+
+  it("is lifted with others as far apart as they were, and brought down where asked", () => {
+    const up = made(four(), { do: "lift", slots: ["c", "a"], at: 1 });
+    expect(clipsOf(up)).toEqual([["b", 0, 4], ["d", 4, 6]]);
+    expect(aboveOf(up)).toEqual([["a", 1, 1, 3, "b"], ["c", 1, 8, 2, "d"]]);
+    expectSounds(up);
+    const down = made(up, { do: "lower", slots: ["c", "a"], before: "d" });
+    expect(clipsOf(down)).toEqual([["b", 0, 4], ["a", 4, 3], ["c", 7, 2], ["d", 9, 6]]);
+    expect(down.above).toBeUndefined();
+    expectInStep(down);
+  });
+
+  it("goes a row up when the lowest is taken, and is refused in a row that is", () => {
+    const one = made(four(), { do: "lift", slots: ["a"], at: 1 });
+    expect(aboveOf(made(one, { do: "lift", slots: ["c"], at: 2 }))).toEqual([["a", 1, 1, 3, "b"], ["c", 2, 2, 2, "b"]]);
+    for (const edit of [{ do: "lift", slots: ["c"], at: 2, row: 1 }, { do: "lift", slots: ["b", "c", "d"] }, { do: "lift", slots: ["a"] }, { do: "lower", slots: ["b"] }] satisfies HandEdit[]) expect(applyEdit(one, edit), JSON.stringify(edit)).toBe(one);
+  });
+
+  it("stays when the clip under it goes, and goes alone when deleted", () => {
+    const up = made(four(), { do: "lift", slots: ["c"], at: 1 });
+    const left = made(up, { do: "delete", slots: ["a"] });
+    expect(aboveOf(left)).toEqual([["c", 1, 1, 2, "b"]]);
+    expectSounds(left);
+    const gone = made(up, { do: "delete", slots: ["c"] });
+    expect(clipsOf(gone)).toEqual(clipsOf(up));
+    expect(gone.above).toBeUndefined();
+    expect(gone.sounds.map((s) => s.clip)).toEqual(["a", "b", "d"]);
+  });
+});
+
 describe("a paste", () => {
   const text = (id: string, start: number) => ({ id, start, duration: 0.5 }) as Timeline["clips"][number]["texts"][number];
 
