@@ -144,6 +144,7 @@ import type {
   ProjectsAnswer,
   ProjectKind,
   ProjectPick,
+  ProjectRecordings,
   ProjectSummary,
 } from "@homestudio/contract/api";
 import type { AgentSignIn, AgentsView } from "@homestudio/contract/api";
@@ -527,6 +528,10 @@ export const api = {
   newComposition: (request: NewComposition) => post<CompositionDetail>("compositions", request),
   /** Every project (gig-stress-test 347), the latest work first, Loose (name null) last. */
   projects: () => get<ProjectsAnswer>("projects-list"),
+  /** The recordings a project holds, by path and kind: answered also while the library is still being read for the first time. */
+  projectRecordings: (name: string) => get<ProjectRecordings>(`projects/${encodeURIComponent(name)}/recordings`),
+  /** One recording, read by itself: it doesn't wait for the rest of the library. */
+  recording: (rec: string) => get<Recording>(recordingPath(rec)),
   /** A project made with nothing in it (409 when the name is taken). */
   newProject: (name: string, kind?: ProjectKind) => send<unknown>("POST", "projects", { name, ...(kind ? { kind } : {}) }),
   /** Edits a project's stored fields (`title`, `brand`, `preset`, `workflow`); answers the updated project summary. */

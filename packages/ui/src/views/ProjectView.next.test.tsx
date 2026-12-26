@@ -104,8 +104,28 @@ describe("Start editing", () => {
     expect(go.getAttribute("href")).toContain("e2e-cut");
   });
 
-  it("makes the edit in the project with its video, and opens it", async () => {
-    page = await openStudio(fresh("blank"), PAGE);
+  /** The library held back, as while a big one is first read: the engine then knows which recordings are the project's, and can read one. */
+  const held: Answers = {
+    "/api/library": new Promise(() => {}),
+    "/api/projects/e2e-show/recordings": { recordings: [{ path: "gig/clip.mp4", kind: "video" }, { path: "gig/poster.jpg", kind: "image" }] },
+    "/api/library/recordings/gig/clip.mp4": { ...answers["/api/library"].folders[0]!.recordings[0]!, width: 1080, height: 1920 },
+  };
+
+  it.each([
+    ["blank", "Start editing"],
+    ["show", "Find clips"],
+  ])("a %s has its next step while the library is held back", async (kind, main) => {
+    page = await openStudio({ ...fresh(kind), ...held }, PAGE);
+    const { host, until } = page;
+    await until(() => mains(host).length > 0, "the main button");
+    expect(mains(host).map(textOf)).toEqual([main]);
+  });
+
+  it.each([
+    ["the library read", {}, { width: 1920, height: 1080 }],
+    ["the library held back", held, { width: 1080, height: 1920 }],
+  ])("makes the edit in the project with its video, and opens it: %s", async (_, change: Answers, shape) => {
+    page = await openStudio({ ...fresh("blank"), ...change }, PAGE);
     const { host, until } = page;
     const start = (await until(() => button(host, "Start editing"), "Start editing")) as HTMLButtonElement;
     await until(() => !start.disabled, "Start editing to press");
@@ -119,7 +139,7 @@ describe("Start editing", () => {
     await act(async () => start.click());
     await until(() => window.location.hash.includes("e2e-cut"), "the edit");
     expect(sent.slice(0, 2)).toEqual([
-      { address: expect.stringMatching(/\/api\/compositions$/), body: { name: "e2e-show", title: "e2e-show", project: "e2e-show", role: "film", shots: [], width: 1920, height: 1080 } },
+      { address: expect.stringMatching(/\/api\/compositions$/), body: { name: "e2e-show", title: "e2e-show", project: "e2e-show", role: "film", shots: [], ...shape } },
       { address: expect.stringMatching(/\/recordings$/), body: { recordings: [{ recording: "gig/clip.mp4" }] } },
     ]);
   });

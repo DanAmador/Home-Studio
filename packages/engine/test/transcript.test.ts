@@ -659,11 +659,11 @@ describe("a composition's language when its voice's words arrive late (420)", ()
 });
 
 describe("modelDownloads for comedian (769)", () => {
-  it("lists Parakeet, Whisper, speakers, laughs and people, each with bytes and a hash", () => {
+  it("lists Parakeet, Whisper, speakers, laughs, people and Clean sound, each with bytes and a hash", () => {
     const comedian = loadConfiguration("comedian");
     const list = modelDownloads("/tmp/models", comedian);
     const byId = new Map(list.map((m) => [m.id, m]));
-    expect([...byId.keys()]).toEqual(["parakeet", "speakers", "laughs", "people", "whisper-large-v3"]);
+    expect([...byId.keys()]).toEqual(["parakeet", "speakers", "laughs", "people", "clean-sound", "whisper-large-v3"]);
     for (const m of list) {
       expect(m.bytes, m.id).toBeGreaterThan(0);
       expect(m.sha256 ?? m.sha1, m.id).toMatch(/^[0-9a-f]{40,64}$/);

@@ -3748,6 +3748,11 @@ export interface LibraryListing {
   folders: LibraryFolder[];
 }
 
+/** `GET /api/projects/:name/recordings`: the recordings a project holds (its folders' and its picks) whose file is there, in the library's order. Known without reading any, so also while the library is first read. */
+export interface ProjectRecordings {
+  recordings: Pick<Recording, "path" | "kind">[];
+}
+
 /** `GET /api/library-reading`: how far the engine's first read of the library after it starts is; null once everything is read. `total` is null until the recordings are counted. */
 export interface LibraryReading {
   reading: { done: number; total: number | null } | null;

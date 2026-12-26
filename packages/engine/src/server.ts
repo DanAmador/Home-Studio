@@ -472,8 +472,8 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
     resume: (waiting) => {
       speech = hears();
       for (const w of waiting) {
-        const again = w.kind === "prep" ? preps.enqueue({ recording: w.recording, recipe: w.recipe, only: w.only, params: w.params, trigger: "arrival", requestedBy: "ui" }) : compositions.transcribe(w.name, w.file);
-        void again.catch((error: unknown) => app.log.warn(`${w.kind === "prep" ? w.recording : `${w.name}/${w.file}`} waited for a model and didn't go on: ${error instanceof Error ? error.message : String(error)}`));
+        const again = w.kind === "made" ? library.madeByHand(w.recording, { capability: w.capability, params: w.params }) : w.kind === "prep" ? preps.enqueue({ recording: w.recording, recipe: w.recipe, only: w.only, params: w.params, trigger: "arrival", requestedBy: "ui" }) : compositions.transcribe(w.name, w.file);
+        void again.catch((error: unknown) => app.log.warn(`${w.kind === "voice" ? `${w.name}/${w.file}` : w.recording} waited for a model and didn't go on: ${error instanceof Error ? error.message : String(error)}`));
       }
     },
   });
@@ -604,7 +604,12 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
     // A query a step reads is evaluated at the owner's own params for it (HomeStudio#162), so a moved bar marks the step stale.
     edits: (rec) => readEdits(store, rec),
     yieldTo,
-    needs: (ids, what) => models.need(ids, { kind: "prep", ...what }),
+    needs: async (ids, { made, ...what }) => {
+      if (!made) return models.need(ids, { kind: "prep", ...what });
+      // A person or Claude asked for this by hand: a model put off with Not now is offered again, and what asked has to ask again.
+      const why = await models.need(ids, { kind: "made", recording: what.recording, ...made }, true);
+      return why && `${why} Then ask for it again.`;
+    },
   });
   const prepRecipes = new PrepRecipes(store, { [DEFAULT_PREP.id]: DEFAULT_PREP, ...options.prep?.recipes });
   // The library page reads a recording's steps and transcript from the prep, so it reads again when a step changes state, never for progress.

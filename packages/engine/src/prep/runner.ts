@@ -82,7 +82,7 @@ export interface PrepRunnerOptions {
    * Asked before a step whose module reads the engine's models, and told when a step stopped for one: null when they are here, else
    * why the step can't run yet, in words. It is then left "unavailable", and `what` goes on when they arrived. Unsaid: never asked.
    */
-  needs?: (models: string[], what: { recording: string; recipe: string; only: string[] | null; params?: PrepRecord["params"] }) => Promise<string | null>;
+  needs?: (models: string[], what: { recording: string; recipe: string; only: string[] | null; params?: PrepRecord["params"]; made?: MadeInline }) => Promise<string | null>;
   /** The config's `prep.yield`: which steps wait for it. `heavy` (the default) is a module that needs a GPU or 4 GB. */
   yield?: "heavy" | "all" | "none";
   /** How often a waiting step asks `yieldTo` again. */
@@ -114,6 +114,12 @@ function withParams(recipe: PrepRecipe, params: PrepRecord["params"]): PrepRecip
   return { ...recipe, steps: recipe.steps.map((s) => (params![s.id] ? { ...s, params: { ...s.params, ...params![s.id] } } : s)) };
 }
 
+/** A file of a recording asked for by hand and made inline by a step its own prep may not have: the step's capability, and the params asked for. */
+export interface MadeInline {
+  capability: string;
+  params: Record<string, unknown>;
+}
+
 export interface PrepRunOptions {
   /** Run up to these steps and their feeders; null or unsaid runs all of them. */
   only?: string[] | null;
@@ -125,6 +131,8 @@ export interface PrepRunOptions {
   onProgress?: (event: PrepEvent) => void;
   /** What asked for it (352): kept on each step it writes. */
   madeBy?: MadeBy;
+  /** What was asked for by hand, for what waits on a model: asking for this again goes on with it, where the recipe's steps may not hold it. */
+  made?: MadeInline;
 }
 
 /** One output as the runner knows it: the file now, and the sha256 that downstream keys use. */
@@ -320,8 +328,8 @@ export class PrepRunner {
    * One step of a recipe, and what it reads, made now and inline: for a read that finds a sidecar missing (a waveform
    * asked for before the lane got to it). It never queues; a step the lane is making is waited for, not made twice.
    */
-  async ensure(rec: string, recipe: PrepRecipe, step: string, signal?: AbortSignal): Promise<StepResult> {
-    const done = await this.run(rec, recipe, { only: [step], signal });
+  async ensure(rec: string, recipe: PrepRecipe, step: string, signal?: AbortSignal, made?: MadeInline): Promise<StepResult> {
+    const done = await this.run(rec, recipe, { only: [step], signal, made });
     return done.steps.find((s) => s.id === step)!;
   }
 
@@ -592,7 +600,7 @@ export class PrepRunner {
 
   /** Why a step can't run before `models` are downloaded; null when they are here, or nobody keeps count of them. */
   private async waitsForModels(run: Run, models: string[]): Promise<string | null> {
-    return (await this.o.needs?.(models, { recording: run.rec, recipe: run.recipe.id, only: run.opts.only ?? null, ...(run.opts.params ? { params: run.opts.params } : {}) })) ?? null;
+    return (await this.o.needs?.(models, { recording: run.rec, recipe: run.recipe.id, only: run.opts.only ?? null, ...(run.opts.params ? { params: run.opts.params } : {}), ...(run.opts.made ? { made: run.opts.made } : {}) })) ?? null;
   }
 
   /** Where the spans of a saved query are written for the take `take` of step `s`: beside the step's scratch, which a run empties. */

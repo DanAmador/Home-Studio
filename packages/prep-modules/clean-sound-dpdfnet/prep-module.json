@@ -22,6 +22,7 @@
     },
     "additionalProperties": false
   },
+  "models": ["clean-sound"],
   "requires": { "binaries": ["node"] },
   "run": { "command": ["node", "run.mjs"] },
   "timeout": { "base": 300, "perMinute": 30 }

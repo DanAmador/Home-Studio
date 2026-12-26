@@ -690,17 +690,17 @@ export interface ModelDownload {
   files?: ModelDownloadFile[];
 }
 
-const SPEAKERS_RELEASES = "https://github.com/k2-fsa/sherpa-onnx/releases/download";
+const SHERPA_RELEASES = "https://github.com/k2-fsa/sherpa-onnx/releases/download";
 
 /** Whether the active configuration turns on comedy/laugh steps and therefore needs the laugh detector model (648). */
 export const needsLaughModel = (configuration: Configuration = activeConfiguration()): boolean =>
   offersStep(configuration, "check-joke") || offersStep(configuration, "more-clips");
 
-/** The downloads a first run needs for the loaded configuration (648, 769): Parakeet, speakers, laughs (when comedy steps are on), people, and optional Whisper for German. */
+/** The downloads a first run needs for the loaded configuration (648, 769): Parakeet, speakers, laughs (when comedy steps are on), people, the sound cleaner (when Clean sound is on), and optional Whisper for German. */
 export function modelDownloads(models: string, configuration: Configuration = activeConfiguration()): ModelDownload[] {
   const needsWords = offersStep(configuration, "words") || offersStep(configuration, "check-words");
   if (!needsWords) return [];
-  return allModels(models).filter((m) => m.id !== "laughs" || needsLaughModel(configuration));
+  return allModels(models).filter((m) => (m.id !== "laughs" || needsLaughModel(configuration)) && (m.id !== "clean-sound" || offersStep(configuration, "clean-sound")));
 }
 
 /** The id of the model that hears German. */
@@ -716,14 +716,14 @@ export function allModels(models: string): ModelDownload[] {
   }));
   const speakersFiles: ModelDownloadFile[] = [
     {
-      url: `${SPEAKERS_RELEASES}/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2`,
+      url: `${SHERPA_RELEASES}/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2`,
       file: path.join(models, "sherpa-onnx", "pyannote-segmentation-3-0.onnx"),
       bytes: 6_958_444,
       sha256: "24615ee884c897d9d2ba09bb4d30da6bb1b15e685065962db5b02e76e4996488",
       unpack: { entry: "model.onnx", bytes: 5_992_913, sha256: "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079" },
     },
     {
-      url: `${SPEAKERS_RELEASES}/speaker-recongition-models/nemo_en_titanet_small.onnx`,
+      url: `${SHERPA_RELEASES}/speaker-recongition-models/nemo_en_titanet_small.onnx`,
       file: path.join(models, "sherpa-onnx", "nemo_en_titanet_small.onnx"),
       bytes: 40_257_283,
       sha256: "ad4a1802485d8b34c722d2a9d04249662f2ece5d28a7a039063ca22f515a789e",
@@ -740,6 +740,12 @@ export function allModels(models: string): ModelDownload[] {
     file: path.join(models, "rfdetr", "rfdetr_nano.onnx"),
     bytes: 108_074_865,
     sha256: "9cbac6b11ce34a03034e4d5a24cfac5f18632fd6761d1311dd640232088d7fee",
+  };
+  const cleanSoundFile: ModelDownloadFile = {
+    url: `${SHERPA_RELEASES}/speech-enhancement-models/dpdfnet2_48khz_hr.onnx`,
+    file: path.join(models, "sherpa-onnx", "dpdfnet2_48khz_hr.onnx"),
+    bytes: 10_596_848,
+    sha256: "0b399f8a58dc4d70d8cd97541f5c39869406145193b957d00a03b66070944928",
   };
   const whisperFile: ModelDownloadFile = {
     url: `https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-${WHISPER_MODEL}.bin`,
@@ -791,6 +797,17 @@ export function allModels(models: string): ModelDownload[] {
       bytes: peopleFile.bytes,
       sha256: peopleFile.sha256,
       files: [peopleFile],
+    },
+    {
+      id: "clean-sound",
+      name: "Clean sound (DPDFNet)",
+      why: "Takes the noise of the room out of a recording's sound.",
+      to: "clean the sound of your videos",
+      url: cleanSoundFile.url,
+      file: cleanSoundFile.file,
+      bytes: cleanSoundFile.bytes,
+      sha256: cleanSoundFile.sha256,
+      files: [cleanSoundFile],
     },
     {
       id: GERMAN_MODEL,

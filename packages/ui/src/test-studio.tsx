@@ -41,7 +41,7 @@ export interface OpenStudio {
   close: () => Promise<void>;
 }
 
-/** Opens the recorded show, on its composition or on the page `hash` names; `change` replaces some of the engine's answers, by address. */
+/** Opens the recorded show, on its composition or on the page `hash` names; `change` replaces some of the engine's answers, by address (a promise is an answer held back). */
 export async function openStudio(change: Answers = {}, hash = "#/:compositions/e2e-cut"): Promise<OpenStudio> {
   const all: Answers = { ...answers, ...change };
   vi.stubGlobal("EventSource", SilentEventSource);
@@ -53,7 +53,7 @@ export async function openStudio(change: Answers = {}, hash = "#/:compositions/e
     vi.fn(async (input: RequestInfo | URL) => {
       const { pathname, search } = new URL(String(input instanceof Request ? input.url : input), "http://engine");
       const found = pathname + search in all;
-      return new Response(JSON.stringify(found ? all[pathname + search] : { error: "not_found", message: `Nothing recorded for ${pathname}` }), { status: found ? 200 : 404, headers: { "content-type": "application/json" } });
+      return new Response(JSON.stringify(found ? await all[pathname + search] : { error: "not_found", message: `Nothing recorded for ${pathname}` }), { status: found ? 200 : 404, headers: { "content-type": "application/json" } });
     }),
   );
   for (const name of ["scrollIntoView", "scrollTo", "setPointerCapture", "releasePointerCapture"] as const) Element.prototype[name] ??= () => {};

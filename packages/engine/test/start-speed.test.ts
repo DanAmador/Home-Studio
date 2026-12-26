@@ -6,7 +6,7 @@ import { loadavg } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { CompositionDetail, ExportsView, JobsView, LibraryListing, LibraryReading, ProjectsAnswer, RenderJob } from "@homestudio/contract/api";
+import type { CompositionDetail, ExportsView, JobsView, LibraryListing, LibraryReading, ProjectRecordings, ProjectsAnswer, RenderJob } from "@homestudio/contract/api";
 import { resolveConfig } from "../src/config";
 import type { Renderer } from "../src/renders";
 import { createEngine, type Engine, type EngineOptions } from "../src/server";
@@ -112,12 +112,17 @@ describe("starting with a full library", () => {
       expect((await get<CompositionDetail>("/api/compositions/c0")).shotsInOrder).toHaveLength(8);
       const { projects } = await get<ProjectsAnswer>("/api/projects-list");
       expect(projects.flatMap((p) => p.folders).reduce((n, f) => n + f.recordings, 0)).toBe(RECORDINGS);
-      // Neither waited for it: not one recording has been read yet.
+      // What Start editing on a project's page goes by, in the order the page lists them.
+      const { recordings } = await get<ProjectRecordings>("/api/projects/gig-1/recordings");
+      expect(recordings).toHaveLength(PER_FOLDER);
+      // None waited for it: not one recording has been read yet.
       expect(await get<LibraryReading>("/api/library-reading")).toEqual({ reading: { done: 0, total: RECORDINGS } });
 
       await writeFile(go, "");
       await vi.waitFor(async () => expect(await get<LibraryReading>("/api/library-reading")).toEqual({ reading: null }), { timeout: 60_000, interval: 100 });
       expect((await get<LibraryListing>("/api/library")).folders.flatMap((f) => f.recordings)).toHaveLength(RECORDINGS);
+      const listed = (await get<LibraryListing>("/api/library")).folders.find((f) => f.name === "gig-1")!.recordings;
+      expect(recordings).toEqual(listed.map((r) => ({ path: r.path, kind: r.kind })));
     } finally {
       await writeFile(go, "");
       await engine.close();

@@ -37,6 +37,9 @@ const n = (count: number, one: string, many = `${one}s`) => `${count} ${count ==
 /** The Footage tab's count: its folders' files and its picks. */
 export const footageCount = (p: Pick<ProjectSummary, "folders" | "picks">): number => p.folders.reduce((sum, f) => sum + f.recordings, 0) + p.picks.length;
 
+/** How many recordings a project holds by its own counts: all there is to go by until the library has been read. */
+export const recordingCount = (p: Pick<ProjectSummary, "folders" | "picks">): number => footageCount({ folders: p.folders, picks: p.picks.filter((k) => k.kind === "recording" && !k.missing) });
+
 /** A pick as a row names it: a recording's `<folder>/<file>`, a shot's `<producer>/<id>`. */
 export const pickName = (k: ProjectPick): string => (k.kind === "recording" ? k.recording : `${k.producer}/${k.shot}`);
 
@@ -132,6 +135,8 @@ export function ProjectView({ name, producers, compositions, children }: { name:
   const kinds = kindsOffered(useConfiguration().kinds, stored?.kind);
   const p = stored ?? { name, compositions: [] as string[], folders: [], picks: [] };
   const library = useQuery({ queryKey: ["library"], queryFn: () => api.library(), retry: retryReach });
+  // A big library takes minutes to read the first time: until it has, the page goes by the project's own recordings.
+  const own = useQuery({ queryKey: ["library", "of", name], queryFn: () => api.projectRecordings(name), retry: retryReach, enabled: !library.data });
   const workflows = useQuery({ queryKey: ["workflows"], queryFn: api.workflows, retry: retryReach });
   // The same query RunsList makes, so the count and the tab share it.
   const runs = useQuery({ queryKey: ["workflow-runs", { project: name }], queryFn: () => api.workflowRuns({ project: name }), retry: retryReach });
@@ -151,7 +156,9 @@ export function ProjectView({ name, producers, compositions, children }: { name:
   const prepStates = projectRecordings.map((r) => prepWords(r).text);
   const preparing = prepStates.filter((w) => w === "Getting ready").length;
   const unprepared = prepStates.filter((w) => w === "Needs a refresh").length;
-  const recordingsCount = library.data ? projectRecordings.length : p.folders.reduce((s, f) => s + f.recordings, 0) + p.picks.filter((k) => k.kind === "recording" && !k.missing).length;
+  /** The project's videos and sounds by path and kind, from whichever answered; undefined until one has. */
+  const held = library.data ? projectRecordings : own.data?.recordings.filter((r) => r.kind !== "image");
+  const recordingsCount = held?.length ?? recordingCount(p);
   // The cuts of every composition and of every recording one was cut from (the engine's list per source), plus any run sources not among them.
   const ownSources = [...new Set([...p.compositions, ...cutRecordingsOf(summaries.data ?? [], name)])];
   const cutLists = useQueries({ queries: ownSources.map((s) => ({ queryKey: ["cuts", s], queryFn: () => api.cuts(s), retry: retryReach, staleTime: 30_000 })) });
@@ -167,7 +174,7 @@ export function ProjectView({ name, producers, compositions, children }: { name:
   const cutsLoaded = projects.data && !summaries.isPending ? cutLists.every((q) => !q.isPending) : false;
   const doneExports = mine.filter((e) => e.state === "done").length || mine.length;
   // An empty answer counts as none, so the button waits for every list its step is worked out from: never a wrong step first.
-  const settled = !!projects.data && !library.isPending && !!cutsLoaded && !runs.isPending && runCuts.every((q) => !q.isPending) && !exports.isPending;
+  const settled = !!projects.data && (!library.isPending || !own.isPending) && !!cutsLoaded && !runs.isPending && runCuts.every((q) => !q.isPending) && !exports.isPending;
   const kind: ProjectKind = stored?.kind ?? "blank";
   // The shots its producers have filmed, and which have no clip: fetched only for a kind whose next step reads them.
   const kindDef = projectKindOf(kind);
@@ -209,7 +216,7 @@ export function ProjectView({ name, producers, compositions, children }: { name:
   const shows = useShows();
   const { workflow: activeWorkflow, preset: activePreset } = projectWorkflowOf(workflows.data, stored?.workflow);
   const effectiveWorkflow = activeWorkflow ? (withPreset(activeWorkflow, activePreset) ?? activeWorkflow) : undefined;
-  const recordingPaths = library.data ? projectRecordings.map((r) => r.path) : p.picks.flatMap((k) => (k.kind === "recording" && !k.missing ? [k.recording] : []));
+  const recordingPaths = held?.map((r) => r.path) ?? p.picks.flatMap((k) => (k.kind === "recording" && !k.missing ? [k.recording] : []));
   const prefilledInput = effectiveWorkflow ? projectRecordingInputs(effectiveWorkflow.inputs, recordingPaths) : undefined;
   const change = useMutation({
     mutationFn: (to: { workflow: ProjectWorkflow } | { kind: ProjectKind }) => api.editProject(name, to),
@@ -221,7 +228,7 @@ export function ProjectView({ name, producers, compositions, children }: { name:
   // Videos still being copied in would be left off the timeline: Start editing waits for them.
   const copying = useAdding(name).filter((a) => !a.failed).length;
   const start = useMutation({
-    mutationFn: () => startEdit(name, projectRecordings.filter((r) => r.kind === "video")),
+    mutationFn: () => startEdit(name, (held ?? []).filter((r) => r.kind === "video")),
     onSuccess: (made) => {
       for (const key of ["compositions", "projects"]) void queryClient.invalidateQueries({ queryKey: [key] });
       go(compositionHref(made, name));
@@ -251,7 +258,7 @@ export function ProjectView({ name, producers, compositions, children }: { name:
       <a href={compositionHref(edit, name)}>Continue editing</a>
     </Button>
   ) : (
-    <Button look={editLook} disabled={!library.data || copying > 0 || start.isPending} onClick={() => start.mutate()}>
+    <Button look={editLook} disabled={!held || copying > 0 || start.isPending} onClick={() => start.mutate()}>
       {start.isPending ? "Opening…" : "Start editing"}
     </Button>
   );

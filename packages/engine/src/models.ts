@@ -4,9 +4,10 @@ import type { ModelsView } from "@homestudio/contract/api";
 import { ModelNeeded } from "./compositions/record";
 import { downloadModel, type ModelDownload, modelIsThere } from "./compositions/transcript";
 import type { PrepEnqueue } from "./prep/lane";
+import type { MadeInline } from "./prep/runner";
 
-/** What stopped for want of a model and goes on when it is here: a recording's prep, or a composition's sound file. */
-export type Waiting = ({ kind: "prep" } & Pick<PrepEnqueue, "recording" | "recipe" | "only" | "params">) | { kind: "voice"; name: string; file: string };
+/** What stopped for want of a model and goes on when it is here: a recording's prep, one file of it asked for by hand (its cleaned sound), or a composition's sound file. */
+export type Waiting = ({ kind: "prep" } & Pick<PrepEnqueue, "recording" | "recipe" | "only" | "params">) | ({ kind: "made"; recording: string } & MadeInline) | { kind: "voice"; name: string; file: string };
 
 /** What is remembered over a restart: the models something needed, those put off with Not now, and what waits for them. */
 interface Kept {

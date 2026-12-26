@@ -97,3 +97,21 @@ it("goes from an empty store to an open edit with two clips, in at most four cli
   await page.waitForLoadState("networkidle").catch(() => undefined);
   await expectScreen(screen, PROJECT, "first-steps-edited");
 });
+
+it("says what is next and starts an edit while the library is still being read", async () => {
+  const project = "Long read";
+  await call(studio.url, "POST", "projects", { name: project, kind: "blank" });
+  await call(studio.url, "PUT", `projects/${encodeURIComponent(project)}/picks`, { add: VIDEOS.map((v) => ({ kind: "recording", recording: `summer-trip/${v}` })) });
+  const screen = await newScreen(browser);
+  const { page } = screen;
+  // Only the library's whole answer is held, as while a big one is first read; everything else is the engine's own.
+  await page.route(/\/api\/library$/, () => {});
+  await openScreen(screen, studio.url, "#/:projects", "Next: start editing", "library-held-cards");
+  await openScreen(screen, studio.url, `#/:compositions?project=${encodeURIComponent(project)}`, "Start editing", "library-held-project");
+  await page.locator("button:enabled", { hasText: "Start editing" }).click();
+  await page.waitForURL(/long-read/, { timeout: 30_000 });
+  await page.locator("[data-joint]").first().waitFor({ timeout: 30_000 });
+  await expectScreen(screen, "This video", "library-held-edit");
+  const edit = await call<CompositionDetail>(studio.url, "GET", "compositions/long-read");
+  expect(edit.shotsInOrder.map((s) => s.recording)).toEqual(VIDEOS.map((v) => `summer-trip/${v}`));
+});

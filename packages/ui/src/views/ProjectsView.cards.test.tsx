@@ -38,6 +38,18 @@ describe("a project's card", () => {
     expect(cards(p.host).map(nextOf)).toEqual(["Next: review the clips", "Next: start editing", "Next: add videos", "Next: put these in a project"]);
   });
 
+  it("says what is next while the library is still being read for the first time, and gets its picture after", async () => {
+    let arrive!: (library: unknown) => void;
+    const p = await open({ ...list(show, gig, sample), "/api/library": new Promise((yes) => (arrive = yes)) });
+    await allSay(p, 3);
+    const said = ["Next: review the clips", "Next: start editing", "Next: add videos"];
+    expect(cards(p.host).map(nextOf)).toEqual(said);
+    expect(card(p.host, gig!.name).querySelector("img")).toBeNull();
+    await act(async () => arrive(answers["/api/library"]));
+    await p.until(() => card(p.host, gig!.name).querySelector("img"), "its picture");
+    expect(cards(p.host).map(nextOf)).toEqual(said);
+  });
+
   it("shows the newest video, not a newer photo or a missing file", async () => {
     const other = (file: string, addedAt: string, more = {}) => ({ ...recording, path: `gig/${file}`, file, addedAt, thumbnail: `/thumb/${file}`, ...more });
     const recordings = [recording, other("new.mp4", "2026-12-24T00:00:00Z"), other("photo.jpg", "2026-12-25T00:00:00Z", { kind: "image" }), other("gone.mp4", "2026-12-26T00:00:00Z", { missing: true })];

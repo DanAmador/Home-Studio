@@ -2,8 +2,8 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import * as z from "zod/v4";
-import { PROJECT_KINDS, type CompositionSummary, type MadeBy, type NewProjectRequest, type ProjectEdit, type ProjectKind, type ProjectPick, type ProjectPicksRequest, type ProjectRequest, type ProjectsAnswer, type ProjectSource, type ProjectSummary, type ProjectWorkflow } from "@homestudio/contract/api";
-import { LibraryError, type Library } from "../library";
+import { PROJECT_KINDS, type CompositionSummary, type MadeBy, type NewProjectRequest, type ProjectEdit, type ProjectKind, type ProjectPick, type ProjectPicksRequest, type ProjectRecordings, type ProjectRequest, type ProjectsAnswer, type ProjectSource, type ProjectSummary, type ProjectWorkflow } from "@homestudio/contract/api";
+import { kindOfName, LibraryError, type Library } from "../library";
 import { madeByNow } from "../made-by";
 import type { ToolDeclaration } from "../operations";
 import type { Store } from "../store";
@@ -231,6 +231,15 @@ export function registerProjects(app: FastifyInstance, deps: ProjectsDeps): void
     throw error;
   };
   app.get("/api/projects-list", { config: { tool: TOOLS.projects } }, async () => projects(deps));
+  // For the project's page alone, so no tool: the library's own answer waits until every recording is read, this one reads none.
+  app.get<{ Params: { name: string } }>("/api/projects/:name/recordings", async (req): Promise<ProjectRecordings> => {
+    const { name } = req.params;
+    const stored = (await deps.picks.read()).projects;
+    const picked = new Set((Object.hasOwn(stored, name) ? stored[name]!.picks : []).flatMap((p) => (p.kind === "recording" ? [p.recording] : [])));
+    const folders = deps.library ? await deps.library.outline() : [];
+    const held = folders.flatMap((f) => ((f.project ?? f.name) === name ? f.recordings : f.recordings.filter((r) => picked.has(r.path))));
+    return { recordings: held.flatMap(({ path: at, missing }) => { const kind = kindOfName(at); return kind && !missing ? [{ path: at, kind }] : []; }) };
+  });
   const nameOf = (raw: string) => {
     const name = raw.trim();
     if (name === "" || name.length > 100) throw new CompositionError(400, "A project's name is 1 to 100 characters.");

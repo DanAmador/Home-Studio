@@ -19,7 +19,7 @@ import { compositionHref, compositionsListHref, newProjectHref, projectHref, pro
 import { cn } from "@/lib/utils";
 import { useDoneExports, useLatestRenders } from "@/views/CompositionsView";
 import { leadOf } from "@/views/lead";
-import { editOf, footageCount, projectNext, type ProjectNext } from "@/views/ProjectView";
+import { editOf, footageCount, projectNext, recordingCount, type ProjectNext } from "@/views/ProjectView";
 import { keepSeen, lastSeen } from "@/views/last-seen";
 
 /**
@@ -106,7 +106,7 @@ export function ProjectsView({ producers }: { producers: ProducerSummary[] }) {
             {projects.isPending && [0, 1, 2].map((i) => <li key={i} aria-hidden className="space-y-2.5"><Skeleton className="aspect-video rounded-lg" /><Skeleton className="h-4 w-1/2" /><Skeleton className="h-4 w-3/4" /></li>)}
             {shown.map((p) => {
               const run = newestRun(p.name);
-              return <ProjectCard key={p.name ?? ""} p={p} simple={simple} compositions={edits} library={library.isPending ? undefined : (library.data?.folders ?? [])} latest={latest} states={countsOf(p.name)} producer={producers[0]?.id ?? null} known={!library.isPending && !compositions.isPending && !done.isPending && !runs.isPending && !(run && boards[runIds.indexOf(run)]?.isPending)} />;
+              return <ProjectCard key={p.name ?? ""} p={p} simple={simple} compositions={edits} library={library.isPending ? undefined : (library.data?.folders ?? [])} latest={latest} states={countsOf(p.name)} producer={producers[0]?.id ?? null} known={!compositions.isPending && !done.isPending && !runs.isPending && !(run && boards[runIds.indexOf(run)]?.isPending)} />;
             })}
           </Cards>
         )}
@@ -158,7 +158,7 @@ function lastWords(p: ProjectSummary): string {
   return footageCount(p) || p.compositions.length ? "Not exported yet" : "No videos yet";
 }
 
-/** What the page knows of a project beside its summary; `known` once every list its next step is worked out from has answered. */
+/** What the page knows of a project beside its summary; `known` once every list its next step is worked out from has answered. The library isn't one: until it has been read, which takes minutes for a big one, the project's own counts stand in. */
 interface CardFacts {
   compositions: readonly CompositionSummary[];
   library: readonly LibraryFolder[] | undefined;
@@ -174,7 +174,7 @@ function useNextStep(p: ProjectSummary, { compositions, library, latest, states,
   const readsShots = !!projectKindOf(kind)?.readsShots;
   const shotLists = useQueries({ queries: p.producers.map((id) => ({ queryKey: ["shots", id], queryFn: () => api.shots(id), retry: retryReach, staleTime: 60_000, enabled: readsShots })) });
   if (p.name === null || !known || (readsShots && shotLists.some((q) => q.isPending))) return undefined;
-  const recordings = library ? footageOf(p, library).filter((r) => r.kind !== "image").length : footageCount(p);
+  const recordings = library ? footageOf(p, library).filter((r) => r.kind !== "image").length : recordingCount(p);
   const shots = shotLists.flatMap((q) => q.data?.shots ?? []);
   const exports = p.compositions.filter((c) => latest.has(c)).length;
   // Clips made by hand are on no run's board: the project then only says it has some.

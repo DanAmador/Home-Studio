@@ -15,7 +15,7 @@ import { PrepError } from "./prep/errors";
 import type { PrepLane } from "./prep/lane";
 import { queryReads } from "./prep/plan";
 import { DEFAULT_PREP_ID, type PrepRecipes } from "./prep/recipes";
-import type { PrepRunner, RecordingInfo } from "./prep/runner";
+import type { MadeInline, PrepRunner, RecordingInfo } from "./prep/runner";
 import type { Store } from "./store";
 import type { Thumbnails } from "./thumbs";
 import { execTimed, ffprobeOf, probeArgs, stretchAacArgs, TimedOut, voiceAacArgs } from "./media";
@@ -1185,6 +1185,11 @@ export class Library {
     return this.madeByStep(rec, CLEAN_PICTURE, params, "picture couldn't be cleaned");
   }
 
+  /** What was asked for with `cleanSound` or `cleanPicture` and waited for a model's download, made now: asked for again, it is in the cache. */
+  async madeByHand(rec: string, { capability, params }: MadeInline): Promise<void> {
+    await (capability === CLEAN_PICTURE ? this.cleanPicture(rec, params) : this.cleanSound(rec, params));
+  }
+
   /**
    * The file a recording's prep step of `capability` makes (named as the capability), with `params` over the step's own, made
    * now, inline, when its cache doesn't hold it, and answered as the file beside the recording and its sha256. A recipe with no
@@ -1197,11 +1202,12 @@ export class Library {
     if (!recipe) throw new LibraryError(409, `${rec}'s prep isn't there now.`);
     const own = recipe.steps.find((s) => s.capability === capability);
     const step = { id: capability, capability, ...own, params: { ...own?.params, ...params } };
-    const made = await prep.runner.ensure(rec, { ...recipe, steps: [...recipe.steps.filter((s) => s !== own), step] }, step.id).catch((error: unknown) => {
+    const made = await prep.runner.ensure(rec, { ...recipe, steps: [...recipe.steps.filter((s) => s !== own), step] }, step.id, undefined, { capability, params }).catch((error: unknown) => {
       if (error instanceof PrepError) throw new LibraryError(error.status, error.message);
       throw error;
     });
     const out = made.outputs[capability];
+    if (made.state === "unavailable" && made.why) throw new LibraryError(409, `${rec}'s ${failed}: ${made.why}`);
     if (made.state !== "done" || !out) throw new LibraryError(400, `${rec}'s ${failed}: ${(made.error ?? made.why ?? made.state).replace(/\.$/, "")}.`);
     return { file: out.file, sha256: out.sha256 };
   }
