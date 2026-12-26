@@ -7,8 +7,8 @@ import { api, retryReach } from "@/lib/api";
 
 /**
  * A composition's voice words on its timeline (HomeStudio#106): every word a voice clip plays, in
- * seconds of the composition, named `<clip>:w<n>` as anchors name them. Their edges are snap points, and
- * a scene's edge, a cue or a camera keyframe let go on one is held to it.
+ * seconds of the composition, named `<clip>:w<n>` as anchors name them. Their edges are snap points; a
+ * scene's start or a text's ends are held to one from the right-click menu, a camera keyframe by letting go on one.
  */
 
 export interface VoiceWord {

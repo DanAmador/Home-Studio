@@ -39,6 +39,7 @@ export const AudioRows: FC<{ ctx: LaneContext }> = () => {
       pickedTrack={pick?.kind === "track" ? pick.n : null}
       onPickClip={pickAudioClip}
       onPickTrack={pickAudioTrack}
+      onPeek={host.peek}
       menu={detail.source ? undefined : audioMenu}
     />
   );

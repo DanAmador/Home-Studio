@@ -110,12 +110,15 @@ export function useSceneClips({
       const to = Math.round((s.start + s.seconds) * fps);
       // A head drag lets out as much footage as there is before its (first scene's) start.
       const before = Math.round((first.head / (first.rate || 1)) * fps);
+      // An end drag lets out what its (last scene's) footage has left; how long that is may not be known.
+      const last = inner?.at(-1) ?? s;
+      const after = last.footageSeconds === undefined ? undefined : Math.max(0, Math.floor(((last.footageSeconds - last.head) / (last.rate || 1) - last.seconds) * fps + 1e-3));
       const missing = inner ? inner.some((l) => footageOf(detail, l)?.present === false) : f ? !f.present : false;
       const lost = other ? (lostSlots.get(s.slot) ?? 0) : 0;
       const seams = seamsOf(s, fps);
       const choices = choiceCount(s, freshData);
       // Everything its clip is made of, in one string (its seams and choices are kept apart).
-      const sig = JSON.stringify([label, from, to, picture, missing, before, status.level, status.lines, block, s.composition ?? null, s.anchor ? [anchorWords(s.anchor), s.anchor.flag ?? null, anchorTrouble(s.anchor)] : null, lost, lost > 0 ? other?.id : null, s.joint?.transition ?? null, s.joint?.blend ?? null]);
+      const sig = JSON.stringify([label, from, to, picture, missing, before, after ?? null, status.level, status.lines, block, s.composition ?? null, s.anchor ? [anchorWords(s.anchor), s.anchor.flag ?? null, anchorTrouble(s.anchor)] : null, lost, lost > 0 ? other?.id : null, s.joint?.transition ?? null, s.joint?.blend ?? null]);
       return {
         key: s.slot,
         sig,
@@ -129,7 +132,7 @@ export function useSceneClips({
             to,
             picture,
             missing,
-            room: { before },
+            room: { before, after },
             ...(seams.length ? { seams } : {}),
             ...(choices ? { choices } : {}),
             ...(s.joint?.transition || s.joint?.blend !== undefined ? { joint: { transition: s.joint.transition, blend: s.joint.blend } } : {}),

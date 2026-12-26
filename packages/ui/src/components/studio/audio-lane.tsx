@@ -3,17 +3,19 @@ import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { useQuery } from "@tanstack/react-query";
 import { AudioLines, Headphones, Mic, Plus, VolumeX } from "lucide-react";
 import type { AudioClip, AudioFile, AudioTrack, CompositionDetail, Transcript } from "@homestudio/contract/api";
+import { applyEdit, timelineOf, type HandEdit } from "@homestudio/contract/hand-edits";
 import { placedLeaves, placedScenes } from "@homestudio/contract/scenes";
 import { api, retryReach } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { soundBand, wordBox } from "./bands";
 import { inSpan, Row, useAxis, useViewSpan } from "../recipe-editor/timeline";
 import { r3 } from "./composition-helpers";
+import { EdgeLabel, edgeZones, NARROW_PX, useEdgeDrag, type EdgeSays } from "./edge-drag";
 import type { EditByHand } from "./use-hand-edits";
 import { useSnapPoints, useStudioDnd, type DragData, type DropData } from "./timeline-dnd";
 import { useSimpleShow, useStudio } from "./studio-context";
 import { ItemMenu, type MenuItem } from "./studio-toolbar";
-import { useDragged, useLanded } from "./tracks";
+import { useDragged, useLanded, useStable } from "./tracks";
 import { Retype } from "./transcript-panel";
 import { useWordEditor } from "./word-editor";
 import { quietEdges, snapTime, type VoiceWord } from "./words";
@@ -69,11 +71,12 @@ export const AudioLanes = memo(function AudioLanes({
   pickedTrack,
   onPickClip,
   onPickTrack,
+  onPeek,
   menu,
 }: {
   detail: CompositionDetail;
   fps: number;
-  /** The voice's words (HomeStudio#106): their edges are snap points, and what's let go on one is held to it. */
+  /** The voice's words (HomeStudio#106): their edges are snap points. */
   words: VoiceWord[];
   edit: EditByHand;
   run: (work: () => Promise<CompositionDetail>) => Promise<CompositionDetail | null>;
@@ -81,6 +84,8 @@ export const AudioLanes = memo(function AudioLanes({
   pickedTrack: number | null;
   onPickClip: (clip: AudioClip) => void;
   onPickTrack: (n: number) => void;
+  /** The frame a dragged end is at, as it goes; null once it's over. */
+  onPeek?: (frame: number | null) => void;
   /** What a right-click on a clip offers. */
   menu?: (clip: AudioClip) => MenuItem[] | null;
 }) {
@@ -97,6 +102,11 @@ export const AudioLanes = memo(function AudioLanes({
   );
   // Sound goes on any composition, a brought-in one too (HomeStudio#106).
   const editable = true;
+  // Whether the rules let an edge be there (another sound may be in the way): it's asked as the edge goes.
+  const fits = useStable((e: HandEdit) => {
+    const now = timelineOf(detail);
+    return applyEdit(now, e) !== now;
+  });
   const next = tracks.reduce((m, t) => Math.max(m, t.n), 0) + 1;
   const byTrack = useMemo(() => {
     const out = new Map<number, AudioClip[]>();
@@ -109,10 +119,10 @@ export const AudioLanes = memo(function AudioLanes({
         const own = byTrack.get(t.n) ?? NO_CLIPS;
         return (
           // Only the track holding the picked clip is told of it.
-          <TrackRow key={t.n} composition={detail.name} track={t} clips={own} files={files} fps={fps} edit={edit} run={run} editable={editable} on={pickedTrack === t.n} pickedClip={pickedClip !== null && own.some((c) => c.id === pickedClip) ? pickedClip : null} onPickClip={onPickClip} onPickTrack={onPickTrack} anchored={anchored} menu={menu} />
+          <TrackRow key={t.n} composition={detail.name} track={t} clips={own} files={files} fps={fps} edit={edit} run={run} editable={editable} on={pickedTrack === t.n} pickedClip={pickedClip !== null && own.some((c) => c.id === pickedClip) ? pickedClip : null} onPickClip={onPickClip} onPickTrack={onPickTrack} anchored={anchored} fits={fits} onPeek={onPeek} menu={menu} />
         );
       })}
-      {editable && <TrackRow composition={detail.name} track={null} n={next} clips={NO_CLIPS} files={files} fps={fps} edit={edit} run={run} editable on={false} pickedClip={null} onPickClip={onPickClip} onPickTrack={onPickTrack} anchored={anchored} />}
+      {editable && <TrackRow composition={detail.name} track={null} n={next} clips={NO_CLIPS} files={files} fps={fps} edit={edit} run={run} editable on={false} pickedClip={null} onPickClip={onPickClip} onPickTrack={onPickTrack} anchored={anchored} fits={fits} />}
     </>
   );
 });
@@ -134,6 +144,8 @@ const TrackRow = memo(function TrackRow({
   onPickClip,
   onPickTrack,
   anchored,
+  fits,
+  onPeek,
   menu,
 }: {
   composition: string;
@@ -152,6 +164,8 @@ const TrackRow = memo(function TrackRow({
   onPickTrack: (n: number) => void;
   /** Words something is held to, `<clip>:w<n>`. */
   anchored: ReadonlySet<string>;
+  fits: (edit: HandEdit) => boolean;
+  onPeek?: (frame: number | null) => void;
   menu?: (clip: AudioClip) => MenuItem[] | null;
 }) {
   const a = useAxis();
@@ -238,7 +252,7 @@ const TrackRow = memo(function TrackRow({
       >
         {!track && <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[12px] text-muted-foreground">{native || (offered && isOver) ? "Let go to put it on a new track" : "Drop a sound file here, or from the library's Audio tab"}</span>}
         {clips.filter((c) => view.to === Infinity || c.id === pickedClip || inSpan(a, view, Math.round(c.start * fps), Math.round((c.start + c.duration) * fps))).map((c) => (
-          <AudioClipBlock key={c.id} composition={composition} clip={c} file={fileOf.get(c.file)} h={h} color={color} voice={voice} on={pickedClip === c.id} editable={editable} fps={fps} edit={edit} run={run} onPick={onPickClip} anchored={anchored} menu={menu} viewFrom={view.from} viewTo={view.to} />
+          <AudioClipBlock key={c.id} composition={composition} clip={c} file={fileOf.get(c.file)} h={h} color={color} voice={voice} on={pickedClip === c.id} editable={editable} fps={fps} edit={edit} run={run} onPick={onPickClip} anchored={anchored} fits={fits} onPeek={onPeek} menu={menu} viewFrom={view.from} viewTo={view.to} />
         ))}
       </div>
     </Row>
@@ -254,7 +268,7 @@ function Toggle({ on, onClick, label, title, tone }: { on: boolean; onClick: () 
   );
 }
 
-type Live = Partial<{ from: number; to: number; mediaStart: number; fadeIn: number; fadeOut: number; volume: number }>;
+type Live = Partial<{ from: number; to: number; mediaStart: number; fadeIn: number; fadeOut: number; volume: number; says: EdgeSays | null }>;
 
 const AudioClipBlock = memo(function AudioClipBlock({
   composition,
@@ -270,6 +284,8 @@ const AudioClipBlock = memo(function AudioClipBlock({
   run,
   onPick,
   anchored,
+  fits,
+  onPeek,
   menu,
   viewFrom,
   viewTo,
@@ -287,6 +303,9 @@ const AudioClipBlock = memo(function AudioClipBlock({
   run: (work: () => Promise<CompositionDetail>) => Promise<CompositionDetail | null>;
   onPick: (clip: AudioClip) => void;
   anchored: ReadonlySet<string>;
+  /** Whether the rules take this edit as the sound is now. */
+  fits: (edit: HandEdit) => boolean;
+  onPeek?: (frame: number | null) => void;
   /** Made when it's right-clicked, not before. */
   menu?: (clip: AudioClip) => MenuItem[] | null;
   /** The part of the plot in view, in pixels of the plot: the waveform is drawn there. */
@@ -294,12 +313,13 @@ const AudioClipBlock = memo(function AudioClipBlock({
   viewTo: number;
 }) {
   const a = useAxis();
-  const { justDragged, snapFrame, showGuide } = useStudioDnd();
+  const { justDragged } = useStudioDnd();
+  const takeEdge = useEdgeDrag();
   const peaks = usePeaks(composition, c.file);
   const [live, setLive, dragged] = useDragged<Live>();
   // What it was let go as stays until the edit has come back, instead of snapping back for the engine's answer.
   const landed = useLanded(() => setLive(null), [c.start, c.duration, c.mediaStart, c.rate, c.fadeIn, c.fadeOut, c.volume]);
-  const grab = useRef<{ x0: number; y0: number; mode: "head" | "tail" | "in" | "out" | "gain" } | null>(null);
+  const grab = useRef<{ x0: number; y0: number; mode: "in" | "out" | "gain" } | null>(null);
   const from = Math.round(c.start * fps);
   const to = Math.round((c.start + c.duration) * fps);
   const seconds = file?.seconds ?? peaks.data?.seconds ?? Infinity;
@@ -334,8 +354,51 @@ const AudioClipBlock = memo(function AudioClipBlock({
   const band = soundBand({ mediaStart: ms, duration, rate }, a.pxPerFrame * fps);
   const pxPerSec = a.pxPerFrame * fps;
 
-  // One handle dragged by hand: an edge (a trim, snapped), a fade's dot, or the gain line.
-  const handle = (mode: "head" | "tail" | "in" | "out" | "gain") =>
+  const zones = edgeZones(width - 2, h - 10);
+  const narrow = width < NARROW_PX;
+
+  // An end dragged by hand: a trim, no further than its file goes nor into the sound beside it.
+  const trim = (end: "head" | "tail") => (e: React.PointerEvent<HTMLElement>) => {
+    landed.cancel();
+    const first = from - Math.floor((c.mediaStart / rate) * fps + 1e-6);
+    const last = from + Math.floor(((seconds - c.mediaStart) / rate) * fps + 1e-6);
+    const now = (f: number): Live => (end === "tail" ? { to: f } : { from: f, mediaStart: Math.max(0, c.mediaStart + ((f - from) / fps) * rate) });
+    const made = (f: number): HandEdit =>
+      end === "tail"
+        ? { do: "trimSound", id: c.id, duration: r3((f - from) / fps) }
+        : { do: "trimSound", id: c.id, start: r3(f / fps), mediaStart: r3(now(f).mediaStart!), duration: r3((to - f) / fps) };
+    const back = () => {
+      setLive(null);
+      onPeek?.(null);
+    };
+    const was = end === "head" ? from : to;
+    takeEdge(e, {
+      at: was,
+      min: end === "head" ? Math.max(0, first) : from + 1,
+      max: end === "head" ? to - 1 : Math.max(to, last),
+      own: [from, to],
+      pxPerFrame: a.pxPerFrame,
+      onMove: (f, past) => {
+        if (f !== was && !fits(made(f))) return false;
+        const frames = end === "head" ? to - f : f - from;
+        const stopped = end === "tail" && past === "max" ? "end of file" : end === "head" && past === "min" && first >= 0 ? "start of file" : null;
+        setLive({ ...now(f), says: { frames, change: frames - (to - from), stopped } });
+        onPeek?.(end === "head" ? f : f - 1);
+        return true;
+      },
+      onEnd: (f) => {
+        if (f === null) return back();
+        setLive({ ...now(f), says: null });
+        // Where it was let go stays until the edit comes back.
+        landed.hold(edit(made(f)));
+        onPeek?.(null);
+      },
+      onCancel: back,
+    });
+  };
+
+  // One handle dragged by hand: a fade's dot, or the gain line.
+  const handle = (mode: "in" | "out" | "gain") =>
     editable && {
       onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
         e.stopPropagation();
@@ -347,12 +410,7 @@ const AudioClipBlock = memo(function AudioClipBlock({
         const g = grab.current;
         if (!g) return;
         const by = (e.clientX - g.x0) / Math.max(0.0001, a.pxPerFrame);
-        if (mode === "head") {
-          const f = Math.max(from - Math.round((c.mediaStart / rate) * fps), Math.min(to - 1, snapFrame(from + by, a.pxPerFrame, [from, to], e.metaKey)));
-          setLive({ from: f, mediaStart: Math.max(0, c.mediaStart + ((f - from) / fps) * rate) });
-        } else if (mode === "tail") {
-          setLive({ to: Math.max(from + 1, Math.min(from + Math.floor(((seconds - c.mediaStart) / rate) * fps), snapFrame(to + by, a.pxPerFrame, [from, to], e.metaKey))) });
-        } else if (mode === "in") setLive({ fadeIn: Math.max(0, Math.min(c.duration, c.fadeIn + by / fps)) });
+        if (mode === "in") setLive({ fadeIn: Math.max(0, Math.min(c.duration, c.fadeIn + by / fps)) });
         else if (mode === "out") setLive({ fadeOut: Math.max(0, Math.min(c.duration, c.fadeOut - by / fps)) });
         else {
           const rect = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect();
@@ -362,12 +420,9 @@ const AudioClipBlock = memo(function AudioClipBlock({
       onPointerUp: (e: React.PointerEvent<HTMLElement>) => {
         e.stopPropagation();
         grab.current = null;
-        showGuide(null);
         const l = dragged.current;
         if (!l) return;
         let result: Promise<unknown> | undefined;
-        if (mode === "head" && l.from !== undefined && l.from !== from) result = edit({ do: "trimSound", id: c.id, start: r3(l.from / fps), mediaStart: r3(l.mediaStart ?? c.mediaStart), duration: r3((to - l.from) / fps) });
-        if (mode === "tail" && l.to !== undefined && l.to !== to) result = edit({ do: "trimSound", id: c.id, duration: r3((l.to - from) / fps) });
         if (mode === "in" && l.fadeIn !== undefined) result = run(() => api.editAudioClip(composition, c.id, { fadeIn: r3(l.fadeIn!) }));
         if (mode === "out" && l.fadeOut !== undefined) result = run(() => api.editAudioClip(composition, c.id, { fadeOut: r3(l.fadeOut!) }));
         if (mode === "gain" && l.volume !== undefined) result = run(() => api.editAudioClip(composition, c.id, { volume: l.volume! }));
@@ -387,7 +442,7 @@ const AudioClipBlock = memo(function AudioClipBlock({
   const fi = fadeIn * pxPerSec;
   const fo = fadeOut * pxPerSec;
   const gy = gainY(volume) * wave;
-  const lasts = live && (live.from !== undefined || live.to !== undefined) ? `${duration.toFixed(2)}s` : live?.volume !== undefined ? dbText(volume) : live?.fadeIn !== undefined ? `in ${fadeIn.toFixed(2)}s` : live?.fadeOut !== undefined ? `out ${fadeOut.toFixed(2)}s` : null;
+  const lasts = live?.volume !== undefined ? dbText(volume) : live?.fadeIn !== undefined ? `in ${fadeIn.toFixed(2)}s` : live?.fadeOut !== undefined ? `out ${fadeOut.toFixed(2)}s` : null;
   return (
     <ItemMenu items={menu && (() => menu(c))}>
     <div
@@ -405,7 +460,7 @@ const AudioClipBlock = memo(function AudioClipBlock({
       }}
       title={`${c.file} · ${c.start.toFixed(2)}s for ${c.duration.toFixed(2)}s${c.ducked ? " · ducked" : ""}`}
       className={cn(
-        "group/audio absolute top-1 touch-none select-none overflow-hidden rounded-md border outline-none",
+        "group/audio absolute top-1 touch-none select-none rounded-md border outline-none",
         on ? "z-10 border-foreground shadow-[0_0_0_1px_var(--foreground)]" : "border-black/40 hover:brightness-110 has-[>[data-clip-button]:focus-visible]:ring-2 has-[>[data-clip-button]:focus-visible]:ring-ring",
         editable && "cursor-grab active:cursor-grabbing",
         isDragging && "z-20 shadow-[0_10px_24px_-8px_rgb(0_0_0/0.9)]",
@@ -414,6 +469,7 @@ const AudioClipBlock = memo(function AudioClipBlock({
     >
       {/* The clip's own control lies under its words and handles, which are controls too: none sits inside another. */}
       <span {...attributes} data-clip-button role="button" tabIndex={0} aria-pressed={on} aria-label={c.file} title={`${c.file} · ${c.start.toFixed(2)}s for ${c.duration.toFixed(2)}s${c.ducked ? " · ducked" : ""}`} className="absolute inset-0 outline-none" />
+      <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
       <svg className="pointer-events-none absolute inset-x-0 top-0" width={width} height={wave - 8} aria-hidden>
         {p && <Waveform peaks={p} loudest={loudest} ms={band.from} duration={band.to - band.from} cols={cols} from={colFrom} to={colTo} mid={(wave - 8) / 2} volume={volume} color={color} />}
         {fi > 0 && <polygon points={`0,0 ${fi},0 0,${wave - 8}`} fill="rgb(0 0 0 / 0.45)" />}
@@ -427,7 +483,8 @@ const AudioClipBlock = memo(function AudioClipBlock({
       </span>
       {/* A voice's words under its waveform, at their times (HomeStudio#105), edited there too (HomeStudio#73). */}
       {voice && <WordsRow composition={composition} file={file} mediaStart={band.from} mediaEnd={band.to} pxPerSec={band.pxPerSec} named={c.wordsOf} anchored={anchored} from={viewFrom - left} to={viewTo - left} />}
-      {editable && (
+      </span>
+      {editable && !narrow && (
         <>
           {/* The gain line: drag it up or down. */}
           <span {...handle("gain")} className="absolute inset-x-0 z-10 h-2 -translate-y-1/2 cursor-ns-resize" style={{ top: gy }} title={`Gain ${dbText(volume)}: drag up or down`}>
@@ -435,11 +492,16 @@ const AudioClipBlock = memo(function AudioClipBlock({
           </span>
           <span {...handle("in")} className="absolute top-0 z-20 size-2.5 -translate-x-1/2 cursor-ew-resize rounded-full border border-black/50 bg-white opacity-0 transition-opacity group-hover/audio:opacity-100" style={{ left: Math.max(5, fi) }} title="Drag to fade in" />
           <span {...handle("out")} className="absolute top-0 z-20 size-2.5 translate-x-1/2 cursor-ew-resize rounded-full border border-black/50 bg-white opacity-0 transition-opacity group-hover/audio:opacity-100" style={{ right: Math.max(5, fo) }} title="Drag to fade out" />
-          <span {...handle("head")} className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-ew-resize hover:bg-white/40" title="Drag to trim its start" />
-          <span {...handle("tail")} className="absolute inset-y-0 right-0 z-10 w-1.5 cursor-ew-resize hover:bg-white/40" title="Drag to trim its end" />
+        </>
+      )}
+      {editable && (
+        <>
+          <span data-sound-edge="start" onPointerDown={trim("head")} onClick={(e) => e.stopPropagation()} className="absolute z-[11] cursor-ew-resize hover:bg-white/40" style={zones.start} title="Drag to trim its start" />
+          <span data-sound-edge="end" onPointerDown={trim("tail")} onClick={(e) => e.stopPropagation()} className="absolute z-[11] cursor-ew-resize hover:bg-white/40" style={zones.end} title="Drag to trim its end" />
         </>
       )}
       {c.volume === 0 && <VolumeX className="pointer-events-none absolute right-1.5 top-1 size-3 text-white/80" />}
+      {live?.says && <EdgeLabel says={live.says} fps={fps} x={a.x(f0 === from ? f1 : f0)} left={left} plot={a.plotW} />}
       {lasts && <span className="tc pointer-events-none absolute left-1/2 top-1 z-30 -translate-x-1/2 rounded bg-background/90 px-1 text-[12px] text-foreground shadow">{lasts}</span>}
     </div>
     </ItemMenu>
@@ -597,7 +659,7 @@ const WordsRow = memo(function WordsRow({ composition, file, mediaStart, mediaEn
         ed.seek(v);
         band.focus();
       }}
-      className="absolute inset-x-0 bottom-0 h-5 overflow-hidden border-t border-white/10 bg-black/25 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      className="pointer-events-auto absolute inset-x-0 bottom-0 h-5 overflow-hidden border-t border-white/10 bg-black/25 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       title={state.state === "failed" ? state.error : undefined}
     >
       {shown.map((raw) => {

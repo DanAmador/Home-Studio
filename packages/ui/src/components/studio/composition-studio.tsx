@@ -303,7 +303,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   // The playhead is a live value, not state: it moving renders only what shows it, not this page (`playhead.get()` where it's read when acting).
   // What the player goes round: the range marked, or else the scene gone into.
   const loop = useMemo(() => (range ? { from: range.start, to: range.end } : (inside ?? cropSeconds)), [range, inside, cropSeconds]);
-  const { playhead, seek, hold, toggle: togglePlay, player: playerTime } = usePlayhead({ fps: FPS, shift: outer?.offset ?? 0, outerSeconds: outer?.seconds ?? null, loop });
+  const { playhead, seek, hold, peek, toggle: togglePlay, player: playerTime } = usePlayhead({ fps: FPS, shift: outer?.offset ?? 0, outerSeconds: outer?.seconds ?? null, loop });
 
   /**
    * Into a scene of the level the studio is at, as a double-click on it does: one that holds scenes shows them as the
@@ -1136,6 +1136,8 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
             setSound={setSound}
             picked={picked}
             player={player}
+            shift={outer?.offset ?? 0}
+            peek={peek}
             words={words}
             bringIn={bringIn}
             commentTool={simpleShow && comments.comments.length === 0 && !comments.mode.on ? null : comments.tool}

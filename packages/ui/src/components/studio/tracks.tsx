@@ -9,6 +9,7 @@ import { inSpan, Row, useAxis, useViewSpan } from "../recipe-editor/timeline";
 import { kindLook, packRows } from "./kinds";
 import { splitCueKey } from "./selection";
 import { ItemMenu, type MenuItem } from "./studio-toolbar";
+import { EdgeLabel, edgeZones, useEdgeDrag, type EdgeSays } from "./edge-drag";
 import { useDraggingId, useSnapPoints, useStudioDnd, type DragData } from "./timeline-dnd";
 import { usePoster } from "@/lib/poster";
 import type { SceneTransition, SetSceneJoint } from "@homestudio/contract/api";
@@ -61,6 +62,11 @@ export interface TrackClip {
   /** How it joins the clip before it (scenes-blend 396): its host's transition and blend in seconds, when it says one. */
   joint?: { transition?: SceneTransition; blend?: number };
 }
+
+/** Which edge of a clip is dragged: its head, its end, or (⌥ on the left one) where it starts. */
+export type ClipEdge = "head" | "tail" | "start";
+/** Draws the clips with `edge` of `clip` (as it was at the press) at `frame`; null puts them back. False: it can't be there. */
+export type TryEdge = (clip: TrackClip, edge: ClipEdge, frame: number | null) => boolean;
 
 /** A clip as made this render: `sig` says everything it's made of but its seams and choices, which are part of its signature too. */
 export interface MadeClip {
@@ -171,7 +177,8 @@ const ROW_H = 30;
  * Cues in as few rows as don't overlap. A pick seeks to the cue's start; ⇧ or ⌘ click picks more.
  * Dragging one moves it, the picked ones with it (`onMove`), and with ⌥ held `onCopy` puts a copy
  * there instead; dragging either end changes its length, by whole frames. Drags snap (HomeStudio#102)
- * and say the row's edges as snap points. `onRetime` is told once, on letting go.
+ * and say the row's edges as snap points. `onRetime` is told once, on letting go; `onPeek` which frame
+ * a dragged end is at, as it goes, and null once it's over.
  */
 export const CueRows = memo(function CueRows({
   cues,
@@ -182,6 +189,7 @@ export const CueRows = memo(function CueRows({
   onMove,
   onCopy,
   onBlend,
+  onPeek,
   menu,
   icon,
   title,
@@ -200,6 +208,7 @@ export const CueRows = memo(function CueRows({
   onMove?: (cues: TrackCue[], by: number) => void;
   /** A copy of the cue starting on this frame. */
   onCopy?: (cue: TrackCue, from: number) => void;
+  onPeek?: (frame: number | null) => void;
   /** What a right-click on a cue offers. */
   menu?: (cue: TrackCue) => MenuItem[] | null;
   icon: LucideIcon;
@@ -257,6 +266,7 @@ export const CueRows = memo(function CueRows({
               onMove={onMove}
               onCopy={onCopy}
               onBlend={onBlend}
+              onPeek={onPeek}
               menu={menu}
               axisFrames={a.frames}
             />
@@ -277,6 +287,7 @@ const CueBlock = memo(function CueBlock({
   onMove,
   onCopy,
   onBlend,
+  onPeek,
   menu,
   axisFrames,
 }: {
@@ -293,18 +304,19 @@ const CueBlock = memo(function CueBlock({
   /** The picked cues (`group`) moved by this many frames. */
   onMove?: (cues: TrackCue[], by: number) => void;
   onCopy?: (cue: TrackCue, from: number) => void;
+  onPeek?: (frame: number | null) => void;
   /** Made when it's right-clicked, not before. */
   menu?: (cue: TrackCue) => MenuItem[] | null;
   axisFrames: number;
 }) {
   const a = useAxis();
-  const { copying, justDragged, snapFrame, showGuide } = useStudioDnd();
+  const { copying, justDragged } = useStudioDnd();
+  const takeEdge = useEdgeDrag();
   const alone = useMemo(() => [cue], [cue]);
   const group = picked ?? alone;
   const look = kindLook(cue.kind);
   const Icon = look.icon;
-  const edge = useRef<{ x: number; mode: "start" | "end" } | null>(null);
-  const [live, setLive, dragged] = useDragged<{ from: number; to: number }>();
+  const [live, setLive] = useState<{ from: number; to: number; says: EdgeSays | null } | null>(null);
   const landed = useLanded(() => setLive(null), [cue.from, cue.to]);
   const movable = !!onRetime && !cue.locked;
   const len = cue.to - cue.from;
@@ -329,28 +341,35 @@ const CueBlock = memo(function CueBlock({
       },
     } satisfies DragData & { cue: TrackCue },
   });
-  // Its ends change its length: a plain pointer drag on each edge.
+  // Its ends change its length: each dragged by hand (`edge-drag.tsx`), the picture at its first frame or its last.
   const down = (mode: "start" | "end") => (e: React.PointerEvent<HTMLElement>) => {
-    e.stopPropagation();
-    e.currentTarget.setPointerCapture(e.pointerId);
     landed.cancel();
-    edge.current = { x: e.clientX, mode };
-  };
-  const move = (e: React.PointerEvent<HTMLElement>) => {
-    const d = edge.current;
-    if (!d) return;
-    const by = (e.clientX - d.x) / Math.max(0.0001, a.pxPerFrame);
-    // The edge lands on a snap point within reach (⌘ held: free).
-    if (d.mode === "start") setLive({ from: Math.max(0, Math.min(cue.to - 1, snapFrame(cue.from + by, a.pxPerFrame, [cue.from, cue.to], e.metaKey))), to: cue.to });
-    else setLive({ from: cue.from, to: Math.max(cue.from + 1, Math.min(a.frames, snapFrame(cue.to + by, a.pxPerFrame, [cue.from, cue.to], e.metaKey))) });
-  };
-  const up = (e: React.PointerEvent<HTMLElement>) => {
-    e.stopPropagation();
-    edge.current = null;
-    showGuide(null);
-    // Where it was let go stays until the edit has come back.
-    const to = dragged.current;
-    landed.hold(to && (to.from !== cue.from || to.to !== cue.to) ? onRetime?.(cue, to.from, to.to) : undefined);
+    const to = (f: number) => (mode === "start" ? { from: f, to: cue.to } : { from: cue.from, to: f });
+    const back = () => {
+      setLive(null);
+      onPeek?.(null);
+    };
+    takeEdge(e, {
+      at: mode === "start" ? cue.from : cue.to,
+      min: mode === "start" ? 0 : cue.from + 1,
+      max: mode === "start" ? cue.to - 1 : a.frames,
+      own: [cue.from, cue.to],
+      pxPerFrame: a.pxPerFrame,
+      onMove: (f) => {
+        const now = to(f);
+        setLive({ ...now, says: { frames: now.to - now.from, change: now.to - now.from - len } });
+        onPeek?.(mode === "start" ? f : f - 1);
+        return true;
+      },
+      onEnd: (f) => {
+        if (f === null) return back();
+        // Where it was let go stays until the edit has come back.
+        setLive({ ...to(f), says: null });
+        landed.hold(onRetime?.(cue, to(f).from, to(f).to));
+        onPeek?.(null);
+      },
+      onCancel: back,
+    });
   };
 
   const from = live?.from ?? cue.from;
@@ -359,6 +378,7 @@ const CueBlock = memo(function CueBlock({
   const width = Math.max(10, a.x(to) - left);
   const dx = transform?.x ?? follow;
   const seconds = (frame: number) => +(frame / a.fps).toFixed(2);
+  const zones = edgeZones(width, 24);
   // Each end beside the chip, not inside it (a control may hold no other): dragged, or moved by ← → a frame, ⇧ ten.
   const end = (mode: "start" | "end") => {
     const [now, min, max] = mode === "start" ? [from, 0, cue.to - 1] : [to, cue.from + 1, a.frames];
@@ -374,8 +394,7 @@ const CueBlock = memo(function CueBlock({
         aria-valuetext={`${seconds(now)} seconds`}
         data-cue-edge={mode}
         onPointerDown={down(mode)}
-        onPointerMove={move}
-        onPointerUp={up}
+        onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.metaKey || e.ctrlKey || e.altKey) return;
           e.stopPropagation();
@@ -383,8 +402,8 @@ const CueBlock = memo(function CueBlock({
           const next = Math.max(min, Math.min(max, now + (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 10 : 1)));
           if (next !== now) void onRetime?.(cue, mode === "start" ? next : cue.from, mode === "end" ? next : cue.to);
         }}
-        className="absolute top-[3px] z-[11] h-6 w-1.5 cursor-ew-resize touch-none opacity-0 outline-none transition-opacity hover:bg-black/30 hover:opacity-100 focus-visible:bg-foreground focus-visible:opacity-100 peer-hover/cue:bg-black/20 peer-hover/cue:opacity-100"
-        style={{ left: (mode === "start" ? left : left + width - 6) + dx }}
+        className="absolute z-[11] cursor-ew-resize touch-none opacity-0 outline-none transition-opacity hover:bg-black/30 hover:opacity-100 focus-visible:bg-foreground focus-visible:opacity-100 peer-hover/cue:bg-black/20 peer-hover/cue:opacity-100"
+        style={{ ...zones[mode], left: left + dx + zones[mode].left, top: 3 + zones[mode].top }}
       />
     );
   };
@@ -432,6 +451,11 @@ const CueBlock = memo(function CueBlock({
       </ItemMenu>
       {movable && !isDragging && end("start")}
       {movable && !isDragging && end("end")}
+      {live?.says && (
+        <span className="pointer-events-none absolute" style={{ left }}>
+          <EdgeLabel says={live.says} fps={a.fps} x={a.x(from === cue.from ? to : from)} left={left} plot={a.plotW} />
+        </span>
+      )}
       {isDragging && (
         <span className="tc pointer-events-none absolute -top-0.5 z-30 -translate-x-1/2 rounded bg-background/90 px-1 text-[12px] shadow" style={{ left: left + dx }}>
           {(at / a.fps).toFixed(2)}s
@@ -457,6 +481,7 @@ export const ClipRow = memo(function ClipRow({
   onRetrim,
   onRetrimHead,
   onMoveStart,
+  onTry,
   onEnter,
   onJoint,
   menu,
@@ -482,6 +507,8 @@ export const ClipRow = memo(function ClipRow({
   onRetrimHead?: (clip: TrackClip, from: number) => void | Promise<unknown>;
   /** Its start dragged with ⌥ held: the frame it should start on, the one before it ending there (HomeStudio#73). */
   onMoveStart?: (clip: TrackClip, from: number) => void | Promise<unknown>;
+  /** The row as it would be with a dragged edge there, drawn by the page as it goes. Unsaid, only the clip itself is drawn longer or shorter. */
+  onTry?: TryEdge;
   /** Double-clicked: go inside it, its timeline in view, the composition still the one open. */
   onEnter?: (clip: TrackClip) => void;
   /** What a right-click on a clip offers, `frame` being where it was right-clicked. */
@@ -516,6 +543,8 @@ export const ClipRow = memo(function ClipRow({
             onRetrim={onRetrim}
             onRetrimHead={onRetrimHead}
             onMoveStart={i > 0 ? onMoveStart : undefined}
+            onTry={onTry}
+            startRoom={clips[i - 1]?.room?.after}
             onEnter={onEnter}
             menu={menu}
           />
@@ -588,6 +617,8 @@ const SortableClip = memo(function SortableClip({
   onRetrim,
   onRetrimHead,
   onMoveStart,
+  onTry,
+  startRoom,
   onEnter,
   menu,
 }: {
@@ -602,15 +633,19 @@ const SortableClip = memo(function SortableClip({
   onRetrim?: (clip: TrackClip, to: number) => void | Promise<unknown>;
   onRetrimHead?: (clip: TrackClip, from: number) => void | Promise<unknown>;
   onMoveStart?: (clip: TrackClip, from: number) => void | Promise<unknown>;
+  onTry?: TryEdge;
+  /** Frames of footage the clip before it has left: how far its start can move on. */
+  startRoom?: number;
   onEnter?: (clip: TrackClip) => void;
   menu?: (clip: TrackClip, frame: number) => MenuItem[] | null;
 }) {
   const a = useAxis();
-  const { justDragged, snapFrame, showGuide } = useStudioDnd();
+  const { justDragged } = useStudioDnd();
+  const takeEdge = useEdgeDrag();
   // Where it was last right-clicked, for the menu's "Split here".
   const [menuAt, setMenuAt] = useState(c.from);
-  const trim = useRef<{ x0: number; mode: "head" | "tail"; move: boolean } | null>(null);
-  const [edge, setEdge, dragged] = useDragged<{ from: number; to: number; move?: boolean }>();
+  // The edge being dragged: what its label says, and its own ends where nobody draws the row as it goes (`onTry`).
+  const [edge, setEdge] = useState<{ end: ClipEdge; from: number; to: number; says: EdgeSays | null } | null>(null);
   // Where an edge was let go stays until the edit has come back (its clip's ends, then, are the edge's).
   const landed = useLanded(() => setEdge(null), [c.from, c.to]);
   const { setNodeRef, listeners, attributes, transform, transition, isDragging } = useSortable({
@@ -618,68 +653,82 @@ const SortableClip = memo(function SortableClip({
     disabled: !onReorder,
     data: { type: "clip", accepts: "clip", axis: "x", mention: { kind: "scene", slot: c.key }, onSort: (to: number) => to !== index && onReorder?.(c, to) } satisfies DragData & { accepts: string },
   });
-  const from = edge?.from ?? c.from;
+  const from = (onTry ? null : edge?.from) ?? c.from;
+  const to = (onTry ? null : edge?.to) ?? c.to;
   const left = a.x(from);
-  const width = Math.max(18, a.x(edge?.to ?? c.to) - left - 2);
+  const width = Math.max(4, a.x(to) - left - 2);
+  const zones = edgeZones(width - 2, h - 10);
   const before = c.room?.before ?? Infinity;
   const after = c.room?.after ?? Infinity;
-  // An edge dragged by hand: the frame it's at, snapped (⌘ held: free), within the footage there is.
-  const handle = (mode: "head" | "tail", done: ((clip: TrackClip, frame: number) => void | Promise<unknown>) | undefined) =>
-    done && {
-      onPointerDown: (e: React.PointerEvent<HTMLSpanElement>) => {
-        e.stopPropagation();
-        // ⌥ on its left edge moves where it starts instead of trimming its head: the scene before it ends there.
-        const move = mode === "head" && e.altKey && !!onMoveStart;
-        if (mode === "head" && !move && !onRetrimHead) return;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        landed.cancel();
-        trim.current = { x0: e.clientX, mode, move };
+  // An edge taken hold of: the frame it's at, snapped (⌘ held: free), within the footage there is.
+  const take = (end: ClipEdge, e: React.PointerEvent<HTMLElement>) => {
+    landed.cancel();
+    // As it was at the press: what's drawn as it goes is already trimmed.
+    const was = c;
+    const done = { head: onRetrimHead, tail: onRetrim, start: onMoveStart }[end];
+    const ends = (f: number) => (end === "tail" ? { from: was.from, to: f } : { from: f, to: was.to });
+    const back = () => {
+      setEdge(null);
+      onTry?.(was, end, null);
+    };
+    takeEdge(e, {
+      at: end === "tail" ? was.to : was.from,
+      min: { head: was.from - before, tail: was.from + 1, start: 1 }[end],
+      max: { head: was.to - 1, tail: was.to + after, start: Math.min(was.to - 1, was.from + (startRoom ?? Infinity)) }[end],
+      own: end === "start" ? [was.from] : [was.from, was.to],
+      pxPerFrame: a.pxPerFrame,
+      // Its head trimmed, the clip stays where it starts and what follows closes up: that's where the line is.
+      guide: end === "head" && onTry ? was.from : undefined,
+      onMove: (f, past) => {
+        if (onTry && !onTry(was, end, f)) return false;
+        const now = ends(f);
+        const stopped = (end === "tail" && past === "max") || (end === "start" && past === "max" && f === was.from + startRoom!) ? "end of file" : end === "head" && past === "min" ? "start of file" : null;
+        const frames = now.to - now.from;
+        setEdge({ end, ...now, says: end === "start" ? { frames: f, change: f - was.from, starts: true, stopped } : { frames, change: frames - (was.to - was.from), stopped } });
+        return true;
       },
-      onPointerMove: (e: React.PointerEvent<HTMLSpanElement>) => {
-        const t = trim.current;
-        if (!t) return;
-        const by = (e.clientX - t.x0) / Math.max(0.0001, a.pxPerFrame);
-        if (mode === "head" && t.move) setEdge({ from: Math.max(1, Math.min(c.to - 1, snapFrame(c.from + by, a.pxPerFrame, [c.from], e.metaKey))), to: c.to, move: true });
-        else if (mode === "head") setEdge({ from: Math.max(c.from - before, Math.min(c.to - 1, snapFrame(c.from + by, a.pxPerFrame, [c.from, c.to], e.metaKey))), to: c.to });
-        else setEdge({ from: c.from, to: Math.max(c.from + 1, Math.min(c.to + after, snapFrame(c.to + by, a.pxPerFrame, [c.from, c.to], e.metaKey))) });
-      },
-      onPointerUp: (e: React.PointerEvent<HTMLSpanElement>) => {
-        e.stopPropagation();
-        const done$ = dragged.current;
-        trim.current = null;
-        showGuide(null);
-        if (!done$) return setEdge(null);
-        let result: unknown;
-        if (mode === "head" && done$.move && done$.from !== c.from) result = onMoveStart?.(c, done$.from);
-        else if (mode === "head" && done$.from !== c.from) result = done(c, done$.from);
-        if (mode === "tail" && done$.to !== c.to) result = done(c, done$.to);
+      onEnd: (f) => {
+        if (f === null) return back();
+        const result = done?.(was, f);
+        // The page has drawn the edit by now, or said why not: nothing here to keep.
+        if (onTry) return back();
+        setEdge({ end, ...ends(f), says: null });
         landed.hold(result);
       },
-      onClick: (e: React.MouseEvent) => e.stopPropagation(),
-      // From the keyboard: ← → a frame, ⇧ ten, within the same footage as the drag. The key is the separator's own: the clip button's keys and the page's ← → don't also see it.
-      onKeyDown: (e: React.KeyboardEvent<HTMLSpanElement>) => {
-        if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.metaKey || e.ctrlKey || e.altKey) return;
-        e.stopPropagation();
-        e.preventDefault();
-        const by = (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 10 : 1);
-        if (mode === "head" && onRetrimHead) {
-          const next = Math.max(headMin, Math.min(c.to - 1, c.from + by));
-          if (next !== c.from) onRetrimHead(c, next);
-        } else if (mode === "tail" && onRetrim) {
-          const next = Math.max(c.from + 1, Math.min(tailMax, c.to + by));
-          if (next !== c.to) onRetrim(c, next);
-        }
-      },
-    };
-  const head = handle("head", onRetrimHead ?? (onMoveStart ? () => undefined : undefined));
-  const tail = handle("tail", onRetrim);
+      onCancel: back,
+    });
+  };
+  const handle = (mode: "head" | "tail") => ({
+    onPointerDown: (e: React.PointerEvent<HTMLSpanElement>) => {
+      // ⌥ on its left edge moves where it starts instead of trimming its head: the scene before it ends there.
+      const end = mode === "head" && e.altKey && onMoveStart ? "start" : mode;
+      if (end === "head" && !onRetrimHead) return e.stopPropagation();
+      take(end, e);
+    },
+    onClick: (e: React.MouseEvent) => e.stopPropagation(),
+    // From the keyboard: ← → a frame, ⇧ ten, within the same footage as the drag. The key is the separator's own: the clip button's keys and the page's ← → don't also see it.
+    onKeyDown: (e: React.KeyboardEvent<HTMLSpanElement>) => {
+      if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.metaKey || e.ctrlKey || e.altKey) return;
+      e.stopPropagation();
+      e.preventDefault();
+      const by = (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 10 : 1);
+      if (mode === "head" && onRetrimHead) {
+        const next = Math.max(headMin, Math.min(c.to - 1, c.from + by));
+        if (next !== c.from) onRetrimHead(c, next);
+      } else if (mode === "tail" && onRetrim) {
+        const next = Math.max(c.from + 1, Math.min(tailMax, c.to + by));
+        if (next !== c.to) onRetrim(c, next);
+      }
+    },
+  });
+  const head = (onRetrimHead || onMoveStart) && handle("head");
+  const tail = onRetrim && handle("tail");
   // The separators as sliders in seconds: the head runs back as far as there is footage before it, the end out as far as there is after it.
   const headMin = Math.max(0, c.from - before);
-  const tailMax = Math.max(c.to, Math.min(a.frames, c.to + after));
+  const tailMax = after === Infinity ? Math.max(c.to, a.frames) : c.to + after;
   const at = (frame: number) => +(frame / a.fps).toFixed(3);
   const headValues = { tabIndex: 0, "aria-valuemin": at(headMin), "aria-valuemax": at(c.to - 1), "aria-valuenow": at(c.from), "aria-valuetext": `${+(c.from / a.fps).toFixed(2)} seconds` };
   const tailValues = { tabIndex: 0, "aria-valuemin": at(c.from + 1), "aria-valuemax": at(tailMax), "aria-valuenow": at(c.to), "aria-valuetext": `${+(c.to / a.fps).toFixed(2)} seconds` };
-  const lasts = edge ? ((edge.to - edge.from) / a.fps).toFixed(2) : null;
   return (
     <ItemMenu items={menu && (() => menu(c, menuAt))}>
     <button
@@ -704,7 +753,7 @@ const SortableClip = memo(function SortableClip({
       data-clip={c.key}
       title={onEnter ? `${c.label} · double-click, or Enter again, to go inside` : c.label}
       className={cn(
-        "group/clip absolute top-1 touch-none overflow-hidden rounded-md border bg-card text-left outline-none transition-shadow",
+        "group/clip absolute top-1 touch-none rounded-md border bg-card text-left outline-none transition-shadow",
         on ? "z-10 border-primary shadow-[0_0_0_1px_var(--primary),0_0_18px_-4px_var(--primary)]" : "border-white/10 hover:border-white/25 focus-visible:ring-2 focus-visible:ring-ring",
         also && "ring-2 ring-primary/50 ring-offset-1 ring-offset-background",
         c.missing && "border-dashed",
@@ -713,6 +762,7 @@ const SortableClip = memo(function SortableClip({
       )}
       style={{ left, width, height: h - 8, transform: CSS.Translate.toString(transform), transition }}
     >
+      <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
       <Filmstrip picture={c.picture} missing={c.missing} />
       {/* Where the scenes it holds meet. */}
       {c.seams?.map((f) => <span key={f} data-seam aria-hidden className="pointer-events-none absolute inset-y-0 z-[1] w-[3px] -translate-x-1/2 bg-background shadow-[0_0_0_1px_rgb(255_255_255/0.45)]" style={{ left: a.x(f) - left }} />)}
@@ -726,16 +776,18 @@ const SortableClip = memo(function SortableClip({
         )}
         {c.tags}
       </span>
-      {lasts && <span className="tc pointer-events-none absolute left-1/2 top-1 z-20 -translate-x-1/2 rounded bg-background/90 px-1 text-[12px] text-foreground shadow">{lasts}s</span>}
+      </span>
+      {edge?.says && <EdgeLabel says={edge.says} fps={a.fps} x={a.x(edge.end === "tail" ? to : from)} left={left} plot={a.plotW} />}
       {head && (
         <span
           role="separator"
           aria-orientation="vertical"
           aria-label={`Trim ${c.label}'s head (drag, or ← → a frame, ⇧ ten)`}
           {...(onRetrimHead ? headValues : {})}
-          title={`${onRetrimHead ? "Drag to trim its head: picture and sound start later (or earlier) in its footage" : ""}${onMoveStart ? `${onRetrimHead ? ". " : ""}⌥ drag to move where it starts: the scene before it ends there, and let go on a word's edge it holds to that word` : ""}`}
+          title={`${onRetrimHead ? "Drag to trim its head: picture and sound start later (or earlier) in its footage" : ""}${onMoveStart ? `${onRetrimHead ? ". " : ""}⌥ drag to move where it starts: the scene before it ends there` : ""}`}
           {...head}
-          className="absolute inset-y-0 left-0 z-10 w-2 cursor-ew-resize bg-primary/0 outline-none transition-colors hover:bg-primary/60 focus-visible:bg-primary/60"
+          style={zones.start}
+          className="absolute z-[11] cursor-ew-resize bg-primary/0 outline-none transition-colors hover:bg-primary/60 focus-visible:bg-primary/60"
         />
       )}
       {tail && (
@@ -746,7 +798,8 @@ const SortableClip = memo(function SortableClip({
           {...tailValues}
           title="Drag to trim its end (← → a frame, ⇧ ten, when focused)"
           {...tail}
-          className="absolute inset-y-0 right-0 z-10 w-2 cursor-ew-resize bg-primary/0 outline-none transition-colors hover:bg-primary/60 focus-visible:bg-primary/60"
+          style={zones.end}
+          className="absolute z-[11] cursor-ew-resize bg-primary/0 outline-none transition-colors hover:bg-primary/60 focus-visible:bg-primary/60"
         />
       )}
     </button>

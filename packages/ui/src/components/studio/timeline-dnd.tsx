@@ -34,7 +34,7 @@ import { snapShift, type Snapped } from "./snap";
  * scenes' and cues' edges, beats and actions, camera keyframes, audio clips), and a drag that says
  * which frames it moves (`edges`) lands one of them on the nearest point within a few pixels, a line
  * showing where. `N` turns snapping off and on; ⌘ held while dragging lets go of it for that drag.
- * A drag of an edge by hand (a trim) asks `snapFrame` the same.
+ * A drag of an edge by hand (a trim, edge-drag.tsx) asks `snapFrame` the same.
  */
 
 /** What a draggable carries (dnd-kit's `data`). */
@@ -108,9 +108,12 @@ interface DndState {
   /**
    * A frame dragged by hand (an edge, a trim) snapped to the nearest point within reach, unless
    * snapping is off or ⌘ is held (`free`); `own` are the frames the thing dragged has now, which it
-   * doesn't snap to. Shows the line while it's snapped; `showGuide(null)` takes it away.
+   * doesn't snap to. Shows the line while it's snapped (at `guide`, when what is dragged isn't drawn
+   * at that frame); `showGuide(null)` takes it away.
    */
-  snapFrame: (frame: number, pxPerFrame: number, own?: number[], free?: boolean) => number;
+  snapFrame: (frame: number, pxPerFrame: number, own?: number[], free?: boolean, guide?: number) => number;
+  /** An edge is dragged (`useEdgeDrag`): the snap points stay as they are now, whatever moves with it, until it's let go. */
+  holdPoints: (on: boolean) => void;
   showGuide: (frame: number | null) => void;
   /** A drag's distance as it lands: in whole frames, snapped when its data says its edges. */
   dragDx: (data: DragData | undefined, dx: number) => number;
@@ -123,6 +126,7 @@ const Ctx = createContext<DndState>({
   setSnapping: () => {},
   setPoints: () => {},
   snapFrame: (f) => f,
+  holdPoints: () => {},
   showGuide: () => {},
   dragDx: (_d, dx) => dx,
 });
@@ -195,6 +199,8 @@ export function StudioDnd({ children }: { children: ReactNode }) {
     setSnappingState(on);
   }, []);
   const points = useRef(new Map<string, number[]>());
+  const held = useRef<number[][] | null>(null);
+  const holdPoints = useCallback((on: boolean) => void (held.current = on ? [...points.current.values()] : null), []);
   const [guide, setGuide] = useState<number | null>(null);
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
@@ -226,7 +232,7 @@ export function StudioDnd({ children }: { children: ReactNode }) {
   const all = useCallback((own: number[] = []) => {
     const mine = new Set(own.map((f) => Math.round(f)));
     const out: number[] = [];
-    for (const list of points.current.values()) for (const f of list) if (!mine.has(Math.round(f))) out.push(f);
+    for (const list of held.current ?? points.current.values()) for (const f of list) if (!mine.has(Math.round(f))) out.push(f);
     return out;
   }, []);
 
@@ -257,14 +263,14 @@ export function StudioDnd({ children }: { children: ReactNode }) {
   );
 
   const snapFrame = useCallback(
-    (frame: number, pxPerFrame: number, own: number[] = [], free = false) => {
+    (frame: number, pxPerFrame: number, own: number[] = [], free = false, guide?: number) => {
       const f = Math.round(frame);
       if (!snapOn.current || free || pxPerFrame <= 0) {
         setGuide(null);
         return f;
       }
       const s = snapShift([frame], 0, all(own), SNAP_PX / pxPerFrame);
-      setGuide(s.at);
+      setGuide(s.at === null ? null : (guide ?? s.at));
       return s.at ?? f;
     },
     [all],
@@ -303,8 +309,8 @@ export function StudioDnd({ children }: { children: ReactNode }) {
   };
 
   const value = useMemo<DndState>(
-    () => ({ copying, justDragged: () => performance.now() - ended.current < 250, snapping, setSnapping, setPoints, snapFrame, showGuide: setGuide, dragDx: (d, dx) => snapped(d, dx).dx }),
-    [copying, snapping, setSnapping, setPoints, snapFrame, snapped],
+    () => ({ copying, justDragged: () => performance.now() - ended.current < 250, snapping, setSnapping, setPoints, snapFrame, holdPoints, showGuide: setGuide, dragDx: (d, dx) => snapped(d, dx).dx }),
+    [copying, snapping, setSnapping, setPoints, snapFrame, holdPoints, snapped],
   );
   return (
     <Ctx.Provider value={value}>

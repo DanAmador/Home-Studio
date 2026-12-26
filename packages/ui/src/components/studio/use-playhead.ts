@@ -91,9 +91,25 @@ export function usePlayhead({ fps, shift, outerSeconds, loop }: { fps: number; s
     [fps, time, teller],
   );
 
+  /**
+   * Shows another frame while the playhead stays where it is: the one at an edge being dragged. The player's times aren't the
+   * playhead's until `peek(null)` takes it back there.
+   */
+  const peeking = useRef<number | null>(null);
+  const peek = useCallback(
+    (frame: number | null) => {
+      if (frame === peeking.current) return;
+      peeking.current = frame;
+      // A player loaded meanwhile starts there too.
+      startAt.current = frame === null ? time.get() : frame / fps;
+      teller.tell(startAt.current + bounds.current.shift);
+    },
+    [fps, time, teller],
+  );
+
   const onTime = useCallback(
     (at: number) => {
-      if (teller.hasPending()) return;
+      if (peeking.current !== null || teller.hasPending()) return;
       const { outerSeconds, loop, shift } = bounds.current;
       const t = at - shift;
       if (outerSeconds !== null && (t >= outerSeconds - 0.5 / fps || t < -0.25)) return seek(0);
@@ -146,5 +162,5 @@ export function usePlayhead({ fps, shift, outerSeconds, loop }: { fps: number; s
   );
 
   const playhead: Playhead = time;
-  return { playhead, seek, hold, toggle, player: { startAt: playerStartAt, onTime, onPlayer } };
+  return { playhead, seek, hold, peek, toggle, player: { startAt: playerStartAt, onTime, onPlayer } };
 }

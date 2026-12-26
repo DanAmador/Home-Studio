@@ -2,11 +2,12 @@ import { useRef, useState, type DragEvent, type FC, type ReactNode } from "react
 import { Images } from "lucide-react";
 import { api } from "@/lib/api";
 import type { SetSceneJoint } from "@homestudio/contract/api";
+import type { HandEdit } from "@homestudio/contract/hand-edits";
 import { cn } from "@/lib/utils";
 import { droppedSecond, HYPERFRAMES_BLOCK_DRAG } from "@/lib/hyperframes";
 import { useAxis } from "../../recipe-editor/timeline";
 import { COMPOSITION_DRAG } from "../library";
-import { ClipRow, type TrackClip, useStable } from "../tracks";
+import { ClipRow, type ClipEdge, type TrackClip, useStable } from "../tracks";
 import { r3 } from "../composition-helpers";
 import { slotOf, toggleMore, writePick } from "../selection";
 import { useStudio } from "../studio-context";
@@ -92,19 +93,39 @@ export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
 
   const reorderClip = useStable((c: TrackClip, to: number) => reorder?.(c.key, to));
 
-  const retrimClip = useStable((c: TrackClip, to: number) => edit({ do: "trimEnd", slot: c.key, seconds: (to - c.from) / fps }));
+  const endTrim = (c: TrackClip, to: number): HandEdit => ({ do: "trimEnd", slot: c.key, seconds: (to - c.from) / fps });
+  const retrimClip = useStable((c: TrackClip, to: number) => edit(endTrim(c, to)));
+
+  /** Where a clip starts, moved: the one before it ends there. */
+  const startMove = (c: TrackClip, from: number) => {
+    const before = level.scenes[level.scenes.findIndex((x) => x.slot === c.key) - 1];
+    return before && { slot: before.slot, edit: { do: "trimEnd", slot: before.slot, seconds: r3(Math.max(1 / fps, from / fps - before.start)) } satisfies HandEdit };
+  };
 
   const moveClipStart = useStable((c: TrackClip, from: number) => {
-    const i = level.scenes.findIndex((x) => x.slot === c.key);
-    const before = level.scenes[i - 1];
-    if (!before) return;
+    const move = startMove(c, from);
+    if (!move) return;
     if (locked) return locked();
     // Held to a word, it lets go of it first.
-    if (level.scenes[i]!.anchor) void run(() => api.setAnchor(name, { slot: c.key, word: null }));
-    return edit({ do: "trimEnd", slot: before.slot, seconds: r3(Math.max(1 / fps, from / fps - before.start)) });
+    if (level.scenes.find((x) => x.slot === c.key)!.anchor) void run(() => api.setAnchor(name, { slot: c.key, word: null }));
+    return edit(move.edit);
   });
 
-  const retrimClipHead = useStable((c: TrackClip, from: number) => host.retrimClipHead?.(c, from));
+  const retrimClipHead = useStable((c: TrackClip, from: number) => {
+    const trim = host.headTrim?.(c, from);
+    return trim ? edit(trim) : undefined;
+  });
+
+  // An edge as it's dragged: the whole timeline drawn as it would be let go there, by the edit that would be sent.
+  const { tryTrim } = host;
+  const tryEdge = useStable((c: TrackClip, edge: ClipEdge, frame: number | null) => {
+    if (frame === null || !tryTrim) return tryTrim?.(null, null) ?? false;
+    const same = frame === (edge === "tail" ? c.to : c.from);
+    if (edge === "tail") return tryTrim(same ? null : endTrim(c, frame), { slot: c.key, end: "tail" });
+    if (edge === "head") return tryTrim(same ? null : (host.headTrim?.(c, frame) ?? null), { slot: c.key, end: "head" });
+    const move = startMove(c, frame);
+    return !!move && tryTrim(same ? null : move.edit, { slot: move.slot, end: "tail" });
+  });
 
   const setJoint = useStable((c: TrackClip, change: SetSceneJoint) => run(() => api.setSceneJoint(name, c.key, change)));
   const enterClip = useStable((c: TrackClip) => enterScene?.(c.key));
@@ -140,6 +161,7 @@ export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
         onRetrim={retrimClip}
         onMoveStart={moveClipStart}
         onRetrimHead={retrimClipHead}
+        onTry={tryTrim && tryEdge}
         onJoint={detail.source ? undefined : setJoint}
       />
       {(bringIn?.busy || bringIn?.said) && (

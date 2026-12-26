@@ -73,7 +73,7 @@
   "packages/ui/src/components/studio/text-tab.tsx": {"buttons":1,"sizes":2},
   "packages/ui/src/components/studio/timeline-panel.tsx": {"sizes":1},
   "packages/ui/src/components/studio/track-bands.tsx": {"buttons":3,"sizes":19},
-  "packages/ui/src/components/studio/tracks.tsx": {"buttons":2,"sizes":9},
+  "packages/ui/src/components/studio/tracks.tsx": {"buttons":2,"sizes":8},
   "packages/ui/src/components/studio/transcript-panel.tsx": {"sizes":9},
   "packages/ui/src/components/studio/words-panel.tsx": {"sizes":3},
   "packages/ui/src/components/workflows/Palette.tsx": {"buttons":6,"sizes":4,"tabs":1},

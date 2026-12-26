@@ -1,8 +1,8 @@
 import { memo, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
-import { Activity, ArrowLeft, ArrowRight, BookmarkPlus, ClipboardCopy, Copy, CornerDownRight, Crop, Diamond, Group, MessageSquareText, Scissors, ScissorsLineDashed, Trash2, Ungroup, Volume2 } from "lucide-react";
-import { orderAfterMove } from "@homestudio/contract/hand-edits";
+import { Activity, ArrowLeft, ArrowRight, BookmarkPlus, ClipboardCopy, Copy, CornerDownRight, Crop, Diamond, Group, Link2, Link2Off, MessageSquareText, Scissors, ScissorsLineDashed, Trash2, Ungroup, Volume2 } from "lucide-react";
+import { type HandEdit, orderAfterMove } from "@homestudio/contract/hand-edits";
 import { findScene, placedLeaves, sceneOf } from "@homestudio/contract/scenes";
-import type { CompositionShot, CueElement, TimeRange } from "@homestudio/contract/api";
+import type { AnchorState, CompositionShot, CueElement, SetAnchor, TimeRange } from "@homestudio/contract/api";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuCheckboxItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { LAYOUTS, type LayoutDef, type LayoutId, lanesFor } from "./layouts";
@@ -21,7 +21,7 @@ import type { PlayerElement } from "./project-panels";
 import { rangeFrames, rangeWords, snapRange, moveEdge } from "./range";
 import type { useBringIn } from "./recordings-tab";
 import { cueKey, itemOf, type Pick, splitCueKey, toggleMore, writePick } from "./selection";
-import { useStudio } from "./studio-context";
+import { StudioProvider, useStudio } from "./studio-context";
 import { useHeldNode, useSameNode } from "./held-nodes";
 import { type MenuItem, StudioToolbar, type Tool } from "./studio-toolbar";
 import { useDraggingType, useSnapPoints } from "./timeline-dnd";
@@ -30,8 +30,9 @@ import type { CutsLane } from "./cuts-lane";
 import { Tip } from "./tip";
 import type { DeleteTarget, GroupAction } from "./toolbar";
 import type { SceneLevel } from "./scene-level";
+import { useTrial } from "./use-trial";
 import { type TrackClip, type TrackCue, useStable } from "./tracks";
-import type { VoiceWord } from "./words";
+import { anchorWords, type VoiceWord, wordNear } from "./words";
 
 /**
  * The studio's timeline, its lanes placed by `LaneStack` (lanes.tsx). Under the ruler: the Scenes row
@@ -43,8 +44,8 @@ import type { VoiceWord } from "./words";
 export function StudioTimeline({
   layout,
   setLayout,
-  clips,
-  cues,
+  clips: realClips,
+  cues: realCues,
   focus,
   crop,
   range,
@@ -70,6 +71,8 @@ export function StudioTimeline({
   setSound,
   picked,
   player,
+  shift,
+  peek,
   words,
   bringIn,
   commentTool,
@@ -129,6 +132,10 @@ export function StudioTimeline({
   setSound: (on: boolean) => void;
   picked: CompositionShot | undefined;
   player: PlayerElement | null;
+  /** The open composition's start in the one the player plays. */
+  shift: number;
+  /** Shows another frame with the playhead left where it is; null goes back to it. */
+  peek: (frame: number | null) => void;
   words: VoiceWord[];
   bringIn: ReturnType<typeof useBringIn>;
   commentTool: ReactNode;
@@ -157,7 +164,11 @@ export function StudioTimeline({
   animation: boolean;
   setAnimation: (on: boolean) => void;
 }) {
-  const { name, detail, edit, run, busy, fps, playhead, seek, say: setSaid, refuse, locked, simpleShow } = useStudio();
+  const studio = useStudio();
+  const { name, detail, edit, run, busy, fps, playhead, seek, say: setSaid, refuse, locked, simpleShow } = studio;
+  // An edge being dragged: the rows below are drawn from `trial`, the timeline as it would be let go there.
+  const { trial, clips, cues, tryTrim, peek: peekAt } = useTrial({ detail, level, clips: realClips, cues: realCues, fps, locked: !!locked, player, playhead, shift, peek });
+  const drawn = useMemo(() => (trial ? { ...studio, detail: trial.detail } : studio), [studio, trial]);
   const zoom = useLiveSelect(zoom$, (z) => z);
   // What the stable range handlers below read: the range and the composition as they are now.
   const latest = useRef({ range, detail });
@@ -204,7 +215,7 @@ export function StudioTimeline({
   });
   const isCuePicked = (key: string) => (pick?.kind === "cue" && cueKey(pick.slot, pick.id) === key) || cuePicks.has(key);
   // The cues and camera keys of the level gone into, and only the scene's inside one; a brought-in composition has no Camera lane.
-  const blocks = useMemo(() => inFocus(detail.source ? overlayBlocks(cues, NO_SHOTS, fps) : levelBlocks(detail, level, cues, fps), span), [cues, detail, level, fps, span]);
+  const blocks = useMemo(() => inFocus(detail.source ? overlayBlocks(cues, NO_SHOTS, fps) : levelBlocks(drawn.detail, trial?.level ?? level, cues, fps), span), [cues, detail.source, drawn, trial, level, fps, span]);
   const pickBlock = useStable((b: OverlayBlock, more: boolean) => {
     if (b.camera === undefined) return pickCue(b.key, b.from, more);
     setPick({ kind: "item", lane: "camera", id: String(b.camera) });
@@ -243,6 +254,17 @@ export function StudioTimeline({
   );
   // ---- right-click menus: the same actions, on what was right-clicked
   const ask = (p: Pick): MenuItem => ({ id: "ask", label: "Ask Claude about this", icon: MessageSquareText, apart: true, run: () => askClaude(p) });
+  /** Holding an edge to the word nearest it, or letting go of the one it is held to: dragging it there only puts it there. */
+  const holdItems = (edges: { what: string; state?: AnchorState; at: number; held: Omit<SetAnchor, "word" | "edge">; offer?: boolean }[]): MenuItem[] =>
+    detail.source
+      ? []
+      : edges.flatMap(({ what, state, at, held, offer = true }): MenuItem[] => {
+          const id = held.end ? "hold-end" : "hold";
+          const set = (to: { word: string | null; edge?: "start" | "end" }) => void run(() => api.setAnchor(name, { ...held, ...to }));
+          if (state) return [{ id, label: `Let ${what || "it "}go of ${anchorWords(state)}`, icon: Link2Off, run: () => set({ word: null }) }];
+          const near = offer ? wordNear(words, at) : null;
+          return near ? [{ id, label: `Hold ${what}to this word: “${near.text}”`, icon: Link2, run: () => set({ word: near.word, edge: near.edge }) }] : [];
+        });
   const sceneMenu = useStable((c: TrackClip, frame: number): MenuItem[] => [
     ...(detail.source ? [] : [{ id: "split", label: "Split here", icon: Scissors, run: () => splitAt(frame / fps) }]),
     { id: "in", label: simpleShow ? "Open" : "Go inside", icon: CornerDownRight, run: () => enterScene(c.key) },
@@ -254,6 +276,7 @@ export function StudioTimeline({
     ...(!simpleShow && sceneOf(detail.shotsInOrder, c.key)?.authored
       ? [{ id: "recipe", label: "Make it a recipe", icon: BookmarkPlus, run: () => void run(async () => (await api.makeSceneRecipe(name, c.key, c.key)).composition) }]
       : []),
+    ...holdItems([{ what: "", state: level.scenes.find((x) => x.slot === c.key)?.anchor, at: c.from / fps, held: { slot: c.key }, offer: c.key !== level.scenes[0]?.slot }]),
     ask({ kind: "scene", slot: c.key }),
     ...(simpleShow ? [] : [{ id: "brief", label: "Copy brief for Claude Code", icon: ClipboardCopy, run: () => copyBrief(c.key) }]),
     ...(detail.source ? [] : [{ id: "delete", label: "Delete the scene", icon: Trash2, danger: true, apart: true, run: () => remove({ kind: "scene", slot: c.key, words: "" }) }]),
@@ -266,17 +289,21 @@ export function StudioTimeline({
     if (!s || !e) return null;
     return [
       { id: "duplicate", label: "Duplicate at the playhead", icon: Copy, run: () => copyCue(slot, e, at(s)) },
+      ...holdItems([
+        { what: "its start ", state: e.anchor, at: s.start + e.start, held: { slot, id, end: false } },
+        { what: "its end ", state: e.anchorEnd, at: s.start + e.start + e.duration, held: { slot, id, end: true } },
+      ]),
       ask({ kind: "cue", slot, id }),
       { id: "delete", label: simpleShow ? "Delete" : "Delete the cue", icon: Trash2, danger: true, apart: true, run: () => remove({ kind: "cue", slot, id, words: "" }) },
     ];
   });
   // Handed to rows that are drawn again only when what they hold changes: each is the same function every render.
   const overlayMenu = useStable((b: OverlayBlock) => (b.camera === undefined ? cueMenu(b.key) : null));
-  const retrimClipHead = useStable((c: TrackClip, from: number) => {
+  const headTrim = useStable((c: TrackClip, from: number): HandEdit | null => {
     const s = level.scenes.find((x) => x.slot === c.key);
-    if (!s) return;
+    if (!s) return null;
     const first = s.scenes ? (placedLeaves(detail.shotsInOrder).find((l) => l.path?.includes(s.slot)) ?? s) : s;
-    return edit({ do: "trimStart", slot: s.slot, head: r3(Math.max(0, first.head + ((from - c.from) / fps) * (first.rate || 1))) });
+    return { do: "trimStart", slot: s.slot, head: r3(Math.max(0, first.head + ((from - c.from) / fps) * (first.rate || 1))) };
   });
   const letGo = useStable(() => setPick(null));
 
@@ -308,7 +335,9 @@ export function StudioTimeline({
       regionsOf,
       remove,
       pickCue,
-      retrimClipHead,
+      headTrim,
+      tryTrim,
+      peek: peekAt,
       say: setSaid,
       playhead,
       run,
@@ -340,7 +369,9 @@ export function StudioTimeline({
       regionsOf,
       remove,
       pickCue,
-      retrimClipHead,
+      headTrim,
+      tryTrim,
+      peekAt,
       setSaid,
       playhead,
       run,
@@ -348,7 +379,7 @@ export function StudioTimeline({
   );
 
   const ctx: LaneContext = {
-    detail,
+    detail: drawn.detail,
     cues: shownCues,
     focus: path.length > 0,
     animation: animation && !simpleShow,
@@ -406,7 +437,8 @@ export function StudioTimeline({
     const c = pick?.kind === "scene" ? clips.find((x) => x.key === pick.slot) : undefined;
     const at = playheadFrame.get();
     if (!c || at <= c.from || at >= c.to) return refuse("Put the playhead inside the scene to trim its start there");
-    return void retrimClipHead(c, at);
+    const trim = headTrim(c, at);
+    if (trim) void edit(trim);
   });
   const barTools: Tool[] = [
     ...(pickedAt
@@ -446,6 +478,7 @@ export function StudioTimeline({
   return (
     <LaneHostProvider value={host}>
       <ContextBar host={showBar ? barHost : null} label={barLabel} tools={barTools} more={showBar ? barMore() : []} />
+      <StudioProvider value={drawn}>
       <TimelinePanel
         focus={focus}
         crop={crop}
@@ -466,6 +499,7 @@ export function StudioTimeline({
       >
         <LaneStack lanes={lanes} ctx={ctx} where="body" overlays={overlays} />
       </TimelinePanel>
+      </StudioProvider>
     </LaneHostProvider>
   );
 }

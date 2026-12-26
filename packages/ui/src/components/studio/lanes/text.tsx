@@ -73,6 +73,7 @@ export const TextRows: FC<{ ctx: LaneContext }> = ({ ctx }) => {
       menu={cueRowMenu}
       onMove={moveCues}
       onRetime={retimeCue}
+      onPeek={host.peek}
       onCopy={copyCueTo}
       onBlend={detail.source ? undefined : blendCue}
     />

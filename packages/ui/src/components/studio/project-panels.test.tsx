@@ -172,6 +172,31 @@ describe("HfPlayer playhead settling", () => {
     expect(seen).toEqual([15]);
   });
 
+  it("takes a replacement player where the playhead went while it was about to show", async () => {
+    const seen: number[] = [];
+    const startAt = { current: 0 };
+    const draw = (v: number) =>
+      act(async () => root.render(<HfPlayer src={`/api/compositions/demo/files/index.html?v=${v}`} width={320} height={180} startAt={startAt} onTime={(t) => seen.push(t)} />));
+    await draw(1);
+    emit(host.querySelector("hyperframes-player") as FakePlayer, "ready");
+    await draw(2);
+    const second = host.querySelectorAll("hyperframes-player")[1] as FakePlayer;
+    emit(second, "ready");
+    emit(second, "painted");
+    // A click on the ruler in the moment before the swap: only the old player is told.
+    startAt.current = 2;
+    vi.advanceTimersByTime(80);
+    expect(second.seeks).toEqual([2]);
+    // It gets its own moment to paint that, then shows.
+    expect(second.style.zIndex).toBe("0");
+    vi.advanceTimersByTime(80);
+    expect(second.style.zIndex).toBe("1");
+    emit(second, "timeupdate", 0);
+    expect(seen).not.toContain(0);
+    emit(second, "seeked", 2);
+    expect(seen.at(-1)).toBe(2);
+  });
+
   it("holds out stale 0 from a replacement player swapped in by show", async () => {
     const seen: number[] = [];
     const startAt = { current: 6 };

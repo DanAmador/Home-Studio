@@ -151,14 +151,25 @@ export function HfPlayer({
         el.seek(target);
       }
       // A moment for the sought frame to paint; a timer, not a frame callback, so a page in the background swaps too.
-      swapTimer = setTimeout(() => {
+      let told = target;
+      let waits = 0;
+      const swap = () => {
         if (!el.isConnected) return;
+        // The playhead was moved meanwhile, and only the old player told: this one goes there as well, and is given its moment.
+        // A few times, not for as long as a scrub lasts.
+        const now = at();
+        if (!playing && Math.abs(now - told) > SEEK_TOLERANCE) {
+          told = now;
+          el.seek(now);
+          if (waits++ < 3) return void (swapTimer = setTimeout(swap, SEEK_PAINT));
+        }
         el.style.zIndex = "1";
         player.current = el;
         old?.remove();
         if (playing) el.play();
         latest.current.onPlayer?.(el);
-      }, SEEK_PAINT);
+      };
+      swapTimer = setTimeout(swap, SEEK_PAINT);
     };
     // A click on the picture gives the player's frame the focus; the studio's keys (Space above all) still reach the page.
     const forward = (e: KeyboardEvent) => {

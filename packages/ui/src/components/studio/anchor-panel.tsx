@@ -13,7 +13,7 @@ type NearMoment = { id: string; edge: "start" | "end"; text: string } | null;
  * Where something is held to a word (HomeStudio#106) or a moment of the Script (T3.3), in the inspector:
  * what it's held to ("held to ◆ graph appears" for a moment) and why it isn't there if it isn't, with Let
  * go; or, when it isn't held, the word and the moment nearest it to hold it to.
- * On the timeline the same is done by letting one of its edges go on a word's edge in a voice row.
+ * On the timeline the same is a line in its right-click menu.
  */
 export function AnchorPanel({
   items,
@@ -89,7 +89,7 @@ export function AnchorPanel({
           </div>
         );
       })}
-      <p className="text-[12px] leading-snug text-muted-foreground/80">Held to a word, it moves when the word does. Or drag its edge onto a word in a voice row: it snaps there and holds.</p>
+      <p className="text-[12px] leading-snug text-muted-foreground/80">Held to a word, it moves when the word does. An edge dragged onto a word snaps there and stays free: hold it here, or with a right-click on the timeline.</p>
     </Panel>
   );
 }

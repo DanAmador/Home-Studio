@@ -1,6 +1,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 import type { LiveValue } from "@/lib/live-value";
 import type { CompositionShot, CueElement } from "@homestudio/contract/api";
+import type { HandEdit } from "@homestudio/contract/hand-edits";
 import type { Run } from "../composition-helpers";
 import type { PlayerElement } from "../project-panels";
 import type { VoiceWord } from "../words";
@@ -12,6 +13,12 @@ import type { SceneLevel } from "../scene-level";
 import type { Level } from "../inside";
 import type { useBringIn } from "../recordings-tab";
 import type { DeleteTarget } from "../toolbar";
+
+/** The first frame of a clip (`head`) or its last. */
+export interface ClipEnd {
+  slot: string;
+  end: "head" | "tail";
+}
 
 /**
  * What the studio page owns and individual lanes read: selections, menus,
@@ -44,7 +51,16 @@ export interface LaneHost {
   regionsOf?: (slot: string) => string[];
   remove?: (t: DeleteTarget) => void;
   pickCue?: (key: string, from: number, more: boolean) => void;
-  retrimClipHead?: (c: TrackClip, from: number) => Promise<unknown> | void;
+  /** The edit that starts this clip where frame `from` of it is now; null when the clip is gone. */
+  headTrim?: (c: TrackClip, from: number) => HandEdit | null;
+  /**
+   * Draws the timeline as this edit would leave it, nothing sent, and shows the picture at the end of the clip it is about.
+   * No edit, and it's drawn as it is; no end, and the picture goes back to the playhead. False: the edit is refused, and
+   * what was drawn stays.
+   */
+  tryTrim?: (edit: HandEdit | null, at: ClipEnd | null) => boolean;
+  /** Shows another frame with the playhead left where it is; null goes back to it. */
+  peek?: (frame: number | null) => void;
   say?: (msg: string) => void;
   playhead?: LiveValue<number>;
   run?: Run;

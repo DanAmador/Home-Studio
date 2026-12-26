@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { Film } from "lucide-react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Timeline } from "../recipe-editor/timeline";
+import { edgeZones } from "./edge-drag";
 import { StudioDnd } from "./timeline-dnd";
 import { ClipRow, CueRows, type TrackClip, type TrackCue } from "./tracks";
 
@@ -106,6 +107,65 @@ describe("an edge let go before its last move is drawn (829)", () => {
     }
     expect(onRetrim).toHaveBeenCalledExactlyOnceWith(clip, 270);
     expect(onRetime).toHaveBeenCalledExactlyOnceWith(cue, 30, 60);
+  });
+});
+
+describe("an edge held (831)", () => {
+  const draw = async (clip: TrackClip, cue: TrackCue, on: Record<"onRetrim" | "onRetime" | "onPeek", ReturnType<typeof vi.fn>>) => {
+    await act(async () => {
+      root.render(
+        <StudioDnd>
+          <Timeline frames={300} fps={30} playhead={0} seek={vi.fn()} zoom={1} gutter={148}>
+            <ClipRow clips={[clip]} selected={null} onPick={vi.fn()} onRetrim={on.onRetrim} icon={Film} title="Scenes" />
+            <CueRows cues={[cue]} selected={null} onPick={vi.fn()} onRetime={on.onRetime} onPeek={on.onPeek} icon={Film} title="Text" />
+          </Timeline>
+        </StudioDnd>,
+      );
+    });
+    // The clip is drawn 2 px short of its end.
+    return (parseFloat(host.querySelector<HTMLElement>('[data-clip="a"]')!.style.width) + 2) / (clip.to - clip.from);
+  };
+  const cue = { key: "s:c", kind: "text", from: 30, to: 90, label: "Title" } as TrackCue;
+  const ENDS = ['[role="separator"][aria-label*="end ("]', '[data-cue-edge="end"]'];
+  const hand = (el: HTMLElement, px: number) => (type: string, frames: number) => act(async () => void el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, clientX: 500 + frames * px, metaKey: true })));
+
+  it("says the new length and what it took, and Escape puts it back and tells nobody", async () => {
+    const on = { onRetrim: vi.fn(), onRetime: vi.fn(), onPeek: vi.fn() };
+    const px = await draw({ key: "a", label: "A", from: 0, to: 300, room: { before: 0, after: 0 } }, cue, on);
+    for (const [edge, says] of [[ENDS[0]!, "9.00s−1.00s"], [ENDS[1]!, "1.00s−1.00s"]] as const) {
+      const at = hand(host.querySelector<HTMLElement>(edge)!, px);
+      await at("pointerdown", 0);
+      await at("pointermove", -30);
+      expect(host.querySelector("[data-edge-label]")!.textContent).toBe(says);
+      await act(async () => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+      expect(host.querySelector("[data-edge-label]")).toBeNull();
+      await at("pointermove", -60);
+      await at("pointerup", -60);
+    }
+    expect(on.onRetrim).not.toHaveBeenCalled();
+    expect(on.onRetime).not.toHaveBeenCalled();
+    expect(on.onPeek).toHaveBeenLastCalledWith(null);
+  });
+
+  it("stops at the end of the file and says so", async () => {
+    const on = { onRetrim: vi.fn(), onRetime: vi.fn(), onPeek: vi.fn() };
+    const clip: TrackClip = { key: "a", label: "A", from: 0, to: 150, room: { before: 0, after: 45 } };
+    const px = await draw(clip, cue, on);
+    const at = hand(host.querySelector<HTMLElement>(ENDS[0]!)!, px);
+    await at("pointerdown", 0);
+    await at("pointermove", 90);
+    expect(host.querySelector("[data-edge-label]")!.textContent).toBe("6.50s+1.50send of file");
+    await at("pointerup", 90);
+    expect(on.onRetrim).toHaveBeenCalledExactlyOnceWith(clip, 195);
+  });
+
+  it("is 8 px to grab at any width, and leaves the middle of a narrow clip free", () => {
+    for (const width of [2, 6, 12, 20, 29, 30, 200]) {
+      const { start, end } = edgeZones(width, 50);
+      expect([start.width, end.width]).toEqual([8, 8]);
+      expect(end.left).toBeGreaterThanOrEqual(start.left + 8);
+      expect(start.top > 25).toBe(width < 30);
+    }
   });
 });
 

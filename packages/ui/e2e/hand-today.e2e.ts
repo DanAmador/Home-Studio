@@ -49,9 +49,9 @@ it("a move, its undo and a trim show on the screen with their sound", async () =
   let held: Block[] = [];
   const trim = await hand.timed(() => hand.trim(0, "end", -1.5, async () => (held = (await hand.rows()).clips)));
   tell("a trim, 3 clips,", trim.ms);
-  // Fault: while the edge is held green should follow it; it stays, and a hole of 1.5 s is left.
-  expect(held[0]!.right).toBeLessThan(held[1]!.left - 100);
-  expect(held[1]!.from).toBe(4);
+  // While the edge is held green follows it: a clip is drawn 2 px short of its end.
+  expect(Math.abs(held[1]!.left - held[0]!.right - 2)).toBeLessThanOrEqual(1);
+  expect(held[1]!.from).toBe(2.5);
   await expectRows(hand, ["red 0-2.5", "green 2.5-7.5", "blue 7.5-13.5"], ["red 0-2.5", "green 2.5-7.5", "blue 7.5-13.5"]);
   expect(hand.sent).toEqual(["PUT order", "POST undo", "PUT scenes/red/length"]);
 });
@@ -111,7 +111,7 @@ it("the two halves of a split clip are two clips: deleting one leaves the other"
   expect(hand.sent).toEqual(["POST scenes/green/split", "POST delete"]);
 });
 
-it("fault: Escape in the middle of a trim saves it (in the middle of a move it cancels)", async () => {
+it("Escape in the middle of a move or a trim cancels it", async () => {
   const hand = await open("escape");
   await hand.dragClip(0, 2, { held: () => hand.press("Escape") });
   await hand.saved();
@@ -120,9 +120,8 @@ it("fault: Escape in the middle of a trim saves it (in the middle of a move it c
 
   await hand.trim(1, "end", -2, () => hand.press("Escape"));
   await hand.saved();
-  // Right: as seeded, nothing sent.
-  await expectRows(hand, ["red 0-4", "green 4-7", "blue 7-13"], ["red 0-4", "green 4-7", "blue 7-13"]);
-  expect(hand.sent).toEqual(["PUT scenes/green/length"]);
+  await expectRows(hand, AS_SEEDED, AS_SEEDED);
+  expect(hand.sent).toEqual([]);
 });
 
 it("fault: Delete and Backspace do nothing to the clip picked", async () => {
