@@ -89,7 +89,7 @@ export function StudioTimeline({
   rangeIsComment,
   copyCue,
   regionsOf,
-  reorder,
+  moveEdit,
   animation,
   setAnimation,
 }: {
@@ -159,7 +159,7 @@ export function StudioTimeline({
   rangeIsComment?: boolean;
   copyCue: (slot: string, e: CueElement, start: number) => void;
   regionsOf: (slot: string) => string[];
-  reorder: (slot: string, to: number) => void;
+  moveEdit: LaneHost["moveEdit"];
   /** "Show animation": the motion rows outside a scene. The page keeps it, so the ⌘K palette can set it too. */
   animation: boolean;
   setAnimation: (on: boolean) => void;
@@ -167,7 +167,7 @@ export function StudioTimeline({
   const studio = useStudio();
   const { name, detail, edit, run, busy, fps, playhead, seek, say: setSaid, refuse, locked, simpleShow } = studio;
   // An edge being dragged: the rows below are drawn from `trial`, the timeline as it would be let go there.
-  const { trial, clips, cues, tryTrim, peek: peekAt } = useTrial({ detail, level, clips: realClips, cues: realCues, fps, locked: !!locked, player, playhead, shift, peek });
+  const { trial, clips, cues, tryTrim, drawEdit, showTrial, peek: peekAt } = useTrial({ detail, level, clips: realClips, cues: realCues, fps, locked: !!locked, player, playhead, shift, peek });
   const drawn = useMemo(() => (trial ? { ...studio, detail: trial.detail } : studio), [studio, trial]);
   const zoom = useLiveSelect(zoom$, (z) => z);
   // What the stable range handlers below read: the range and the composition as they are now.
@@ -330,13 +330,15 @@ export function StudioTimeline({
       levels,
       enterScene,
       bringIn,
-      reorder,
+      moveEdit,
       copyCue,
       regionsOf,
       remove,
       pickCue,
       headTrim,
       tryTrim,
+      drawEdit,
+      showTrial,
       peek: peekAt,
       say: setSaid,
       playhead,
@@ -364,13 +366,15 @@ export function StudioTimeline({
       levels,
       enterScene,
       bringIn,
-      reorder,
+      moveEdit,
       copyCue,
       regionsOf,
       remove,
       pickCue,
       headTrim,
       tryTrim,
+      drawEdit,
+      showTrial,
       peekAt,
       setSaid,
       playhead,

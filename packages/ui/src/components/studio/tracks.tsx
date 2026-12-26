@@ -1,8 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { arrowFocus } from "./arrow-focus";
 import { useDndMonitor, useDraggable } from "@dnd-kit/core";
-import { horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
 import { Link2, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { inSpan, Row, useAxis, useViewSpan } from "../recipe-editor/timeline";
@@ -10,7 +8,7 @@ import { kindLook, packRows } from "./kinds";
 import { splitCueKey } from "./selection";
 import { ItemMenu, type MenuItem } from "./studio-toolbar";
 import { EdgeLabel, edgeZones, useEdgeDrag, type EdgeSays } from "./edge-drag";
-import { useDraggingId, useSnapPoints, useStudioDnd, type DragData } from "./timeline-dnd";
+import { type Carry, GLIDE, useCarried, useCarryNow, useDraggingId, useSnapPoints, useStudioDnd, type DragData } from "./timeline-dnd";
 import { usePoster } from "@/lib/poster";
 import type { SceneTransition, SetSceneJoint } from "@homestudio/contract/api";
 import { BlendSlope } from "./blend-slope";
@@ -241,7 +239,8 @@ export const CueRows = memo(function CueRows({
   // Only the cues in view are drawn (a screen either side), and the ones picked or dragged wherever they are.
   const span = useViewSpan();
   const dragged = useDraggingId("cue");
-  const shownRows = rows.map((row) => (span.to === Infinity ? row : row.filter((c) => inSpan(a, span, c.from, c.to) || selected === c.key || !!picked?.has(c.key) || dragged === `cue:${c.key}`)));
+  const carry = useCarryNow();
+  const shownRows = rows.map((row) => (span.to === Infinity ? row : row.filter((c) => inSpan(a, span, c.from, c.to) || selected === c.key || !!picked?.has(c.key) || dragged === `cue:${c.key}` || !!carry?.clips.has(splitCueKey(c.key).slot))));
   // Nothing on it and nothing to say: the page folds it away instead (the composition studio's "+ Add" row).
   if (rows.length === 0 && empty === undefined) return null;
   if (rows.length === 0)
@@ -260,6 +259,8 @@ export const CueRows = memo(function CueRows({
               cue={c}
               on={isPicked(c.key)}
               group={isPicked(c.key) && moveGroup ? moveGroup : undefined}
+              carry={carry?.clips.has(splitCueKey(c.key).slot) ? carry : null}
+              glide={!!carry && carry.clips.size > 0}
               follow={live && live.keys.has(c.key) ? live.dx : 0}
               onPick={onPick}
               onRetime={onRetime}
@@ -282,6 +283,8 @@ const CueBlock = memo(function CueBlock({
   on,
   group: picked,
   follow,
+  carry,
+  glide,
   onPick,
   onRetime,
   onMove,
@@ -298,6 +301,10 @@ const CueBlock = memo(function CueBlock({
   group?: TrackCue[];
   /** How far another picked cue being dragged has taken it, in pixels. */
   follow: number;
+  /** Its clip is held: it goes along. */
+  carry: Carry | null;
+  /** A clip is held: this one glides to make room. */
+  glide: boolean;
   onPick: (c: TrackCue, more?: boolean) => void;
   /** Told once its edge or its place is let go; an answer that's a promise keeps it there until it settles. */
   onRetime?: (cue: TrackCue, from: number, to: number) => void | Promise<unknown>;
@@ -321,7 +328,7 @@ const CueBlock = memo(function CueBlock({
   const movable = !!onRetime && !cue.locked;
   const len = cue.to - cue.from;
   // Moving the whole cue is a drag (dnd-kit): along the axis, by whole frames.
-  const { setNodeRef, listeners, attributes, transform, isDragging } = useDraggable({
+  const { setNodeRef, node, listeners, attributes, transform, isDragging } = useDraggable({
     id: `cue:${cue.key}`,
     disabled: !movable,
     data: {
@@ -341,6 +348,7 @@ const CueBlock = memo(function CueBlock({
       },
     } satisfies DragData & { cue: TrackCue },
   });
+  useCarried(carry, node);
   // Its ends change its length: each dragged by hand (`edge-drag.tsx`), the picture at its first frame or its last.
   const down = (mode: "start" | "end") => (e: React.PointerEvent<HTMLElement>) => {
     landed.cancel();
@@ -436,6 +444,8 @@ const CueBlock = memo(function CueBlock({
           movable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer",
           on ? "z-10 ring-2 ring-foreground ring-offset-1 ring-offset-background" : "hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring",
           isDragging && "z-20 shadow-[0_8px_20px_-6px_rgb(0_0_0/0.9)]",
+          glide && !carry && GLIDE,
+          carry && "z-[18] opacity-85",
         )}
         style={{ left, width, background: look.color, transform: dx ? `translateX(${dx}px)` : undefined }}
       >
@@ -449,8 +459,8 @@ const CueBlock = memo(function CueBlock({
         {asCopy && <span className="tc shrink-0 rounded-full bg-black/70 px-1 text-[12px] text-white">+ copy</span>}
       </div>
       </ItemMenu>
-      {movable && !isDragging && end("start")}
-      {movable && !isDragging && end("end")}
+      {movable && !isDragging && !carry && end("start")}
+      {movable && !isDragging && !carry && end("end")}
       {live?.says && (
         <span className="pointer-events-none absolute" style={{ left }}>
           <EdgeLabel says={live.says} fps={a.fps} x={a.x(from === cue.from ? to : from)} left={left} plot={a.plotW} />
@@ -467,8 +477,8 @@ const CueBlock = memo(function CueBlock({
 
 /**
  * Pictures end to end: each block shows its still or its clip's first frame, its name, and its tags.
- * With `onReorder` they're sortable (dnd-kit): drag one sideways and the others make room; it drops
- * into the place it's over, the picked ones with it (⇧ or ⌘ click picks more). Its right edge trims
+ * With `movable` one is dragged sideways, the picked ones with it (⇧ or ⌘ click picks more), and dropped at the
+ * line, the others making room: the page carries it (`useCarry`), the row draws it so. Its right edge trims
  * its end and, with `onRetrimHead`, its left edge its head (HomeStudio#102), each snapping to the
  * page's snap points; the row says its edges as snap points too.
  */
@@ -477,7 +487,7 @@ export const ClipRow = memo(function ClipRow({
   selected,
   picked,
   onPick,
-  onReorder,
+  movable,
   onRetrim,
   onRetrimHead,
   onMoveStart,
@@ -497,7 +507,7 @@ export const ClipRow = memo(function ClipRow({
   picked?: ReadonlySet<string>;
   /** `more`: picked with ⇧ or ⌘, adding to the picked ones. */
   onPick: (clip: TrackClip, more?: boolean) => void;
-  onReorder?: (clip: TrackClip, to: number) => void;
+  movable?: boolean;
   /**
    * Its end dragged: the frame it should end on now. These three may answer with a promise (the edit's):
    * the edge stays where it was let go until it settles, instead of snapping back for the engine's answer.
@@ -517,29 +527,27 @@ export const ClipRow = memo(function ClipRow({
   title: string;
   h?: number;
 }) {
-  // Kept between renders: the sortable context makes every clip draw again when its list is a new one.
-  const ids = useMemo(() => clips.map((c) => `clip:${c.key}`), [clips]);
   const edges = useMemo(() => clips.flatMap((c) => [c.from, c.to]), [clips]);
   useSnapPoints(`clips:${title}`, edges);
-  // Only the clips in view are drawn (a screen either side), and the ones picked or dragged wherever they are. The sortable
-  // context keeps every id, so a clip's place among them is its place in the whole row.
+  // Only the clips in view are drawn (a screen either side), and the ones picked or held wherever they are.
   const a = useAxis();
   const span = useViewSpan();
-  const dragged = useDraggingId("clip");
-  const shown = clips.flatMap((c, i) => (span.to === Infinity || inSpan(a, span, c.from, c.to) || selected === c.key || !!picked?.has(c.key) || dragged === `clip:${c.key}` ? [{ c, i }] : []));
+  const carry = useCarryNow();
+  const moving = !!carry && carry.clips.size > 0;
+  const shown = clips.flatMap((c, i) => (span.to === Infinity || inSpan(a, span, c.from, c.to) || selected === c.key || !!picked?.has(c.key) || !!carry?.clips.has(c.key) ? [{ c, i }] : []));
   return (
     <Row h={h} label={<TrackLabel icon={icon}>{title}</TrackLabel>}>
-      <SortableContext id={`clips:${title}`} items={ids} strategy={horizontalListSortingStrategy} disabled={!onReorder}>
         {shown.map(({ c, i }) => (
-          <SortableClip
+          <ClipBlock
             key={c.key}
             clip={c}
-            index={i}
+            carry={carry?.clips.has(c.key) ? carry : null}
+            glide={moving}
             h={h}
             on={selected === c.key || !!picked?.has(c.key)}
             also={!!picked && picked.size > 1 && picked.has(c.key)}
             onPick={onPick}
-            onReorder={onReorder}
+            movable={movable}
             onRetrim={onRetrim}
             onRetrimHead={onRetrimHead}
             onMoveStart={i > 0 ? onMoveStart : undefined}
@@ -549,9 +557,9 @@ export const ClipRow = memo(function ClipRow({
             menu={menu}
           />
         ))}
-      </SortableContext>
+      {carry && carry.line !== null && <div data-landing aria-hidden className="pointer-events-none absolute inset-y-0 z-[19] w-[3px] rounded-full bg-foreground shadow-[0_0_0_1px_var(--background)]" style={{ left: a.x(carry.line) - 2.5 }} />}
       <div className="pointer-events-none absolute inset-0 z-20">
-        {shown.map(({ c, i }) => (i > 0 ? <JointMark key={c.key} clip={c} onJoint={onJoint} /> : null))}
+        {shown.map(({ c, i }) => (i > 0 && !moving ? <JointMark key={c.key} clip={c} onJoint={onJoint} /> : null))}
       </div>
     </Row>
   );
@@ -606,14 +614,15 @@ function JointMark({ clip, onJoint }: { clip: TrackClip; onJoint?: (clip: TrackC
   );
 }
 
-const SortableClip = memo(function SortableClip({
+const ClipBlock = memo(function ClipBlock({
   clip: c,
-  index,
+  carry,
+  glide,
   h,
   on,
   also,
   onPick,
-  onReorder,
+  movable,
   onRetrim,
   onRetrimHead,
   onMoveStart,
@@ -623,13 +632,16 @@ const SortableClip = memo(function SortableClip({
   menu,
 }: {
   clip: TrackClip;
-  index: number;
+  /** Held: it goes with the hand. */
+  carry: Carry | null;
+  /** Something is held: this one glides to make room. */
+  glide: boolean;
   h: number;
   on: boolean;
   /** One of several picked. */
   also: boolean;
   onPick: (clip: TrackClip, more?: boolean) => void;
-  onReorder?: (clip: TrackClip, to: number) => void;
+  movable?: boolean;
   onRetrim?: (clip: TrackClip, to: number) => void | Promise<unknown>;
   onRetrimHead?: (clip: TrackClip, from: number) => void | Promise<unknown>;
   onMoveStart?: (clip: TrackClip, from: number) => void | Promise<unknown>;
@@ -648,11 +660,12 @@ const SortableClip = memo(function SortableClip({
   const [edge, setEdge] = useState<{ end: ClipEdge; from: number; to: number; says: EdgeSays | null } | null>(null);
   // Where an edge was let go stays until the edit has come back (its clip's ends, then, are the edge's).
   const landed = useLanded(() => setEdge(null), [c.from, c.to]);
-  const { setNodeRef, listeners, attributes, transform, transition, isDragging } = useSortable({
+  const { setNodeRef, node, listeners, attributes, isDragging } = useDraggable({
     id: `clip:${c.key}`,
-    disabled: !onReorder,
-    data: { type: "clip", accepts: "clip", axis: "x", mention: { kind: "scene", slot: c.key }, onSort: (to: number) => to !== index && onReorder?.(c, to) } satisfies DragData & { accepts: string },
+    disabled: !movable,
+    data: { type: "clip", axis: "x", mention: { kind: "scene", slot: c.key } } satisfies DragData,
   });
+  useCarried(carry, node);
   const from = (onTry ? null : edge?.from) ?? c.from;
   const to = (onTry ? null : edge?.to) ?? c.to;
   const left = a.x(from);
@@ -744,6 +757,8 @@ const SortableClip = memo(function SortableClip({
       onClick={(e) => !justDragged() && onPick(c, e.shiftKey || e.metaKey || e.ctrlKey)}
       onDoubleClick={onEnter && (() => !justDragged() && onEnter(c))}
       onKeyDown={(e) => {
+        // Held with the keyboard, the arrows and Enter are the drag's.
+        if (isDragging) return;
         // Enter picks the scene; on one already picked it goes inside (what a double-click does). ← → move to the next scene.
         if (e.key === "Enter") return e.preventDefault(), on && onEnter ? onEnter(c) : onPick(c);
         if (arrowFocus(e, Array.from(e.currentTarget.parentElement?.querySelectorAll<HTMLElement>(":scope > [data-clip]") ?? []))) return;
@@ -753,14 +768,16 @@ const SortableClip = memo(function SortableClip({
       data-clip={c.key}
       title={onEnter ? `${c.label} · double-click, or Enter again, to go inside` : c.label}
       className={cn(
-        "group/clip absolute top-1 touch-none rounded-md border bg-card text-left outline-none transition-shadow",
+        "group/clip absolute top-1 touch-none rounded-md border bg-card text-left outline-none",
+        glide && !carry ? GLIDE : "transition-shadow",
         on ? "z-10 border-primary shadow-[0_0_0_1px_var(--primary),0_0_18px_-4px_var(--primary)]" : "border-white/10 hover:border-white/25 focus-visible:ring-2 focus-visible:ring-ring",
         also && "ring-2 ring-primary/50 ring-offset-1 ring-offset-background",
         c.missing && "border-dashed",
-        onReorder && "cursor-grab active:cursor-grabbing",
-        isDragging && "z-20 opacity-90 shadow-[0_12px_30px_-8px_rgb(0_0_0/0.9)]",
+        movable && "cursor-grab active:cursor-grabbing",
+        // Under the label column, which it may be carried past.
+        carry && "z-[18] opacity-85 ring-1 ring-foreground/80 shadow-[0_12px_30px_-8px_rgb(0_0_0/0.9)]",
       )}
-      style={{ left, width, height: h - 8, transform: CSS.Translate.toString(transform), transition }}
+      style={{ left, width, height: h - 8 }}
     >
       <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
       <Filmstrip picture={c.picture} missing={c.missing} />

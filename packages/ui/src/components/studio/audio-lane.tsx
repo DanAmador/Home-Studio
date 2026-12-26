@@ -12,7 +12,8 @@ import { inSpan, Row, useAxis, useViewSpan } from "../recipe-editor/timeline";
 import { r3 } from "./composition-helpers";
 import { EdgeLabel, edgeZones, NARROW_PX, useEdgeDrag, type EdgeSays } from "./edge-drag";
 import type { EditByHand } from "./use-hand-edits";
-import { useSnapPoints, useStudioDnd, type DragData, type DropData } from "./timeline-dnd";
+import { type Carry, type CarryHand, GLIDE, useCarried, useCarry, useCarryNow, useSnapPoints, useStudioDnd, type DragData, type DropData } from "./timeline-dnd";
+import { liveValue, type SettableValue } from "@/lib/live-value";
 import { useSimpleShow, useStudio } from "./studio-context";
 import { ItemMenu, type MenuItem } from "./studio-toolbar";
 import { useDragged, useLanded, useStable } from "./tracks";
@@ -23,7 +24,7 @@ import { quietEdges, snapTime, type VoiceWord } from "./words";
 /**
  * The composition's audio tracks on its timeline (HomeStudio#103): A1…An, free, with gaps, each a
  * HyperFrames audio bus (its fader, mute and solo) holding `<audio>` clips in the root. A clip shows
- * its file's waveform; drag it to move it (onto another track too), its edges to trim it, the dots on
+ * its file's waveform; drag it to move it, snapping (onto another track too), its edges to trim it, the dots on
  * its top corners to fade it in and out, and its line to set its gain. M mutes a track, S solos it,
  * the mic marks it a voice and the duck makes a music track duck under the voice. A sound file
  * dropped from the computer or the library's Audio tab goes where it's let go; the row under the
@@ -107,6 +108,62 @@ export const AudioLanes = memo(function AudioLanes({
     const now = timelineOf(detail);
     return applyEdit(now, e) !== now;
   });
+  // A sound carried: along its row or onto another, its ends snapping; where the rules won't have it, it says so.
+  const { setCarry, snapMove, holdPoints } = useStudioDnd();
+  const carry = useCarryNow();
+  const held = useRef<{ clip: AudioClip; start: number; track: number; fits: boolean; at: SettableValue<{ frame: number; y: number }> } | null>(null);
+  const moved = (h: NonNullable<typeof held.current>): HandEdit => ({ do: "moveSound", id: h.clip.id, start: r3(h.start / fps), ...(h.track !== h.clip.track ? { track: h.track } : {}) });
+  const place = (h: NonNullable<typeof held.current>, start: number, track: number, y: number) => {
+    const home = Math.round(h.clip.start * fps);
+    h.at.set({ frame: start, y });
+    if (start === h.start && track === h.track) return;
+    Object.assign(h, { start, track });
+    const ok = (start === home && track === h.clip.track) || fits(moved(h));
+    if (ok === h.fits) return;
+    h.fits = ok;
+    setCarry({ clips: NO_SLOTS, sounds: new Set([h.clip.id]), from: home, line: null, refused: !ok, at: h.at });
+  };
+  const letGo = () => {
+    held.current = null;
+    setCarry(null);
+    holdPoints(false);
+    snapMove([], 0, 1, true);
+  };
+  const follow = (h: NonNullable<typeof held.current>, hand: CarryHand) => {
+    const from = Math.round(h.clip.start * fps);
+    // Over the drawer it would only be mentioned: it's back in its place, on no snap point.
+    if (hand.away) {
+      snapMove([], 0, 1, true);
+      return place(h, from, h.clip.track, 0);
+    }
+    const start = Math.max(0, from + snapMove([from, Math.round((h.clip.start + h.clip.duration) * fps)], hand.by, hand.pxPerFrame, hand.free));
+    const rows = [...hand.scroller.querySelectorAll<HTMLElement>("[data-sound-row]")].map((el) => ({ n: Number(el.dataset.soundRow), box: el.getBoundingClientRect() }));
+    const own = rows.find((r) => r.n === h.clip.track);
+    // Off every row, it stays on its own.
+    const over = rows.find((r) => hand.y >= r.box.top && hand.y < r.box.bottom) ?? own;
+    place(h, start, over?.n ?? h.clip.track, over && own ? over.box.top - own.box.top : 0);
+  };
+  useCarry("audio", {
+    lift: (id) => {
+      const clip = clips.find((c) => `audio:${c.id}` === id);
+      if (!clip) return false;
+      const start = Math.round(clip.start * fps);
+      held.current = { clip, start, track: clip.track, fits: true, at: liveValue({ frame: start, y: 0 }) };
+      holdPoints(true);
+      setCarry({ clips: NO_SLOTS, sounds: new Set([clip.id]), from: start, line: null, at: held.current.at });
+      return true;
+    },
+    move: (hand) => held.current && follow(held.current, hand),
+    step: (by) => held.current && place(held.current, Math.max(0, held.current.start + by), held.current.track, 0),
+    drop: (hand) => {
+      const h = held.current;
+      if (!h) return;
+      if (hand) follow(h, hand);
+      if (h.start !== Math.round(h.clip.start * fps) || h.track !== h.clip.track) void edit(moved(h));
+      letGo();
+    },
+    back: letGo,
+  });
   const next = tracks.reduce((m, t) => Math.max(m, t.n), 0) + 1;
   const byTrack = useMemo(() => {
     const out = new Map<number, AudioClip[]>();
@@ -119,15 +176,18 @@ export const AudioLanes = memo(function AudioLanes({
         const own = byTrack.get(t.n) ?? NO_CLIPS;
         return (
           // Only the track holding the picked clip is told of it.
-          <TrackRow key={t.n} composition={detail.name} track={t} clips={own} files={files} fps={fps} edit={edit} run={run} editable={editable} on={pickedTrack === t.n} pickedClip={pickedClip !== null && own.some((c) => c.id === pickedClip) ? pickedClip : null} onPickClip={onPickClip} onPickTrack={onPickTrack} anchored={anchored} fits={fits} onPeek={onPeek} menu={menu} />
+          <TrackRow key={t.n} composition={detail.name} track={t} clips={own} files={files} fps={fps} edit={edit} run={run} editable={editable} on={pickedTrack === t.n} pickedClip={pickedClip !== null && own.some((c) => c.id === pickedClip) ? pickedClip : null} onPickClip={onPickClip} onPickTrack={onPickTrack} anchored={anchored} fits={fits} onPeek={onPeek} menu={menu} carry={carry} />
         );
       })}
-      {editable && <TrackRow composition={detail.name} track={null} n={next} clips={NO_CLIPS} files={files} fps={fps} edit={edit} run={run} editable on={false} pickedClip={null} onPickClip={onPickClip} onPickTrack={onPickTrack} anchored={anchored} fits={fits} />}
+      {editable && <TrackRow composition={detail.name} track={null} n={next} clips={NO_CLIPS} files={files} fps={fps} edit={edit} run={run} editable on={false} pickedClip={null} onPickClip={onPickClip} onPickTrack={onPickTrack} anchored={anchored} fits={fits} carry={null} />}
     </>
   );
 });
 
 const NO_CLIPS: AudioClip[] = [];
+/** The most columns of a waveform drawn at once while its sound is held. */
+const HELD_COLS = 8000;
+const NO_SLOTS: ReadonlySet<string> = new Set();
 
 const TrackRow = memo(function TrackRow({
   composition,
@@ -147,6 +207,7 @@ const TrackRow = memo(function TrackRow({
   fits,
   onPeek,
   menu,
+  carry,
 }: {
   composition: string;
   /** Null for the row under the last track, which makes a new one. */
@@ -167,6 +228,8 @@ const TrackRow = memo(function TrackRow({
   fits: (edit: HandEdit) => boolean;
   onPeek?: (frame: number | null) => void;
   menu?: (clip: AudioClip) => MenuItem[] | null;
+  /** What is carried along the timeline now. */
+  carry: Carry | null;
 }) {
   const a = useAxis();
   const { snapFrame, showGuide } = useStudioDnd();
@@ -177,19 +240,15 @@ const TrackRow = memo(function TrackRow({
   const frameAt = (clientX: number) => a.frameAt(clientX, plot.current?.getBoundingClientRect().left ?? 0);
   // The part of the plot in view: a waveform draws only that (the page scrolls it, in steps).
   const view = useViewSpan();
-  // A clip dragged here from another track, or a file from the library's Audio tab.
+  // A file from the library's Audio tab.
   const { setNodeRef, isOver, active } = useDroppable({
     id: `audio-track:${n}`,
     data: {
       accepts: "audio",
-      onDrop: (d, clientX, dx) => {
-        const clip = (d as DragData & { audioClip?: AudioClip }).audioClip;
+      onDrop: (d, clientX) => {
         const file = (d as DragData & { audioFile?: string }).audioFile;
-        if (clip) {
-          const start = Math.max(0, clip.start + Math.round(dx / Math.max(0.0001, a.pxPerFrame)) / fps);
-          if (Math.abs(start - clip.start) < 1e-6 && clip.track === n) return;
-          void edit({ do: "moveSound", id: clip.id, start: r3(start), ...(clip.track !== n ? { track: n } : {}) });
-        } else if (file) {
+        // A clip dragged here is let go by `AudioLanes`.
+        if (file) {
           const f = snapFrame(frameAt(clientX), a.pxPerFrame);
           showGuide(null);
           void run(() => api.addAudioClip(composition, { file, track: n, start: f / fps }));
@@ -235,6 +294,7 @@ const TrackRow = memo(function TrackRow({
     <Row h={track ? h : 30} label={label} className={cn(!track && "border-b-0")}>
       <div
         ref={setRefs}
+        data-sound-row={n}
         onDragOver={(e) => {
           if (!editable || !hasFiles(e)) return;
           e.preventDefault();
@@ -251,8 +311,8 @@ const TrackRow = memo(function TrackRow({
         className={cn("absolute inset-0", offered && "bg-primary/[0.03]", (native || (offered && isOver)) && "bg-primary/15 ring-1 ring-inset ring-primary/60")}
       >
         {!track && <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[12px] text-muted-foreground">{native || (offered && isOver) ? "Let go to put it on a new track" : "Drop a sound file here, or from the library's Audio tab"}</span>}
-        {clips.filter((c) => view.to === Infinity || c.id === pickedClip || inSpan(a, view, Math.round(c.start * fps), Math.round((c.start + c.duration) * fps))).map((c) => (
-          <AudioClipBlock key={c.id} composition={composition} clip={c} file={fileOf.get(c.file)} h={h} color={color} voice={voice} on={pickedClip === c.id} editable={editable} fps={fps} edit={edit} run={run} onPick={onPickClip} anchored={anchored} fits={fits} onPeek={onPeek} menu={menu} viewFrom={view.from} viewTo={view.to} />
+        {clips.filter((c) => view.to === Infinity || c.id === pickedClip || carry?.sounds.has(c.id) || inSpan(a, view, Math.round(c.start * fps), Math.round((c.start + c.duration) * fps))).map((c) => (
+          <AudioClipBlock key={c.id} carry={carry?.sounds.has(c.id) ? carry : null} glide={!!carry && carry.clips.size > 0} composition={composition} clip={c} file={fileOf.get(c.file)} h={h} color={color} voice={voice} on={pickedClip === c.id} editable={editable} fps={fps} edit={edit} run={run} onPick={onPickClip} anchored={anchored} fits={fits} onPeek={onPeek} menu={menu} viewFrom={view.from} viewTo={view.to} />
         ))}
       </div>
     </Row>
@@ -273,6 +333,8 @@ type Live = Partial<{ from: number; to: number; mediaStart: number; fadeIn: numb
 const AudioClipBlock = memo(function AudioClipBlock({
   composition,
   clip: c,
+  carry,
+  glide,
   file,
   h,
   color,
@@ -292,6 +354,10 @@ const AudioClipBlock = memo(function AudioClipBlock({
 }: {
   composition: string;
   clip: AudioClip;
+  /** Held, or its clip is: it goes with the hand. */
+  carry: Carry | null;
+  /** A clip is held: this one glides to make room. */
+  glide: boolean;
   file: AudioFile | undefined;
   h: number;
   color: string;
@@ -323,22 +389,16 @@ const AudioClipBlock = memo(function AudioClipBlock({
   const from = Math.round(c.start * fps);
   const to = Math.round((c.start + c.duration) * fps);
   const seconds = file?.seconds ?? peaks.data?.seconds ?? Infinity;
-  const { setNodeRef, listeners, attributes, transform, isDragging } = useDraggable({
+  const { setNodeRef, node, listeners, attributes, isDragging } = useDraggable({
     id: `audio:${c.id}`,
     disabled: !editable,
     data: {
       type: "audio",
       axis: "x",
-      snapPx: a.pxPerFrame,
-      edges: [from, to],
-      audioClip: c,
       mention: { kind: "audioClip", id: c.id },
-      onEnd: ({ dx }) => {
-        const start = Math.max(0, c.start + Math.round(dx / Math.max(0.0001, a.pxPerFrame)) / fps);
-        if (Math.abs(start - c.start) > 1e-6) void edit({ do: "moveSound", id: c.id, start: r3(start) });
-      },
-    } satisfies DragData & { audioClip: AudioClip },
+    } satisfies DragData,
   });
+  useCarried(carry, node);
 
   const f0 = live?.from ?? from;
   const f1 = live?.to ?? to;
@@ -418,6 +478,8 @@ const AudioClipBlock = memo(function AudioClipBlock({
         }
       },
       onPointerUp: (e: React.PointerEvent<HTMLElement>) => {
+        // The sound itself let go with this under the hand: the drag has to hear it.
+        if (!grab.current) return;
         e.stopPropagation();
         grab.current = null;
         const l = dragged.current;
@@ -437,8 +499,9 @@ const AudioClipBlock = memo(function AudioClipBlock({
   const p = peaks.data;
   const loudest = useMemo(() => loudestOf(p?.peaks), [p]);
   const cols = Math.max(1, Math.floor(width / 2));
-  const colFrom = Math.max(0, Math.floor((viewFrom - left) / 2));
-  const colTo = Math.min(cols, Math.ceil((viewTo - left) / 2));
+  // Held, it can be brought into view from off it.
+  const colFrom = carry ? 0 : Math.max(0, Math.floor((viewFrom - left) / 2));
+  const colTo = carry ? Math.min(cols, HELD_COLS) : Math.min(cols, Math.ceil((viewTo - left) / 2));
   const fi = fadeIn * pxPerSec;
   const fo = fadeOut * pxPerSec;
   const gy = gainY(volume) * wave;
@@ -455,6 +518,7 @@ const AudioClipBlock = memo(function AudioClipBlock({
       onClick={() => !justDragged() && onPick(c)}
       onKeyDown={(e) => {
         if (!(e.target as HTMLElement).hasAttribute("data-clip-button")) return; // a key in its words band is the band's
+        if (isDragging) return listeners?.onKeyDown?.(e); // held: the drag's
         if (e.key === "Enter") return e.preventDefault(), onPick(c);
         listeners?.onKeyDown?.(e);
       }}
@@ -463,9 +527,11 @@ const AudioClipBlock = memo(function AudioClipBlock({
         "group/audio absolute top-1 touch-none select-none rounded-md border outline-none",
         on ? "z-10 border-foreground shadow-[0_0_0_1px_var(--foreground)]" : "border-black/40 hover:brightness-110 has-[>[data-clip-button]:focus-visible]:ring-2 has-[>[data-clip-button]:focus-visible]:ring-ring",
         editable && "cursor-grab active:cursor-grabbing",
-        isDragging && "z-20 shadow-[0_10px_24px_-8px_rgb(0_0_0/0.9)]",
+        glide && !carry && GLIDE,
+        carry && "z-[18] opacity-85 shadow-[0_10px_24px_-8px_rgb(0_0_0/0.9)]",
+        carry?.refused && "border-destructive ring-2 ring-destructive",
       )}
-      style={{ left, width, height: h - 8, background: `color-mix(in oklch, ${color} 22%, var(--card))`, transform: transform ? `translateX(${transform.x}px)` : undefined }}
+      style={{ left, width, height: h - 8, background: `color-mix(in oklch, ${color} 22%, var(--card))` }}
     >
       {/* The clip's own control lies under its words and handles, which are controls too: none sits inside another. */}
       <span {...attributes} data-clip-button role="button" tabIndex={0} aria-pressed={on} aria-label={c.file} title={`${c.file} · ${c.start.toFixed(2)}s for ${c.duration.toFixed(2)}s${c.ducked ? " · ducked" : ""}`} className="absolute inset-0 outline-none" />

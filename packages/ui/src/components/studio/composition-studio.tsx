@@ -3,7 +3,7 @@ import { keepPreviousData, useQueries, useQuery, useQueryClient } from "@tanstac
 import type { CompositionDetail, Cue, CueElement, FilmJob, Mention, PlayerDocument, ProducerSummary, ScriptMoment, ShotSummary, StudioPublish, TimeRange } from "@homestudio/contract/api";
 import { ClipboardCopy, Film } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { orderAfterMove } from "@homestudio/contract/hand-edits";
+import { type HandEdit, orderAfterMove } from "@homestudio/contract/hand-edits";
 import { findScene, placedLeaves, sceneOf } from "@homestudio/contract/scenes";
 import { TryAgainNotice } from "@/components/Notice";
 import { api, explain, failedActions, retryReach } from "@/lib/api";
@@ -515,17 +515,24 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   /** The scene under the playhead split there (S, ⌘B). */
   const split = useCallback(() => splitAt(playhead.get(), "Put the playhead inside a scene, a frame or more from its ends, to split it there"), [splitAt, playhead]);
   /** A scene dragged to `to` among the scenes of its level, the picked ones there with it, in their order; inside a holding scene, the order of its scenes. */
-  const reorder = useCallback(
-    (slot: string, to: number) => {
+  const moveEdit = useCallback(
+    (slot: string, to: number): HandEdit | null => {
       const found = detail ? findScene(detail.shotsInOrder, slot) : null;
-      if (!found) return;
+      if (!found) return null;
       const order = found.siblings.map((s) => s.slot);
       const within = found.path.at(-1);
       const picked = new Set([...scenePicks, ...(pick?.kind === "scene" ? [pick.slot] : [])]);
       const next = orderAfterMove(order, slot, to, picked);
-      if (next) void edit({ do: "move", order: next, ...(within !== undefined ? { within } : {}) });
+      return next && { do: "move", order: next, ...(within !== undefined ? { within } : {}) };
     },
-    [detail, scenePicks, pick, edit],
+    [detail, scenePicks, pick],
+  );
+  const reorder = useCallback(
+    (slot: string, to: number) => {
+      const made = moveEdit(slot, to);
+      if (made) void edit(made);
+    },
+    [moveEdit, edit],
   );
   /**
    * Group (the picked neighbours of the level made one scene that holds them, picked once it's there) or Ungroup (a
@@ -1155,7 +1162,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
             rangeIsComment={comments.holdsRange}
             copyCue={copyCue}
             regionsOf={regionsOf}
-            reorder={reorder}
+            moveEdit={moveEdit}
             animation={animation}
             setAnimation={setAnimation}
           />

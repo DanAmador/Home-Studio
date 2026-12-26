@@ -30,6 +30,8 @@ const timed = <T extends { from: number; to: number }>(was: T, from: number, to:
  * edit is drawn by when it's let go (`applyEdit`, `drawOn`), so the later clips, their texts and every linked sound go along;
  * and the picture at that edge. Nothing is sent. The document in the player is still the one from before: a frame it plays is
  * shown by going there, one of footage let out by winding that clip's film.
+ *
+ * Clips carried along (832) are tried the same (`drawEdit`, `showTrial`), and the picture is left alone: it may be playing.
  */
 export function useTrial({
   detail,
@@ -129,16 +131,17 @@ export function useTrial({
     });
   });
 
+  const drawEdit = useStable((edit: HandEdit): CompositionDetail | null => {
+    if (locked) return null;
+    if (now.current?.detail !== detail) now.current = { detail, timeline: timelineOf(detail) };
+    const { timeline } = now.current;
+    const edited = applyEdit(timeline, edit);
+    return edited === timeline ? null : drawOn(detail, edited);
+  });
+
   const tryTrim = useStable((edit: HandEdit | null, at: ClipEnd | null): boolean => {
-    let to = detail;
-    if (edit) {
-      if (locked) return false;
-      if (now.current?.detail !== detail) now.current = { detail, timeline: timelineOf(detail) };
-      const { timeline } = now.current;
-      const edited = applyEdit(timeline, edit);
-      if (edited === timeline) return false;
-      to = drawOn(detail, edited);
-    }
+    const to = edit ? drawEdit(edit) : detail;
+    if (!to) return false;
     setTried(edit ? to : null);
     if (at) show(detail, to, at);
     else back();
@@ -161,5 +164,5 @@ export function useTrial({
     const known = new Map(cues.map((c) => [c.key, c]));
     return sceneCues(subtreeLeaves(trial.detail, trial.level), fps).map((c) => timed(known.get(c.key) ?? c, c.from, c.to));
   }, [trial, cues, fps]);
-  return { trial, clips: drawnClips, cues: drawnCues, tryTrim, peek: peekAt };
+  return { trial, clips: drawnClips, cues: drawnCues, tryTrim, drawEdit, showTrial: setTried, peek: peekAt };
 }

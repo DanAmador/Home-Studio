@@ -1,16 +1,20 @@
 import { useRef, useState, type DragEvent, type FC, type ReactNode } from "react";
 import { Images } from "lucide-react";
 import { api } from "@/lib/api";
-import type { SetSceneJoint } from "@homestudio/contract/api";
+import type { CompositionDetail, SetSceneJoint } from "@homestudio/contract/api";
 import type { HandEdit } from "@homestudio/contract/hand-edits";
+import { placedLeaves } from "@homestudio/contract/scenes";
+import { liveValue, type SettableValue } from "@/lib/live-value";
 import { cn } from "@/lib/utils";
 import { droppedSecond, HYPERFRAMES_BLOCK_DRAG } from "@/lib/hyperframes";
 import { useAxis } from "../../recipe-editor/timeline";
 import { COMPOSITION_DRAG } from "../library";
 import { ClipRow, type ClipEdge, type TrackClip, useStable } from "../tracks";
 import { r3 } from "../composition-helpers";
+import { sceneLevel } from "../scene-level";
 import { slotOf, toggleMore, writePick } from "../selection";
 import { useStudio } from "../studio-context";
+import { landingPlace, useCarry, useStudioDnd } from "../timeline-dnd";
 import { useLaneHost } from "./host";
 import { registerLane, type LaneContext, type LaneDef } from "../lanes";
 
@@ -87,11 +91,84 @@ export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
     setScenePicks,
     sceneMenu,
     bringIn,
-    reorder,
+    moveEdit,
+    drawEdit,
+    showTrial,
     enterScene,
   } = host;
 
-  const reorderClip = useStable((c: TrackClip, to: number) => reorder?.(c.key, to));
+  // A clip carried along, the picked ones with it: the rows are drawn as letting go here would leave them, by the edit that
+  // would be sent, and what is held goes with the hand. Only another landing place draws them again.
+  const { setCarry } = useStudioDnd();
+  const held = useRef<{ clips: readonly TrackClip[]; grabbed: number; slots: ReadonlySet<string>; under: ReadonlySet<string>; sounds: ReadonlySet<string>; to: number | null; at: SettableValue<{ frame: number; y: number }> } | null>(null);
+  const LIFT = -3;
+  const land = (to: number | null) => {
+    const h = held.current!;
+    const { key, from: home } = h.clips[h.grabbed]!;
+    const made = to === null ? null : (moveEdit?.(key, to) ?? null);
+    const drawn = made && (drawEdit?.(made) ?? null);
+    h.to = to;
+    showTrial?.(drawn);
+    const starts = drawn ? sceneLevel(drawn, level.path).scenes.flatMap((s) => (h.slots.has(s.slot) ? [{ slot: s.slot, from: Math.round(s.start * fps) }] : [])) : [];
+    const from = starts.find((s) => s.slot === key)?.from ?? home;
+    // Refused there: no line, and letting go says why.
+    const line = made && !drawn ? null : starts.length ? Math.min(...starts.map((s) => s.from)) : home;
+    setCarry({ clips: h.under, sounds: h.sounds, from, line, at: h.at });
+    return from;
+  };
+  const letGo = () => {
+    held.current = null;
+    showTrial?.(null);
+    setCarry(null);
+  };
+  /** Where the hand has them land now. A clip is drawn 2 px short of its end, so its middle on screen is a pixel early. */
+  const placeOf = (h: NonNullable<typeof held.current>, hand: { frame: number; pxPerFrame: number }) => landingPlace(h.clips, h.slots, h.grabbed, hand.frame, 2 / hand.pxPerFrame);
+  useCarry("clip", {
+    lift: (id) => {
+      const grabbed = clips.findIndex((c) => `clip:${c.key}` === id);
+      if (grabbed < 0) return false;
+      const key = clips[grabbed]!.key;
+      const picked = new Set([...scenePicks, ...(pick?.kind === "scene" ? [pick.slot] : [])]);
+      const slots = new Set(picked.has(key) ? clips.flatMap((c) => (picked.has(c.key) ? [c.key] : [])) : [key]);
+      const under = new Set([...slots, ...placedLeaves(detail.shotsInOrder).flatMap((l) => (l.path?.some((p) => slots.has(p)) ? [...l.path, l.slot] : []))]);
+      // An older edit's sounds are linked by its first change (the rules'): any move says which are.
+      const other = clips.findIndex((c) => !slots.has(c.key));
+      const made = other < 0 ? null : (moveEdit?.(key, other) ?? null);
+      const linked: CompositionDetail = (made && drawEdit?.(made)) || detail;
+      const sounds = new Set(linked.audio.clips.flatMap((c) => (c.clip && under.has(c.clip) ? [c.id] : [])));
+      held.current = { clips, grabbed, slots, under, sounds, to: null, at: liveValue({ frame: clips[grabbed]!.from, y: LIFT }) };
+      land(null);
+      return true;
+    },
+    move: (hand) => {
+      const h = held.current;
+      if (!h) return;
+      h.at.set({ frame: h.clips[h.grabbed]!.from + hand.by, y: LIFT });
+      // Over the drawer it would only be mentioned: the others close up again.
+      const to = hand.away ? null : placeOf(h, hand);
+      if (to !== h.to) land(to);
+    },
+    step: (by) => {
+      const h = held.current;
+      if (!h) return;
+      const others = h.clips.flatMap((c, i) => (h.slots.has(c.key) ? [] : [i]));
+      const stops = [...others.filter((i) => i < h.grabbed), null, ...others.filter((i) => i > h.grabbed)];
+      const next = stops.indexOf(h.to) + by;
+      if (next < 0 || next >= stops.length) return;
+      h.at.set({ frame: land(stops[next]!), y: LIFT });
+      const key = h.clips[h.grabbed]!.key;
+      requestAnimationFrame(() => document.querySelector(`[data-clip="${CSS.escape(key)}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" }));
+    },
+    drop: (hand) => {
+      const h = held.current;
+      if (!h) return;
+      const to = hand ? placeOf(h, hand) : h.to;
+      const made = to === null ? null : (moveEdit?.(h.clips[h.grabbed]!.key, to) ?? null);
+      if (made) void edit(made);
+      letGo();
+    },
+    back: letGo,
+  });
 
   const endTrim = (c: TrackClip, to: number): HandEdit => ({ do: "trimEnd", slot: c.key, seconds: (to - c.from) / fps });
   const retrimClip = useStable((c: TrackClip, to: number) => edit(endTrim(c, to)));
@@ -157,7 +234,7 @@ export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
         onEnter={enterClip}
         menu={sceneMenu}
         onPick={pickClip}
-        onReorder={reorder && reorderClip}
+        movable={!!moveEdit}
         onRetrim={retrimClip}
         onMoveStart={moveClipStart}
         onRetrimHead={retrimClipHead}

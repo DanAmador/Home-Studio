@@ -219,6 +219,8 @@ export function Timeline({
     const el = scroller.current;
     if (!el || !follow || plotW <= viewW - gutter + 1) return;
     const keep = () => {
+      // A clip carried along it scrolls it by hand (studio/timeline-dnd.tsx).
+      if (el.dataset.carrying !== undefined) return;
       const x = gutter + PAD + ((live$.get() - origin) / span) * (plotW - PAD * 2);
       if (x < el.scrollLeft + gutter + 8 || x > el.scrollLeft + viewW - 24) el.scrollLeft = Math.max(0, x - gutter - (viewW - gutter) * 0.25);
     };

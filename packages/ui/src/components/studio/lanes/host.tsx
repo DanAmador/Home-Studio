@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
 import type { LiveValue } from "@/lib/live-value";
-import type { CompositionShot, CueElement } from "@homestudio/contract/api";
+import type { CompositionDetail, CompositionShot, CueElement } from "@homestudio/contract/api";
 import type { HandEdit } from "@homestudio/contract/hand-edits";
 import type { Run } from "../composition-helpers";
 import type { PlayerElement } from "../project-panels";
@@ -46,7 +46,8 @@ export interface LaneHost {
   levels?: Level[];
   enterScene?: (slot: string) => void;
   bringIn?: ReturnType<typeof useBringIn>;
-  reorder?: (slot: string, to: number) => void;
+  /** The edit that drops this clip, and the picked ones with it, at place `to` of its row; null when that moves nothing. */
+  moveEdit?: (slot: string, to: number) => HandEdit | null;
   copyCue?: (slot: string, e: CueElement, start: number) => void;
   regionsOf?: (slot: string) => string[];
   remove?: (t: DeleteTarget) => void;
@@ -59,6 +60,10 @@ export interface LaneHost {
    * what was drawn stays.
    */
   tryTrim?: (edit: HandEdit | null, at: ClipEnd | null) => boolean;
+  /** The composition as this edit would leave it, nothing sent; null when it's refused. */
+  drawEdit?: (edit: HandEdit) => CompositionDetail | null;
+  /** Draws the timeline as `drawEdit` answered, the picture left alone; null draws it as it is. */
+  showTrial?: (detail: CompositionDetail | null) => void;
   /** Shows another frame with the playhead left where it is; null goes back to it. */
   peek?: (frame: number | null) => void;
   say?: (msg: string) => void;
