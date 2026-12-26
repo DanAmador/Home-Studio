@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Comment, CompositionDetail } from "@homestudio/contract/api";
-import { applyEdit, commentsAfter, type HandEdit, playedIn, type Pin, type Timeline, timelineOf, type TimelineClip, type TimelineText } from "@homestudio/contract/hand-edits";
+import { applyEdit, commentsAfter, type HandEdit, type LibraryFacts, playedIn, type Pin, type Timeline, timelineOf, type TimelineClip, type TimelineText } from "@homestudio/contract/hand-edits";
 import { leavesOf } from "@homestudio/contract/scenes";
 import { resolveConfig } from "../src/config";
 import { createEngine, type Engine } from "../src/server";
@@ -134,9 +134,18 @@ function ask(edit: HandEdit): Parameters<typeof send> {
       const { do: _, source: __, ...items } = edit;
       return ["POST", `${EDIT}/paste`, items];
     }
+    case "add": {
+      const { do: _, library: __, ...add } = edit;
+      return ["POST", `${EDIT}/recordings`, add];
+    }
   }
 }
 
+/** What the library says of its recordings, as the page has it. */
+const libraryNow = async () => {
+  const of = (await ok<{ folders: { recordings: LibraryFacts[] }[] }>("GET", "/api/library")).folders;
+  return of.flatMap((f) => f.recordings);
+};
 const now = async () => timelineOf(await ok("GET", EDIT));
 
 /** Where two timelines differ by more than a frame, or in what they hold; empty when they agree. */
@@ -426,6 +435,45 @@ describe("the page's timeline after an edit by hand is the engine's", () => {
     await agree({ do: "paste" });
   }, LIMIT);
 
+  it("for recordings put in, whole and a part, on the main row, in a row above and on a sound row", async () => {
+    await ok("POST", "/api/library/recordings?folder=clips&name=music.wav", media.get("music.wav"), { "content-type": "audio/wav" });
+    const library = await libraryNow();
+    const [a, block, long, fast, held] = slots(await now()) as [string, string, string, string, string];
+    const [first, second, longer, music] = ["first.mp4", "second.mp4", "long.mp4", "music.wav"].map((f) => `clips/${f}`) as [string, string, string, string];
+    const add = (recordings: [string, string, [number, number]?][], place: { before?: string; after?: string; start?: number; row?: number; track?: number } = {}): HandEdit => ({ do: "add", library, ...place, recordings: recordings.map(([recording, as, span]) => ({ recording, as, sound: `${as}-voice`, ...(span ? { span: { from: span[0], to: span[1] } } : {}) })) });
+
+    const { after } = await agree(add([[first, "one"], [longer, "two", [9, 12]]], { before: long }));
+    expect(slots(after)).toEqual([a, block, "one", "two", long, fast, held]);
+    expect(own(after, "two")).toMatchObject({ id: "two-voice", from: 9, duration: 3 });
+    // A part whose sound isn't kept has one cut for it, and a later part in that plays it too.
+    await agree(add([[longer, "early", [1, 3]]], { after: a }));
+    await agree(add([[longer, "early-too", [0.5, 2]], [longer, "late", [20, 24]]]));
+    await agree(add([[second, "up"], [longer, "up-part", [9, 10.5]]], { start: 3.2 }));
+    await agree(add([[first, "up-over"]], { start: 4 }));
+    await agree(add([[first, "up-top"]], { start: 4, row: 3 }));
+    await agree(add([[first, "no-room"]], { start: 4 }));
+    await agree(add([[first, "past-the-end"]], { start: 900 }));
+    await agree(add([[music, "bed"], [longer, "said", [2, 4]]], { start: 50, track: 2 }));
+    await agree(add([[first, "new-row"]], { start: 0.5, track: 7 }));
+    await agree(add([[first, "in-the-way"]], { start: 51, track: 2 }));
+    await agree({ do: "trimStart", slot: "two", head: 8 });
+    // Nothing goes in when a name is taken, a place or a part isn't there, or one of the list can't be put on.
+    await agree(add([[first, "fine"], [second, a]]));
+    await agree(add([[first, "twice"], [first, "twice"]]));
+    await agree(add([[first, "one-voice"]]));
+    await agree(add([[first, "nowhere"]], { before: "nothing-there" }));
+    await agree(add([[first, "in-a-block"]], { after: "second-b" }));
+    await agree(add([[first, "too-long", [1, 9]]]));
+    await agree(add([[music, "not-a-clip"]]));
+    await agree(add([[first, "fine"], ["clips/gone.mp4", "gone"]]));
+    await agree(add([[first, "both"]], { after: a, start: 1 }));
+    await agree(add([]));
+    // With nothing on the main row one can go there, and none above it.
+    await agree({ do: "delete", slots: [...slots(await now()), ...((await now()).above ?? []).map((c) => c.slot)] });
+    await agree(add([[first, "over-nothing"]], { start: 0 }));
+    await agree(add([[first, "anew"]]));
+  }, LIMIT);
+
   it("for a paste from another composition", async () => {
     await ok("POST", "/api/compositions", { name: "other", shots: [], width: 90, height: 160 });
     await ok("POST", "/api/compositions/other/audio/files?name=music.wav&track=1&start=0", media.get("music.wav"), { "content-type": "audio/wav" });
@@ -569,6 +617,7 @@ describe("200 edits in a row", () => {
   }
 
   it("agree at every step, the page never asking the engine where things are", async () => {
+    const library = await libraryNow();
     const next = numbers(824);
     const upTo = (n: number) => Math.round(next() * n * 1000) / 1000;
     const one = <T>(from: readonly T[]): T => from[Math.floor(next() * from.length)]!;
@@ -581,7 +630,7 @@ describe("200 edits in a row", () => {
       const above = t.above ?? [];
       const texts = all.flatMap((x) => x.texts.map((y) => ({ slot: x.slot, id: y.id, at: y.start, long: y.duration })));
       const few = all.length < 5;
-      const kinds: (HandEdit["do"] | "deleteAbove" | "editAbove")[] = ["move", "move", "trimStart", "trimStart", "trimEnd", "trimEnd", "trimEnd", "split", "speed", "textTimes", ...(all.length < 9 ? (["paste"] as const) : []), "lift", ...(above.length ? (["lower", "deleteAbove", "moveAbove", "moveAbove", "editAbove", "editAbove", "editAbove"] as const) : []), ...(few ? (["split", "split", "trimEnd"] as const) : (["delete", "delete", "cutRange"] as const)), ...(s ? (["splitSound", "moveSound", "trimSound", "unlink", "link"] as const) : [])];
+      const kinds: (HandEdit["do"] | "deleteAbove" | "editAbove")[] = ["move", "move", "trimStart", "trimStart", "trimEnd", "trimEnd", "trimEnd", "split", "speed", "textTimes", ...(all.length < 9 ? (["paste", "add"] as const) : []), "lift", ...(above.length ? (["lower", "deleteAbove", "moveAbove", "moveAbove", "editAbove", "editAbove", "editAbove"] as const) : []), ...(few ? (["split", "split", "trimEnd"] as const) : (["delete", "delete", "cutRange"] as const)), ...(s ? (["splitSound", "moveSound", "trimSound", "unlink", "link"] as const) : [])];
       const kind = one(kinds);
       switch (kind) {
         case "move": {
@@ -642,6 +691,17 @@ describe("200 edits in a row", () => {
             ...(x ? { texts: [{ slot: x.slot, id: x.id, start: upTo(5) }] } : {}),
           };
         }
+        case "add": {
+          const recordings = [0, 1].slice(next() < 0.3 ? 0 : 1).map((n) => {
+            const rec = one(library);
+            const from = upTo(rec.seconds! - 1);
+            return { recording: rec.path, as: `added-${made}-${n}`, sound: `added-${made}-${n}-voice`, ...(rec.seconds! > 10 || next() < 0.5 ? { span: { from, to: Math.round((from + 0.5 + upTo(Math.min(3, rec.seconds! - from - 0.5))) * 1000) / 1000 } } : {}) };
+          });
+          const where = next();
+          const beside = one(t.clips).slot;
+          const place = where < 0.4 ? { start: upTo(12), ...(next() < 0.4 ? { row: 1 + Math.floor(next() * 3) } : {}) } : where < 0.5 ? { start: 50 + upTo(100), track: 7 } : where < 0.7 ? { before: beside } : where < 0.9 ? { after: beside } : {};
+          return { do: "add", library, recordings, ...place };
+        }
         case "textTimes": {
           if (texts.length === 0) return { do: "trimEnd", slot: c.slot, seconds: 1 };
           const x = one(texts);
@@ -667,12 +727,12 @@ describe("200 edits in a row", () => {
       }
       const main = was.clips.length !== mine.clips.length || was.clips.some((c, i) => c.slot !== mine.clips[i]!.slot || Math.abs(c.seconds - mine.clips[i]!.seconds) > FRAME);
       if (was.above?.length && main) under.set(edit.do, (under.get(edit.do) ?? 0) + 1);
-      const up = "slot" in edit ? was.above?.some((c) => c.slot === edit.slot) : edit.do === "paste" && edit.clips?.some((c) => c.start !== undefined);
+      const up = "slot" in edit ? was.above?.some((c) => c.slot === edit.slot) : edit.do === "add" ? edit.start !== undefined && edit.track === undefined : edit.do === "paste" && edit.clips?.some((c) => c.start !== undefined);
       if (up) above.set(edit.do, (above.get(edit.do) ?? 0) + 1);
     }
     // Every kind was really made, not refused each time.
-    expect([...done.keys()].sort()).toEqual(["cutRange", "delete", "lift", "link", "lower", "move", "moveAbove", "moveSound", "paste", "speed", "split", "splitSound", "textTimes", "trimEnd", "trimSound", "trimStart", "unlink"]);
-    expect([...above.keys()].sort(), "of clips above").toEqual(["paste", "speed", "split", "trimEnd", "trimStart"]);
+    expect([...done.keys()].sort()).toEqual(["add", "cutRange", "delete", "lift", "link", "lower", "move", "moveAbove", "moveSound", "paste", "speed", "split", "splitSound", "textTimes", "trimEnd", "trimSound", "trimStart", "unlink"]);
+    expect([...above.keys()].sort(), "of clips above").toEqual(["add", "paste", "speed", "split", "trimEnd", "trimStart"]);
     expect([...under.keys()], "of the main row with clips above").toEqual(expect.arrayContaining(["cutRange", "delete", "move", "speed", "split", "trimEnd", "trimStart"]));
     expect(raised, "clips above that went a row up").toBeGreaterThan(0);
   }, LIMIT);

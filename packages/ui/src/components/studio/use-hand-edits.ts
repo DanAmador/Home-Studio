@@ -175,6 +175,10 @@ export function send(name: string, edit: HandEdit): Promise<CompositionDetail> {
       const { do: _, source: _s, ...items } = edit;
       return api.pasteItems(name, items);
     }
+    case "add": {
+      const { do: _, library: _l, ...add } = edit;
+      return api.addRecordings(name, add);
+    }
     case "moveSound":
     case "trimSound": {
       const { do: _, id, ...to } = edit;
@@ -345,8 +349,8 @@ export class HandQueue {
       for (const e of this.entries) {
         if (!e.edit) continue;
         const edit = e.edit(at.timeline);
-        // What a paste copies isn't on a timeline whole (its film, its look): it is drawn with the engine's answer.
-        if (edit.do === "paste") continue;
+        // What a paste copies or an add brings isn't on a timeline whole (its film, its look): it is drawn with the engine's answer.
+        if (edit.do === "paste" || edit.do === "add") continue;
         const timeline = applyEdit(at.timeline, edit);
         if (timeline === at.timeline) continue;
         comments = follow(comments, at.timeline, timeline);

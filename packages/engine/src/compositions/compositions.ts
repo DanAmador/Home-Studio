@@ -367,6 +367,18 @@ export class Compositions {
     return this.voiced(name, Promise.resolve(added.composition));
   }
 
+  /** Library recordings put in at a place as one change (`recordings.ts`); their words as `addRecording`'s. */
+  async addRecordings(name: string, add: recordings.RecordingsToAdd): Promise<CompositionDetail> {
+    const library = this.library;
+    if (!library) throw new CompositionError(409, "This engine has no library.");
+    const hearing = new Set(add.recordings.map((r) => r.recording).filter((r) => library.isHearing(r)));
+    const { composition, voices } = await recordings.addRecordings(this.io, library, name, add);
+    const wordless = new Map(voices.flatMap((v) => (v.words ? [] : [[v.file, v]])));
+    if (wordless.size === 0) return composition;
+    for (const v of wordless.values()) if (hearing.has(v.recording)) this.handOver(name, v.file, v.recording, library, v.window);
+    return this.voiced(name, this.read(name));
+  }
+
   /** A voice file whose words the library is hearing: it says so now, takes the words when they're made (placed on them as hearing a voice does), and hears them itself if the library couldn't. */
   private handOver(name: string, file: string, recording: string, library: Library, window?: RecordingSpan): void {
     const key = `${name}/${file}`;

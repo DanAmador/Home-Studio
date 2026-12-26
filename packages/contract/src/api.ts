@@ -3777,6 +3777,35 @@ export interface NewRecordingScene extends Within {
   slot?: string;
 }
 
+/**
+ * The same route with a list and a place (editor-by-hand 828): library recordings, whole or a part of each, put in one after
+ * another as one change, all or none. Without a place they go at the end of the main row.
+ * - On the main row, `before` or `after` one of its clips; what follows moves up.
+ * - In a row above, with `start` (seconds of the composition): in `row`, 1 to 3, or the lowest with room for them all.
+ * - In a sound row, with `start` and `track`: only their sound, linked to no clip; refused (409) when another sound is there.
+ *
+ * A clip's sound goes under it on the first voice track, linked to it. One that is sound alone goes in a sound row only.
+ */
+export interface AddRecordings {
+  recordings: AddedRecording[];
+  before?: string;
+  after?: string;
+  start?: number;
+  row?: number;
+  track?: number;
+}
+
+/** One recording of an `AddRecordings`. Its names are used as asked, refused (409) when taken, free ones when left out. */
+export interface AddedRecording {
+  /** `<folder>/<file>`, from `library`. */
+  recording: string;
+  span?: RecordingSpan;
+  /** What its clip is called; unread in a sound row, where it has none. */
+  as?: string;
+  /** What its sound is called; unread for one without sound. */
+  sound?: string;
+}
+
 /** A slice of a recording, in the recording's own seconds. */
 export interface RecordingSpan {
   from: number;
