@@ -10,6 +10,7 @@ import { dbText, MUSIC, VOICE } from "./audio-lane";
 import { NumberBox } from "./cue-inspector";
 import { Panel } from "./shell";
 import { useSimpleShow } from "./studio-context";
+import type { EditByHand } from "./use-hand-edits";
 
 /**
  * A picked audio clip or track, field by field (HomeStudio#103): a clip's place, its trim in its file,
@@ -22,10 +23,12 @@ type Run = (work: () => Promise<CompositionDetail>) => Promise<CompositionDetail
 const db = (v: number) => (v <= 0 ? -60 : Math.round(20 * Math.log10(v) * 10) / 10);
 const gain = (d: number) => (d <= -60 ? 0 : Math.round(10 ** (d / 20) * 1e4) / 1e4);
 
-export function AudioClipInspector({ detail, clip, time, busy, run, onRemove }: { detail: CompositionDetail; clip: AudioClip; time: number; busy: boolean; run: Run; onRemove: () => void }) {
+export function AudioClipInspector({ detail, clip, time, busy, edit, run, onRemove }: { detail: CompositionDetail; clip: AudioClip; time: number; busy: boolean; edit: EditByHand; run: Run; onRemove: () => void }) {
   const track = detail.audio.tracks.find((t) => t.n === clip.track);
   const file = detail.audio.files.find((f) => f.file === clip.file);
-  const set = (edit: Parameters<typeof api.editAudioClip>[2]) => void run(() => api.editAudioClip(detail.name, clip.id, edit));
+  const set = (to: { volume?: number; fadeIn?: number; fadeOut?: number }) => void run(() => api.editAudioClip(detail.name, clip.id, to));
+  const move = (to: { start?: number; track?: number }) => void edit({ do: "moveSound", id: clip.id, start: clip.start, ...to });
+  const trim = (to: { duration?: number; mediaStart?: number }) => void edit({ do: "trimSound", id: clip.id, ...to });
   const Icon = track?.voice ? Mic : AudioLines;
   return (
     <div className="pb-6">
@@ -45,10 +48,10 @@ export function AudioClipInspector({ detail, clip, time, busy, run, onRemove }: 
           On {track?.label ?? `A${clip.track}`}, from {clip.start.toFixed(2)}s for {clip.duration.toFixed(2)}s, playing its file from {clip.mediaStart.toFixed(2)}s{file?.seconds ? ` of ${file.seconds.toFixed(2)}s` : ""}{clip.rate ? ` at ${clip.rate}×` : ""}.{clip.ducked ? " Ducked under the voice: HyperFrames' carve dips it where the voice speaks." : ""}
         </p>
         <div className="grid grid-cols-2 gap-2">
-          <NumberBox label="Starts" unit="s" value={clip.start} step={0.04} min={0} onCommit={(v) => set({ start: v })} />
-          <NumberBox label="Lasts" unit="s" value={clip.duration} step={0.04} min={0.04} onCommit={(v) => set({ duration: v })} />
-          <NumberBox label="From its file at" unit="s" value={clip.mediaStart} step={0.04} min={0} onCommit={(v) => set({ mediaStart: v })} />
-          <NumberBox label="Track" value={clip.track} step={1} min={1} max={99} onCommit={(v) => set({ track: Math.round(v) })} />
+          <NumberBox label="Starts" unit="s" value={clip.start} step={0.04} min={0} onCommit={(v) => move({ start: v })} />
+          <NumberBox label="Lasts" unit="s" value={clip.duration} step={0.04} min={0.04} onCommit={(v) => trim({ duration: v })} />
+          <NumberBox label="From its file at" unit="s" value={clip.mediaStart} step={0.04} min={0} onCommit={(v) => trim({ mediaStart: v })} />
+          <NumberBox label="Track" value={clip.track} step={1} min={1} max={99} onCommit={(v) => move({ track: Math.round(v) })} />
         </div>
         <div className="space-y-1">
           <NumberBox label={`Gain, ${dbText(clip.volume)}`} unit="dB" value={db(clip.volume)} step={0.5} min={-60} max={12} onCommit={(v) => set({ volume: gain(v) })} />
@@ -60,7 +63,7 @@ export function AudioClipInspector({ detail, clip, time, busy, run, onRemove }: 
           <NumberBox label="Fade in" unit="s" value={clip.fadeIn} step={0.05} min={0} max={clip.duration} onCommit={(v) => set({ fadeIn: v })} />
           <NumberBox label="Fade out" unit="s" value={clip.fadeOut} step={0.05} min={0} max={clip.duration} onCommit={(v) => set({ fadeOut: v })} />
         </div>
-        <Button size="xs" variant="outline" disabled={busy || time < clip.start || time > clip.start + clip.duration} onClick={() => set({ duration: Math.max(0.04, Math.round((time - clip.start) * 1000) / 1000) })} title="End it at the playhead">
+        <Button size="xs" variant="outline" disabled={busy || time < clip.start || time > clip.start + clip.duration} onClick={() => trim({ duration: Math.max(0.04, Math.round((time - clip.start) * 1000) / 1000) })} title="End it at the playhead">
           End at playhead
         </Button>
       </Panel>

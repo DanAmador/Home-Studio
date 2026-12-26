@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { Activity, ArrowLeft, ArrowRight, BookmarkPlus, ClipboardCopy, Copy, CornerDownRight, Crop, Diamond, Group, MessageSquareText, Scissors, ScissorsLineDashed, Trash2, Ungroup, Volume2 } from "lucide-react";
+import { orderAfterMove } from "@homestudio/contract/hand-edits";
 import { findScene, placedLeaves, sceneOf } from "@homestudio/contract/scenes";
 import type { CompositionShot, CueElement, TimeRange } from "@homestudio/contract/api";
 import { Button } from "@/components/ui/button";
@@ -70,7 +71,6 @@ export function StudioTimeline({
   picked,
   player,
   words,
-  onWord,
   bringIn,
   commentTool,
   barHost,
@@ -130,8 +130,6 @@ export function StudioTimeline({
   picked: CompositionShot | undefined;
   player: PlayerElement | null;
   words: VoiceWord[];
-  /** A drag let go with an edge on a word's edge: the word, else null. */
-  onWord: (frame: number) => { word: string; edge: "start" | "end" } | null;
   bringIn: ReturnType<typeof useBringIn>;
   commentTool: ReactNode;
   /** The strip over the picture the picked thing's bar is drawn into. */
@@ -159,7 +157,7 @@ export function StudioTimeline({
   animation: boolean;
   setAnimation: (on: boolean) => void;
 }) {
-  const { name, detail, run, busy, fps, playhead, seek, say: setSaid, simpleShow } = useStudio();
+  const { name, detail, edit, run, busy, fps, playhead, seek, say: setSaid, simpleShow } = useStudio();
   const zoom = useLiveSelect(zoom$, (z) => z);
   // What the stable range handlers below read: the range and the composition as they are now.
   const latest = useRef({ range, detail });
@@ -278,7 +276,7 @@ export function StudioTimeline({
     const s = level.scenes.find((x) => x.slot === c.key);
     if (!s) return;
     const first = s.scenes ? (placedLeaves(detail.shotsInOrder).find((l) => l.path?.includes(s.slot)) ?? s) : s;
-    return run(() => api.setHead(name, s.slot, r3(Math.max(0, first.head + ((from - c.from) / fps) * (first.rate || 1)))));
+    return edit({ do: "trimStart", slot: s.slot, head: r3(Math.max(0, first.head + ((from - c.from) / fps) * (first.rate || 1))) });
   });
   const letGo = useStable(() => setPick(null));
 
@@ -306,7 +304,6 @@ export function StudioTimeline({
       enterScene,
       bringIn,
       reorder,
-      onWord,
       copyCue,
       regionsOf,
       remove,
@@ -339,7 +336,6 @@ export function StudioTimeline({
       enterScene,
       bringIn,
       reorder,
-      onWord,
       copyCue,
       regionsOf,
       remove,
@@ -381,7 +377,7 @@ export function StudioTimeline({
     icon: ScissorsLineDashed,
     tip: rangeIsComment ? "The range is the new comment's span: pin it or let go of it (Esc) to cut a range" : range ? `Cut the range, ${rangeWords(range)}: picture and sound, everything after it closing up` : "Cut the range: mark one first, with I and O at the playhead or a ⇧ drag on the ruler",
     keys: "⌫",
-    disabled: !range || busy || rangeIsComment,
+    disabled: !range || rangeIsComment,
     danger: true,
     run: runCutRange,
   };
@@ -392,13 +388,20 @@ export function StudioTimeline({
   // An element picked on the picture or a motion row goes before whatever else is picked.
   const deleteTool: Tool = elementPicks?.remove
     ? { id: "delete", label: "Delete", icon: Trash2, tip: `Delete ${elementPicks.pickedLabel} and what animates it`, keys: "⌫", disabled: busy, danger: true, run: runRemoveElement }
-    : { id: "delete", label: "Delete", icon: Trash2, tip: toDelete ? toDelete.words : "Delete what's picked", keys: toDelete && toDelete.kind !== "scene" ? "⌫" : undefined, disabled: !toDelete || busy, danger: true, run: runDelete };
+    : { id: "delete", label: "Delete", icon: Trash2, tip: toDelete ? toDelete.words : "Delete what's picked", keys: toDelete && toDelete.kind !== "scene" ? "⌫" : undefined, disabled: !toDelete, danger: true, run: runDelete };
   // The picked scene's place among its own level: Earlier and Later move it there, inside whatever holds it.
   const pickedAt = pick?.kind === "scene" && !detail.source ? findScene(detail.shotsInOrder, pick.slot) : null;
   const pickedScene = pickedAt ? sceneOf(detail.shotsInOrder, pick!.kind === "scene" ? pick!.slot : "") : undefined;
   const playingScenes = placedLeaves(detail.shotsInOrder).length;
-  const runEarlier = useStable(() => pickedAt && pick?.kind === "scene" && void run(() => api.moveShot(name, pick.slot, pickedAt.index - 1)));
-  const runLater = useStable(() => pickedAt && pick?.kind === "scene" && void run(() => api.moveShot(name, pick.slot, pickedAt.index + 1)));
+  /** The picked scene `by` places along its level, alone. */
+  const step = (by: number) => {
+    if (!pickedAt || pick?.kind !== "scene") return;
+    const order = orderAfterMove(pickedAt.siblings.map((s) => s.slot), pick.slot, pickedAt.index + by, new Set());
+    const within = pickedAt.path.at(-1);
+    if (order) void edit({ do: "move", order, ...(within !== undefined ? { within } : {}) });
+  };
+  const runEarlier = useStable(() => step(-1));
+  const runLater = useStable(() => step(1));
   const runTrim = useStable(() => {
     const c = pick?.kind === "scene" ? clips.find((x) => x.key === pick.slot) : undefined;
     const at = playheadFrame.get();
@@ -408,8 +411,8 @@ export function StudioTimeline({
   const barTools: Tool[] = [
     ...(pickedAt
       ? [
-          { id: "earlier", label: "Earlier", icon: ArrowLeft, tip: "Move the scene one place earlier", disabled: pickedAt.index <= 0 || busy, run: runEarlier },
-          { id: "later", label: "Later", icon: ArrowRight, tip: "Move the scene one place later", disabled: pickedAt.index >= pickedAt.siblings.length - 1 || busy, run: runLater },
+          { id: "earlier", label: "Earlier", icon: ArrowLeft, tip: "Move the scene one place earlier", disabled: pickedAt.index <= 0, run: runEarlier },
+          { id: "later", label: "Later", icon: ArrowRight, tip: "Move the scene one place later", disabled: pickedAt.index >= pickedAt.siblings.length - 1, run: runLater },
           splitTool,
           { id: "trim", label: "Trim", icon: Crop, tip: "Trim the scene's start to the playhead: it starts later in its footage, its end staying where it was (or drag its left edge on the timeline)", run: runTrim },
         ]

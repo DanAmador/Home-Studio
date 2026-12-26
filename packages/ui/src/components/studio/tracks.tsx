@@ -142,6 +142,20 @@ export function useLanded(clear: () => void, settledBy: readonly unknown[]) {
   return { hold, cancel: () => void ++token.current };
 }
 
+/**
+ * What a drag shows, how to set it, and what it was last set to: let go within a frame of its last move, the page hasn't drawn
+ * that move yet, and what was drawn isn't where the hand let go.
+ */
+export function useDragged<T>(): readonly [T | null, (to: T | null) => void, { readonly current: T | null }] {
+  const [shown, setShown] = useState<T | null>(null);
+  const last = useRef<T | null>(null);
+  const set = useStable((to: T | null) => {
+    last.current = to;
+    setShown(to);
+  });
+  return [shown, set, last];
+}
+
 export function TrackLabel({ icon: Icon, children, hint }: { icon: LucideIcon; children: ReactNode; hint?: string }) {
   return (
     <div className="flex h-full items-center gap-2 px-3 text-[12px] text-muted-foreground" title={hint}>
@@ -290,7 +304,7 @@ const CueBlock = memo(function CueBlock({
   const look = kindLook(cue.kind);
   const Icon = look.icon;
   const edge = useRef<{ x: number; mode: "start" | "end" } | null>(null);
-  const [live, setLive] = useState<{ from: number; to: number } | null>(null);
+  const [live, setLive, dragged] = useDragged<{ from: number; to: number }>();
   const landed = useLanded(() => setLive(null), [cue.from, cue.to]);
   const movable = !!onRetime && !cue.locked;
   const len = cue.to - cue.from;
@@ -335,7 +349,8 @@ const CueBlock = memo(function CueBlock({
     edge.current = null;
     showGuide(null);
     // Where it was let go stays until the edit has come back.
-    landed.hold(live && (live.from !== cue.from || live.to !== cue.to) ? onRetime?.(cue, live.from, live.to) : undefined);
+    const to = dragged.current;
+    landed.hold(to && (to.from !== cue.from || to.to !== cue.to) ? onRetime?.(cue, to.from, to.to) : undefined);
   };
 
   const from = live?.from ?? cue.from;
@@ -595,7 +610,7 @@ const SortableClip = memo(function SortableClip({
   // Where it was last right-clicked, for the menu's "Split here".
   const [menuAt, setMenuAt] = useState(c.from);
   const trim = useRef<{ x0: number; mode: "head" | "tail"; move: boolean } | null>(null);
-  const [edge, setEdge] = useState<{ from: number; to: number; move?: boolean } | null>(null);
+  const [edge, setEdge, dragged] = useDragged<{ from: number; to: number; move?: boolean }>();
   // Where an edge was let go stays until the edit has come back (its clip's ends, then, are the edge's).
   const landed = useLanded(() => setEdge(null), [c.from, c.to]);
   const { setNodeRef, listeners, attributes, transform, transition, isDragging } = useSortable({
@@ -630,7 +645,7 @@ const SortableClip = memo(function SortableClip({
       },
       onPointerUp: (e: React.PointerEvent<HTMLSpanElement>) => {
         e.stopPropagation();
-        const done$ = edge;
+        const done$ = dragged.current;
         trim.current = null;
         showGuide(null);
         if (!done$) return setEdge(null);

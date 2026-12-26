@@ -1,14 +1,12 @@
-import { useMemo, useRef, useState, type DragEvent, type FC, type ReactNode } from "react";
+import { useRef, useState, type DragEvent, type FC, type ReactNode } from "react";
 import { Images } from "lucide-react";
 import { api } from "@/lib/api";
 import type { SetSceneJoint } from "@homestudio/contract/api";
-import { placedLeaves } from "@homestudio/contract/scenes";
 import { cn } from "@/lib/utils";
 import { droppedSecond, HYPERFRAMES_BLOCK_DRAG } from "@/lib/hyperframes";
 import { useAxis } from "../../recipe-editor/timeline";
 import { COMPOSITION_DRAG } from "../library";
-import { clipsInOrder, orderAfterMove } from "@homestudio/contract/hand-edits";
-import { ClipRow, type TrackClip, useLanded, useStable } from "../tracks";
+import { ClipRow, type TrackClip, useStable } from "../tracks";
 import { r3 } from "../composition-helpers";
 import { slotOf, toggleMore, writePick } from "../selection";
 import { useStudio } from "../studio-context";
@@ -73,7 +71,7 @@ function ScenesDrop({
 }
 
 export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
-  const { name, detail, run, fps, say: setSaid } = useStudio();
+  const { name, detail, edit, run, fps, say: setSaid } = useStudio();
   const host = useLaneHost();
   const {
     clips = [],
@@ -86,56 +84,24 @@ export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
     sceneMenu,
     bringIn,
     reorder,
-    onWord,
     enterScene,
   } = host;
 
-  const [movedOrder, setMovedOrder] = useState<string[] | null>(null);
-  const orderKey = clips.map((c) => c.key).join("\n");
-  const landedOrder = useLanded(() => setMovedOrder(null), [orderKey]);
+  const reorderClip = useStable((c: TrackClip, to: number) => reorder?.(c.key, to));
 
-  const reorderClip = useStable((c: TrackClip, to: number) => {
-    if (!reorder) return;
-    const picked = new Set([...scenePicks, ...(pick?.kind === "scene" ? [pick.slot] : [])]);
-    const order = clips.map((x) => x.key);
-    const next = detail.source ? null : orderAfterMove(order, c.key, to, picked);
-    const result: unknown = reorder(c.key, to);
-    if (!next) return;
-    setMovedOrder(next);
-    landedOrder.hold(result instanceof Promise ? result : new Promise((r) => setTimeout(r, 2500, true)));
-  });
-
-  const shownClips = useMemo(() => (movedOrder ? clipsInOrder(clips, movedOrder) : clips), [clips, movedOrder]);
-
-  const retrimClip = useStable((c: TrackClip, to: number) => {
-    const i = level.scenes.findIndex((x) => x.slot === c.key);
-    const next = level.path.length === 0 ? level.scenes[i + 1] : undefined;
-    const hit = onWord ? onWord(to) : null;
-    if (hit && next) return run(() => api.setAnchor(name, { slot: next.slot, word: hit.word, edge: hit.edge }));
-    return run(() => api.setSceneLength(name, c.key, (to - c.from) / fps));
-  });
+  const retrimClip = useStable((c: TrackClip, to: number) => edit({ do: "trimEnd", slot: c.key, seconds: (to - c.from) / fps }));
 
   const moveClipStart = useStable((c: TrackClip, from: number) => {
     const i = level.scenes.findIndex((x) => x.slot === c.key);
     const before = level.scenes[i - 1];
     if (!before) return;
-    const hit = level.path.length === 0 && onWord ? onWord(from) : null;
-    if (hit) return run(() => api.setAnchor(name, { slot: c.key, word: hit.word, edge: hit.edge }));
-    if (!detail.source)
-      return (async () => {
-        if (level.scenes[i]!.anchor && !(await run(() => api.setAnchor(name, { slot: c.key, word: null })))) return null;
-        return run(() => api.setSceneLength(name, before.slot, r3(Math.max(1 / fps, from / fps - before.start))));
-      })();
-    setSaid("A brought-in composition's scenes keep their lengths: let the edge go on a word to hold it there");
+    if (detail.source) return setSaid("A brought-in composition's scenes keep their lengths");
+    // Held to a word, it lets go of it first.
+    if (level.scenes[i]!.anchor) void run(() => api.setAnchor(name, { slot: c.key, word: null }));
+    return edit({ do: "trimEnd", slot: before.slot, seconds: r3(Math.max(1 / fps, from / fps - before.start)) });
   });
 
-  const retrimClipHead = useStable((c: TrackClip, from: number) => {
-    if (host.retrimClipHead) return host.retrimClipHead(c, from);
-    const s = level.scenes.find((x) => x.slot === c.key);
-    if (!s) return;
-    const first = s.scenes ? (placedLeaves(detail.shotsInOrder).find((l) => l.path?.includes(s.slot)) ?? s) : s;
-    return run(() => api.setHead(name, s.slot, r3(Math.max(0, first.head + ((from - c.from) / fps) * (first.rate || 1)))));
-  });
+  const retrimClipHead = useStable((c: TrackClip, from: number) => host.retrimClipHead?.(c, from));
 
   const setJoint = useStable((c: TrackClip, change: SetSceneJoint) => run(() => api.setSceneJoint(name, c.key, change)));
   const enterClip = useStable((c: TrackClip) => enterScene?.(c.key));
@@ -159,7 +125,7 @@ export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
       onBlock={(block, second) => void run(async () => (await api.installHyperframesItem(name, block, second)).composition)}
     >
       <ClipRow
-        clips={shownClips}
+        clips={clips}
         selected={slotOf(pick)}
         picked={scenePicks}
         icon={Images}

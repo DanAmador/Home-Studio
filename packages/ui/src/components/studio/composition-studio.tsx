@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CompositionDetail, Cue, CueElement, FilmJob, Mention, PlayerDocument, ProducerSummary, ScriptMoment, ShotSummary, StudioPublish, TimeRange } from "@homestudio/contract/api";
 import { ClipboardCopy, Film } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { orderAfterMove } from "@homestudio/contract/hand-edits";
 import { findScene, placedLeaves, sceneOf } from "@homestudio/contract/scenes";
 import { TryAgainNotice } from "@/components/Notice";
 import { api, explain, retryReach } from "@/lib/api";
@@ -52,10 +53,11 @@ import { type DeleteTarget, deleteTarget, type GroupAction, groupActions } from 
 import { trackUndos, useTrackUndo } from "./track-undo";
 import type { TrackCue } from "./tracks";
 import { command, type KeyBinding, plain, useStudioKeys } from "./use-studio-keys";
+import { useHandEdits } from "./use-hand-edits";
 import { usePlayhead } from "./use-playhead";
 import { openLibrary } from "./library-events";
 import { useWordEditorState, WordEditorProvider } from "./word-editor";
-import { anchorWords, useVoiceWords, wordAtFrame, wordsInStretch } from "./words";
+import { anchorWords, useVoiceWords, wordsInStretch } from "./words";
 
 /**
  * A composition in the studio: its scenes end to end with their cues over them, played by HyperFrames'
@@ -128,11 +130,20 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   const queryClient = useQueryClient();
   // Read again when the engine says it changed (an edit answers with it, the engine's events invalidate it), not each time the window is focused.
   const query = useQuery({ queryKey: ["composition", name], queryFn: () => api.composition(name), retry: retryReach, refetchOnWindowFocus: false });
+  /** What the next read of the composition follows: the inspector's own change (already on the live page), files changed some other way, or a reload asked for. */
+  const told = useRef<"inspector" | "files" | "reload" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // Every change of the composition goes through its queue: an edit by hand is drawn as it is made (use-hand-edits.ts).
+  // The last answer is the change: whatever the inspector said before it doesn't speak for it (an Undo commits the inspector's pause first).
+  const landed = useCallback(() => void (told.current = null), []);
+  const { drawn, edit, run, beside } = useHandEdits({ name, outer: outer?.name ?? null, landed, refused: setError });
+  const detail = drawn.detail ?? query.data;
   const framing = useFraming(name);
   // What Undo would take back, and what Redo would bring back (the change the last Undo took back, while nothing else has changed since): the detail says, as of its last change.
   const history = query.data?.history;
   // The composition's last change: what's read from what it's made of (its Script, its comments) is read again only when it moves.
-  const head = history ? history.head : query.data ? query.dataUpdatedAt : null;
+  // While edits are on their way it waits for the last one.
+  const head = drawn.head ?? (history ? history.head : query.data ? query.dataUpdatedAt : null);
   // The Script (T3.1): its moments, read again whenever the composition changes; the last one read stays shown meanwhile.
   const script = useQuery({ queryKey: ["composition", name, "script", head], queryFn: () => api.script(name), enabled: !!query.data, staleTime: Infinity, placeholderData: keepPreviousData, retry: retryReach });
   const moments = script.data?.moments;
@@ -146,7 +157,6 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   // The timeline's zoom, held outside the page: a wheel step draws the timeline and not the whole page (StudioTimeline reads it).
   const zoom$ = useMemo(() => liveValue(1), []);
   const setZoom = zoom$.set;
-  const [error, setError] = useState<string | null>(null);
   const [claude, setClaude] = useState(false);
   const [safe, setSafe] = useState(false);
   /** Counts Export presses: each one takes the Render panel into view. */
@@ -191,9 +201,6 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
     [setSel],
   );
 
-  /** What the next read of the composition follows: the inspector's own change (already on the live page), files changed some other way, or a reload asked for. */
-  const told = useRef<"inspector" | "files" | "reload" | null>(null);
-
   // ---- films the page asked for, by footage name, to show their progress
   const [waiting, setWaiting] = useState<Record<string, string>>({});
   // Read once; the engine's job events keep it current after that (recordJob in useEngineEvents).
@@ -235,29 +242,6 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
     return () => window.removeEventListener("homestudio:composition-files", changed);
   }, [name]);
 
-  /** Every edit answers with the composition as it is now; the player follows it (below). */
-  const edit = useMutation({
-    mutationFn: (work: () => Promise<CompositionDetail>) => work(),
-    onSuccess: (detail) => {
-      const before = queryClient.getQueryData<CompositionDetail>(["composition", name]);
-      // This answer is the change: whatever the inspector said before it doesn't speak for it (an Undo commits the inspector's pause first).
-      told.current = null;
-      queryClient.setQueryData(["composition", name], detail);
-      // What the framing reads is what the player plays.
-      if (!before?.player || before.player.version !== detail.player?.version) void queryClient.invalidateQueries({ queryKey: ["framing", name] });
-      // A word edit, or its undo, changes the words (HomeStudio#73).
-      void queryClient.invalidateQueries({ queryKey: ["transcript", name] });
-      // The open composition holding this one followed the change (HomeStudio#115): its scene may be longer now.
-      if (outer) void queryClient.invalidateQueries({ queryKey: ["composition", outer.name], exact: true });
-      setError(null);
-    },
-    onError: (e) => setError(explain(e).detail),
-  });
-  // Kept as it is across renders (the mutation's mutateAsync is), so what reads it from the studio's context isn't drawn again for nothing.
-  const { mutateAsync } = edit;
-  const run = useCallback((work: () => Promise<CompositionDetail>) => mutateAsync(work).catch(() => null), [mutateAsync]);
-
-  const detail = query.data;
   // A cut opened on its own (`?cut=<id>&only=1`, 533): the show held to the cut's stretch, nothing copied. Its edges are the show's seconds, read as the Cuts lane reads them.
   const [cutParam] = useAddressParam("cut");
   const [onlyParam] = useAddressParam("only");
@@ -286,7 +270,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   const format = detail ? (detail.formats.find((f) => f.id === formatId) ?? detail.formats[0]!) : null;
   const own = detail?.formats[0] ?? null;
   const other = format && own && format.id !== own.id ? format : null;
-  // The voice's words (HomeStudio#106): an edge let go on one holds to it.
+  // The voice's words (HomeStudio#106).
   const words = useVoiceWords(detail);
   // The scenes gone into (double-click), outermost first, inside the composition edited: the timeline zooms to the innermost and the player loops it (`path`).
   const levels = useInside(detail, path, detail?.player?.version ?? rev);
@@ -358,8 +342,6 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   // The scenes where a crop of the wide film loses the action in that format, with how many places.
   const lostSlots = useMemo(() => new Map((framing.data ?? []).flatMap((sc) => (other ? [[sc.slot, lostIn(sc, other.id).length] as const] : [])).filter(([, n]) => n > 0)), [framing.data, other]);
   const clips = useSceneClips({ detail, level, fps: FPS, jobOf, other, framedSlots, lostSlots });
-  /** A drag let go with an edge on a word's edge: the word, else null. */
-  const onWord = (frame: number) => wordAtFrame(words, frame, FPS);
 
   /** The scene under the playhead now: where a key adds what it adds. */
   const sceneNow = () => (detail ? sceneAt(detail, playhead.get()) : undefined);
@@ -373,6 +355,8 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
     name,
     detail,
     version: head,
+    drawn: drawn.comments,
+    beside,
     playhead,
     fps: FPS,
     pickedId: pick?.kind === "comment" ? pick.id : null,
@@ -424,7 +408,10 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
     srcNow.current = src;
     livePlayer.current = player;
   });
+  // While edits are on their way the player waits for the last one's answer.
+  const settled = drawn.waiting === 0;
   useEffect(() => {
+    if (!settled) return;
     const next = query.data?.player;
     const why = told.current;
     told.current = null;
@@ -443,7 +430,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
     reload();
     // Only a new read is followed; the rest it reads through refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query.dataUpdatedAt]);
+  }, [query.dataUpdatedAt, settled]);
   // The newest click has the inspector: a comment started lets go of the element picked, as a pick does.
   useEffect(() => {
     if (sel || comments.drafting) clearElement.current();
@@ -477,9 +464,9 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   const removeCue = useCallback(
     (slot: string, id: string) => {
       setPick({ kind: "scene", slot });
-      void run(() => api.removeElement(name, slot, id));
+      void edit({ do: "delete", texts: [{ slot, id }] });
     },
-    [run, name, setPick],
+    [edit, setPick],
   );
 
   /**
@@ -492,9 +479,9 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
       const s = sceneAtTime(level, at);
       const leaf = placedLeaves(detail.shotsInOrder).find((x) => at > x.start + 1 / FPS - 1e-6 && at < x.start + x.seconds - 1 / FPS + 1e-6);
       if (!s || !leaf) return setSaid(missed);
-      void run(() => api.splitScene(name, s.slot, { at: r3(at - s.start) }));
+      void edit({ do: "split", slot: s.slot, at: r3(at - s.start) });
     },
-    [detail, level, run, name, setSaid],
+    [detail, level, edit, setSaid],
   );
   /** The scene under the playhead split there (S, ⌘B). */
   const split = useCallback(() => splitAt(playhead.get(), "Put the playhead inside a scene, a frame or more from its ends, to split it there"), [splitAt, playhead]);
@@ -506,15 +493,10 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
       const order = found.siblings.map((s) => s.slot);
       const within = found.path.at(-1);
       const picked = new Set([...scenePicks, ...(pick?.kind === "scene" ? [pick.slot] : [])]);
-      const block = picked.has(slot) && picked.size > 1 ? order.filter((x) => picked.has(x)) : [slot];
-      if (block.length === 1) return run(() => api.moveShot(name, slot, to));
-      const target = order[to];
-      if (!target || block.includes(target)) return;
-      const rest = order.filter((x) => !block.includes(x));
-      rest.splice(rest.indexOf(target) + (to > order.indexOf(slot) ? 1 : 0), 0, ...block);
-      return run(() => api.setOrder(name, rest, within));
+      const next = orderAfterMove(order, slot, to, picked);
+      if (next) void edit({ do: "move", order: next, ...(within !== undefined ? { within } : {}) });
     },
-    [detail, scenePicks, pick, run, name],
+    [detail, scenePicks, pick, edit],
   );
   /**
    * Group (the picked neighbours of the level made one scene that holds them, picked once it's there) or Ungroup (a
@@ -543,13 +525,10 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
     const cut = snapRange(span.start, span.end, detail.seconds, FPS);
     if (!cut) return;
     setMarked(null);
-    void run(() => api.cutRange(name, cut)).then((d) => {
-      // Not cut: the range stays marked, to try again.
-      if (!d) return setMarked(cut);
-      seek(Math.round(cut.start * FPS));
-      setSaid(`Cut ${rangeWords(cut)}`);
-    });
-  }, [detail, run, name, seek, setSaid]);
+    seek(Math.round(cut.start * FPS));
+    // Not cut: the range is marked again, to try again.
+    void edit({ do: "cutRange", ...cut }).then((d) => (d ? setSaid(`Cut ${rangeWords(cut)}`) : setMarked(cut)));
+  }, [detail, edit, seek, setSaid]);
   /** The range marked taken out (⌫). */
   const cutRange = useCallback(() => range && !comments.holdsRange && cutSpan(range), [range, comments.holdsRange, cutSpan]);
   // The word editor (HomeStudio#73): the voice's words picked and edited from the running text and the word band alike.
@@ -619,12 +598,12 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
     (t: DeleteTarget) => {
       if (t.kind === "cue") return removeCue(t.slot, t.id);
       setPick(null);
-      if (t.kind === "audio") return void run(() => api.removeAudioClip(name, t.id));
+      if (t.kind === "audio") return void edit({ do: "delete", sounds: [t.id] });
       // Inside the scene deleted: back out to the level it's in first.
       if (path.includes(t.slot)) goOut(path.indexOf(t.slot));
-      void run(() => api.removeShot(name, t.slot));
+      void edit({ do: "delete", slots: [t.slot] });
     },
-    [removeCue, setPick, run, name, path, goOut],
+    [removeCue, setPick, edit, path, goOut],
   );
 
   // ---- keys: the first binding that takes a press has it
@@ -790,7 +769,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
           run: () => {
             if (pick?.kind !== "audio") return;
             setPick(null);
-            void run(() => api.removeAudioClip(name, pick.id));
+            void edit({ do: "delete", sounds: [pick.id] });
           },
         },
         { id: "cue-remove", keys: "⌫", label: "Delete the cue", group: "Cues", can: () => pick?.kind === "cue" && !!picked && !!pickedCue, takes: (e) => pick?.kind === "cue" && !!picked && !!pickedCue && isDelete(e), run: () => picked && pickedCue && removeCue(picked.slot, pickedCue.id) },
@@ -882,8 +861,8 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   // A read that failed (an engine restarting as the page opened) says so with Try again; one already read stays.
 
   // What the panels and lanes read (useStudio), kept as it is while only the playhead moves: none of them is drawn again for it.
-  const busy = edit.isPending;
-  const studio = useMemo<Studio | null>(() => (detail ? { name, detail, run, busy, fps: FPS, playhead, seek, say: setSaid, simpleShow } : null), [name, detail, run, busy, playhead, seek, setSaid, simpleShow]);
+  const busy = drawn.slow;
+  const studio = useMemo<Studio | null>(() => (detail ? { name, detail, edit, run, busy, fps: FPS, playhead, seek, say: setSaid, simpleShow } : null), [name, detail, edit, run, busy, playhead, seek, setSaid, simpleShow]);
 
   // What the side panels read beyond the studio (panels/state.tsx): they render themselves, the page passes no panel content.
   const panelState: PanelState = {
@@ -1129,7 +1108,6 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
             picked={picked}
             player={player}
             words={words}
-            onWord={onWord}
             bringIn={bringIn}
             commentTool={simpleShow && comments.comments.length === 0 && !comments.mode.on ? null : comments.tool}
             barHost={barHost}

@@ -9,6 +9,7 @@ import { soundPlay } from "./sound";
  * edit both ways. Pure: no files, no page.
  *
  * - `timelineOf` reads a timeline from the engine's answer, `applyEdit` gives the one an edit leaves.
+ * - `commentsAfter` keeps comments, which are timed on the timeline, on the moment they were pinned to.
  * - Clips play end to end, so the main row closes its gaps. Texts are timed in their clip's seconds, so they go with it.
  * - A clip in a row above starts over a clip of the main row and goes with it (`keepAbove`). It is edited by itself: a trim
  *   of its start keeps its end where it is, and an edit that would lay it on another clip of its row is refused.
@@ -1222,5 +1223,45 @@ export function clipsInOrder<T extends { key: string; from: number; to: number }
     const moved = { ...c, from: at, to: at + (c.to - c.from) };
     at = moved.to;
     return moved;
+  });
+}
+
+// ---- comments -----------------------------------------------------------------------------------------------------
+
+/** What a comment's place is worked out from: the clips that play something, in order, blocks opened. */
+export type PlayedClip = Pick<TimelineClip, "slot" | "start" | "seconds" | "head" | "rate" | "plays">;
+
+/** A timeline's clips as `commentsAfter` takes them; none for a brought-in project, whose comments stay where they are. */
+export const playedIn = (t: Timeline): PlayedClip[] => (t.broughtIn ? [] : leavesOf(t.clips).map((l) => l.scene));
+
+/**
+ * Comments after an edit made `after` of `before` (829): each goes with the moment of footage it was pinned on, in its
+ * clip or in the new piece a cut made of it. Its moment trimmed or cut off, it goes to the nearest frame its clip still
+ * plays; its clip gone, to where the next one left starts. It keeps its length, inside the film. One that stays is the same object.
+ */
+export function commentsAfter<C extends { start: number; end: number }>(comments: readonly C[], before: readonly PlayedClip[], after: readonly PlayedClip[]): C[] {
+  if (before.length === 0 || after.length === 0) return [...comments];
+  const endOf = (c: PlayedClip) => c.start + c.seconds;
+  const known = new Set(before.map((c) => c.slot));
+  const place = (at: number): number => {
+    const from = before.findIndex((c) => at < endOf(c) - 1e-6);
+    // Past the film's end, or on it: it stays as far past.
+    if (from < 0) return at + endOf(after.at(-1)!) - endOf(before.at(-1)!);
+    const was = before[from]!;
+    const same = after.find((c) => c.slot === was.slot);
+    const moment = was.head + (at - was.start) * was.rate;
+    const pieces = [...(same ? [same] : []), ...after.filter((c) => !known.has(c.slot) && c.plays !== undefined && c.plays === was.plays)];
+    const holding = pieces.find((c) => moment >= c.head - 1e-6 && moment < c.head + c.seconds * c.rate - 1e-6);
+    if (holding) return holding.start + (moment - holding.head) / holding.rate;
+    if (same) return moment < same.head ? same.start : Math.max(same.start, endOf(same) - FRAME);
+    const next = before.slice(from + 1).flatMap((c) => after.find((x) => x.slot === c.slot) ?? [])[0];
+    return next ? next.start : Math.max(0, endOf(after.at(-1)!) - FRAME);
+  };
+  const total = endOf(after.at(-1)!);
+  return comments.map((c) => {
+    const start = r3(Math.max(0, place(c.start)));
+    if (Math.abs(start - c.start) < 2e-3 && c.end <= total + 1e-6) return c;
+    const end = r3(Math.max(start, Math.min(start + (c.end - c.start), Math.max(total, start))));
+    return start === c.start && end === c.end ? c : { ...c, start, end };
   });
 }

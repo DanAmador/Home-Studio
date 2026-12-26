@@ -82,6 +82,33 @@ describe("ClipRow scene head trim (753)", () => {
   });
 });
 
+describe("an edge let go before its last move is drawn (829)", () => {
+  it("is where the hand let go, a clip's end and a cue's", async () => {
+    const [onRetrim, onRetime] = [vi.fn(), vi.fn()];
+    const clip: TrackClip = { key: "a", label: "A", from: 0, to: 300, room: { before: 0, after: 0 } };
+    const cue = { key: "s:c", kind: "text", from: 30, to: 90, label: "Title" } as TrackCue;
+    await act(async () => {
+      root.render(
+        <StudioDnd>
+          <Timeline frames={300} fps={30} playhead={0} seek={vi.fn()} zoom={1} gutter={148}>
+            <ClipRow clips={[clip]} selected={null} onPick={vi.fn()} onRetrim={onRetrim} icon={Film} title="Scenes" />
+            <CueRows cues={[cue]} selected={null} onPick={vi.fn()} onRetime={onRetime} icon={Film} title="Text" />
+          </Timeline>
+        </StudioDnd>,
+      );
+    });
+    const pxPerFrame = (parseFloat(host.querySelector<HTMLElement>('[data-clip="a"]')!.style.width) + 2) / 300;
+    for (const edge of ['[role="separator"][aria-label*="end ("]', '[data-cue-edge="end"]']) {
+      const el = host.querySelector<HTMLElement>(edge)!;
+      const at = (type: string, frames: number) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, clientX: 500 + frames * pxPerFrame, metaKey: true }));
+      // No frame is drawn between them.
+      await act(async () => void (at("pointerdown", 0), at("pointermove", -10), at("pointermove", -30), at("pointerup", -30)));
+    }
+    expect(onRetrim).toHaveBeenCalledExactlyOnceWith(clip, 270);
+    expect(onRetime).toHaveBeenCalledExactlyOnceWith(cue, 30, 60);
+  });
+});
+
 describe("a cue's edges from the keyboard (763)", () => {
   it("moves an end by a frame with the arrows, ten with ⇧, each edge a sibling of the cue's button", async () => {
     const cue = { key: "s:c", kind: "text", from: 30, to: 90, label: "Title" } as TrackCue;

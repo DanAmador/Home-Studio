@@ -8,10 +8,12 @@ import { api, retryReach } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { soundBand, wordBox } from "./bands";
 import { inSpan, Row, useAxis, useViewSpan } from "../recipe-editor/timeline";
+import { r3 } from "./composition-helpers";
+import type { EditByHand } from "./use-hand-edits";
 import { useSnapPoints, useStudioDnd, type DragData, type DropData } from "./timeline-dnd";
 import { useSimpleShow, useStudio } from "./studio-context";
 import { ItemMenu, type MenuItem } from "./studio-toolbar";
-import { useLanded } from "./tracks";
+import { useDragged, useLanded } from "./tracks";
 import { Retype } from "./transcript-panel";
 import { useWordEditor } from "./word-editor";
 import { quietEdges, snapTime, type VoiceWord } from "./words";
@@ -61,6 +63,7 @@ export const AudioLanes = memo(function AudioLanes({
   detail,
   fps,
   words,
+  edit,
   run,
   pickedClip,
   pickedTrack,
@@ -72,6 +75,7 @@ export const AudioLanes = memo(function AudioLanes({
   fps: number;
   /** The voice's words (HomeStudio#106): their edges are snap points, and what's let go on one is held to it. */
   words: VoiceWord[];
+  edit: EditByHand;
   run: (work: () => Promise<CompositionDetail>) => Promise<CompositionDetail | null>;
   pickedClip: string | null;
   pickedTrack: number | null;
@@ -105,10 +109,10 @@ export const AudioLanes = memo(function AudioLanes({
         const own = byTrack.get(t.n) ?? NO_CLIPS;
         return (
           // Only the track holding the picked clip is told of it.
-          <TrackRow key={t.n} composition={detail.name} track={t} clips={own} files={files} fps={fps} run={run} editable={editable} on={pickedTrack === t.n} pickedClip={pickedClip !== null && own.some((c) => c.id === pickedClip) ? pickedClip : null} onPickClip={onPickClip} onPickTrack={onPickTrack} anchored={anchored} menu={menu} />
+          <TrackRow key={t.n} composition={detail.name} track={t} clips={own} files={files} fps={fps} edit={edit} run={run} editable={editable} on={pickedTrack === t.n} pickedClip={pickedClip !== null && own.some((c) => c.id === pickedClip) ? pickedClip : null} onPickClip={onPickClip} onPickTrack={onPickTrack} anchored={anchored} menu={menu} />
         );
       })}
-      {editable && <TrackRow composition={detail.name} track={null} n={next} clips={NO_CLIPS} files={files} fps={fps} run={run} editable on={false} pickedClip={null} onPickClip={onPickClip} onPickTrack={onPickTrack} anchored={anchored} />}
+      {editable && <TrackRow composition={detail.name} track={null} n={next} clips={NO_CLIPS} files={files} fps={fps} edit={edit} run={run} editable on={false} pickedClip={null} onPickClip={onPickClip} onPickTrack={onPickTrack} anchored={anchored} />}
     </>
   );
 });
@@ -122,6 +126,7 @@ const TrackRow = memo(function TrackRow({
   clips,
   files,
   fps,
+  edit,
   run,
   editable,
   on,
@@ -138,6 +143,7 @@ const TrackRow = memo(function TrackRow({
   clips: AudioClip[];
   files: AudioFile[];
   fps: number;
+  edit: EditByHand;
   run: (work: () => Promise<CompositionDetail>) => Promise<CompositionDetail | null>;
   editable: boolean;
   on: boolean;
@@ -168,7 +174,7 @@ const TrackRow = memo(function TrackRow({
         if (clip) {
           const start = Math.max(0, clip.start + Math.round(dx / Math.max(0.0001, a.pxPerFrame)) / fps);
           if (Math.abs(start - clip.start) < 1e-6 && clip.track === n) return;
-          void run(() => api.editAudioClip(composition, clip.id, { start: Math.round(start * 1000) / 1000, ...(clip.track !== n ? { track: n } : {}) }));
+          void edit({ do: "moveSound", id: clip.id, start: r3(start), ...(clip.track !== n ? { track: n } : {}) });
         } else if (file) {
           const f = snapFrame(frameAt(clientX), a.pxPerFrame);
           showGuide(null);
@@ -232,7 +238,7 @@ const TrackRow = memo(function TrackRow({
       >
         {!track && <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[12px] text-muted-foreground">{native || (offered && isOver) ? "Let go to put it on a new track" : "Drop a sound file here, or from the library's Audio tab"}</span>}
         {clips.filter((c) => view.to === Infinity || c.id === pickedClip || inSpan(a, view, Math.round(c.start * fps), Math.round((c.start + c.duration) * fps))).map((c) => (
-          <AudioClipBlock key={c.id} composition={composition} clip={c} file={fileOf.get(c.file)} h={h} color={color} voice={voice} on={pickedClip === c.id} editable={editable} fps={fps} run={run} onPick={onPickClip} anchored={anchored} menu={menu} viewFrom={view.from} viewTo={view.to} />
+          <AudioClipBlock key={c.id} composition={composition} clip={c} file={fileOf.get(c.file)} h={h} color={color} voice={voice} on={pickedClip === c.id} editable={editable} fps={fps} edit={edit} run={run} onPick={onPickClip} anchored={anchored} menu={menu} viewFrom={view.from} viewTo={view.to} />
         ))}
       </div>
     </Row>
@@ -260,6 +266,7 @@ const AudioClipBlock = memo(function AudioClipBlock({
   on,
   editable,
   fps,
+  edit,
   run,
   onPick,
   anchored,
@@ -276,6 +283,7 @@ const AudioClipBlock = memo(function AudioClipBlock({
   on: boolean;
   editable: boolean;
   fps: number;
+  edit: EditByHand;
   run: (work: () => Promise<CompositionDetail>) => Promise<CompositionDetail | null>;
   onPick: (clip: AudioClip) => void;
   anchored: ReadonlySet<string>;
@@ -288,7 +296,7 @@ const AudioClipBlock = memo(function AudioClipBlock({
   const a = useAxis();
   const { justDragged, snapFrame, showGuide } = useStudioDnd();
   const peaks = usePeaks(composition, c.file);
-  const [live, setLive] = useState<Live | null>(null);
+  const [live, setLive, dragged] = useDragged<Live>();
   // What it was let go as stays until the edit has come back, instead of snapping back for the engine's answer.
   const landed = useLanded(() => setLive(null), [c.start, c.duration, c.mediaStart, c.rate, c.fadeIn, c.fadeOut, c.volume]);
   const grab = useRef<{ x0: number; y0: number; mode: "head" | "tail" | "in" | "out" | "gain" } | null>(null);
@@ -307,7 +315,7 @@ const AudioClipBlock = memo(function AudioClipBlock({
       mention: { kind: "audioClip", id: c.id },
       onEnd: ({ dx }) => {
         const start = Math.max(0, c.start + Math.round(dx / Math.max(0.0001, a.pxPerFrame)) / fps);
-        if (Math.abs(start - c.start) > 1e-6) void run(() => api.editAudioClip(composition, c.id, { start: Math.round(start * 1000) / 1000 }));
+        if (Math.abs(start - c.start) > 1e-6) void edit({ do: "moveSound", id: c.id, start: r3(start) });
       },
     } satisfies DragData & { audioClip: AudioClip },
   });
@@ -355,14 +363,13 @@ const AudioClipBlock = memo(function AudioClipBlock({
         e.stopPropagation();
         grab.current = null;
         showGuide(null);
-        const l = live;
+        const l = dragged.current;
         if (!l) return;
-        const r = (n: number) => Math.round(n * 1000) / 1000;
         let result: Promise<unknown> | undefined;
-        if (mode === "head" && l.from !== undefined && l.from !== from) result = run(() => api.editAudioClip(composition, c.id, { start: r(l.from! / fps), mediaStart: r(l.mediaStart ?? c.mediaStart), duration: r((to - l.from!) / fps) }));
-        if (mode === "tail" && l.to !== undefined && l.to !== to) result = run(() => api.editAudioClip(composition, c.id, { duration: r((l.to! - from) / fps) }));
-        if (mode === "in" && l.fadeIn !== undefined) result = run(() => api.editAudioClip(composition, c.id, { fadeIn: r(l.fadeIn!) }));
-        if (mode === "out" && l.fadeOut !== undefined) result = run(() => api.editAudioClip(composition, c.id, { fadeOut: r(l.fadeOut!) }));
+        if (mode === "head" && l.from !== undefined && l.from !== from) result = edit({ do: "trimSound", id: c.id, start: r3(l.from / fps), mediaStart: r3(l.mediaStart ?? c.mediaStart), duration: r3((to - l.from) / fps) });
+        if (mode === "tail" && l.to !== undefined && l.to !== to) result = edit({ do: "trimSound", id: c.id, duration: r3((l.to - from) / fps) });
+        if (mode === "in" && l.fadeIn !== undefined) result = run(() => api.editAudioClip(composition, c.id, { fadeIn: r3(l.fadeIn!) }));
+        if (mode === "out" && l.fadeOut !== undefined) result = run(() => api.editAudioClip(composition, c.id, { fadeOut: r3(l.fadeOut!) }));
         if (mode === "gain" && l.volume !== undefined) result = run(() => api.editAudioClip(composition, c.id, { volume: l.volume! }));
         // Where it was let go stays until the edit comes back.
         landed.hold(result);

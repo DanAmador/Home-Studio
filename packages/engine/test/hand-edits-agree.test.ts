@@ -3,8 +3,8 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { CompositionDetail } from "@homestudio/contract/api";
-import { applyEdit, type HandEdit, type Pin, type Timeline, timelineOf, type TimelineClip, type TimelineText } from "@homestudio/contract/hand-edits";
+import type { Comment, CompositionDetail } from "@homestudio/contract/api";
+import { applyEdit, commentsAfter, type HandEdit, playedIn, type Pin, type Timeline, timelineOf, type TimelineClip, type TimelineText } from "@homestudio/contract/hand-edits";
 import { leavesOf } from "@homestudio/contract/scenes";
 import { resolveConfig } from "../src/config";
 import { createEngine, type Engine } from "../src/server";
@@ -443,6 +443,84 @@ describe("the page's timeline after an edit by hand is the engine's", () => {
     expect((await send("PUT", "/api/compositions/concept/order", { slots: order })).statusCode).toBeGreaterThanOrEqual(400);
   }, LIMIT);
 });
+
+describe("a comment", () => {
+  const COMMENTS = `${EDIT}/comments`;
+  const spans = async () => (await ok<{ comments: Comment[] }>("GET", COMMENTS)).comments.map(({ id, start, end }) => ({ id, start, end }));
+
+  it("goes with the footage it is on through every kind of edit, on the page as in the engine, and one Undo takes both back", async () => {
+    const t = await now();
+    const [a, block, long, fast, held] = slots(t) as [string, string, string, string, string];
+    for (const c of leaves(t)) for (const share of [0.1, 0.5, 0.9]) await ok("POST", COMMENTS, { start: Math.round((c.start + c.seconds * share) * 1000) / 1000, end: Math.round((c.start + c.seconds * share + 0.4) * 1000) / 1000, words: "look" });
+    const edits: HandEdit[] = [
+      { do: "move", order: [long, a, block, fast, held] },
+      { do: "trimStart", slot: long, head: 9 },
+      { do: "trimEnd", slot: a, seconds: 2 },
+      { do: "split", slot: long, at: 2, next: "long-later" },
+      { do: "speed", slot: "long-later", rate: 2 },
+      { do: "cutRange", start: 1, end: 3 },
+      { do: "delete", slots: [fast] },
+    ];
+    let moved = 0;
+    for (const edit of edits) {
+      const [was, drawn] = [await now(), await spans()];
+      const { mine } = await agree(edit, was);
+      const kept = await spans();
+      commentsAfter(drawn, playedIn(was), playedIn(mine)).forEach((c, i) => {
+        expect(Math.abs(c.start - kept[i]!.start), `${JSON.stringify(edit)}: ${JSON.stringify(c)}, the engine ${JSON.stringify(kept[i])}`).toBeLessThanOrEqual(FRAME);
+        expect(Math.abs(c.end - kept[i]!.end)).toBeLessThanOrEqual(FRAME);
+      });
+      if (JSON.stringify(kept) !== JSON.stringify(drawn)) moved++;
+      await ok("POST", `${EDIT}/undo`);
+      expect(await spans()).toEqual(drawn);
+      await ok("POST", `${EDIT}/redo`);
+      expect(await spans()).toEqual(kept);
+    }
+    // A split moves nothing on the timeline.
+    expect(moved).toBe(edits.length - 1);
+  }, LIMIT);
+
+  it("stays where it is when an agent makes the edit", async () => {
+    const { clips } = await now();
+    await ok("POST", COMMENTS, { start: 12, end: 13, words: "look" });
+    await ok("PUT", `${EDIT}/scenes/${clips[0]!.slot}/length`, { seconds: 1 }, { "x-homestudio-tool": "set_scene_length" });
+    expect((await spans())[0]).toMatchObject({ start: 12, end: 13 });
+  }, LIMIT);
+});
+
+/**
+ * The engine's whole answers to a run of edits, which the page's own test draws the same edits against
+ * (`use-hand-edits.test.ts`). Recorded again when an answer's shape changes: `RECORD_HAND_DETAILS=1 vitest run hand-edits-agree -t recorded`.
+ */
+it.runIf(process.env.RECORD_HAND_DETAILS)("a run of edits is recorded for the page's test", async () => {
+  const t = await now();
+  const [a, block, long, fast, held] = slots(t) as [string, string, string, string, string];
+  const voice = own(t, long).id;
+  const music = t.sounds.find((s) => s.track === 2)!.id;
+  for (const at of [1, 9, 15]) await ok("POST", `${EDIT}/comments`, { start: at, end: at + 0.5, words: "look" });
+  const edits: HandEdit[] = [
+    { do: "trimEnd", slot: a, seconds: 2 },
+    { do: "trimStart", slot: long, head: 9 },
+    { do: "split", slot: long, at: 2 },
+    { do: "delete", slots: [`${long}-3`] },
+    { do: "speed", slot: fast, rate: 1.5 },
+    { do: "splitSound", id: music, at: 4 },
+    { do: "moveSound", id: voice, start: 0.5, track: 3 },
+    { do: "trimSound", id: music, duration: 2, mediaStart: 1 },
+    { do: "textTimes", edits: [{ slot: long, id: "say", start: 0.4, duration: 0.8 }] },
+    { do: "split", slot: block, at: 0.5 },
+    { do: "move", order: [long, a, block, fast, held] },
+    { do: "cutRange", start: 0.5, end: 1 },
+    { do: "delete", texts: [{ slot: a, id: "hello" }], sounds: [voice] },
+  ];
+  const read = async (edit?: HandEdit) => ({ ...(edit ? { edit } : {}), detail: await ok("GET", EDIT), comments: await ok("GET", `${EDIT}/comments`) });
+  const steps = [await read()];
+  for (const edit of edits) {
+    await ok(...ask(edit));
+    steps.push(await read(edit));
+  }
+  await writeFile(path.join(import.meta.dirname, "../../ui/src/components/studio/fixtures/hand.details.json"), `[\n${steps.map((x) => JSON.stringify(x).replaceAll(store, "/store").replaceAll(project, "/project")).join(",\n")}\n]\n`);
+}, LIMIT);
 
 describe("200 edits in a row", () => {
   /** Numbers from 0 to 1, the same every run (mulberry32). */

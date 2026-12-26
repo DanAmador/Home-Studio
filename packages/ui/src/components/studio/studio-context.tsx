@@ -2,6 +2,7 @@ import { createContext, useContext, type ReactNode } from "react";
 import type { CompositionDetail, ProjectSummary } from "@homestudio/contract/api";
 import { useLiveSelect } from "@/lib/live-value";
 import type { Run } from "./composition-helpers";
+import type { EditByHand } from "./use-hand-edits";
 import type { Playhead } from "./use-playhead";
 
 /**
@@ -14,9 +15,13 @@ import type { Playhead } from "./use-playhead";
 export interface Studio {
   /** The composition edited (inside a composition another holds, that one, not the open one). */
   name: string;
+  /** As the page draws it: every edit made, answered or not. */
   detail: CompositionDetail;
+  /** An edit by hand: drawn at once, sent in its turn (use-hand-edits.ts). */
+  edit: EditByHand;
+  /** Any other change, sent in its turn. */
   run: Run;
-  /** An edit is saving. */
+  /** Changes have been saving for more than a second. */
   busy: boolean;
   fps: number;
   /** The playhead, in seconds of the composition edited: `playhead.get()` where it's read when acting. */

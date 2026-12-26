@@ -11,7 +11,7 @@ import { linkedOriginal } from "../library";
 import type { ProducerFiles } from "../producer-files";
 import type { RefRoots } from "../refs";
 import { MADE, type Store } from "../store";
-import { type EditBy, Edits } from "./edits";
+import { type EditBy, editing, Edits } from "./edits";
 import { formatId } from "./project";
 import type { Transcriber } from "./transcript";
 
@@ -160,6 +160,8 @@ export class CompositionFolders {
    * are one edit, and one undo.
    */
   settle: (name: string) => Promise<unknown> = async () => undefined;
+  /** Run before a change made on the page is recorded: its comments go with the footage they are on. */
+  followComments: (name: string) => Promise<unknown> = async () => undefined;
   /** Run once a change is made, or undone: what holds the composition follows it (HomeStudio#115). */
   afterEdit: (name: string) => Promise<unknown> = async () => undefined;
   /** The number of Claude's turn running on a composition, if one is: what an MCP tool's edit is told it belongs to. */
@@ -292,10 +294,12 @@ export class CompositionFolders {
   /**
    * A change made (`edit`), then the composition as it reads after it: the change kept first, so the history the
    * read says is the change's, then read beside what follows it (`afterEdit`), since reading writes nothing, and
-   * answered once both are done. A change that fails to be kept fails the change.
+   * answered once both are done. A change that fails to be kept fails the change. The page's edits take the comments
+   * with the footage they are on (`followComments`); an agent's leave them where they are.
    */
   async editRead(name: string, message: string): Promise<CompositionDetail> {
     await this.settle(name);
+    if ((editing.getStore()?.by ?? "studio") === "studio") await this.followComments(name);
     await this.keep(name, message);
     const reading = this.read(name);
     const landing = this.afterEdit(name);

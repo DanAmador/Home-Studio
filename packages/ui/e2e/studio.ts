@@ -64,8 +64,8 @@ async function freePort(): Promise<number> {
   });
 }
 
-export function run(cmd: string, args: string[], cwd: string, what: string) {
-  const r = spawnSync(cmd, args, { cwd, encoding: "utf8", env: process.env });
+export function run(cmd: string, args: string[], cwd: string, what: string, env: NodeJS.ProcessEnv = process.env) {
+  const r = spawnSync(cmd, args, { cwd, encoding: "utf8", env });
   if (r.status !== 0) throw new Error(`${what} failed (${r.error?.message ?? `exit ${r.status}`}):\n${(r.stderr || r.stdout || "").slice(-2000)}`);
 }
 
@@ -82,7 +82,8 @@ function buildScreens(root: string): void {
     return;
   }
   const vite = path.join(path.dirname(createRequire(path.join(ui, "package.json")).resolve("vite/package.json")), "bin/vite.js");
-  run(process.execPath, [vite, "build", "--outDir", into, "--emptyOutDir", "--logLevel", "warn"], ui, "Building the screens");
+  // Vitest's own NODE_ENV, "test", would build React's development version, several times as slow as what ships.
+  run(process.execPath, [vite, "build", "--outDir", into, "--emptyOutDir", "--logLevel", "warn"], ui, "Building the screens", { ...process.env, NODE_ENV: "production" });
 }
 
 /** The ffmpeg the engine would find (HOMESTUDIO_FFMPEG, then the PATH), which also makes the seed's recording and the hand tests' videos. */

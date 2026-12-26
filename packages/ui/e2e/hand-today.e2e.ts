@@ -32,7 +32,6 @@ async function expectRows(hand: Hand, clips: string[], sounds: string[]): Promis
   expect({ clips: said(kept.clips), sounds: said(kept.sounds) }).toEqual({ clips, sounds });
 }
 
-const deleteButton = (hand: Hand) => hand.page.getByRole("button", { name: "Delete", exact: true }).first();
 const tell = (what: string, ms: number) => say(`hand: ${what} shows ${Math.round(ms)} ms after letting go (${machineLoad()})`);
 
 it("a move, its undo and a trim show on the screen with their sound", async () => {
@@ -54,7 +53,7 @@ it("a move, its undo and a trim show on the screen with their sound", async () =
   expect(held[0]!.right).toBeLessThan(held[1]!.left - 100);
   expect(held[1]!.from).toBe(4);
   await expectRows(hand, ["red 0-2.5", "green 2.5-7.5", "blue 7.5-13.5"], ["red 0-2.5", "green 2.5-7.5", "blue 7.5-13.5"]);
-  expect(hand.sent).toEqual(["POST shots/red/move", "POST undo", "PUT scenes/red/length"]);
+  expect(hand.sent).toEqual(["PUT order", "POST undo", "PUT scenes/red/length"]);
 });
 
 it("the same three on 30 clips", async () => {
@@ -82,7 +81,7 @@ it("the same three on 30 clips", async () => {
 it("a deleted clip takes its sound, and the other sounds follow their clips", async () => {
   const hand = await open("delete");
   await hand.pick(0);
-  await deleteButton(hand).click();
+  await hand.tool("Delete");
   await hand.saved();
   await expectRows(hand, ["green 0-5", "blue 5-11"], ["green 0-5", "blue 5-11"]);
 });
@@ -106,10 +105,10 @@ it("the two halves of a split clip are two clips: deleting one leaves the other"
   // The second half clicked, then Delete: green keeps 4-6, blue follows.
   await hand.pick(2);
   expect((await hand.rows()).clips.filter((c) => c.picked).map((c) => c.key)).toEqual(["green-3"]);
-  await deleteButton(hand).click();
+  await hand.tool("Delete");
   await hand.saved();
   await expectRows(hand, ["red 0-4", "green 4-6", "blue 6-12"], ["red 0-4", "green 4-6", "blue 6-12"]);
-  expect(hand.sent).toEqual(["POST scenes/green/split", "DELETE shots/green-3"]);
+  expect(hand.sent).toEqual(["POST scenes/green/split", "POST delete"]);
 });
 
 it("fault: Escape in the middle of a trim saves it (in the middle of a move it cancels)", async () => {
@@ -156,7 +155,7 @@ it("fault: a clip dragged up out of the row is moved along it", async () => {
   await hand.saved();
   // Right: red in a row above, green and blue where they were.
   await expectRows(hand, ["green 0-5", "red 5-9", "blue 9-15"], ["green 0-5", "red 5-9", "blue 9-15"]);
-  expect(hand.sent).toEqual(["POST shots/red/move"]);
+  expect(hand.sent).toEqual(["PUT order"]);
 });
 
 it("three trims one after another are all kept, however slow the saving", async () => {
@@ -167,10 +166,10 @@ it("three trims one after another are all kept, however slow the saving", async 
   await hand.saved();
   expect(hand.sent).toEqual(["PUT scenes/red/length", "PUT scenes/green/length", "PUT scenes/blue/length"]);
   const lasts = (await hand.kept()).clips.map((c) => c.to - c.from);
-  // The row widens under the pointer as an earlier trim is saved, so a later one lands a few frames off.
+  // An edge lands on a pixel, not on a frame.
   for (const [i, was] of [4, 5, 6].entries()) expect(Math.abs(lasts[i]! - (was - 1))).toBeLessThan(0.25);
-  // The wait for the engine is in the time measured.
-  expect((await hand.timed(() => hand.trim(0, "end", -1))).ms).toBeGreaterThan(HELD);
+  // The engine isn't waited for (how fast it is on screen is hand-instant.e2e.ts's to hold).
+  expect((await hand.timed(() => hand.trim(0, "end", -1))).ms).toBeLessThan(HELD);
   await hand.slowSaving(0);
 });
 

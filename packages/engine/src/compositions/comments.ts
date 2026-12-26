@@ -2,7 +2,11 @@ import { readFile, writeFile } from "node:fs/promises";
 import { writeAtomic } from "./atomic";
 import path from "node:path";
 import type { Comment, CommentAnsweredBy, CommentBox, CommentEdit, CommentsAnswer, CommentWho, NewComment } from "@homestudio/contract/api";
-import { CompositionError, type CompositionFolders, r3 } from "./record";
+import { commentsAfter, type PlayedClip } from "@homestudio/contract/hand-edits";
+import { leavesOf, spansOf } from "@homestudio/contract/scenes";
+import { CompositionError, type CompositionFolders, type CompositionRecord, r3 } from "./record";
+import { playOfHtml } from "./retime";
+import { holderFile } from "./root";
 
 /**
  * Comments (HomeStudio#113): what needs changing, pinned to a span of a composition, and to a box on the
@@ -58,6 +62,34 @@ export async function shiftInFolder(folder: string, by: number): Promise<void> {
     c.end = r3(c.end + by);
   }
   await writeAtomic(file, `${JSON.stringify(kept, null, 2)}\n`);
+}
+
+/** The clips a composition plays, as its files say them, for where its comments go. None for a brought-in one: its clips stay where they are. */
+async function playedClips(read: (file: string) => Promise<string | null>): Promise<PlayedClip[]> {
+  const text = await read("composition.json");
+  const record = text === null ? null : (JSON.parse(text) as CompositionRecord);
+  if (!record || record.source) return [];
+  const spans = spansOf(record.shots);
+  return Promise.all(
+    leavesOf(record.shots).map(async ({ scene: s }) => {
+      const plays = s.shot ? `${s.producer}/${s.shot}` : s.recording;
+      return { slot: s.slot, ...spans.get(s.slot)!, ...playOfHtml((await read(holderFile(s.slot))) ?? "", s.slot), ...(plays ? { plays } : {}) };
+    }),
+  );
+}
+
+/**
+ * The comments put where the edit being made takes the footage they are on (editor-by-hand 829), before it is kept: part
+ * of that change, so its Undo takes them back too. An edit that moved them itself (a look's title card) is left as it is.
+ */
+export async function followEdit(io: CompositionFolders, name: string): Promise<void> {
+  const read = (file: string) => io.store.readText(io.rel(name, file));
+  const text = await read(FILE);
+  if (text === null || text !== (await io.edits.before(name, FILE))) return;
+  const kept = JSON.parse(text) as CommentsFile;
+  if (!Array.isArray(kept.comments) || kept.comments.length === 0) return;
+  const comments = commentsAfter(kept.comments, await playedClips((file) => io.edits.before(name, file)), await playedClips(read));
+  if (comments.some((c, i) => c !== kept.comments[i])) await io.store.writeJson(io.rel(name, FILE), { ...kept, comments });
 }
 
 /** Every comment of a composition, in the order they were pinned, each with what answered it. */

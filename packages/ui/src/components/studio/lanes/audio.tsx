@@ -8,7 +8,7 @@ import { useLaneHost } from "./host";
 import { registerLane, showsWhole, type LaneContext, type LaneDef } from "../lanes";
 
 export const AudioRows: FC<{ ctx: LaneContext }> = () => {
-  const { detail, fps, run, seek } = useStudio();
+  const { detail, fps, edit, run, seek } = useStudio();
   const host = useLaneHost();
   const words = host.words;
   const pick = host.pick;
@@ -33,6 +33,7 @@ export const AudioRows: FC<{ ctx: LaneContext }> = () => {
       detail={detail}
       fps={fps}
       words={words}
+      edit={edit}
       run={run}
       pickedClip={pick?.kind === "audio" ? pick.id : null}
       pickedTrack={pick?.kind === "track" ? pick.n : null}

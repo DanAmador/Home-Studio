@@ -183,6 +183,7 @@ export function SourceTimeline({
     return {
       name: sourceName,
       detail: compositionDetail,
+      edit: async () => null,
       run: async () => null,
       busy: false,
       fps: FPS,

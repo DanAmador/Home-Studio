@@ -40,7 +40,6 @@ export interface LaneHost {
   enterScene?: (slot: string) => void;
   bringIn?: ReturnType<typeof useBringIn>;
   reorder?: (slot: string, to: number) => void;
-  onWord?: (frame: number) => { word: string; edge: "start" | "end" } | null;
   copyCue?: (slot: string, e: CueElement, start: number) => void;
   regionsOf?: (slot: string) => string[];
   remove?: (t: DeleteTarget) => void;

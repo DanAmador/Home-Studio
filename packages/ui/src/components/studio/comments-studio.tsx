@@ -18,6 +18,7 @@ import { elementsIn, inLane, onPicture, openCount, spanFor, statusOf, type Comme
 import { snapRange } from "./range";
 import type { MenuItem } from "./studio-toolbar";
 import { Tip } from "./tip";
+import type { Beside } from "./use-hand-edits";
 import type { Playhead } from "./use-playhead";
 
 /**
@@ -66,6 +67,8 @@ export function useCommentsStudio({
   name,
   detail,
   version,
+  drawn,
+  beside,
   playhead,
   fps,
   pickedId,
@@ -83,6 +86,10 @@ export function useCommentsStudio({
   detail: CompositionDetail | undefined;
   /** Changes whenever the composition does: the comments are read again. */
   version: string | number | null;
+  /** The comments as edits still on their way leave them, each with its clip; null when none are. */
+  drawn: CommentsAnswer | null;
+  /** A change of the comments, sent in its turn among the edits. */
+  beside: Beside;
   playhead: Playhead;
   fps: number;
   /** The comment picked, from the page's pick. */
@@ -123,9 +130,8 @@ export function useCommentsStudio({
   }, [version, key, queryClient]);
   const [error, setError] = useState<string | null>(null);
   const mutation = useMutation({
-    mutationFn: (work: () => Promise<CommentsAnswer>) => work(),
-    onSuccess: (answer) => {
-      queryClient.setQueryData(key, answer);
+    mutationFn: beside,
+    onSuccess: () => {
       own.current = true;
       // A comment pinned, answered, resolved or taken away is a change to the composition: Undo may take it back, which its detail says.
       void queryClient.invalidateQueries({ queryKey: ["composition", name], exact: true });
@@ -135,7 +141,8 @@ export function useCommentsStudio({
   });
   const act = useCallback((work: () => Promise<CommentsAnswer>) => mutation.mutateAsync(work).catch(() => null), [mutation]);
 
-  const comments = useMemo(() => query.data?.comments ?? [], [query.data]);
+  const read = drawn ?? query.data;
+  const comments = useMemo(() => read?.comments ?? [], [read]);
   // The comment pass running on this composition, if one is: the comments it took show as worked on.
   const passes = useQuery({ queryKey: ["comment-passes"], queryFn: () => api.commentPasses(), retry: retryReach });
   const pass = passes.data?.passes.find((p) => p.state === "running" && (p.composition === name || p.composition === null)) ?? null;

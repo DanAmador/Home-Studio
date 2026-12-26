@@ -67,6 +67,7 @@ describe("TranscriptPanel", () => {
     const studio: Studio = {
       name: DETAIL.name,
       detail: DETAIL,
+      edit: async () => DETAIL,
       run: async () => DETAIL,
       busy: false,
       fps: 30,

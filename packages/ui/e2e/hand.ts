@@ -226,20 +226,30 @@ export class Hand {
     if (beforeOpen) await beforeOpen(screen.page);
     const hand = new Hand(screen.page, screen.thrown, studio.url, name);
     await openScreen(screen, studio.url, compositionHref(name), "Export");
-    await screen.page.locator("button[data-clip]").first().waitFor({ timeout: limit(30_000) });
-    await screen.page.evaluate(install);
+    await hand.drawn(ready);
+    return hand;
+  }
+
+  /** Opens the page again, as ⌘R does: what it shows then is what the engine kept. */
+  async reload(): Promise<void> {
+    await this.page.reload();
+    await this.drawn(true);
+  }
+
+  private async drawn(ready: boolean): Promise<void> {
+    await this.page.locator("button[data-clip]").first().waitFor({ timeout: limit(30_000) });
+    await this.page.evaluate(install);
     if (ready) {
-      await screen.page
+      await this.page
         .waitForFunction(() => {
           const players = [...document.querySelectorAll<HTMLElement & { ready?: boolean }>("hyperframes-player")];
           return players.length > 0 && players.every((p) => p.ready === true);
         }, undefined, { timeout: limit(30_000) })
         .catch(() => {
-          throw new Error(`The player of ${name} wasn't ready in ${limit(30_000)} ms.`);
+          throw new Error(`The player of ${this.name} wasn't ready in ${limit(30_000)} ms.`);
         });
-      await hand.saved();
+      await this.saved();
     }
-    return hand;
   }
 
   /** The clips and the sounds as the screen shows them now, left to right. */
@@ -261,10 +271,11 @@ export class Hand {
   async saved(ms = 20_000): Promise<void> {
     const end = Date.now() + limit(ms);
     for (;;) {
-      const began = this.began;
+      // Quiet before the frames as well as after: a save answered during them may have the next edit right behind it.
+      const [began, quiet] = [this.began, !this.open.size];
       await this.page.evaluate((n) => (window as unknown as HandWindow).__hand.still(n), STILL);
       if (this.thrown.length) throw new Error(`The page threw: ${this.thrown.join("\n")}`);
-      if (!this.open.size && began === this.began) return;
+      if (quiet && !this.open.size && began === this.began) return;
       if (Date.now() > end) throw new Error(`Not saved after ${limit(ms)} ms; still open: ${[...this.open].map((r) => `${r.method()} ${r.url()}`).join(", ") || "nothing, but more kept coming"}`);
     }
   }
@@ -344,14 +355,24 @@ export class Hand {
   }
 
   /** Drags an edge of the clip at `i` by `seconds` (below 0 to the left). An edge near another one snaps to it, as it does for a person. */
-  async trim(i: number, edge: "start" | "end", seconds: number, held?: () => Promise<unknown>): Promise<void> {
+  async trim(i: number, edge: "start" | "end", seconds: number, held?: () => Promise<unknown>, steps?: number): Promise<void> {
     const { clips } = await this.rows();
     const clip = this.clipAt(clips, i);
     const y = (await this.middle(i)).y;
     // A clip is drawn 2 px short of its end, so the next one stands apart.
     const scale = (clip.right - clip.left + 2) / (clip.to - clip.from);
     const x = edge === "start" ? clip.left + 3 : clip.right - 3;
-    await this.drag({ x, y }, { x: x + seconds * scale, y }, held);
+    await this.drag({ x, y }, { x: x + seconds * scale, y }, held, steps);
+  }
+
+  /** Types `rate` into the picked clip's speed, for `press("Enter")` to set. */
+  async typeSpeed(rate: number): Promise<void> {
+    await this.page.getByLabel("How fast the scene plays its footage").fill(String(rate));
+  }
+
+  /** Clicks a button of the tool row or of the bar over the picture ("Delete", "Later"). */
+  async tool(name: string): Promise<void> {
+    await this.page.getByRole("button", { name, exact: true }).first().click();
   }
 
   /** Drags a recording from Media to the middle of the clip at `i`. */

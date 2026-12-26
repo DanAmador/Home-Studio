@@ -10,9 +10,9 @@ import { useLaneHost } from "./host";
 import { registerLane, type LaneContext, type LaneDef } from "../lanes";
 
 export const TextRows: FC<{ ctx: LaneContext }> = ({ ctx }) => {
-  const { name, detail, fps, run, seek } = useStudio();
+  const { name, detail, fps, edit, run, seek } = useStudio();
   const host = useLaneHost();
-  const { pick, setPick, setSel, cuePicks, setCuePicks, cueMenu, copyCue, onWord } = host;
+  const { pick, setPick, setSel, cuePicks, setCuePicks, cueMenu, copyCue } = host;
 
   const moveCues = useStable((moved: TrackCue[], by: number) => {
     const edits = moved.flatMap((c) => {
@@ -20,7 +20,7 @@ export const TextRows: FC<{ ctx: LaneContext }> = ({ ctx }) => {
       const s = sceneOf(detail.shotsInOrder, slot!);
       return s ? [{ slot: s.slot, id: rest.join(":"), start: r3(Math.max(0, (c.from + by) / fps - s.start)) }] : [];
     });
-    if (edits.length) void run(() => api.setTimes(name, edits));
+    if (edits.length) void edit({ do: "textTimes", edits });
   });
 
   const retimeCue = useStable((c: TrackCue, from: number, to: number) => {
@@ -30,14 +30,7 @@ export const TextRows: FC<{ ctx: LaneContext }> = ({ ctx }) => {
     const id = rest.join(":");
     const start = from !== c.from ? r3(Math.max(0, from / fps - s.start)) : undefined;
     const duration = from !== c.from || to !== c.to ? r3(Math.max(1, to - from) / fps) : undefined;
-    const edit = run(() => api.editElement(name, { slot: s.slot, id, start, duration }));
-    void edit.then(async (d) => {
-      const head = from !== c.from && onWord ? onWord(from) : null;
-      const tail = to !== c.to && onWord ? onWord(to) : null;
-      if (d && head) await run(() => api.setAnchor(name, { slot: s.slot, id, word: head.word, edge: head.edge }));
-      if (d && tail) await run(() => api.setAnchor(name, { slot: s.slot, id, end: true, word: tail.word, edge: tail.edge }));
-    });
-    return edit;
+    return edit({ do: "textTimes", edits: [{ slot: s.slot, id, start, duration }] });
   });
 
   const blendCue = useStable((c: TrackCue, seconds: number) => {

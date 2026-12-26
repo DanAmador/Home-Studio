@@ -32,6 +32,7 @@ import { Panel } from "./shell";
 import { useSimpleShow, useStudio } from "./studio-context";
 import { momentNear, type VoiceWord, wordNear } from "./words";
 import { CueInspector, type CueEdit } from "./cue-inspector";
+import type { EditByHand } from "./use-hand-edits";
 import { type InspectorDef, InspectorList } from "./inspectors";
 
 /** What the studio hands the right column: everything any kind of pick's inspector reads. */
@@ -82,6 +83,7 @@ export interface StudioInspectorProps {
 export interface InspectorContext extends StudioInspectorProps {
   name: string;
   detail: CompositionDetail;
+  edit: EditByHand;
   run: Run;
   busy: boolean;
   /** What plays footage, at any depth: cues and camera actions live in those scenes. */
@@ -109,7 +111,7 @@ export const inspectorFor = (ctx: InspectorContext) => inspectors.for(ctx);
  */
 export function StudioInspector(props: StudioInspectorProps) {
   const { elementPanel, picked, pickedCue, exportAsked, projectAsked, own, other, setFormatId, safe, onSafe, jobOf, refilm, renderSpans } = props;
-  const { name, detail, run, busy } = useStudio();
+  const { name, detail, edit, run, busy } = useStudio();
   // Each scene's data is read once the page is idle and as a clip is hovered, so a pick finds its panel's data cached.
   useScenePrefetch(detail);
   // The project sheet (Settings) and the Export dialog.
@@ -131,7 +133,7 @@ export function StudioInspector(props: StudioInspectorProps) {
     openSheet(projectAsked.at);
   }, [projectAsked]);
   const leaves = placedLeaves(detail.shotsInOrder);
-  const ctx: InspectorContext = { ...props, name, detail, run, busy, leaves, elements: leaves.flatMap((s) => s.elements) };
+  const ctx: InspectorContext = { ...props, name, detail, edit, run, busy, leaves, elements: leaves.flatMap((s) => s.elements) };
   // Nothing picked: no entry shows, and the inspector draws nothing (the composition's facts are in the sheet Export opens).
   const entry = inspectorFor(ctx);
   const inspector = entry ? <entry.Inspector key={entry.kind} ctx={ctx} /> : null;
@@ -157,7 +159,7 @@ registerInspector({ kind: "comment", shows: (c) => !!c.commentInspector, Inspect
 registerInspector({
   kind: "audio",
   shows: (c) => !!c.pickedAudio,
-  Inspector: ({ ctx: { pickedAudio, detail, busy, run, name, setPick } }) => {
+  Inspector: ({ ctx: { pickedAudio, detail, busy, edit, run, setPick } }) => {
     const clip = pickedAudio!;
     return (
       <AtRest key={clip.id} changes={(t) => t < clip.start || t > clip.start + clip.duration}>
@@ -167,10 +169,11 @@ registerInspector({
             clip={clip}
             time={time}
             busy={busy}
+            edit={edit}
             run={run}
             onRemove={() => {
               setPick(null);
-              void run(() => api.removeAudioClip(name, clip.id));
+              void edit({ do: "delete", sounds: [clip.id] });
             }}
           />
         )}
@@ -223,7 +226,7 @@ registerInspector({
 registerInspector({
   kind: "cue",
   shows: (c) => !!c.pickedCue && !!c.picked,
-  Inspector: ({ ctx: { pickedCue, picked, detail, busy, run, name, words, moments, regionsOf, elements, other, copyCue, removeCue, onFramingChanged } }) => {
+  Inspector: ({ ctx: { pickedCue, picked, detail, busy, edit, run, name, words, moments, regionsOf, elements, other, copyCue, removeCue, onFramingChanged } }) => {
     const cue = pickedCue!;
     const scene = picked!;
     const hold = (end: boolean) => (word: string, edge: "start" | "end") => void run(() => api.setAnchor(name, { slot: scene.slot, id: cue.id, end, word, edge }));
@@ -261,7 +264,11 @@ registerInspector({
             variables={scene.variables}
             format={other ? { id: other.id, label: shapeLabel(other.id) } : null}
             busy={busy}
-            onEdit={(e: CueEdit) => void run(() => api.editElement(name, { slot: scene.slot, id: cue.id, ...e }))}
+            onEdit={(e: CueEdit) => {
+              const { start, duration, ...rest } = e;
+              const at = { slot: scene.slot, id: cue.id };
+              void (Object.keys(rest).length ? run(() => api.editElement(name, { ...at, ...e })) : edit({ do: "textTimes", edits: [{ ...at, start, duration }] }));
+            }}
             onCopy={(start) => copyCue(scene.slot, cue, start)}
             onRemove={() => removeCue(scene.slot, cue.id)}
             anchor={anchor}
@@ -348,6 +355,7 @@ function SceneInspector({
   const level = findScene(detail.shotsInOrder, scene.slot);
   const at = level?.index ?? -1;
   const siblings = level?.siblings.length ?? detail.shotsInOrder.length;
+  const { edit } = useStudio();
   const f = footageOf(detail, scene);
   // Where the playhead is in the scene's clip: a key added there lands under it.
   const data = useSceneSummary(detail.name, scene.slot);
@@ -384,7 +392,7 @@ function SceneInspector({
         </div>
         <p className="tc mt-2 flex flex-wrap items-center gap-1 text-[12px] text-muted-foreground">
           {simpleShow ? "Length" : "lasts"}
-          <SecondsField key={`${scene.slot}:${scene.seconds}`} value={r3(scene.seconds)} onCommit={(seconds) => void run(() => api.setSceneLength(detail.name, scene.slot, seconds))} />s
+          <SecondsField key={`${scene.slot}:${scene.seconds}`} value={r3(scene.seconds)} onCommit={(seconds) => void edit({ do: "trimEnd", slot: scene.slot, seconds })} />s
           {!detail.source && (
             <>
               · {simpleShow ? "Starts at" : "starts"}
@@ -394,7 +402,7 @@ function SceneInspector({
                 min={0}
                 label="How far into its footage the scene starts, in seconds"
                 hint="Trim its head: it starts later in its footage, its end staying where it was (or drag its left edge on the timeline)"
-                onCommit={(head) => void run(() => api.setHead(detail.name, scene.slot, head))}
+                onCommit={(head) => void edit({ do: "trimStart", slot: scene.slot, head })}
               />
               {simpleShow ? "s · Speed" : "s in · speed"}
               <SecondsField
@@ -403,7 +411,7 @@ function SceneInspector({
                 min={0.1}
                 label="How fast the scene plays its footage"
                 hint="Its speed, 0.1× to 10×: its length and its cues follow, each on its moment of the footage"
-                onCommit={(rate) => void run(() => api.setSpeed(detail.name, scene.slot, Math.min(10, Math.max(0.1, rate))))}
+                onCommit={(rate) => void edit({ do: "speed", slot: scene.slot, rate: Math.min(10, Math.max(0.1, rate)) })}
               />
               ×
             </>

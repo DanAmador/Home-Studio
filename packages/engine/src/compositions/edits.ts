@@ -166,6 +166,11 @@ export class Edits {
     return (await signatureOf(this.folderOf(name))) !== state.signature;
   }
 
+  /** A file as it was before the change being made; null where there was none. */
+  async before(name: string, file: string): Promise<string | null> {
+    return (await this.state(name)).baseline.get(file)?.toString("utf8") ?? null;
+  }
+
   /** Records an edit: what changed since the baseline, one command and one line of the log. Null when nothing changed. */
   async record(name: string, label: string, options: { follow?: boolean; by?: EditBy; answers?: string } = {}): Promise<EditEntry | null> {
     return this.capture(name, label, options.follow ? "follow" : "edit", options);

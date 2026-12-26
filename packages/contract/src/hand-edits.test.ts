@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyEdit, clipsInOrder, orderAfterMove, type HandEdit, type Timeline, type TimelineClip, type TimelineSound } from "./hand-edits";
+import { applyEdit, clipsInOrder, commentsAfter, orderAfterMove, playedIn, type HandEdit, type Timeline, type TimelineClip, type TimelineSound } from "./hand-edits";
 
 /**
  * The edges of the editing rules, by themselves. That they agree with the engine is `engine/test/hand-edits-agree.test.ts`'s.
@@ -288,5 +288,25 @@ describe("clipsInOrder", () => {
   it("leaves them alone when the order isn't theirs", () => {
     expect(clipsInOrder(clips, ["b", "a"])).toBe(clips);
     expect(clipsInOrder(clips, ["a", "b", "x"])).toBe(clips);
+  });
+});
+
+describe("commentsAfter", () => {
+  const t = timeline();
+  const after = (edit: HandEdit, ...comments: { start: number; end: number }[]) => commentsAfter(comments, playedIn(t), playedIn(made(t, edit)));
+
+  it("takes a comment along with its clip, keeping its length", () => {
+    expect(after({ do: "trimEnd", slot: "a", seconds: 2 }, { start: 4, end: 5 })).toEqual([{ start: 3, end: 4 }]);
+    expect(after({ do: "move", order: ["b", "a", "c"] }, { start: 1, end: 2 }, { start: 4, end: 5 })).toEqual([{ start: 5, end: 6 }, { start: 1, end: 2 }]);
+  });
+  it("puts one whose clip is gone where the next one starts", () => {
+    expect(after({ do: "delete", slots: ["b"] }, { start: 4, end: 5 })).toEqual([{ start: 3, end: 4 }]);
+  });
+  it("leaves one that stays as the same object", () => {
+    const stays = { start: 1, end: 2 };
+    expect(after({ do: "trimEnd", slot: "c", seconds: 1 }, stays)[0]).toBe(stays);
+  });
+  it("leaves a brought-in project's where they are", () => {
+    expect(playedIn({ ...t, broughtIn: true })).toEqual([]);
   });
 });

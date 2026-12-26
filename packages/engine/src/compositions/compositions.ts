@@ -99,6 +99,7 @@ export class Compositions {
       await scenes.copyThree(this.io, name);
     };
     // A composition inside another (HomeStudio#115): what holds it follows each change, and an undone one too.
+    this.io.followComments = (name) => comments.followEdit(this.io, name);
     this.io.afterEdit = (name) => nesting.propagate(this.io, name, (holder) => this.followed(holder));
     // After an Undo or a Redo: what it holds followed, then each scene's footage data put back to the film its record plays.
     this.io.restored = async (name) => {
