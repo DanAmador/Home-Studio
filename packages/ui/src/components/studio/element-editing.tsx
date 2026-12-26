@@ -5,7 +5,6 @@ import type { CompositionDetail, CompositionShot, LinkedFootage } from "@homestu
 import { placedLeaves, sceneOf } from "@homestudio/contract/scenes";
 import { ArrowLeft, Trash2 } from "lucide-react";
 import type { Run } from "./composition-helpers";
-import { useInspectorFilter } from "./inspector-filter";
 import { LinkedFootageCase } from "./linked-footage";
 import { SwapStrip } from "./swap-strip";
 import { footageOfPick } from "./swap";
@@ -539,12 +538,10 @@ function sceneOfElement(detail: CompositionDetail, element: HTMLElement): Compos
 
 /**
  * HyperFrames Studio's PropertyPanel, its sections folded as each first shows (they keep their own open state, which
- * the package doesn't let a host set), and while the inspector's filter holds words, open and narrowed to the
- * sections whose words hold them.
+ * the package doesn't let a host set).
  */
 function HfPanelFolds({ children }: { children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
-  const filter = useInspectorFilter();
   const seen = useRef(new WeakSet<Element>());
   useEffect(() => {
     const root = box.current;
@@ -552,23 +549,16 @@ function HfPanelFolds({ children }: { children: ReactNode }) {
     const apply = () => {
       for (const section of Array.from(root.querySelectorAll<HTMLElement>("section[data-panel-section]"))) {
         const toggle = section.querySelector<HTMLButtonElement>(":scope > div > button[aria-expanded]");
-        const open = toggle?.getAttribute("aria-expanded") === "true";
-        if (!seen.current.has(section)) {
-          seen.current.add(section);
-          if (!filter && open) toggle?.click();
-        }
-        if (filter) {
-          if (!open) toggle?.click();
-          const text = `${section.dataset.panelSection ?? ""} ${section.textContent ?? ""}`.toLowerCase();
-          section.style.display = text.includes(filter) ? "" : "none";
-        } else section.style.display = "";
+        if (seen.current.has(section)) continue;
+        seen.current.add(section);
+        if (toggle?.getAttribute("aria-expanded") === "true") toggle.click();
       }
     };
     apply();
     const watch = new MutationObserver(apply);
     watch.observe(root, { childList: true, subtree: true });
     return () => watch.disconnect();
-  }, [filter]);
+  }, []);
   return (
     <div ref={box} className="hf-studio min-h-0 flex-1">
       {children}

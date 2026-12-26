@@ -13,15 +13,15 @@ afterEach(async () => {
 async function titleMenu(change?: Answers): Promise<string[]> {
   studio = await openStudio(change);
   const { host, until } = studio;
-  // The words come after the project list and the configuration, which say whose studio this is.
-  await until(() => host.querySelector("[data-word]"), "the script's words");
+  // The recordings come after the project list and the configuration, which say whose studio this is.
+  await until(() => host.querySelector("[data-word], [data-recording]"), "the script's words or the recordings");
   const title = await until(() => controlsIn(host).find((c) => nameOf(c) === "E2E cut, menu"), "the title");
   await act(async () => void title.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
   await until(() => document.querySelector("[role=menuitem]"), "the title's menu");
   return [...document.querySelectorAll("[role=menuitem]")].map((i) => (i.textContent ?? "").trim());
 }
 
-const SHOW = ["Rename", "Make a copy…", "Move to project…", "History"];
+const SHOW = ["Rename", "Make a copy…", "Move to project…", "History", "HomeStudio's settings…"];
 
 describe("the title's menu", () => {
   it("on a show names no films, formulas or workflows", async () => {

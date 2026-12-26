@@ -1,10 +1,11 @@
 import type { FC } from "react";
-import { Type } from "lucide-react";
 import { api } from "@/lib/api";
 import { sceneOf } from "@homestudio/contract/scenes";
 import { CueRows, type TrackCue, useStable } from "../tracks";
 import { r3 } from "../composition-helpers";
 import { splitCueKey } from "../selection";
+import { EmptyRow } from "../empty-row";
+import { openLibrary } from "../library-events";
 import { useStudio } from "../studio-context";
 import { useLaneHost } from "./host";
 import { everyClip, wholeCue } from "../scene-level";
@@ -71,11 +72,11 @@ export const TextRows: FC<{ ctx: LaneContext }> = ({ ctx }) => {
       cues={ctx.cues as TrackCue[]}
       selected={pick?.kind === "cue" ? `${pick.slot}:${pick.id}` : null}
       picked={cuePicks}
-      icon={Type}
-      title="Text & effects"
+      title="Text"
       row="text"
       locked={!!detail.rows?.locked?.includes("text")}
       hidden={!!detail.rows?.hidden?.includes("text")}
+      empty={<EmptyRow label="Press to add a text" onPress={() => openLibrary("text")} />}
       onPick={pickCueBlock}
       menu={cueRowMenu}
       onMove={moveCues}
@@ -90,15 +91,11 @@ export const TextRows: FC<{ ctx: LaneContext }> = ({ ctx }) => {
 export const textLaneDef: LaneDef = {
   id: "text",
   group: "overlays",
-  label: "Text & effects",
+  label: "Text",
   height: 30,
   visible: () => true,
-  empty: (c) => c.cues.length === 0,
-  add: (c) => ({
-    label: "Text",
-    hint: "Words, captions, zooms and highlights over the picture: pick a kind in the Library's Text tab, or Caption, Zoom or Highlight above the timeline",
-    run: () => c.host?.say?.("Pick a kind in the Library's Text tab to add it at the playhead, or Caption, Zoom or Highlight above the timeline"),
-  }),
+  // With no text yet it offers to add one.
+  empty: () => false,
   Rows: TextRows,
 };
 

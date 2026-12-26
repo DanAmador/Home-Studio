@@ -13,7 +13,7 @@ export const captionsLane: LaneDef = {
   group: "words",
   label: "Captions",
   height: 26,
-  visible: (c) => !!c.detail.captions?.groups.length && showsWhole(c),
+  visible: (c) => c.captions !== false && !!c.detail.captions?.groups.length && showsWhole(c),
   empty: () => false,
   Rows: CaptionsRows,
 };

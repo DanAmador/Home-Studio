@@ -1,6 +1,5 @@
 import { useRef, useState, type DragEvent, type FC, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { Images } from "lucide-react";
 import { api } from "@/lib/api";
 import type { CompositionDetail, SetSceneJoint } from "@homestudio/contract/api";
 import type { HandEdit } from "@homestudio/contract/hand-edits";
@@ -10,11 +9,11 @@ import { cn } from "@/lib/utils";
 import { droppedSecond, HYPERFRAMES_BLOCK_DRAG } from "@/lib/hyperframes";
 import { useAxis } from "../../recipe-editor/timeline";
 import { COMPOSITION_DRAG } from "../library";
-import { ClipRow, type ClipEdge, type TrackClip, useStable } from "../tracks";
+import { ClipRow, clipHeight, type ClipEdge, type TrackClip, useStable } from "../tracks";
 import { r3 } from "../composition-helpers";
 import { sceneLevel } from "../scene-level";
 import { useStudio } from "../studio-context";
-import { type CarryHand, landingPlace, LIFT, useCarry, useStudioDnd } from "../timeline-dnd";
+import { type CarryHand, type HeldAt, landingPlace, LIFT, useCarry, useStudioDnd } from "../timeline-dnd";
 import { useClipEdges } from "./clip-edges";
 import { useLaneHost } from "./host";
 import { rowBox, rowsAt, type RowsAt, rowUnder } from "./upper-rows";
@@ -109,7 +108,7 @@ export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
   // would be sent, and what is held goes with the hand. Only another landing place draws them again. Over the rows above it is
   // lifted: its row opens, this one closes up, and it is drawn at the moment it would start there.
   const { setCarry, snapMove, holdPoints } = useStudioDnd();
-  const held = useRef<{ clips: readonly TrackClip[]; grabbed: number; slots: ReadonlySet<string>; under: ReadonlySet<string>; sounds: ReadonlySet<string>; to: number | null; at: SettableValue<{ frame: number; y: number; row?: number }>; rows: RowsAt; up: Up | null } | null>(null);
+  const held = useRef<{ clips: readonly TrackClip[]; grabbed: number; slots: ReadonlySet<string>; under: ReadonlySet<string>; sounds: ReadonlySet<string>; to: number | null; at: SettableValue<HeldAt>; rows: RowsAt; up: Up | null } | null>(null);
   const land = (to: number | null) => {
     const h = held.current!;
     const { key, from: home } = h.clips[h.grabbed]!;
@@ -160,7 +159,8 @@ export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
       const linked = (drawn ?? detail).audio.clips.flatMap((c) => (c.clip && slots.has(c.clip) ? [c.id] : []));
       setCarry({ clips: slots, sounds: new Set(linked), from: lands ? Math.round(lands.start * fps) : home, line: null, refused: !drawn, at: h.at });
     }
-    if (lands) h.at.set({ frame: Math.round(lands.start * fps), y: 0, row: (rowBox(lands.row)?.top ?? 0) - (rowBox(0)?.top ?? 0) });
+    const there = lands && rowBox(lands.row);
+    if (lands) h.at.set({ frame: Math.round(lands.start * fps), y: 0, row: (there?.top ?? 0) - (rowBox(0)?.top ?? 0), h: there && clipHeight(there.height) });
     else h.at.set({ frame: home + by, y: LIFT, row: hand.dy });
   };
   /** Where the hand is: the row it is over, and the place there. */
@@ -259,8 +259,7 @@ export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
         clips={clips}
         selected={pick?.kind === "scene" ? pick.slot : null}
         picked={scenePicks}
-        icon={Images}
-        title="Scenes"
+        title="Clips"
         row="main"
         locked={!!detail.rows?.locked?.includes("main")}
         onEnter={enterClip}
@@ -282,7 +281,7 @@ export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
 export const scenesLaneDef: LaneDef = {
   id: "scenes",
   group: "scenes",
-  label: "Scenes",
+  label: "Clips",
   pinned: true,
   height: 48,
   visible: () => true,

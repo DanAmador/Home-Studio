@@ -1,14 +1,13 @@
 import { useMemo, useRef, useState, type FC } from "react";
 import { flushSync } from "react-dom";
-import { Layers } from "lucide-react";
 import type { HandEdit } from "@homestudio/contract/hand-edits";
 import { ROWS } from "@homestudio/contract/scenes";
 import { liveValue, type SettableValue } from "@/lib/live-value";
 import { r3 } from "../composition-helpers";
 import { registerLane, type LaneContext, type LaneDef } from "../lanes";
 import { useStudio } from "../studio-context";
-import { type CarryHand, LIFT, useCarry, useStudioDnd } from "../timeline-dnd";
-import { ClipRow, type TrackClip } from "../tracks";
+import { type CarryHand, type HeldAt, LIFT, useCarry, useStudioDnd } from "../timeline-dnd";
+import { ClipRow, clipHeight, type TrackClip } from "../tracks";
 import { useClipEdges } from "./clip-edges";
 import { useLaneHost } from "./host";
 import { IncomingBlocks, rowsOf, useIncoming } from "./incoming";
@@ -57,7 +56,7 @@ interface Held extends Place {
   /** When the first of them starts, in seconds. */
   first: number;
   refused: boolean;
-  at: SettableValue<{ frame: number; y: number; row?: number }>;
+  at: SettableValue<HeldAt>;
   rows: RowsAt;
   /** The main row's clips, where they were when it was taken. */
   main: readonly TrackClip[];
@@ -103,6 +102,7 @@ export const UpperRows: FC<{ ctx: LaneContext }> = () => {
     if (make !== making) flushSync(() => setMaking(make));
     return (rowBox(n)?.top ?? 0) - (rowBox(h.home)?.top ?? 0);
   };
+  const mainHeight = () => clipHeight(rowBox(0)?.height ?? 0);
   /** Over the main row, `down` of its clips before it: that row drawn with it in, what is held going with the hand. */
   const goDown = (h: Held, down: number, start: number) => {
     if (h.down !== down) {
@@ -115,11 +115,11 @@ export const UpperRows: FC<{ ctx: LaneContext }> = () => {
         showTrial?.(drawn);
       });
       for (const el of box.current?.querySelectorAll<HTMLElement>("[data-above-row]") ?? []) el.style.setProperty("--to-main", `${(rowBox(0)?.top ?? 0) - el.getBoundingClientRect().top}px`);
-      h.at.set({ frame: start, y: LIFT });
+      h.at.set({ frame: start, y: LIFT, h: mainHeight() });
       const from = lands.find((s) => s.slot === h.clip.key)?.from ?? h.clip.from;
       setCarry({ clips: h.slots, sounds: h.sounds, from, line: drawn ? Math.min(...lands.map((s) => s.from)) : null, refused: !drawn, at: h.at, toMain: true });
     }
-    h.at.set({ frame: start, y: LIFT });
+    h.at.set({ frame: start, y: LIFT, h: mainHeight() });
   };
   const goUp = (h: Held) => {
     if (h.down === null) return;
@@ -217,7 +217,6 @@ export const UpperRows: FC<{ ctx: LaneContext }> = () => {
             clips={clips}
             selected={pick?.kind === "scene" ? pick.slot : null}
             picked={scenePicks}
-            icon={Layers}
             title={`Above ${n}`}
             row={clipRow(n)}
             locked={!!detail.rows?.locked?.includes(clipRow(n))}

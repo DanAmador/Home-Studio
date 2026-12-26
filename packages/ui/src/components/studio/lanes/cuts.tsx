@@ -19,11 +19,6 @@ export const cutsLaneDef: LaneDef = {
   height: 28,
   visible: (c) => !c.focus && hasRecordings(c.detail),
   empty: (c) => !c.cuts,
-  add: (c) => ({
-    label: "Cut",
-    hint: "Mark a range of this source on the ruler (I and O, or ⇧ drag), then add it as a cut: a named range, rendered straight from the source",
-    run: () => c.host?.cutsLane.add(),
-  }),
   Rows: CutsRows,
   Inspector: CutsInspector,
 };

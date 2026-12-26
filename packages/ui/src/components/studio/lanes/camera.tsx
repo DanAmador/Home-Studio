@@ -1,5 +1,5 @@
 import type { FC } from "react";
-import { addCamera, CameraLane } from "../camera-lane";
+import { CameraLane } from "../camera-lane";
 import { itemOf } from "../selection";
 import { useStudio } from "../studio-context";
 import { useLaneHost } from "./host";
@@ -23,16 +23,6 @@ export const cameraLaneDef: LaneDef = {
   height: 30,
   visible: (c) => !c.detail.source,
   empty: (c) => !hasCamera(c.detail),
-  add: (c) => ({
-    label: "Camera",
-    hint: "Frame a region of the scene at the playhead, medium: the first key on the Camera lane",
-    run: () => {
-      const host = c.host;
-      if (host?.run && host?.playhead) {
-        addCamera(c.detail, host.run, host.playhead.get(), "frame", host.regionsOf ?? (() => []));
-      }
-    },
-  }),
   Rows: CameraRows,
 };
 

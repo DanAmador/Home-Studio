@@ -1,5 +1,5 @@
 import { createContext, memo, useContext, useEffect, useMemo, useState, type FC, type ReactNode } from "react";
-import { onOpenLibrary, takeAskedMedia, takeAskedTab } from "./library-events";
+import { LibraryFold, onOpenLibrary, takeAskedMedia, takeAskedTab } from "./library-events";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Clapperboard, Film, FlaskConical, FolderOpen, Image as ImageIcon, type LucideIcon, Plus, Search } from "lucide-react";
 import type { RecipeSpec } from "@homestudio/contract";
@@ -16,6 +16,8 @@ import { noRecipes } from "@/lib/workers";
 import { hintsFor } from "../recipe-editor/hints";
 import { matchesRecipe, recipeMedia } from "../recipe-editor/model";
 import { useOptionalPanelState, type PanelState } from "./panels/state";
+import { useStable } from "./tracks";
+import { Switch } from "@/components/parts";
 import "./panels";
 
 /**
@@ -161,11 +163,11 @@ export interface Open {
   take?: string | null;
 }
 
-/** The rail's tabs: drawn again only when the tab changes, not each time the page draws the Library again. */
-const TabStrip = memo(function TabStrip({ ids, tab, onTab }: { ids: string; tab: LibraryTab; onTab: (t: LibraryTab) => void }) {
+/** The rail's tabs, down its left edge: drawn again only when the tab changes, not each time the page draws the Library again. The one whose panel shows, pressed again, folds it away. */
+const TabStrip = memo(function TabStrip({ ids, tab, onTab }: { ids: string; /** The panel that shows; none while it is folded. */ tab: LibraryTab | null; onTab: (t: LibraryTab) => void }) {
   const defs = registeredPanels();
   return (
-    <div role="tablist" aria-label="Library" className="flex shrink-0 gap-0.5 border-b px-2 pb-1.5 pr-10 pt-1.5">
+    <div role="tablist" aria-label="Library" aria-orientation="vertical" className="flex w-[76px] shrink-0 flex-col gap-0.5 overflow-y-auto p-1.5 [scrollbar-width:none]">
       {ids
         .split(" ")
         .filter(Boolean)
@@ -179,8 +181,9 @@ const TabStrip = memo(function TabStrip({ ids, tab, onTab }: { ids: string; tab:
               type="button"
               role="tab"
               aria-selected={tab === id}
+              title={tab === id ? `Fold ${label} away` : label}
               onClick={() => onTab(id)}
-              className={cn("flex flex-1 flex-col items-center gap-0.5 rounded-md px-1 py-1 text-[12px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", tab === id ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground")}
+              className={cn("flex min-h-12 flex-col items-center justify-center gap-1 rounded-md px-1 py-1.5 type-small outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset", tab === id ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground")}
             >
               <Icon className="size-4" />
               {label}
@@ -238,29 +241,29 @@ export function Library({
     });
   });
   const activeDef = defs.find((d) => d.id === tab);
+  const fold = useContext(LibraryFold);
+  const press = useStable((want: LibraryTab) => {
+    if (fold.open && want === tab) return fold.setOpen(false);
+    setTab(want);
+    if (!fold.open) fold.setOpen(true);
+  });
   return (
     <LibraryViewContext.Provider value={view}>
-      <div className="flex h-full min-h-0 flex-col">
-        <TabStrip ids={tabIds.join(" ")} tab={tab} onTab={setTab} />
-        {tab === "media" && !simpleShow && (
-          <div role="radiogroup" aria-label="Show in Media" className="mx-2 mt-2 flex shrink-0 flex-wrap rounded-md bg-well p-0.5">
-            {filters.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                role="radio"
-                aria-checked={filter === f.id}
-                onClick={() => setFilter(f.id)}
-                className={cn("flex-1 rounded px-1 py-0.5 text-[12px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", filter === f.id ? "bg-accent text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}
-              >
-                {f.label}
-              </button>
-            ))}
+      <div className="flex h-full min-h-0">
+        <TabStrip ids={tabIds.join(" ")} tab={fold.open ? tab : null} onTab={press} />
+        {fold.open && (
+          <div role="tabpanel" aria-label={activeDef?.label} className="flex min-w-0 flex-1 flex-col border-l">
+            <h2 className="shrink-0 px-3 pt-3 pb-1 type-lead font-semibold">{activeDef?.label}</h2>
+            {tab === "media" && !simpleShow && (
+              <div className="shrink-0 px-3 pt-1 pb-1">
+                <Switch aria-label="Show in Media" items={filters} value={filter} onChange={setFilter} />
+              </div>
+            )}
+            <div className={cn("min-h-0 flex-1", tab === "script" ? "overflow-hidden" : "overflow-y-auto [scrollbar-width:thin]")}>
+              {activeDef && tabIds.includes(activeDef.id) && (nodes?.[activeDef.id] != null ? nodes[activeDef.id] : <activeDef.Panel />)}
+            </div>
           </div>
         )}
-        <div className={cn("min-h-0 flex-1", tab === "script" ? "overflow-hidden" : "overflow-y-auto [scrollbar-width:thin]")}>
-          {activeDef && tabIds.includes(activeDef.id) && (nodes?.[activeDef.id] != null ? nodes[activeDef.id] : <activeDef.Panel />)}
-        </div>
       </div>
     </LibraryViewContext.Provider>
   );

@@ -26,10 +26,9 @@ const lanes = registeredLanes();
 const ids = (ls: readonly { id: string }[]) => ls.map((l) => l.id);
 
 describe("the studio's lanes", () => {
-  it("draws a source's Cuts lane when it plays a recording: folded into + Add while empty, not inside a scene (348)", () => {
+  it("draws a source's Cuts lane when it plays a recording and has cuts, not inside a scene (348)", () => {
     const source = { ...detailOf(), shotsInOrder: scenes.map((sc) => ({ ...sc, recording: "g/rec.wav" })) } as unknown as CompositionDetail;
-    expect(ids(placeLanes(lanes, ctxOf()).folded)).not.toContain("cuts");
-    expect(ids(placeLanes(lanes, ctxOf({ detail: source })).folded)).toContain("cuts");
+    expect(ids(placeLanes(lanes, ctxOf({ detail: source })).body)).not.toContain("cuts");
     expect(ids(placeLanes(lanes, ctxOf({ detail: source, cuts: 2 })).body).slice(0, 2)).toEqual(["tracks", "cuts"]);
     expect(ids(placeLanes(lanes, ctxOf({ detail: source, cuts: 2, focus: true })).body)).not.toContain("cuts");
   });
@@ -49,12 +48,11 @@ describe("the studio's lanes", () => {
     expect(ids(placeLanes(lanes, ctxOf({ moments: true, focus: true })).body)).not.toContain("moments");
   });
 
-  it("by default: Scenes pinned, then the Overlays, Comments and Audio's fold, no motion", () => {
+  it("by default: the clips pinned, then text, camera, comments and sound, no motion", () => {
     const placed = placeLanes(lanes, ctxOf());
     // The rows above are there with no clip in them, drawing nothing, for the first one carried up.
     expect(ids(placed.pinned)).toEqual(["above", "scenes", "pickedScene"]);
-    expect(ids(placed.body)).toEqual(["text", "camera", "comments"]);
-    expect(ids(placed.folded)).toEqual(["audio"]);
+    expect(ids(placed.body)).toEqual(["text", "camera", "comments", "audio"]);
   });
 
   it("draws the motion and a scene's insides only inside a scene or with Show animation on", () => {
@@ -64,10 +62,9 @@ describe("the studio's lanes", () => {
     expect(ids(placeLanes(lanes, ctxOf()).body)).not.toContain("motion");
   });
 
-  it("folds empty lanes that can be started from here into + Add, in the registry's order", () => {
+  it("keeps the Text and the sound row with nothing on them, each offering to add, and leaves out an empty Camera", () => {
     const placed = placeLanes(lanes, ctxOf({ detail: detailOf({ camera: false }), cues: [] }));
-    expect(ids(placed.folded)).toEqual(["text", "camera", "audio"]);
-    expect(ids(placed.body)).toEqual(["comments"]);
+    expect(ids(placed.body)).toEqual(["text", "comments", "audio"]);
   });
 
   it("draws Audio while a sound is dragged over the page, and when it has tracks", () => {
@@ -75,10 +72,9 @@ describe("the studio's lanes", () => {
     expect(ids(placeLanes(lanes, ctxOf({ detail: detailOf({ tracks: 1 }) })).body)).toContain("audio");
   });
 
-  it("has no Camera on a brought-in composition, not even folded", () => {
+  it("has no Camera on a brought-in composition", () => {
     const placed = placeLanes(lanes, ctxOf({ detail: detailOf({ source: true, camera: false }) }));
     expect(ids(placed.body)).not.toContain("camera");
-    expect(ids(placed.folded)).not.toContain("camera");
   });
 
   it("draws Captions only when the composition has some", () => {
@@ -92,6 +88,7 @@ describe("the studio's lanes", () => {
       ["advanced", ["motion"]],
       ["overlays", ["text", "camera"]],
       ["comments", ["comments"]],
+      ["audio", ["audio"]],
     ]);
   });
 
@@ -121,7 +118,6 @@ describe("inside a scene", () => {
     const placed = placeLanes(lanes, ctxOf({ detail: voiced, focus: true }));
     expect(ids(placed.pinned)).toEqual(["scenes", "pickedScene", "inside"]);
     expect(ids(placed.body)).toEqual(["motion", "text", "camera", "comments"]);
-    expect(ids(placed.folded)).toEqual([]);
   });
 
   it("draws the sound and the captions again with Show sound on, or while a sound is dragged in", () => {
@@ -223,7 +219,6 @@ describe("placed line lanes (574)", () => {
     expect(runs[0]).toMatchObject({ group: "tracks" });
     expect(ids(runs[0]!.lanes)).toEqual(["blocks", "tracks", "lines-step", "lines-action"]);
     expect(ids(placed.body)).not.toContain("lines-sound");
-    expect(ids(placed.folded)).not.toContain("lines-sound");
   });
 
   it("shows only Sounds for a show that has sound lines", () => {
@@ -231,7 +226,7 @@ describe("placed line lanes (574)", () => {
     const runs = groupRuns(placed.body);
     expect(runs[0]).toMatchObject({ group: "tracks" });
     expect(ids(runs[0]!.lanes)).toEqual(["lines-sound"]);
-    expect(ids(placed.folded)).not.toContain("lines-step");
-    expect(ids(placed.folded)).not.toContain("lines-action");
+    expect(ids(placed.body)).not.toContain("lines-step");
+    expect(ids(placed.body)).not.toContain("lines-action");
   });
 });

@@ -203,8 +203,8 @@ it("clicking the ruler before the player is ready and pressing S splits at the c
     const { clips } = await hand.rows();
     const [first, green, last] = [clips[0]!, clips[1]!, clips.at(-1)!];
     const scale = (last.right + 2 - first.left) / (last.to - first.from);
-    const top = (await hand.page.locator(`button[data-clip="${first.key}"]`).boundingBox())!.y;
-    await hand.page.mouse.click(first.left + (6 - first.from) * scale, top - 18);
+    const ruler = (await hand.page.locator("[data-ruler]").boundingBox())!;
+    await hand.page.mouse.click(first.left + (6 - first.from) * scale, ruler.y + ruler.height / 2);
 
     // Release the preview document so `ready` arrives after the click, then press S right in the post-ready window.
     const readyArrived = hand.page.evaluate(

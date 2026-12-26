@@ -13,7 +13,7 @@ export const tracksLane: LaneDef = {
   group: "tracks",
   label: "Tracks",
   height: 26,
-  visible: (c) => hasRecordings(c.detail),
+  visible: (c) => c.found !== false && hasRecordings(c.detail),
   empty: () => false,
   Rows: TracksRows,
 };

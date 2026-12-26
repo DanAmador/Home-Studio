@@ -156,6 +156,7 @@ export function Timeline({
   className,
   onPointerDown,
   onPointerUp,
+  line = "w-[1.5px] bg-primary",
 }: {
   frames: number;
   fps: number;
@@ -183,6 +184,8 @@ export function Timeline({
   /** On the scroller itself: what a page does with a press that lands on none of its rows. */
   onPointerDown?: (e: React.PointerEvent<HTMLDivElement>) => void;
   onPointerUp?: (e: React.PointerEvent<HTMLDivElement>) => void;
+  /** How the playhead's line looks. */
+  line?: string;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const live$ = useLiveFrame(playhead);
@@ -380,7 +383,7 @@ export function Timeline({
               <div className="pointer-events-none absolute inset-y-0 right-0 z-[12] bg-background/60" style={{ left: px(focus.to) }} />
             </>
           )}
-          <PlayheadLine playhead={live$} />
+          <PlayheadLine playhead={live$} className={line} />
         </div>
       </div>
       </ViewContext.Provider>
@@ -392,17 +395,17 @@ export function Timeline({
 }
 
 /** The playhead's line through every row, moved by its transform as the playhead moves: no render of anything, no layout. */
-function PlayheadLine({ playhead }: { playhead: LiveValue<number> }) {
+export function PlayheadLine({ playhead, className, again = false }: { playhead: LiveValue<number>; className: string; /** Drawn once more over rows that cover the timeline's own. */ again?: boolean }) {
   const a = useAxis();
   const line = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const place = () => {
-      if (line.current) line.current.style.transform = `translateX(${a.gutter + a.x(playhead.get()) - 0.75}px)`;
+      if (line.current) line.current.style.transform = `translateX(${a.gutter + a.x(playhead.get())}px) translateX(-50%)`;
     };
     place();
     return playhead.subscribe(place);
   }, [playhead, a]);
-  return <div ref={line} data-playhead className="pointer-events-none absolute inset-y-0 left-0 z-[15] w-[1.5px] bg-primary" />;
+  return <div ref={line} data-playhead={again ? undefined : ""} className={cn("pointer-events-none absolute inset-y-0 left-0 z-[15]", className)} />;
 }
 
 /**
@@ -473,7 +476,10 @@ export function Ruler({
   onMark,
   onMarkEnd,
   canMark,
+  calm = false,
 }: {
+  /** Clock times on it, and a plain handle for the playhead instead of its frame's number. */
+  calm?: boolean;
   label?: ReactNode;
   h?: number;
   onMark?: (from: number, to: number, e: React.PointerEvent) => void;
@@ -550,7 +556,7 @@ export function Ruler({
         {ticks.map((t) => (
           <div key={t} className="absolute inset-y-0" style={{ left: scale.at((t + base) * a.fps) }}>
             <span className="absolute bottom-0 h-2 w-px bg-muted-foreground/60" />
-            <span className="tc absolute bottom-2.5 left-1 text-[9.5px] text-muted-foreground">{+t.toFixed(2)}s</span>
+            {calm ? <span className="tc absolute bottom-1 left-1.5 text-xs leading-none text-muted-foreground">{clockOf(t)}</span> : <span className="tc absolute bottom-2.5 left-1 text-[9.5px] text-muted-foreground">{+t.toFixed(2)}s</span>}
           </div>
         ))}
         {a.guides.map((g) => (
@@ -559,7 +565,7 @@ export function Ruler({
           </span>
         ))}
         <RulerHover ref={hover} />
-        <RulerFlag />
+        <RulerFlag calm={calm} />
       </div>
     </Row>
   );
@@ -612,7 +618,7 @@ function RulerHover({ ref }: { ref: React.Ref<RulerHoverHandle> }) {
 }
 
 /** The playhead's frame on its flag atop the ruler, moved and numbered by its style as the playhead moves: no render. */
-function RulerFlag() {
+function RulerFlag({ calm }: { calm: boolean }) {
   const a = useAxis();
   const playhead = usePlayheadSource();
   const flag = useRef<HTMLDivElement>(null);
@@ -628,10 +634,17 @@ function RulerFlag() {
   }, [a, playhead]);
   return (
     <div ref={flag} className="pointer-events-none absolute left-0 top-0">
-      <div ref={number} className="tc rounded-b bg-primary px-1.5 pb-px text-[10px] font-semibold leading-[14px] text-primary-foreground" />
+      {calm ? <div className="mt-2 size-3 rounded-full bg-foreground" /> : <div ref={number} className="tc rounded-b bg-primary px-1.5 pb-px text-[10px] font-semibold leading-[14px] text-primary-foreground" />}
     </div>
   );
 }
+
+/** A tick's time as the clock says it: 0:02, and 0:02.5 between whole seconds. */
+const clockOf = (t: number): string => {
+  const whole = Math.floor(t + 1e-6);
+  const rest = +(t - whole).toFixed(2);
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}${rest > 0 ? String(rest).slice(1) : ""}`;
+};
 
 const clampLeft = (x: number, w: number) => clamp(x, 18, w - 18);
 

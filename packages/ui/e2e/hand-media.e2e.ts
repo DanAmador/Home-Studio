@@ -167,7 +167,8 @@ it("two files from the computer dragged to the start land there in order, as one
 it("a recording goes in a row above, and a sound in a sound row", async () => {
   const hand = await open("rows");
   const at = await spot(hand, 5);
-  await hand.drag(await nameOf(hand, recordingOf("red")), { x: at.x, y: at.y - 45 }, async () => {
+  const main = (await hand.page.locator("[data-main-row]").boundingBox())!;
+  await hand.drag(await nameOf(hand, recordingOf("red")), { x: at.x, y: main.y - 12 }, async () => {
     // Rested over the main row: a row opens there.
     await expect.poll(() => hand.page.locator('[data-above-row="1"] [data-stand-in="red.mp4"]').count()).toBe(1);
     await shoot(hand, "above");
@@ -300,7 +301,7 @@ async function markTwoSeconds(hand: Hand): Promise<void> {
   await expect.poll(() => preview(hand).locator("[data-preview-length]").textContent()).toBe("0:03.0 – 0:05.0 · 2.0 s");
   expect(await preview(hand).locator("[data-preview-part]").count()).toBe(1);
 }
-const playheadShown = (hand: Hand) => hand.page.evaluate(() => [...document.querySelectorAll("span.text-primary")].map((el) => el.textContent ?? "").find((t) => /^\d\d+:\d\d:\d\d$/.test(t)));
+const playheadShown = (hand: Hand) => hand.page.locator("[data-clock]").textContent();
 /** The pitch, in Hz, of a second of the sound the composition plays for a clip, read from the file it was given. */
 async function pitch(hand: Hand, file: string, from: number): Promise<number> {
   const res = await fetch(`${studio.url}/api/compositions/${hand.name}/files/audio/${encodeURIComponent(file)}`);

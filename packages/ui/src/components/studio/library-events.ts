@@ -1,3 +1,4 @@
+import { createContext } from "react";
 import type { CatalogKind } from "@homestudio/contract/catalog";
 import type { LibraryTab, MediaFilter } from "./library";
 
@@ -51,3 +52,10 @@ export function onOpenLibrary(run: (tab: LibraryTab, media?: MediaFilter, item?:
   window.addEventListener(OPEN_LIBRARY, heard);
   return () => window.removeEventListener(OPEN_LIBRARY, heard);
 }
+
+/** Whether the library's panel shows beside its tabs. The shell keeps it (its column is that much wider); the open tab, pressed again, folds it. */
+export interface LibraryFolding {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+}
+export const LibraryFold = createContext<LibraryFolding>({ open: true, setOpen: () => {} });

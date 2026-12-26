@@ -1,13 +1,17 @@
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { useQuery } from "@tanstack/react-query";
-import { AudioLines, Headphones, Mic, Plus, VolumeX } from "lucide-react";
+import { AudioLines, Plus, Volume2, VolumeX } from "lucide-react";
 import type { AudioClip, AudioFile, AudioTrack, CompositionDetail, Transcript } from "@homestudio/contract/api";
 import { applyEdit, timelineOf, type HandEdit } from "@homestudio/contract/hand-edits";
 import { placedLeaves, placedScenes } from "@homestudio/contract/scenes";
 import { api, retryReach } from "@/lib/api";
 import { hasFiles } from "@/lib/library";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { EmptyRow } from "./empty-row";
+import { openLibrary } from "./library-events";
+import { useRowHeight } from "./row-height";
 import { soundBand, wordBox } from "./bands";
 import { inSpan, Row, useAxis, useAxisSource, useScale, useViewSpan } from "../recipe-editor/timeline";
 import { r3 } from "./composition-helpers";
@@ -28,10 +32,10 @@ import { RowSwitches, Toggle } from "./row-switches";
  * The composition's audio tracks on its timeline (HomeStudio#103): A1…An, free, with gaps, each a
  * HyperFrames audio bus (its fader, mute and solo) holding `<audio>` clips in the root. A clip shows
  * its file's waveform; drag it to move it, snapping (onto another track too), its edges to trim it, the dots on
- * its top corners to fade it in and out, and its line to set its gain. M mutes a track, S solos it,
- * the mic marks it a voice and the duck makes a music track duck under the voice. A sound file
+ * its top corners to fade it in and out, and its line to set its gain. The speaker mutes a track; hearing it alone,
+ * marking it a voice and ducking it under one are in its settings, a press on its name. A sound file
  * dropped from the computer or the library's Audio tab goes where it's let go; the row under the
- * last track makes a new one. A voice track keeps room under its waveform for its words (HomeStudio#104).
+ * last track makes a new one. With them shown, a voice's words are under its waveform (HomeStudio#104).
  */
 
 export const MUSIC = "var(--chart-2)";
@@ -64,6 +68,7 @@ export const AudioLanes = memo(function AudioLanes({
   detail,
   fps,
   words,
+  showWords,
   edit,
   run,
   pickedClip,
@@ -78,6 +83,8 @@ export const AudioLanes = memo(function AudioLanes({
   fps: number;
   /** The voice's words (HomeStudio#106): their edges are snap points. */
   words: VoiceWord[];
+  /** A voice's words under its waveform, to read and to cut there: asked for in View. */
+  showWords: boolean;
   edit: EditByHand;
   run: (work: () => Promise<CompositionDetail>) => Promise<CompositionDetail | null>;
   pickedClip: string | null;
@@ -177,10 +184,10 @@ export const AudioLanes = memo(function AudioLanes({
         const own = byTrack.get(t.n) ?? NO_CLIPS;
         return (
           // Only the track holding the picked clip is told of it.
-          <TrackRow key={t.n} locked={!!detail.rows?.locked?.includes(`a${t.n}`)} composition={detail.name} track={t} clips={own} files={files} fps={fps} edit={edit} run={run} editable={editable} on={pickedTrack === t.n} pickedClip={pickedClip !== null && own.some((c) => c.id === pickedClip) ? pickedClip : null} picked={own.some((c) => picked.has(c.id)) ? picked : NO_SLOTS} onPickClip={onPickClip} onPickTrack={onPickTrack} anchored={anchored} fits={fits} onPeek={onPeek} menu={menu} carry={carry} />
+          <TrackRow key={t.n} showWords={showWords} locked={!!detail.rows?.locked?.includes(`a${t.n}`)} composition={detail.name} track={t} clips={own} files={files} fps={fps} edit={edit} run={run} editable={editable} on={pickedTrack === t.n} pickedClip={pickedClip !== null && own.some((c) => c.id === pickedClip) ? pickedClip : null} picked={own.some((c) => picked.has(c.id)) ? picked : NO_SLOTS} onPickClip={onPickClip} onPickTrack={onPickTrack} anchored={anchored} fits={fits} onPeek={onPeek} menu={menu} carry={carry} />
         );
       })}
-      {editable && <TrackRow composition={detail.name} track={null} n={next} clips={NO_CLIPS} files={files} fps={fps} edit={edit} run={run} editable on={false} pickedClip={null} picked={NO_SLOTS} onPickClip={onPickClip} onPickTrack={onPickTrack} anchored={anchored} fits={fits} carry={null} />}
+      {editable && <TrackRow showWords={false} only={!tracks.some((t) => !t.voice)} composition={detail.name} track={null} n={next} clips={NO_CLIPS} files={files} fps={fps} edit={edit} run={run} editable on={false} pickedClip={null} picked={NO_SLOTS} onPickClip={onPickClip} onPickTrack={onPickTrack} anchored={anchored} fits={fits} carry={null} />}
     </>
   );
 });
@@ -217,7 +224,12 @@ const TrackRow = memo(function TrackRow({
   menu,
   carry,
   locked,
+  showWords,
+  only = false,
 }: {
+  showWords: boolean;
+  /** The new track's row, with no music on the timeline yet: it is the Music row. */
+  only?: boolean;
   composition: string;
   /** Null for the row under the last track, which makes a new one. */
   track: AudioTrack | null;
@@ -270,7 +282,7 @@ const TrackRow = memo(function TrackRow({
   const offered = (active?.data.current as DragData | undefined)?.type === "audio";
   const fileOf = useMemo(() => new Map(files.map((f) => [f.file, f])), [files]);
   const voice = !!track?.voice;
-  const h = voice ? 64 : 48;
+  const h = useRowHeight(track || only ? (track ? 44 : 30) : 26, voice ? 1.6 : track || only ? 1 : 0);
   const color = voice ? VOICE : MUSIC;
   const set = (edit: Parameters<typeof api.editAudioTrack>[2]) => void run(() => api.editAudioTrack(composition, n, edit));
   const setRefs = useCallback(
@@ -281,30 +293,19 @@ const TrackRow = memo(function TrackRow({
     [setNodeRef],
   );
   const label = track ? (
-    <div className={cn("flex h-full flex-col justify-center gap-1 px-2 text-[12px]", on ? "bg-accent text-foreground" : "text-muted-foreground")}>
-      <button type="button" onClick={() => onPickTrack(n)} className="flex min-w-0 items-center gap-1.5 text-left outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" title={`${track.label}: pick it for its fader and name`}>
-        {voice ? <Mic className="size-3.5 shrink-0" style={{ color }} /> : <AudioLines className="size-3.5 shrink-0" style={{ color }} />}
-        <span className={cn("truncate", track.hidden && "line-through opacity-60")}>{track.label}</span>
-      </button>
+    <div className={cn("flex h-full items-center pl-3.5 pr-1.5", on ? "bg-accent text-foreground" : "text-muted-foreground")}>
+      <Button variant="ghost" onClick={() => onPickTrack(n)} className={cn("h-6 min-w-0 flex-1 justify-start px-0 font-normal hover:bg-transparent dark:hover:bg-transparent", track.hidden && "line-through opacity-60")} title={`${track.label}: pick it for its loudness, its name and whether it is a voice`}>
+        <span className="truncate">{track.label}</span>
+      </Button>
       {editable && (
-        <div className="flex gap-1">
-          {/* A comedian's show finds these in the track's inspector, a press on its name away. */}
-          {!simpleShow && (
-            <>
-              <Toggle on={track.muted} onClick={() => set({ muted: !track.muted })} label="M" title={track.muted ? "Unmute" : "Mute: out of the mix, in the preview and the render"} tone="destructive" />
-              <Toggle on={track.solo} onClick={() => set({ solo: !track.solo })} label="S" title={track.solo ? "Unsolo" : "Solo: only the soloed tracks play, in the preview and the render"} tone="amber" />
-              <Toggle on={voice} onClick={() => set({ voice: !voice })} label={<Mic className="size-3" />} title={voice ? "A voice track: music ducks under it. Click to make it a plain track" : "Mark it a voice track: what music ducks under"} tone="violet" />
-              {!voice && <Toggle on={track.duck} onClick={() => set({ duck: !track.duck })} label={<Headphones className="size-3" />} title={track.duck ? "Ducks under the voice: click to let go" : "Duck under voice: HyperFrames carves room for the voice tracks out of this one"} tone="sky" />}
-            </>
-          )}
+        <>
+          <Toggle on={track.muted} onClick={() => set({ muted: !track.muted })} label={track.muted ? <VolumeX className="size-3.5" /> : <Volume2 className="size-3.5" />} title={track.muted ? "Unmute" : "Mute: out of the mix, in the preview and the render"} tone="destructive" />
           <RowSwitches row={`a${n}`} />
-        </div>
+        </>
       )}
     </div>
   ) : (
-    <div className="flex h-full items-center gap-1.5 px-3 text-[12px] text-muted-foreground">
-      <Plus className="size-3.5" /> A{n}
-    </div>
+    <div className="flex h-full items-center pl-3.5 text-sm text-muted-foreground">{only ? "Music" : "More sound"}</div>
   );
   const pxPerSec = a.pxPerFrame * fps;
   const density = detailOf(pxPerSec, 4);
@@ -318,16 +319,16 @@ const TrackRow = memo(function TrackRow({
     return { seenFrom: (view.from - left) / pxPerSec, seenTo: (view.to - left) / pxPerSec };
   };
   return (
-    <Row h={track ? h : 30} label={label} className={cn(!track && "border-b-0")}>
+    <Row h={h} label={label} className={cn(!track && "border-b-0")}>
       <div
         ref={setRefs}
         data-sound-row={n}
         inert={locked}
         className={cn("absolute inset-0", locked && "opacity-70", offered && "bg-primary/[0.03]", offered && isOver && "bg-primary/15 ring-1 ring-inset ring-primary/60")}
       >
-        {!track && <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[12px] text-muted-foreground">{offered && isOver ? "Let go to put it on a new track" : "Drop a sound file here, or from the library's Audio tab"}</span>}
+        {!track && <EmptyRow lit={offered && isOver} label={offered && isOver ? "Let go to put it on a new track" : only ? "Drop a song here, or press to add one" : "Drop a sound here, or press to add one"} onPress={() => openLibrary("audio")} />}
         {clips.filter((c) => view.to === Infinity || c.id === pickedClip || carry?.sounds.has(c.id) || inSpan(a, view, Math.round(c.start * fps), Math.round((c.start + c.duration) * fps))).map((c) => (
-          <AudioClipBlock key={c.id} carry={carry?.sounds.has(c.id) ? carry : null} glide={!!carry && (carry.room || carry.clips.size > 0)} composition={composition} clip={c} file={fileOf.get(c.file)} h={h} color={color} voice={voice} on={pickedClip === c.id || picked.has(c.id)} editable={editable} fps={fps} edit={edit} run={run} onPick={onPickClip} anchored={anchored} fits={fits} onPeek={onPeek} menu={menu} narrow={narrow(c)} density={narrow(c) ? coarse : density} {...seen(c)} simpleShow={simpleShow} />
+          <AudioClipBlock key={c.id} carry={carry?.sounds.has(c.id) ? carry : null} glide={!!carry && (carry.room || carry.clips.size > 0)} composition={composition} clip={c} file={fileOf.get(c.file)} h={h} color={color} band={voice && showWords} on={pickedClip === c.id || picked.has(c.id)} editable={editable} fps={fps} edit={edit} run={run} onPick={onPickClip} anchored={anchored} fits={fits} onPeek={onPeek} menu={menu} narrow={narrow(c)} density={narrow(c) ? coarse : density} {...seen(c)} simpleShow={simpleShow} />
         ))}
         <IncomingBlocks track={n} />
       </div>
@@ -345,7 +346,7 @@ const AudioClipBlock = memo(function AudioClipBlock({
   file,
   h,
   color,
-  voice,
+  band: hasWords,
   on,
   editable,
   fps,
@@ -371,7 +372,8 @@ const AudioClipBlock = memo(function AudioClipBlock({
   file: AudioFile | undefined;
   h: number;
   color: string;
-  voice: boolean;
+  /** Its words under its waveform. */
+  band: boolean;
   on: boolean;
   editable: boolean;
   fps: number;
@@ -424,7 +426,7 @@ const AudioClipBlock = memo(function AudioClipBlock({
   const fadeIn = Math.min(duration, live?.fadeIn ?? c.fadeIn);
   const fadeOut = Math.min(duration, live?.fadeOut ?? c.fadeOut);
   const volume = live?.volume ?? c.volume;
-  const wave = h - (voice ? 20 : 0);
+  const wave = h - (hasWords ? 20 : 0);
   const rate = c.rate ?? 1;
   const band = soundBand({ mediaStart: ms, duration, rate }, density);
   // As drawn: stretched to its real width.
@@ -543,7 +545,7 @@ const AudioClipBlock = memo(function AudioClipBlock({
       title={`${c.file} · ${c.start.toFixed(2)}s for ${c.duration.toFixed(2)}s${c.ducked ? " · ducked" : ""}`}
       className={cn(
         "group/audio absolute top-1 touch-none select-none rounded-md border outline-none",
-        on ? "z-10 border-foreground shadow-[0_0_0_1px_var(--foreground)]" : "border-black/40 hover:brightness-110 has-[>[data-clip-button]:focus-visible]:ring-2 has-[>[data-clip-button]:focus-visible]:ring-ring",
+        on ? "z-10 border-primary shadow-[0_0_0_1px_var(--primary)]" : "border-black/40 hover:brightness-110 has-[>[data-clip-button]:focus-visible]:ring-2 has-[>[data-clip-button]:focus-visible]:ring-ring",
         editable && "cursor-grab active:cursor-grabbing",
         glide && !carry && GLIDE,
         carry && "z-[18] opacity-85 shadow-[0_10px_24px_-8px_rgb(0_0_0/0.9)]",
@@ -561,12 +563,12 @@ const AudioClipBlock = memo(function AudioClipBlock({
         {fi > 0 && <line x1={0} y1={wave - 8} x2={fi} y2={0} stroke="white" strokeOpacity={0.7} strokeWidth={1} vectorEffect="non-scaling-stroke" />}
         {fo > 0 && <line x1={width} y1={wave - 8} x2={width - fo} y2={0} stroke="white" strokeOpacity={0.7} strokeWidth={1} vectorEffect="non-scaling-stroke" />}
       </svg>
-      <span className="tc pointer-events-none absolute bottom-0.5 left-1.5 max-w-[90%] truncate text-[12px] text-white/85" style={voice ? { bottom: 22 } : undefined}>
+      <span className="tc pointer-events-none absolute bottom-0.5 left-1.5 max-w-[90%] truncate text-[12px] text-white/85" style={hasWords ? { bottom: 22 } : undefined}>
         {c.file}
         {c.ducked && " · ducked"}
       </span>
       {/* A voice's words under its waveform, at their times (HomeStudio#105), edited there too (HomeStudio#73). */}
-      {voice && <WordsRow composition={composition} file={file} mediaStart={band.from} mediaEnd={band.to} pxPerSec={band.pxPerSec} named={c.wordsOf} anchored={anchored} rate={rate} from={viewFrom * density} to={viewTo * density} simpleShow={simpleShow} />}
+      {hasWords && <WordsRow composition={composition} file={file} mediaStart={band.from} mediaEnd={band.to} pxPerSec={band.pxPerSec} named={c.wordsOf} anchored={anchored} rate={rate} from={viewFrom * density} to={viewTo * density} simpleShow={simpleShow} />}
       </span>
       {editable && !narrow && (
         <>

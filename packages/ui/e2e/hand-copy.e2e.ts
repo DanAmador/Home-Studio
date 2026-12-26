@@ -119,7 +119,10 @@ it("a box drawn over three clips picks them, Delete takes them out, and one Undo
 });
 
 it("Shift adds what a box touches, Escape drops it, and a click on empty timeline moves the playhead", async () => {
-  const hand = await open("box-more");
+  await seedEdit(studio, "copy-box-more", 3);
+  const cue = { id: "hello", kind: "caption", start: 1, duration: 2, text: "Hello there", target: null, crop: { x: 0, y: 0, w: 1, h: 1 }, pad: 0.25, textAt: "bottom", mark: null };
+  await call(studio.url, "PUT", "compositions/copy-box-more/cues", { slot: "red", cue });
+  const hand = await Hand.on(browser, studio, "copy-box-more");
   await hand.pick(0);
   await hand.page.keyboard.down("Shift");
   await drawBox(hand, 10, 12);
@@ -130,10 +133,18 @@ it("Shift adds what a box touches, Escape drops it, and a click on empty timelin
     expect(await box(hand).count()).toBe(0);
   });
   expect(await pickedOf(hand)).toEqual(["red", "blue"]);
+  // Beside the text, on its row.
   const at = await empty(hand, 7);
-  await hand.page.mouse.click(at.x, at.y);
+  const text = (await hand.page.locator('[data-cue="red:hello"]').boundingBox())!;
+  await hand.page.mouse.click(at.x, text.y + text.height / 2);
   await expect.poll(() => hand.page.evaluate(() => (window as unknown as { __hand: { playhead(): string } }).__hand.playhead()), { timeout: limit(10_000) }).toMatch(/^00:(06:2\d|07:0\d)$/);
   expect(await pickedOf(hand)).toEqual([]);
+  // What the empty row under the clips offers is pressed, not dragged: a box begun and let go on it opens nothing.
+  const audio = hand.page.getByRole("tab", { name: "Audio", exact: true });
+  await hand.drag(at, { x: at.x + 60, y: at.y + 2 });
+  expect(await audio.getAttribute("aria-selected")).toBe("false");
+  await hand.page.mouse.click(at.x, at.y);
+  await expect.poll(() => audio.getAttribute("aria-selected"), { timeout: limit(5_000) }).toBe("true");
   expect(hand.sent).toEqual([]);
 });
 
@@ -188,7 +199,7 @@ it("music and a text are duplicated at the playhead, and the menu has the same f
   await call(studio.url, "PUT", "compositions/copy-rest/cues", { slot: "blue", cue });
   const hand = await Hand.on(browser, studio, "copy-rest");
   await hand.page.locator('[data-clip-button][aria-label="tune.m4a"]').click();
-  await hand.page.locator('[data-overlay-block="blue:hello"]').click({ modifiers: ["Shift"] });
+  await hand.page.locator('[data-cue="blue:hello"]').click({ modifiers: ["Shift"] });
   await hand.goTo(1);
   await key(hand, "d");
   await hand.saved();

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { AlignVerticalJustifyCenter, Copy, Plus, Trash2, X } from "lucide-react";
+import { AlignVerticalJustifyCenter, Plus, X } from "lucide-react";
 import type { CompositionVariable, CueElement, CueElementEdit } from "@homestudio/contract/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,33 +34,24 @@ const isLook = (name: string) => name in WORDS;
 export function CueInspector({
   element,
   sceneLabel,
-  sceneStart,
   start,
   seconds,
   earliest,
-  playhead,
   regions,
   known,
   variables,
   format,
   onEdit,
-  onCopy,
-  onRemove,
-  busy,
   anchor,
   translations,
 }: {
   element: CueElement;
   sceneLabel: string;
-  /** Where its scene starts in the composition, in seconds: its timing is the scene's. */
-  sceneStart: number;
   /** When it starts and how long it lasts, whole: a text over cuts is a piece in each scene, and `element` one of them. */
   start: number;
   seconds: number;
   /** How far before its scene it can start: into the scenes before it, or not at all. */
   earliest: number;
-  /** The playhead, in seconds of the composition. */
-  playhead: number;
   /** The regions its shot's data track records: what it can be on. */
   regions: string[];
   /** Every cue element in the composition: the values and properties others of its kind use, to suggest. */
@@ -75,17 +66,13 @@ export function CueInspector({
    */
   format: { id: string; label: string } | null;
   onEdit: (edit: CueEdit) => void;
-  onCopy: (start: number) => void;
-  onRemove: () => void;
   /** What holds its start and end to a word or a moment (AnchorPanel), shown under its words. */
   anchor?: ReactNode;
   /** The caption's words in each language (CueTranslations), under its words. */
   translations?: ReactNode;
-  busy: boolean;
 }) {
   const look = kindLook(element.kind);
   const Icon = look.icon;
-  const local = r3(Math.max(earliest, playhead - sceneStart));
   const same = useMemo(() => known.filter((k) => k.kind === element.kind), [known, element.kind]);
   const suffix = format ? `-${format.id}` : null;
 
@@ -96,6 +83,10 @@ export function CueInspector({
   const offered = [...new Set([...Object.keys(own), ...same.flatMap((k) => Object.keys(k.props))])].filter((p) => !HIDDEN.has(p) && !/-\d+x\d+$/.test(p) && !(p in element.props)).sort();
   const hasKicker = element.words.some((w) => w.part === "kicker");
   const lookProps = ordered.filter(isLook);
+  // A text's box and the offer of a small line above it are folded: its place says enough for most.
+  const boxed: string[] = element.kind === "caption" ? lookProps.filter((p) => p === "crop") : [];
+  const plain = lookProps.filter((p) => !boxed.includes(p));
+  const offersKicker = element.native && element.kind !== "cursor" && !hasKicker;
   const advanced = ordered.filter((p) => !isLook(p));
   const row = (name: string, raw: boolean) => {
     const own = suffix ? element.props[`${name}${suffix}`] : undefined;
@@ -140,18 +131,10 @@ export function CueInspector({
           <Icon className="size-4" />
         </span>
         <div className="min-w-0">
-          <p className="text-[13px] font-medium leading-tight">{look.label}</p>
-          <p className="tc truncate text-[12px] text-muted-foreground" title={element.id}>
+          <p className="type-body font-semibold">{look.label}</p>
+          <p className="truncate type-small text-muted-foreground" title={element.id}>
             {sceneLabel} · {element.id}
           </p>
-        </div>
-        <div className="ml-auto flex items-center gap-0.5">
-          <Button size="icon-sm" variant="ghost" disabled={busy} onClick={() => onCopy(local)} aria-label="Duplicate at the playhead" title="Duplicate at the playhead (⌘D)">
-            <Copy />
-          </Button>
-          <Button size="icon-sm" variant="ghost" disabled={busy} onClick={onRemove} className="hover:text-destructive" aria-label="Delete the cue" title="Delete (⌫)">
-            <Trash2 />
-          </Button>
         </div>
       </div>
 
@@ -169,14 +152,9 @@ export function CueInspector({
               Shows its scene's {variables.find((v) => v.id === element.props["var-text"])?.label ?? element.props["var-text"]}; the words below play only where it has none.
             </p>
           )}
-          {element.words.map((w) => (
-            <WordsField key={`${element.id}:${w.part ?? ""}`} label={w.part ? partLabel(w.part) : null} value={w.text} onCommit={(text) => onEdit({ words: [{ part: w.part, text }] })} />
+          {element.words.map((w, i) => (
+            <WordsField first={i === 0} key={`${element.id}:${w.part ?? ""}`} label={w.part ? partLabel(w.part) : null} value={w.text} onCommit={(text) => onEdit({ words: [{ part: w.part, text }] })} />
           ))}
-          {element.native && element.kind !== "cursor" && !hasKicker && (
-            <Button size="xs" variant="outline" onClick={() => onEdit({ words: [{ part: "kicker", text: "New" }] })} title="A short line in small letters above the words">
-              <Plus /> Small line above
-            </Button>
-          )}
         </Panel>
       )}
 
@@ -190,19 +168,22 @@ export function CueInspector({
           <NumberBox label="Starts" unit="s" value={start} step={0.1} min={earliest} onCommit={(start) => onEdit({ start })} />
           <NumberBox label="Lasts" unit="s" value={seconds} step={0.1} min={0.05} onCommit={(duration) => onEdit({ duration })} />
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          <Button size="xs" variant="outline" onClick={() => onEdit({ start: local })} title="Start it where the playhead is">
-            Start at playhead
-          </Button>
-          <Button size="xs" variant="outline" disabled={local <= start} onClick={() => onEdit({ duration: r3(local - start) })} title="End it where the playhead is">
-            End at playhead
-          </Button>
-        </div>
       </Panel>
 
-      {lookProps.length > 0 && (
+      {plain.length > 0 && (
         <Panel title="Look" action={formatNote}>
-          {lookProps.map((name) => row(name, false))}
+          {plain.map((name) => row(name, false))}
+        </Panel>
+      )}
+
+      {(boxed.length > 0 || offersKicker) && (
+        <Panel title={offersKicker ? "Box and small line above" : "Box"} fold={{}} action={plain.length === 0 && formatNote}>
+          {boxed.map((name) => row(name, false))}
+          {offersKicker && (
+            <Button size="xs" variant="outline" onClick={() => onEdit({ words: [{ part: "kicker", text: "New" }] })} title="A short line in small letters above the words">
+              <Plus /> Small line above
+            </Button>
+          )}
         </Panel>
       )}
 
@@ -224,14 +205,15 @@ const partLabel = (part: string) => {
 };
 
 /** Text saved when it's left (or ⌘⏎), never on every keystroke. */
-function WordsField({ label, value, onCommit }: { label: string | null; value: string; onCommit: (v: string) => void }) {
+function WordsField({ first, label, value, onCommit }: { /** The one Edit words goes to. */ first: boolean; label: string | null; value: string; onCommit: (v: string) => void }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
   const commit = () => draft !== value && onCommit(draft);
   return (
     <label className="block space-y-1">
-      {label && <span className="legend">{label}</span>}
+      {label && <span className="type-body">{label}</span>}
       <Textarea
+        data-cue-words={first ? "" : undefined}
         value={draft}
         rows={Math.min(4, Math.max(1, Math.ceil(draft.length / 34)))}
         onChange={(e) => setDraft(e.target.value)}
@@ -281,7 +263,7 @@ export function NumberBox({ label, unit, value, step, min, max, onCommit }: { la
   };
   return (
     <label className="block space-y-1">
-      <span onPointerDown={scrub} className="legend cursor-ew-resize select-none" title="Drag to scrub">
+      <span onPointerDown={scrub} className="type-body cursor-ew-resize select-none" title="Drag to scrub">
         {label}
       </span>
       <div className="relative">

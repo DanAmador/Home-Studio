@@ -41,8 +41,8 @@ describe("the timeline separator from the keyboard", () => {
     expect(await press("ArrowUp", true)).toBe(364);
     expect(localStorage.getItem("homestudio:studio:timeline")).toBe("364");
     expect(host.querySelector<HTMLElement>(".grid")!.style.getPropertyValue("--tl")).toBe("364px");
-    expect(await press("Home")).toBe(150);
-    expect(await press("ArrowDown")).toBe(150);
-    expect(await press("End")).toBe(740);
+    expect(await press("Home")).toBe(220);
+    expect(await press("ArrowDown")).toBe(220);
+    expect(await press("End")).toBe(670);
   });
 });

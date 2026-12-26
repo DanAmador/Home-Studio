@@ -1,30 +1,30 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { StudioDnd } from "./timeline-dnd";
-import { onOpenLibrary } from "./library-events";
+import { LibraryFold, type LibraryFolding, onOpenLibrary } from "./library-events";
 import { Fold } from "./inspector-filter";
 
 /**
- * The studio's one page: a library on the left, the monitor in the middle, the inspector on the right,
- * and the timeline across the bottom, as a video editor lays them out. Whatever is open (a
- * composition, a recipe and its take) fills the same four places, so moving between them never moves
- * the furniture. The timeline's height is dragged and remembered; the library folds away. One drag
- * and drop context holds all four, so the inspector's palette drops onto the timeline. Claude's drawer,
- * when open, docks in the inspector's column (T4.1): wider, from under the top bar down beside the timeline,
- * so nothing it covers is lost and the timeline stays in view.
+ * The studio's one page: the library on the left, the picture in the middle with what plays it in a row under it,
+ * the settings on the right, and the timeline across the bottom. Whatever is open (a composition, a recipe and
+ * its take) fills the same places, and picking something never moves them. The timeline's height is dragged and
+ * remembered; the library's panel folds away by pressing its open tab, its tabs staying. One drag and drop context
+ * holds it all, so the inspector's palette drops onto the timeline. Claude's drawer, when open, takes the settings'
+ * place (T4.1): wider, from under the top bar down beside the timeline, which stays in view.
  */
 
 const TIMELINE_KEY = "homestudio:studio:timeline";
 const LIBRARY_KEY = "homestudio:studio:library";
-const INSPECTOR_KEY = "homestudio:studio:inspector";
-const MIN_TIMELINE = 150;
+const MIN_TIMELINE = 220;
 /** One press of ↑ or ↓ on the separator, and with ⇧. */
 const STEP = 16;
 const BIG_STEP = 64;
 
-/** Until dragged, the timeline takes two fifths of the window, between 220 and 520 px. */
-const defaultTimeline = (): number => Math.round(Math.min(520, Math.max(220, window.innerHeight * 0.4)));
+/** Until dragged: 252 px on a window 720 high, 344 on one of 900, never past 520. */
+const defaultTimeline = (): number => Math.round(Math.min(520, Math.max(MIN_TIMELINE, 252 + (window.innerHeight - 720) * 0.511)));
+
+/** The side columns: narrower on a small laptop, never so narrow that their text has to shrink. */
+const COLUMNS = { rail: "76px", library: "calc(76px + clamp(240px, 20vw - 16px, 272px))", settings: "clamp(264px, 22.5vw - 24px, 300px)", drawer: "clamp(340px, 25vw + 20px, 380px)" };
 
 function remembered(key: string, fallback: number): number {
   try {
@@ -43,15 +43,15 @@ function remember(key: string, value: string): void {
   }
 }
 
-export function StudioShell({ top, library, monitor, inspector, timeline, drawer, idle }: { top: ReactNode; library: ReactNode; monitor: ReactNode; inspector: ReactNode; timeline: ReactNode; drawer?: ReactNode; /** Nothing is picked: the inspector has nothing to show, and its column folds so the picture widens. */ idle?: boolean }) {
-  const [height, setHeight] = useState(() => remembered(TIMELINE_KEY, defaultTimeline()));
+export function StudioShell({ top, library, monitor, transport, inspector, timeline, drawer }: { top: ReactNode; library: ReactNode; monitor: ReactNode; /** The row under the picture: the clock and what plays it. */ transport?: ReactNode; inspector: ReactNode; timeline: ReactNode; drawer?: ReactNode }) {
+  const [asked, setHeight] = useState(() => remembered(TIMELINE_KEY, defaultTimeline()));
+  const height = Math.max(MIN_TIMELINE, asked);
   const [libraryOpen, setLibraryOpen] = useState(() => remembered(LIBRARY_KEY, 1) === 1);
-  const [inspectorOpen, setInspectorOpen] = useState(() => remembered(INSPECTOR_KEY, 1) === 1);
   const drag = useRef<{ y: number; h: number } | null>(null);
   const shell = useRef<HTMLDivElement>(null);
 
-  // The most the timeline takes: the shell less the top bar and a monitor still worth looking at.
-  const tallest = () => (shell.current?.clientHeight || 900) - 260;
+  // The most the timeline takes: the shell less the top bar, the row under the picture, and a picture still worth looking at.
+  const tallest = () => (shell.current?.clientHeight || 900) - 330;
   const clamp = (h: number) => Math.round(Math.max(MIN_TIMELINE, Math.min(tallest(), h)));
   // From the keyboard: ↑ makes the timeline taller, ↓ shorter, Home and End its least and most.
   const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -77,115 +77,69 @@ export function StudioShell({ top, library, monitor, inspector, timeline, drawer
     if (drag.current) remember(TIMELINE_KEY, String(height));
     drag.current = null;
   };
-  const toggleLibrary = () => {
-    setLibraryOpen((o) => {
-      remember(LIBRARY_KEY, o ? "2" : "1");
-      return !o;
-    });
-  };
+  const fold = useMemo<LibraryFolding>(
+    () => ({
+      open: libraryOpen,
+      setOpen: (open) => {
+        remember(LIBRARY_KEY, open ? "1" : "2");
+        setLibraryOpen(open);
+      },
+    }),
+    [libraryOpen],
+  );
 
   // Add ▾ asking for the library (footage, sound) unfolds it.
-  useEffect(
-    () =>
-      onOpenLibrary(() =>
-        setLibraryOpen((o) => {
-          if (!o) remember(LIBRARY_KEY, "1");
-          return true;
-        }),
-      ),
-    [],
-  );
-  const toggleInspector = () => {
-    setInspectorOpen((o) => {
-      remember(INSPECTOR_KEY, o ? "2" : "1");
-      return !o;
-    });
-  };
+  useEffect(() => onOpenLibrary(() => fold.setOpen(true)), [fold]);
 
   return (
     <StudioDnd>
-    <div
-      ref={shell}
-      className="grid grid-cols-1 gap-px bg-border/60 lg:h-[calc(100dvh-var(--header-h,3.5rem))] lg:grid-cols-[var(--lib)_minmax(0,1fr)_var(--insp)] lg:grid-rows-[auto_minmax(0,1fr)_6px_var(--tl)]"
-      style={{ "--tl": `${height}px`, "--lib": libraryOpen ? "272px" : "44px", "--insp": drawer ? "420px" : idle ? "0px" : inspectorOpen ? "348px" : "44px" } as CSSProperties}
-    >
-      <div className="order-0 bg-background lg:col-span-3">{top}</div>
-      <aside aria-label="Library" className="relative order-4 h-[55vh] min-h-0 overflow-hidden bg-background lg:order-none lg:h-auto">
-        {libraryOpen ? (
-          <div className="flex h-full min-h-0 flex-col">
-            {library}
-            <button
-              type="button"
-              onClick={toggleLibrary}
-              className="absolute right-1.5 top-1.5 z-10 hidden size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground lg:grid"
-              aria-label="Fold the library away"
-              title="Fold the library away"
-            >
-              <PanelLeftClose className="size-4" />
-            </button>
-          </div>
-        ) : (
-          <button type="button" onClick={toggleLibrary} className="flex h-full w-full flex-col items-center gap-3 pt-3 text-muted-foreground hover:text-foreground" aria-label="Open the library" title="Open the library">
-            <PanelLeftOpen className="size-4" />
-            <span className="legend [writing-mode:vertical-rl]">Library</span>
-          </button>
-        )}
-      </aside>
-      <section aria-label="Monitor" className="relative order-1 min-h-[320px] min-w-0 overflow-hidden lg:order-none bg-[radial-gradient(ellipse_at_50%_40%,var(--card),var(--well)_70%)]">
-        {monitor}
-      </section>
-      {/* The drawer in the inspector's place, down the whole column; the inspector stays mounted, hidden, so its sheets (Project, Export) still open. */}
-      {drawer && <div className="order-3 h-[80vh] min-h-0 overflow-hidden bg-card lg:order-none lg:col-start-3 lg:row-span-3 lg:row-start-2 lg:h-auto">{drawer}</div>}
-      {/* Folded, the inspector stays mounted, hidden, so its sheets (Project, Export) still open. */}
-      <aside aria-label="Inspector" hidden={!!drawer || idle} className="relative order-3 min-h-0 bg-background lg:order-none">
-        <div hidden={!inspectorOpen} className="h-full overflow-y-auto [scrollbar-width:thin] lg:pt-8">
-          {inspector}
-        </div>
-        {inspectorOpen ? (
-          <button
-            type="button"
-            onClick={toggleInspector}
-            className="absolute right-1.5 top-1.5 z-10 hidden size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground lg:grid"
-            aria-label="Fold the inspector away"
-            title="Fold the inspector away"
-          >
-            <PanelRightClose className="size-4" />
-          </button>
-        ) : (
-          <button type="button" onClick={toggleInspector} className="flex h-full w-full flex-col items-center gap-3 pt-3 text-muted-foreground hover:text-foreground" aria-label="Open the inspector" title="Open the inspector">
-            <PanelRightOpen className="size-4" />
-            <span className="legend [writing-mode:vertical-rl]">Inspector</span>
-          </button>
-        )}
-      </aside>
       <div
-        role="separator"
-        aria-orientation="horizontal"
-        aria-label="Resize the timeline (drag, or ↑ ↓)"
-        title="Drag to resize the timeline (↑ ↓ when focused)"
-        tabIndex={0}
-        aria-valuemin={MIN_TIMELINE}
-        aria-valuemax={Math.max(MIN_TIMELINE, tallest(), height)}
-        aria-valuenow={height}
-        aria-valuetext={`${height} pixels tall`}
-        onKeyDown={onKey}
-        onPointerDown={onDown}
-        onPointerMove={onMove}
-        onPointerUp={onUp}
-        onPointerCancel={onUp}
-        className={cn("group hidden cursor-row-resize touch-none items-center justify-center bg-background outline-none focus-visible:bg-primary/40 lg:flex", drawer ? "lg:col-span-2" : "lg:col-span-3")}
+        ref={shell}
+        className="grid grid-cols-1 gap-px bg-border/60 lg:h-[calc(100dvh-var(--header-h,3.5rem))] lg:grid-cols-[var(--lib)_minmax(0,1fr)_var(--insp)] lg:grid-rows-[auto_minmax(0,1fr)_auto_var(--tl)]"
+        style={{ "--tl": `${height}px`, "--lib": libraryOpen ? COLUMNS.library : COLUMNS.rail, "--insp": drawer ? COLUMNS.drawer : COLUMNS.settings } as CSSProperties}
       >
-        <span className="h-[3px] w-12 rounded-full bg-border transition-colors group-hover:bg-primary/70 group-focus-visible:bg-primary" />
+        <div className="order-0 min-w-0 bg-background lg:col-span-3">{top}</div>
+        <aside aria-label="Library" className="order-5 h-[55vh] min-h-0 overflow-hidden bg-background lg:order-none lg:col-start-1 lg:row-span-2 lg:row-start-2 lg:h-auto">
+          <LibraryFold value={fold}>{library}</LibraryFold>
+        </aside>
+        <section aria-label="Monitor" className={cn("relative order-1 min-h-[320px] min-w-0 overflow-hidden bg-well lg:order-none lg:col-start-2 lg:row-start-2 lg:min-h-0", !transport && "lg:row-span-2")}>
+          {monitor}
+        </section>
+        {transport && <div className="order-2 min-w-0 bg-background lg:order-none lg:col-start-2 lg:row-start-3">{transport}</div>}
+        {/* The drawer in the settings' place, down the whole column; they stay mounted, hidden, so their sheets (Project, Export) still open. */}
+        {drawer && <div className="order-4 h-[80vh] min-h-0 overflow-hidden bg-card lg:order-none lg:col-start-3 lg:row-span-3 lg:row-start-2 lg:h-auto">{drawer}</div>}
+        <aside aria-label="Inspector" hidden={!!drawer} className="order-4 min-h-0 overflow-y-auto bg-background [scrollbar-width:thin] lg:order-none lg:col-start-3 lg:row-span-2 lg:row-start-2">
+          {inspector}
+        </aside>
+        <section aria-label="Timeline" className={cn("relative order-3 flex min-h-[260px] min-w-0 flex-col overflow-hidden bg-background lg:order-none lg:col-start-1 lg:row-start-4 lg:min-h-0", drawer ? "lg:col-span-2" : "lg:col-span-3")}>
+          {timeline}
+        </section>
+        {/* Over the line between the picture and the timeline: it takes no room of its own. */}
+        <div
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="Resize the timeline (drag, or ↑ ↓)"
+          title="Drag to resize the timeline (↑ ↓ when focused)"
+          tabIndex={0}
+          aria-valuemin={MIN_TIMELINE}
+          aria-valuemax={Math.max(MIN_TIMELINE, tallest(), height)}
+          aria-valuenow={height}
+          aria-valuetext={`${height} pixels tall`}
+          onKeyDown={onKey}
+          onPointerDown={onDown}
+          onPointerMove={onMove}
+          onPointerUp={onUp}
+          onPointerCancel={onUp}
+          className={cn("group z-30 -mt-1.5 hidden h-2.5 cursor-row-resize touch-none place-items-center self-start outline-none lg:col-start-1 lg:row-start-4 lg:grid", drawer ? "lg:col-span-2" : "lg:col-span-3")}
+        >
+          <span className="h-[3px] w-12 rounded-full transition-colors group-hover:bg-muted-foreground group-focus-visible:bg-foreground" />
+        </div>
       </div>
-      <section aria-label="Timeline" className={cn("relative order-2 flex min-h-[260px] min-w-0 flex-col overflow-hidden bg-background lg:order-none lg:min-h-0", drawer ? "lg:col-span-2" : "lg:col-span-3")}>
-        {timeline}
-      </section>
-    </div>
     </StudioDnd>
   );
 }
 
-/** A titled part of a side panel: a small-caps legend, an optional action, then its body. */
+/** A titled part of a side panel: its name, an optional action, then its body. */
 export function Panel({ title, action, children, className, flush, fold }: { title: ReactNode; action?: ReactNode; children: ReactNode; className?: string; flush?: boolean; fold?: { summary?: ReactNode; defaultOpen?: boolean } }) {
   // Folded (the inspector's parts): its title and summary until opened (inspector-filter.tsx).
   if (fold)
@@ -198,7 +152,7 @@ export function Panel({ title, action, children, className, flush, fold }: { tit
   return (
     <section className={cn("border-b px-3.5 py-3", className)}>
       <header className="mb-2 flex min-h-5 items-center gap-2">
-        <h2 className="legend flex items-center gap-1.5">{title}</h2>
+        <h2 className="type-body flex items-center gap-1.5">{title}</h2>
         {action && <div className="ml-auto flex items-center gap-1">{action}</div>}
       </header>
       <div className={cn(!flush && "space-y-2 text-xs")}>{children}</div>
@@ -234,7 +188,7 @@ export function useFit(aspect: number, chrome = 0, pad = 24) {
 export function Crumb({ href, children, current, title, className }: { href?: string; children: ReactNode; current?: boolean; title?: string; className?: string }) {
   if (current)
     return (
-      <span title={title} className={cn("font-display truncate text-[22px] leading-none", className)}>
+      <span title={title} className={cn("truncate type-lead font-semibold", className)}>
         {children}
       </span>
     );
@@ -246,24 +200,3 @@ export function Crumb({ href, children, current, title, className }: { href?: st
 }
 
 export const CrumbSep = () => <span className="text-xs text-muted-foreground">/</span>;
-
-/** A two-or-more-way switch in the studio's chip style. */
-export function Segmented<T extends string>({ value, options, onChange, label, className }: { value: T; options: { value: T; label: ReactNode; title?: string }[]; onChange: (v: T) => void; label: string; className?: string }) {
-  return (
-    <div role="radiogroup" aria-label={label} className={cn("inline-flex rounded-md border bg-card/60 p-0.5", className)}>
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={o.value === value}
-          title={o.title}
-          onClick={() => onChange(o.value)}
-          className={cn("tc rounded px-2 py-0.5 text-[12px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", o.value === value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
-}

@@ -15,6 +15,7 @@ import type { SceneTransition } from "@homestudio/contract/api";
 import { BlendSlope } from "./blend-slope";
 import type { RowName } from "@homestudio/contract/rows";
 import { RowSwitches } from "./row-switches";
+import { useRowHeight } from "./row-height";
 
 /**
  * The studio's timeline rows. Whatever is open, its timeline is the same few kinds of row: text and
@@ -23,7 +24,7 @@ import { RowSwitches } from "./row-switches";
  */
 
 /** The studio's label column, as wide on every page. */
-export const GUTTER = 148;
+export const GUTTER = 136;
 
 /** A cue or a mark on the timeline, in frames of the axis. */
 export interface TrackCue {
@@ -172,17 +173,20 @@ function RowBody({ locked, hidden, children }: { locked?: boolean; hidden?: bool
   );
 }
 
-export function TrackLabel({ icon: Icon, children, hint, switches }: { icon: LucideIcon; children: ReactNode; hint?: string; switches?: ReactNode }) {
+export function TrackLabel({ icon: Icon, children, hint, switches }: { icon?: LucideIcon; children: ReactNode; hint?: string; switches?: ReactNode }) {
   return (
-    <div className="flex h-full items-center gap-2 px-3 text-[12px] text-muted-foreground" title={hint}>
-      <Icon className="size-3.5 shrink-0" />
+    <div className="flex h-full items-center gap-1 pl-3.5 pr-1.5 text-sm text-muted-foreground" title={hint}>
+      {Icon && <Icon className="mr-1 size-3.5 shrink-0" />}
       <span className="truncate">{children}</span>
       {switches}
     </div>
   );
 }
 
-const ROW_H = 30;
+/** The lowest a row of cues is, and a cue's place in it. */
+export const ROW_H = 30;
+/** How high a clip is in a row of clips `h` high. One carried to a row of another height takes that row's (`useCarried`). */
+export const clipHeight = (h: number) => h - 8;
 
 /**
  * Cues in as few rows as don't overlap. A pick seeks to the cue's start; ⇧ or ⌘ click picks more.
@@ -229,7 +233,7 @@ export const CueRows = memo(function CueRows({
   onPeek?: (frame: number | null) => void;
   /** What a right-click on a cue offers. */
   menu?: (cue: TrackCue) => MenuItem[] | null;
-  icon: LucideIcon;
+  icon?: LucideIcon;
   title: string;
   /** What the row says with nothing on it; unsaid, the row isn't drawn. */
   empty?: ReactNode;
@@ -256,23 +260,24 @@ export const CueRows = memo(function CueRows({
     onDragCancel: () => setLive(null),
   });
   const rows = useMemo(() => packRows(cues, (c) => ({ from: c.from, to: c.to })), [cues]);
+  const h = useRowHeight(ROW_H, 1, rows.length || (empty === undefined ? 0 : 1));
   // Only the cues in view are drawn (a screen either side), and the ones picked or dragged wherever they are.
   const span = useViewSpan();
   const dragged = useDraggingId("cue");
   const carry = useCarryNow();
   const shownRows = rows.map((row) => (span.to === Infinity ? row : row.filter((c) => inSpan(a, span, c.from, c.to) || selected === c.key || !!picked?.has(c.key) || dragged === `cue:${c.key}` || !!carry?.clips.has(splitCueKey(c.key).slot))));
-  // Nothing on it and nothing to say: the page folds it away instead (the composition studio's "+ Add" row).
+  // Nothing on it and nothing to say: the page leaves the row out.
   if (rows.length === 0 && empty === undefined) return null;
   if (rows.length === 0)
     return (
-      <Row h={ROW_H} label={<TrackLabel icon={icon} switches={name && <RowSwitches row={name} />}>{title}</TrackLabel>}>
-        <div className="flex h-full items-center px-3 text-[12px] text-muted-foreground">{empty}</div>
+      <Row h={h} label={<TrackLabel icon={icon} switches={name && <RowSwitches row={name} />}>{title}</TrackLabel>}>
+        <div className="flex h-full items-center px-3 text-xs text-muted-foreground">{empty}</div>
       </Row>
     );
   return (
     <>
       {shownRows.map((row, i) => (
-        <Row key={i} h={ROW_H} label={i === 0 ? <TrackLabel icon={icon} switches={name && <RowSwitches row={name} />}>{title}</TrackLabel> : <span />} className={i < rows.length - 1 ? "border-b-0" : undefined}>
+        <Row key={i} h={h} label={i === 0 ? <TrackLabel icon={icon} switches={name && <RowSwitches row={name} />}>{title}</TrackLabel> : <span />} className={i < rows.length - 1 ? "border-b-0" : undefined}>
           <RowBody locked={locked} hidden={hidden}>
           {row.map((c) => (
             <CueBlock
@@ -291,6 +296,7 @@ export const CueRows = memo(function CueRows({
               onPeek={onPeek}
               menu={menu}
               axisFrames={a.frames}
+              h={h - 6}
             />
           ))}
           </RowBody>
@@ -315,6 +321,7 @@ const CueBlock = memo(function CueBlock({
   onPeek,
   menu,
   axisFrames,
+  h,
 }: {
   cue: TrackCue;
   onBlend?: (cue: TrackCue, seconds: number) => void | Promise<unknown>;
@@ -337,6 +344,8 @@ const CueBlock = memo(function CueBlock({
   /** Made when it's right-clicked, not before. */
   menu?: (cue: TrackCue) => MenuItem[] | null;
   axisFrames: number;
+  /** Its own height. */
+  h: number;
 }) {
   const scale = useScale();
   const a = useAxis();
@@ -409,7 +418,7 @@ const CueBlock = memo(function CueBlock({
   const width = Math.max(10, a.x(to) - left);
   const dx = transform?.x ?? follow;
   const seconds = (frame: number) => +(frame / a.fps).toFixed(2);
-  const zones = edgeZones(width, 24);
+  const zones = edgeZones(width, h);
   const place = { left: scale.at(from), width: scale.wide(from, to, 0, 10) };
   // Each end beside the chip, not inside it (a control may hold no other): dragged, or moved by ← → a frame, ⇧ ten.
   const end = (mode: "start" | "end") => {
@@ -443,7 +452,7 @@ const CueBlock = memo(function CueBlock({
   const asCopy = isDragging && copying && !!onCopy;
   return (
     <>
-      {asCopy && <div className="pointer-events-none absolute top-[3px] h-6 rounded-[5px] border border-dashed border-foreground/50 opacity-60" style={{ ...place, background: look.color }} />}
+      {asCopy && <div className="pointer-events-none absolute top-[3px] rounded-[5px] border border-dashed border-foreground/50 opacity-60" style={{ ...place, height: h, background: look.color }} />}
       <ItemMenu items={menu && (() => menu(cue))}>
       <div
         ref={setNodeRef}
@@ -464,17 +473,17 @@ const CueBlock = memo(function CueBlock({
           listeners?.onKeyDown?.(e);
         }}
         className={cn(
-          "peer/cue absolute top-[3px] flex h-6 touch-none select-none items-center gap-1 overflow-hidden rounded-[5px] px-1.5 text-[12px] font-medium text-black/85 shadow-[inset_0_-1px_0_rgb(0_0_0/0.25)] outline-none transition-[filter,box-shadow]",
+          "peer/cue absolute top-[3px] flex touch-none select-none items-center gap-1 overflow-hidden rounded-[5px] px-1.5 text-[12px] font-medium text-black/85 shadow-[inset_0_-1px_0_rgb(0_0_0/0.25)] outline-none transition-[filter,box-shadow]",
           movable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer",
-          on ? "z-10 ring-2 ring-foreground ring-offset-1 ring-offset-background" : "hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring",
+          on ? "z-10 ring-2 ring-primary ring-offset-1 ring-offset-background" : "hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring",
           isDragging && "z-20 shadow-[0_8px_20px_-6px_rgb(0_0_0/0.9)]",
           glide && !carry && GLIDE,
           carry && "z-[18] opacity-85",
         )}
-        style={{ ...place, background: look.color, transform: dx ? `translateX(${dx}px)` : undefined }}
+        style={{ ...place, height: h, background: look.color, transform: dx ? `translateX(${dx}px)` : undefined }}
       >
         {cue.blend !== undefined && (
-          <BlendSlope seconds={cue.blend} max={Math.max(0.1, len / a.fps)} pxPerSecond={a.pxPerFrame * a.fps} height={24} color="rgb(0 0 0 / 0.75)" title={`Blends in over ${cue.blend}s from the last one${onBlend ? "; drag its edge to change it" : ""}`} onCommit={onBlend && movable ? (v) => onBlend(cue, v) : undefined} />
+          <BlendSlope seconds={cue.blend} max={Math.max(0.1, len / a.fps)} pxPerSecond={a.pxPerFrame * a.fps} height={h} color="rgb(0 0 0 / 0.75)" title={`Blends in over ${cue.blend}s from the last one${onBlend ? "; drag its edge to change it" : ""}`} onCommit={onBlend && movable ? (v) => onBlend(cue, v) : undefined} />
         )}
         <Icon className="size-3 shrink-0 opacity-75" />
         {cue.anchored && <Link2 className={cn("size-3 shrink-0", cue.anchored.off ? "text-red-900" : "opacity-80")} aria-label={`held to ${cue.anchored.words}`} />}
@@ -523,7 +532,7 @@ export const ClipRow = memo(function ClipRow({
   icon,
   title,
   above = false,
-  h = 64,
+  h: least = 56,
   row,
   locked,
   hidden,
@@ -556,10 +565,11 @@ export const ClipRow = memo(function ClipRow({
   onEnter?: (clip: TrackClip) => void;
   /** What a right-click on a clip offers, `frame` being where it was right-clicked. */
   menu?: (clip: TrackClip, frame: number) => MenuItem[] | null;
-  icon: LucideIcon;
+  icon?: LucideIcon;
   title: string;
   /** A row above the main one. */
   above?: boolean;
+  /** The lowest it is, where the rows share the height over (row-height.tsx). */
   h?: number;
 }) {
   const edges = useMemo(() => clips.flatMap((c) => [c.from, c.to]), [clips]);
@@ -567,6 +577,7 @@ export const ClipRow = memo(function ClipRow({
   // Only the clips in view are drawn (a screen either side), and the ones picked or held wherever they are.
   const a = useAxis();
   const span = useViewSpan();
+  const h = useRowHeight(least, above ? 1.5 : 2.5);
   const carry = useCarryNow();
   const moving = !!carry && (carry.room || carry.clips.size > 0);
   const shown = clips.flatMap((c, i) => (span.to === Infinity || inSpan(a, span, c.from, c.to) || selected === c.key || !!picked?.has(c.key) || !!carry?.clips.has(c.key) ? [{ c, i }] : []));
@@ -776,7 +787,7 @@ const ClipBlock = memo(function ClipBlock({
         carry && "z-[18] opacity-85 ring-1 ring-foreground/80 shadow-[0_12px_30px_-8px_rgb(0_0_0/0.9)]",
         carry?.refused && "border-destructive ring-2 ring-destructive",
       )}
-      style={{ left: scale.at(from), width: scale.wide(from, to, 2, 4), height: h - 8 }}
+      style={{ left: scale.at(from), width: scale.wide(from, to, 2, 4), height: `var(--carried-h, ${clipHeight(h)}px)` }}
     >
       <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
       <Filmstrip picture={c.picture} missing={c.missing} />
@@ -803,7 +814,7 @@ const ClipBlock = memo(function ClipBlock({
           title={`${onRetrimHead ? "Drag to trim its head: picture and sound start later (or earlier) in its footage" : ""}${onMoveStart ? `${onRetrimHead ? ". " : ""}⌥ drag to move where it starts: the scene before it ends there` : ""}`}
           {...head}
           style={zones.start}
-          className="absolute z-[11] cursor-ew-resize bg-primary/0 outline-none transition-colors hover:bg-primary/60 focus-visible:bg-primary/60"
+          className={cn("absolute z-[11] cursor-ew-resize outline-none transition-colors", on && !narrow ? "bg-primary hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring" : "bg-primary/0 hover:bg-primary/60 focus-visible:bg-primary/60")}
         />
       )}
       {tail && (
@@ -815,7 +826,7 @@ const ClipBlock = memo(function ClipBlock({
           title="Drag to trim its end (← → a frame, ⇧ ten, when focused)"
           {...tail}
           style={zones.end}
-          className="absolute z-[11] cursor-ew-resize bg-primary/0 outline-none transition-colors hover:bg-primary/60 focus-visible:bg-primary/60"
+          className={cn("absolute z-[11] cursor-ew-resize outline-none transition-colors", on && !narrow ? "bg-primary hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring" : "bg-primary/0 hover:bg-primary/60 focus-visible:bg-primary/60")}
         />
       )}
     </button>

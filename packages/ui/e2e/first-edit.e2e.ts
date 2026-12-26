@@ -78,7 +78,7 @@ it("goes from an empty store to an open edit with two clips, in at most four cli
   await start.click();
   await page.waitForURL(/summer-trip/, { timeout: 30_000 });
   await page.locator("[data-joint]").first().waitFor({ timeout: 30_000 });
-  await expectScreen(screen, "Scenes", "first-edit-open");
+  await expectScreen(screen, "This video", "first-edit-open");
   expect(await page.evaluate(() => (window as unknown as { __clicks: number }).__clicks)).toBeLessThanOrEqual(4);
 
   const [made, ...more] = await call<CompositionSummary[]>(studio.url, "GET", "compositions");

@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Film, LayoutTemplate, RotateCcw, Shapes } from "lucide-react";
 import type { AudioClip, AudioTrack, Refilm, CompositionDetail, CompositionFormat, CompositionShot, CueElement, FilmJob, ScriptMoment } from "@homestudio/contract/api";
 import { findScene, placedLeaves, sceneOf } from "@homestudio/contract/scenes";
+import { Button as PartButton, Field, Switch } from "@/components/parts";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { describeJob, problemsOf, skippedSaid } from "@/lib/films";
@@ -26,7 +27,6 @@ import { AuthoredScene, BlockScene, Components, SceneVariables, VariableRows } f
 import { LinkedFootageList } from "./linked-footage";
 import { choiceCount } from "./alternatives";
 import { SceneChoices } from "./scene-choices";
-import { FilterBox, FilterProvider } from "./inspector-filter";
 import type { Pick } from "./selection";
 import { Panel } from "./shell";
 import { useSimpleShow, useStudio } from "./studio-context";
@@ -50,8 +50,6 @@ export interface StudioInspectorProps {
   /** The scene picked, or the picked cue's. */
   picked: CompositionShot | undefined;
   setPick: (p: Pick) => void;
-  copyCue: (slot: string, e: CueElement, start: number) => void;
-  removeCue: (slot: string, id: string) => void;
   words: VoiceWord[];
   /** The Script's moments (T3.2): an edge near one offers to hold to it, as one near a word does. */
   moments: readonly ScriptMoment[];
@@ -107,19 +105,16 @@ export const inspectorFor = (ctx: InspectorContext) => inspectors.for(ctx);
 
 /**
  * The studio's right column: what's picked, whatever its kind (a comment, an audio clip or track, a camera
- * key, a cue, a scene), drawn by that kind's entry in the list; with nothing picked, nothing: the
- * composition's facts are in the sheet Export opens.
+ * key, a cue, a scene), drawn by that kind's entry in the list; with nothing picked, the video itself.
  */
 export function StudioInspector(props: StudioInspectorProps) {
-  const { elementPanel, picked, pickedCue, exportAsked, projectAsked, own, other, setFormatId, safe, onSafe, jobOf, refilm, renderSpans } = props;
+  const { elementPanel, exportAsked, projectAsked, own, other, setFormatId, safe, onSafe, jobOf, refilm, renderSpans } = props;
   const { name, detail, edit, run, busy } = useStudio();
   // Each scene's data is read once the page is idle and as a clip is hovered, so a pick finds its panel's data cached.
   useScenePrefetch(detail);
   // The project sheet (Settings) and the Export dialog.
   const [sheet, setSheet] = useState<{ open: boolean; at?: string | null }>({ open: false });
   const [exporting, setExporting] = useState(false);
-  /** The filter at the inspector's top: it opens every fold, and narrows each list of settings to what it names. */
-  const [filterText, setFilterText] = useState("");
   const openSheet = (at: string | null = null) => setSheet({ open: true, at });
   const seen = useRef(exportAsked);
   useEffect(() => {
@@ -135,13 +130,11 @@ export function StudioInspector(props: StudioInspectorProps) {
   }, [projectAsked]);
   const leaves = placedLeaves(detail.shotsInOrder);
   const ctx: InspectorContext = { ...props, name, detail, edit, run, busy, leaves, elements: leaves.flatMap((s) => s.elements) };
-  // Nothing picked: no entry shows, and the inspector draws nothing (the composition's facts are in the sheet Export opens).
   const entry = inspectorFor(ctx);
-  const inspector = entry ? <entry.Inspector key={entry.kind} ctx={ctx} /> : null;
+  const inspector = entry ? <entry.Inspector key={entry.kind} ctx={ctx} /> : <VideoSettings name={detail.title ?? name} own={own} open={openSheet} />;
   return (
     <>
-      {(elementPanel || picked || pickedCue) && <FilterBox value={filterText} onChange={setFilterText} />}
-      <FilterProvider value={filterText.trim().toLowerCase()}>{elementPanel ?? inspector}</FilterProvider>
+      {elementPanel ?? inspector}
       <ProjectSheet open={sheet.open} onOpenChange={(open) => setSheet({ open })} at={sheet.at} own={own} other={other} setFormatId={setFormatId} safe={safe} onSafe={onSafe} jobOf={jobOf} refilm={refilm} />
       <ExportDialog open={exporting} onOpenChange={setExporting} renderSpans={renderSpans} onFraming={setFormatId} />
     </>
@@ -227,7 +220,7 @@ registerInspector({
 registerInspector({
   kind: "cue",
   shows: (c) => !!c.pickedCue && !!c.picked,
-  Inspector: ({ ctx: { pickedCue, picked, detail, busy, edit, run, name, words, moments, regionsOf, elements, other, copyCue, removeCue, onFramingChanged } }) => {
+  Inspector: ({ ctx: { pickedCue, picked, detail, busy, edit, run, name, words, moments, regionsOf, elements, other, onFramingChanged } }) => {
     const cue = pickedCue!;
     const scene = picked!;
     // A text over cuts is timed whole; what holds its end is its last piece's.
@@ -257,33 +250,25 @@ registerInspector({
       />
     );
     return (
-      <AtRest key={`${scene.slot}:${cue.id}`} changes={(t) => r3(t - scene.start) <= start}>
-        {(time) => (
-          <CueInspector
-            element={cue}
-            sceneLabel={scene.slot}
-            sceneStart={scene.start}
-            start={start}
-            seconds={whole.seconds}
-            earliest={detail.source ? 0 : r3(-scene.start)}
-            playhead={time}
-            regions={regionsOf(scene.slot)}
-            known={elements}
-            variables={scene.variables}
-            format={other ? { id: other.id, label: shapeLabel(other.id) } : null}
-            busy={busy}
-            onEdit={(e: CueEdit) => {
-              const { start, duration, ...rest } = e;
-              const at = { slot: scene.slot, id: cue.id };
-              void (Object.keys(rest).length ? run(() => api.editElement(name, { ...at, ...e })) : edit({ do: "textTimes", edits: [{ ...at, start, duration }] }));
-            }}
-            onCopy={(start) => copyCue(scene.slot, cue, start)}
-            onRemove={() => removeCue(scene.slot, cue.id)}
-            anchor={anchor}
-            translations={cue.kind === "caption" && !detail.source ? <CueTranslations slot={scene.slot} id={cue.id} onEdited={onFramingChanged} /> : null}
-          />
-        )}
-      </AtRest>
+      <CueInspector
+        key={`${scene.slot}:${cue.id}`}
+        element={cue}
+        sceneLabel={scene.slot}
+        start={start}
+        seconds={whole.seconds}
+        earliest={detail.source ? 0 : r3(-scene.start)}
+        regions={regionsOf(scene.slot)}
+        known={elements}
+        variables={scene.variables}
+        format={other ? { id: other.id, label: shapeLabel(other.id) } : null}
+        onEdit={(e: CueEdit) => {
+          const { start, duration, ...rest } = e;
+          const at = { slot: scene.slot, id: cue.id };
+          void (Object.keys(rest).length ? run(() => api.editElement(name, { ...at, ...e })) : edit({ do: "textTimes", edits: [{ ...at, start, duration }] }));
+        }}
+        anchor={anchor}
+        translations={cue.kind === "caption" && !detail.source ? <CueTranslations slot={scene.slot} id={cue.id} onEdited={onFramingChanged} /> : null}
+      />
     );
   },
 });
@@ -366,6 +351,7 @@ function SceneInspector({
   const row = detail.above?.find((s) => s.slot === scene.slot)?.row;
   const { edit } = useStudio();
   const f = footageOf(detail, scene);
+  const sounds = detail.audio.clips.filter((s) => s.clip === scene.slot);
   // Where the playhead is in the scene's clip: a key added there lands under it.
   const data = useSceneSummary(detail.name, scene.slot);
   const clipSecond = (time: number) => sceneSecondOf(scene, time) * (scene.rate || 1) + (data.data?.clipOffset ?? 0);
@@ -384,53 +370,46 @@ function SceneInspector({
   const made = madeOfSaid(scene, useRegistryTitles(detail));
   return (
     <div className="pb-6">
-      <div className="border-b px-3.5 py-3">
+      <div className="space-y-4 border-b px-3.5 py-3">
         <div className="flex items-center gap-2.5">
           <div className="relative h-11 w-[78px] shrink-0 overflow-hidden rounded-md bg-well ring-1 ring-white/10">
             {picture?.kind === "image" && <img src={picture.src} alt="" className="size-full object-cover" />}
             {picture?.kind === "video" && <video src={`${picture.src}#t=0.4`} preload="metadata" muted className="size-full object-cover" />}
           </div>
           <div className="min-w-0">
-            <p className="truncate text-[13px] font-medium" title={made?.title ? scene.slot : undefined}>
+            <h2 className="truncate type-body font-semibold" title={made?.title ?? scene.slot}>
               {made?.title ?? scene.slot}
-            </p>
-            <p className="tc text-[12px] text-muted-foreground">
-              {row ? `clip above, row ${row}` : `scene ${at + 1} of ${siblings}`} · from {r3(scene.start)}s
-            </p>
+            </h2>
+            <p className="type-small text-muted-foreground">{row ? `Clip above, row ${row}` : `Clip ${at + 1} of ${siblings}`}</p>
           </div>
         </div>
-        <p className="tc mt-2 flex flex-wrap items-center gap-1 text-[12px] text-muted-foreground">
-          {simpleShow ? "Length" : "lasts"}
-          <SecondsField key={`${scene.slot}:${scene.seconds}`} value={r3(scene.seconds)} onCommit={(seconds) => void edit({ do: "trimEnd", slot: scene.slot, seconds })} />s
+        <div className="grid grid-cols-2 gap-3">
+          <NumberField key={`${scene.slot}:${scene.seconds}`} label="Lasts, seconds" value={r3(scene.seconds)} hint="Moves its end; the clips after it follow" onCommit={(seconds) => void edit({ do: "trimEnd", slot: scene.slot, seconds })} />
           {!detail.source && (
-            <>
-              · {simpleShow ? "Starts at" : "starts"}
-              <SecondsField
-                key={`head:${scene.slot}:${scene.head}`}
-                value={r3(scene.head)}
-                min={0}
-                label="How far into its footage the scene starts, in seconds"
-                hint="Trim its head: it starts later in its footage, its end staying where it was (or drag its left edge on the timeline)"
-                onCommit={(head) => void edit({ do: "trimStart", slot: scene.slot, head })}
-              />
-              {simpleShow ? "s · Speed" : "s in · speed"}
-              <SecondsField
-                key={`rate:${scene.slot}:${scene.rate}`}
-                value={scene.rate}
-                min={0.1}
-                label="How fast the scene plays its footage"
-                hint="Its speed, 0.1× to 10×: its length and its cues follow, each on its moment of the footage"
-                onCommit={(rate) => void edit({ do: "speed", slot: scene.slot, rate: Math.min(10, Math.max(0.1, rate)) })}
-              />
-              ×
-            </>
+            <NumberField key={`head:${scene.slot}:${scene.head}`} label="Starts in file" value={r3(scene.head)} min={0} hint="How far into its file it starts, in seconds. Its end stays where it was" onCommit={(head) => void edit({ do: "trimStart", slot: scene.slot, head })} />
           )}
-        </p>
+        </div>
+        {!detail.source && <SpeedField key={`rate:${scene.slot}:${scene.rate}`} rate={scene.rate} onCommit={(rate) => void edit({ do: "speed", slot: scene.slot, rate })} />}
+        {sounds.length > 0 && (
+          <SoundField
+            key={`sound:${scene.slot}:${sounds[0]!.volume}`}
+            volume={sounds[0]!.volume}
+            onCommit={(volume) =>
+              void run(async () => {
+                let done: unknown;
+                for (const sound of sounds) done = await api.editAudioClip(detail.name, sound.id, { volume });
+                return done as Awaited<ReturnType<typeof api.editAudioClip>>;
+              })
+            }
+          />
+        )}
       </div>
 
       {words}
 
-      {held}
+      {framing}
+
+      <ClipCopyPanel detail={detail} scene={scene} run={run} />
 
       {made?.title && (
         <Panel
@@ -447,7 +426,7 @@ function SceneInspector({
 
       {made && !made.title && !simpleShow && (
         <Panel title={<><Shapes className="size-3.5 text-[var(--chart-5)]" /> Components</>} fold={{ summary: made.components.map((c) => c.title).join(", ") }}>
-          <p className="text-[12px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             <Components made={made} />
           </p>
         </Panel>
@@ -479,7 +458,7 @@ function SceneInspector({
           {f && (
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
-                <span className={cn("flex items-center gap-1.5 text-[12px]", filming ? "text-foreground" : failed ? "text-destructive" : f.present ? "text-ok" : "text-muted-foreground")}>
+                <span className={cn("flex items-center gap-1.5 text-xs", filming ? "text-foreground" : failed ? "text-destructive" : f.present ? "text-ok" : "text-muted-foreground")}>
                   <span className={cn("size-1.5 rounded-full", filming ? "animate-pulse motion-reduce:animate-none bg-primary" : failed ? "bg-destructive" : f.present ? "bg-ok" : "bg-muted-foreground/50")} />
                   {filming ? (progress !== null ? `filming ${progress}%` : job!.state) : failed ? (f.present ? `refilm failed · its ${f.media} is here` : "film failed") : f.present ? `its ${f.media} is here` : `its ${f.media} is missing`}
                 </span>
@@ -489,12 +468,14 @@ function SceneInspector({
                   </Button>
                 )}
               </div>
-              {failureWhy && <p className="text-[12px] leading-snug text-destructive">{failureWhy}</p>}
-              {skippedSaid(job) && <p className="text-[12px] leading-snug text-amber-300">{skippedSaid(job)}</p>}
+              {failureWhy && <p className="text-xs leading-snug text-destructive">{failureWhy}</p>}
+              {skippedSaid(job) && <p className="text-xs leading-snug text-amber-300">{skippedSaid(job)}</p>}
             </div>
           )}
         </Panel>
       )}
+
+      {held}
 
       {choosable && !simpleShow && (
         <Panel title={<><Film className="size-3.5" /> Footage</>} fold={{ summary: choices > 0 ? `${choices} to choose` : "the one it plays" }}>
@@ -519,9 +500,6 @@ function SceneInspector({
         </Panel>
       )}
 
-      {framing}
-
-      <ClipCopyPanel detail={detail} scene={scene} run={run} />
     </div>
   );
 }
@@ -537,24 +515,62 @@ function AtRest({ changes, children }: { changes?: (time: number) => unknown; ch
   return children(useLiveAtRest(useStudio().playhead, changes));
 }
 
-/** A scene's length in seconds (or another of its numbers), typed; saved on Enter or leaving it. Its footage's end caps it. */
-function SecondsField({ value, onCommit, min, label = "How long the scene lasts, in seconds", hint = "Trim its end (or let it out, up to its footage's end); the scenes after it follow" }: { value: number; onCommit: (seconds: number) => void; min?: number; label?: string; hint?: string }) {
+/** A number typed under its name, saved on Enter or on leaving it. */
+function NumberField({ label, value, min, hint, onCommit }: { label: string; value: number; min?: number; hint: string; onCommit: (n: number) => void }) {
   const [draft, setDraft] = useState(String(value));
   const commit = () => {
     const n = Number(draft);
     if (Number.isFinite(n) && (min !== undefined ? n >= min : n > 0) && n !== value) onCommit(n);
     else setDraft(String(value));
   };
+  return <Field label={label} title={hint} inputMode="decimal" value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />;
+}
+
+const SPEEDS = ["0.5", "1", "1.5", "2"].map((id) => ({ id, label: `${id}×` }));
+
+/** How fast a clip plays its file: one of four, or any from 0.1 to 10 typed. */
+function SpeedField({ rate, onCommit }: { rate: number; onCommit: (rate: number) => void }) {
   return (
-    <input
-      value={draft}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
-      inputMode="decimal"
-      aria-label={label}
-      title={hint}
-      className="tc h-5 w-11 rounded border bg-transparent px-1 text-right text-[12px] text-foreground outline-none focus:border-ring"
-    />
+    <div className="space-y-1.5 type-body">
+      <span className="block">Speed</span>
+      <Switch aria-label="Speed" items={SPEEDS} value={String(rate)} onChange={(id) => onCommit(Number(id))} />
+      <NumberField label="Any other speed" value={rate} min={0.1} hint="From 0.1 to 10. Its length and its texts follow" onCommit={(n) => onCommit(Math.min(10, n))} />
+    </div>
+  );
+}
+
+/** How loud a clip's own sound is, saved when the slider is let go. */
+function SoundField({ volume, onCommit }: { volume: number; onCommit: (volume: number) => void }) {
+  const [draft, setDraft] = useState(volume);
+  const save = () => draft !== volume && onCommit(draft);
+  return (
+    <Field label={`Sound, ${Math.round(draft * 100)} %`}>
+      {(control) => <input {...control} type="range" min={0} max={Math.max(1, volume)} step={0.01} value={draft} onChange={(e) => setDraft(Number(e.target.value))} onPointerUp={save} onKeyUp={save} onBlur={save} className="h-1 w-full cursor-pointer accent-[var(--foreground)]" />}
+    </Field>
+  );
+}
+
+/** Nothing picked: the video itself, and the way to its words and its other shapes. */
+function VideoSettings({ name, own, open }: { name: string; own: CompositionFormat; open: (at: string) => void }) {
+  return (
+    <div className="space-y-4 px-3.5 py-3 type-body">
+      <h2 className="font-semibold">This video</h2>
+      <dl className="space-y-3">
+        {[
+          ["Name", name],
+          ["Shape", shapeLabel(own.id)],
+          ["Size", `${own.width} × ${own.height}`],
+        ].map(([term, says]) => (
+          <div key={term}>
+            <dt className="type-small text-muted-foreground">{term}</dt>
+            <dd className="break-words">{says}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="flex flex-col items-start gap-2">
+        <PartButton onClick={() => open("about")}>Title and description</PartButton>
+        <PartButton onClick={() => open("formats")}>Other shapes to export</PartButton>
+      </div>
+    </div>
   );
 }

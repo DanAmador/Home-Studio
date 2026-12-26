@@ -345,6 +345,8 @@ it("a clip let go on another one above goes a row up, and several picked go up a
   expect(first!.row).toBe(2);
   // The two of them, a row apart, both go down into the main one.
   await hand.saved();
+  // For 50 ms after a drop dnd-kit takes any click for the drag's own.
+  await hand.page.waitForTimeout(100);
   await button(hand, "red-3").click();
   await button(hand, "red").click({ modifiers: ["Shift"] });
   await carryTo(hand, "red-3", 4, middleOf(await mainRow(hand)), async () => {

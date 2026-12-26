@@ -1,10 +1,10 @@
 import { memo, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Bot, Clapperboard, Copy, Film, FlaskConical, FolderInput, Frame, History, Palette, Pencil, Play, Redo2, Settings, Spline, Undo2, Video } from "lucide-react";
+import { ArrowLeft, Bot, Clapperboard, Copy, Film, FlaskConical, FolderInput, History, Palette, Pencil, Play, Redo2, Settings, SlidersHorizontal, Spline, Undo2, Video } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import type { CompositionDetail, CompositionFormat, ProducerSummary } from "@homestudio/contract/api";
 import { placedLeaves } from "@homestudio/contract/scenes";
-import { Brand, StatusMenu } from "@/components/Header";
-import { Button } from "@/components/ui/button";
+import { Brand, SettingsSheet, StatusMenu } from "@/components/Header";
+import { Button, Switch } from "@/components/parts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { RunOnComposition } from "@/components/workflows/RunOnComposition";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -12,14 +12,13 @@ import { api, retryReach } from "@/lib/api";
 import { compositionHref, compositionsHref, exportsHref, projectHref, projectsHref, showCutHref } from "@/lib/route";
 import { projectNames } from "@/lib/projects";
 import { CopyDialog, MoveDialog, RenameDialog } from "@/components/composition/composition-dialogs";
-import { cn } from "@/lib/utils";
 import { cutChip, r3, titleOf } from "./composition-helpers";
 import type { Level } from "./inside";
 import { InsideCrumbs } from "./inside-rows";
 import { LookPicker, lookOrigin } from "./look-picker";
 import { shapeLabel } from "./project-panels";
 import { languageName } from "./languages-panel";
-import { Crumb, CrumbSep, Segmented } from "./shell";
+import { Crumb, CrumbSep } from "./shell";
 import { Tip } from "./tip";
 import { useStudio } from "./studio-context";
 import { useStable } from "./tracks";
@@ -27,9 +26,9 @@ import { keysOf } from "./keys";
 
 /**
  * The studio's top bar, one row: the brand, the way back to the projects, through the compositions and
- * scenes gone into, what's being edited, what the page is saying, and on the right the composition's actions
- * (Undo, Redo, a brand's look, Claude, Export, and the Formats switch once there are two) and the status dot, which holds the producer picker and the
- * workers the global header shows on other pages.
+ * scenes gone into, what's being edited, what the page is saying in the middle, and on the right the composition's
+ * actions (Undo, Redo, a brand's look, Claude, Export, and the Formats switch once there are two). Export is the only
+ * yellow one. The status dot shows only while something is being made, waits or went wrong.
  *
  * The bar itself is the one component a pick draws again (the page hands it new closures each render); what
  * it shows is in memoized parts whose props are words and functions that stay the same (`useStable`), so a
@@ -53,8 +52,6 @@ export function StudioTopBar({
   undo,
   redoNext,
   redo,
-  safe,
-  onSafe,
   claude,
   claudeWorking,
   onClaude,
@@ -83,8 +80,6 @@ export function StudioTopBar({
   /** What Redo would bring back, if anything. */
   redoNext: string | null | undefined;
   redo: () => void;
-  safe: boolean;
-  onSafe: () => void;
   claude: boolean;
   claudeWorking: boolean;
   onClaude: () => void;
@@ -104,7 +99,6 @@ export function StudioTopBar({
   const languageKey = languages.join(" ");
   const undoStable = useStable(() => undo());
   const redoStable = useStable(() => redo());
-  const safeStable = useStable(() => onSafe());
   const claudeStable = useStable(() => onClaude());
   const exportStable = useStable(() => onExport());
   const settingsStable = useStable((at?: string) => onSettings(at));
@@ -146,11 +140,12 @@ export function StudioTopBar({
         goOut={goOutStable}
         levels={shownLevels}
         source={detail.source}
-        busy={busy}
-        said={said}
         onSettings={settingsStable}
         producerId={known ? producer.id : null}
       />
+      <span aria-live="polite" className="min-w-0 max-w-80 shrink truncate type-small text-muted-foreground" title={said ?? undefined}>
+        {busy ? "Saving…" : said}
+      </span>
       <TopRight
         producerId={known ? producer.id : null}
         producers={producers.data}
@@ -165,13 +160,10 @@ export function StudioTopBar({
         redoNext={redoNext}
         undo={undoStable}
         redo={redoStable}
-        safe={safe}
-        onSafe={safeStable}
         claude={claude}
         claudeWorking={claudeWorking}
         onClaude={claudeStable}
         onExport={exportStable}
-        onSettings={settingsStable}
       />
     </div>
   );
@@ -192,8 +184,6 @@ const TopLeft = memo(function TopLeft({
   goOut,
   levels,
   source,
-  busy,
-  said,
   onSettings,
   producerId,
 }: {
@@ -214,14 +204,12 @@ const TopLeft = memo(function TopLeft({
   goOut: (depth: number) => void;
   levels: Level[];
   source: CompositionDetail["source"];
-  busy: boolean;
-  said: string | null;
   onSettings: (at?: string) => void;
   /** Null when the composition is opened under no producer. */
   producerId: string | null;
 }) {
   return (
-    <div className="flex min-w-64 flex-1 items-center gap-x-3 overflow-hidden max-sm:basis-full">
+    <div className="flex min-w-64 flex-1 items-center gap-x-2 overflow-hidden max-sm:basis-full">
       <Brand className="shrink-0 border-r pr-3" />
       <Crumb href={projectHref} className="flex shrink-0 items-center gap-1">
         <ArrowLeft className="size-3.5" /> <span className="max-w-40 truncate">{projectName}</span>
@@ -229,9 +217,9 @@ const TopLeft = memo(function TopLeft({
       <CrumbSep />
       {crumbs.map((label, i) => (
         <span key={i} className="flex min-w-0 items-center gap-x-3">
-          <button type="button" onClick={() => onCrumb(i)} className="min-w-0 truncate text-xs text-muted-foreground transition-colors hover:text-foreground" title="Back out (Esc)">
-            {label}
-          </button>
+          <Button look="bare" onClick={() => onCrumb(i)} className="min-w-0 shrink px-1.5" title="Back out (Esc)">
+            <span className="truncate">{label}</span>
+          </Button>
           <CrumbSep />
         </span>
       ))}
@@ -246,25 +234,23 @@ const TopLeft = memo(function TopLeft({
           </span>
         </>
       ) : inside ? (
-        <button type="button" onClick={() => goOut(0)} className="min-w-0 truncate text-xs text-muted-foreground transition-colors hover:text-foreground" title="Back out (Esc)">
-          {title}
-        </button>
+        <Button look="bare" onClick={() => goOut(0)} className="min-w-0 shrink px-1.5" title="Back out (Esc)">
+          <span className="truncate">{title}</span>
+        </Button>
       ) : (
         <TitleMenu title={title} about={about} producerId={producerId} onSettings={onSettings} />
       )}
       <InsideCrumbs levels={levels} onGo={goOut} />
       {chip && (
-        <a href={chip.href} className="tc max-w-48 shrink-0 truncate rounded-md border px-1.5 py-0.5 text-[12px] text-muted-foreground hover:text-foreground" title="Every cut of this show">
+        <a href={chip.href} className="tc max-w-48 shrink-0 truncate rounded-md border px-1.5 py-0.5 type-small text-muted-foreground hover:text-foreground" title="Every cut of this show">
           {chip.label}
         </a>
       )}
       {source && (
-        <span className="tc shrink-0 rounded-md border px-1.5 py-0.5 text-[12px] text-muted-foreground" title={`${source.path}${source.commit ? ` @ ${source.commit.slice(0, 9)}` : ""}`}>
+        <span className="tc shrink-0 rounded-md border px-1.5 py-0.5 type-small text-muted-foreground" title={`${source.path}${source.commit ? ` @ ${source.commit.slice(0, 9)}` : ""}`}>
           brought in from {source.producer}
         </span>
       )}
-      {busy && <span className="legend shrink-0 animate-pulse motion-reduce:animate-none">saving</span>}
-      {said && !busy && <span className="min-w-0 max-w-xs truncate text-xs text-muted-foreground" title={said}>{said}</span>}
     </div>
   );
 });
@@ -274,6 +260,10 @@ function TitleMenu({ title, about, producerId, onSettings }: { title: string; ab
   const [asking, setAsking] = useState<"rename" | "copy" | "move" | "run" | null>(null);
   const { detail, name, run, simpleShow } = useStudio();
   const locked = !!detail.source;
+  const missing = detail.footage.filter((f) => !f.present).length;
+  // The accounts, the producers and the engine: here, as the status dot that opens them on other pages only shows while something is up.
+  const [settings, setSettings] = useState(false);
+  const producers = useQuery({ queryKey: ["producers"], queryFn: api.producers, retry: retryReach });
   // The projects to pick from, read once Move is asked.
   const all = useQuery({ queryKey: ["compositions"], queryFn: api.compositions, retry: retryReach, enabled: asking === "move" });
   const close = () => setAsking(null);
@@ -281,9 +271,9 @@ function TitleMenu({ title, about, producerId, onSettings }: { title: string; ab
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button type="button" aria-label={`${title}, menu`} title={about} className="min-w-24 truncate text-left text-xl font-medium">
-            {title}
-          </button>
+          <Button look="bare" aria-label={`${title}, menu`} title={about} className="min-w-16 shrink px-1.5 type-lead font-semibold text-foreground">
+            <span className="truncate">{title}</span>
+          </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" onCloseAutoFocus={(e) => e.preventDefault()}>
           <DropdownMenuItem disabled={locked} onSelect={() => setAsking("rename")}>
@@ -297,6 +287,7 @@ function TitleMenu({ title, about, producerId, onSettings }: { title: string; ab
               {(detail.footage.length > 0 || placedLeaves(detail.shotsInOrder).some((s) => s.footage?.length)) && (
                 <DropdownMenuItem onSelect={() => onSettings("footage")}>
                   <Film /> Footage & recipes…
+                  {missing > 0 && <span className="ml-auto text-muted-foreground">{missing} missing</span>}
                 </DropdownMenuItem>
               )}
             </>
@@ -338,8 +329,12 @@ function TitleMenu({ title, about, producerId, onSettings }: { title: string; ab
               </DropdownMenuItem>
             </>
           )}
+          <DropdownMenuItem onSelect={() => setSettings(true)}>
+            <SlidersHorizontal /> HomeStudio's settings…
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {settings && <SettingsSheet open onOpenChange={setSettings} producers={producers.data ?? NO_PRODUCERS} producer={producerId} />}
       {asking === "run" && <RunOnComposition name={name} title={title} cut={detail.cut} open onOpenChange={(o) => !o && close()} />}
       {asking === "rename" && <RenameDialog c={detail} onClose={close} />}
       {asking === "move" && <MoveDialog c={detail} projects={projectNames(all.data ?? [])} onClose={close} />}
@@ -362,13 +357,10 @@ const TopRight = memo(function TopRight({
   redoNext,
   undo,
   redo,
-  safe,
-  onSafe,
   claude,
   claudeWorking,
   onClaude,
   onExport,
-  onSettings,
 }: {
   /** Null when the composition is opened under no producer. */
   producerId: string | null;
@@ -385,91 +377,56 @@ const TopRight = memo(function TopRight({
   redoNext: string | null | undefined;
   undo: () => void;
   redo: () => void;
-  safe: boolean;
-  onSafe: () => void;
   claude: boolean;
   claudeWorking: boolean;
   onClaude: () => void;
   onExport: () => void;
-  onSettings: (at?: string) => void;
 }) {
   return (
-    <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-2 max-sm:w-full max-sm:justify-end">
+    <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 sm:flex-1 sm:shrink sm:basis-auto max-sm:w-full">
       <UndoRedo undoNext={undoNext} redoNext={redoNext} undo={undo} redo={redo} />
-      <Formats formats={formats} formatId={formatId} ownId={ownId} setFormatId={setFormatId} safe={safe} onSafe={onSafe} />
+      <Formats formats={formats} formatId={formatId} ownId={ownId} setFormatId={setFormatId} />
       <Languages languages={languages} language={language} setLanguage={setLanguage} />
-      <FootageButton onSettings={onSettings} />
       <LookButton />
       <ClaudeButton claude={claude} working={claudeWorking} onClaude={onClaude} />
       <ExportButton onExport={onExport} />
-      <StatusMenu producers={producers ?? NO_PRODUCERS} producer={producerId} />
+      <StatusMenu quiet producers={producers ?? NO_PRODUCERS} producer={producerId} />
     </div>
   );
 });
 
 const UndoRedo = memo(function UndoRedo({ undoNext, redoNext, undo, redo }: { undoNext: string | null | undefined; redoNext: string | null | undefined; undo: () => void; redo: () => void }) {
   return (
-    <>
+    <div className="flex">
       <Tip label={undoNext ? `Undo ${undoNext}` : "Nothing to undo"} keys={keysOf("undo")}>
         <span>
-          <Button size="sm" variant="ghost" className="h-7 gap-1.5 text-xs" disabled={!undoNext} onClick={undo} aria-label="Undo">
-            <Undo2 className="size-3.5" /> <span className="hidden lg:inline">Undo</span>
+          <Button look="bare" className="w-8 px-0" disabled={!undoNext} onClick={undo} aria-label="Undo">
+            <Undo2 />
           </Button>
         </span>
       </Tip>
       <Tip label={redoNext ? `Redo ${redoNext}` : "Nothing to redo"} keys={keysOf("redo")}>
         <span>
-          <Button size="icon-sm" variant="ghost" className="-ml-1.5 size-7" disabled={!redoNext} onClick={redo} aria-label="Redo">
-            <Redo2 className="size-3.5" />
+          <Button look="bare" className="w-8 px-0" disabled={!redoNext} onClick={redo} aria-label="Redo">
+            <Redo2 />
           </Button>
         </span>
       </Tip>
-    </>
+    </div>
   );
 });
 
-/** The composition's formats to pick from, once there are two, with the safe zones beside them (with one, the sheet's Formats group holds the toggle). */
-const Formats = memo(function Formats({ formats, formatId, ownId, setFormatId, safe, onSafe }: { formats: CompositionFormat[]; formatId: string; ownId: string; setFormatId: (id: string) => void; safe: boolean; onSafe: () => void }) {
-  const { simpleShow } = useStudio();
+/** The composition's formats to pick from, once there are two. */
+const Formats = memo(function Formats({ formats, formatId, ownId, setFormatId }: { formats: CompositionFormat[]; formatId: string; ownId: string; setFormatId: (id: string) => void }) {
   if (formats.length < 2) return null;
-  return (
-    <>
-      <Segmented label="Format" value={formatId} onChange={(id) => setFormatId(id)} options={formats.map((f) => ({ value: f.id, label: shapeLabel(f.id), title: `${f.width}×${f.height}${f.id === ownId ? ", its own shape" : ""} (F)` }))} />
-      <button
-        type="button"
-        aria-pressed={safe}
-        onClick={onSafe}
-        aria-label={simpleShow ? "Edge guides" : "Safe zones"}
-        className={cn("tc grid size-7 place-items-center rounded-md border", safe ? "border-amber-300/70 text-amber-200" : "text-muted-foreground hover:text-foreground")}
-        title={simpleShow ? "Edge guides" : "Safe zones"}
-      >
-        <Frame className="size-3.5" />
-      </button>
-    </>
-  );
+  return <Switch aria-label="Format" value={formatId} onChange={setFormatId} items={formats.map((f) => ({ id: f.id, label: shapeLabel(f.id), title: `${f.width}×${f.height}${f.id === ownId ? ", its own shape" : ""} (F)` }))} />;
 });
 
 /** The language the picture plays, once the composition has two: its tags, the first its own. */
 const Languages = memo(function Languages({ languages, language, setLanguage }: { languages: string; language: string; setLanguage: (tag: string) => void }) {
   const tags = languages ? languages.split(" ") : [];
   if (tags.length < 2) return null;
-  return <Segmented label="Language" value={language} onChange={setLanguage} options={tags.map((t) => ({ value: t, label: t.toUpperCase(), title: languageName(t) }))} />;
-});
-
-/** Footage: opens the composition's Footage section (Film everything fresh, Refilm outdated, Film missing, and per-shot Refilm). */
-const FootageButton = memo(function FootageButton({ onSettings }: { onSettings: (at?: string) => void }) {
-  const { detail, simpleShow } = useStudio();
-  const hasRecipes = detail.footage.some((f) => f.case) || placedLeaves(detail.shotsInOrder).some((s) => s.footage?.some((f) => f.case));
-  if (simpleShow || (!hasRecipes && detail.footage.length === 0)) return null;
-  const missing = detail.footage.filter((f) => !f.present).length;
-  return (
-    <Tip label={hasRecipes ? "Footage and recipes: film everything fresh, refilm outdated takes, or refilm a scene" : "Footage in this composition"}>
-      <Button size="sm" variant="outline" className="h-7" onClick={() => onSettings("footage")} aria-label="Footage">
-        <Film className="size-3.5" /> Footage
-        {missing > 0 && <span className="tc rounded bg-amber-500/20 px-1 text-[12px] text-amber-300">{missing}</span>}
-      </Button>
-    </Tip>
-  );
+  return <Switch aria-label="Language" value={language} onChange={setLanguage} items={tags.map((t) => ({ id: t, label: t.toUpperCase(), title: languageName(t) }))} />;
 });
 
 /** Look: dress the composition in a brand kit's look (its cards, captions and tag), one change Undo takes back. A brought-in composition can't be. */
@@ -482,8 +439,8 @@ const LookButton = memo(function LookButton() {
     return (
       <Tip label={`Look (read-only: it's ${detail.source.producer}'s)`}>
         <span>
-          <Button size="sm" variant="outline" className="h-7" disabled aria-label="Look">
-            <Palette className="size-3.5" /> <span className="hidden lg:inline">Look</span>
+          <Button disabled aria-label="Look">
+            <Palette /> <span className="hidden lg:inline">Look</span>
           </Button>
         </span>
       </Tip>
@@ -493,9 +450,9 @@ const LookButton = memo(function LookButton() {
     <Popover open={open} onOpenChange={setOpen}>
       <Tip label={label}>
         <PopoverTrigger asChild>
-          <Button size="sm" variant={open ? "default" : "outline"} className="h-7" aria-label="Look">
-            <Palette className="size-3.5" /> <span className="hidden lg:inline">Look</span>
-            {origin.fromProducer && <span className="hidden xl:inline text-[12px] font-normal text-muted-foreground">from {origin.fromProducer}</span>}
+          <Button aria-label="Look">
+            <Palette /> <span className="hidden lg:inline">Look</span>
+            {origin.fromProducer && <span className="hidden xl:inline type-small font-normal text-muted-foreground">from {origin.fromProducer}</span>}
           </Button>
         </PopoverTrigger>
       </Tip>
@@ -509,8 +466,8 @@ const LookButton = memo(function LookButton() {
 const ClaudeButton = memo(function ClaudeButton({ claude, working, onClaude }: { claude: boolean; working: boolean; onClaude: () => void }) {
   return (
     <Tip label="Claude">
-      <Button size="sm" variant={claude ? "default" : "outline"} className="h-7" onClick={onClaude} aria-label="Talk to Claude">
-        <Bot className="size-3.5" /> Claude
+      <Button aria-pressed={claude} className="aria-pressed:bg-accent aria-pressed:text-accent-foreground" onClick={onClaude} aria-label="Talk to Claude">
+        <Bot /> Claude
         {working && <span className="size-1.5 animate-pulse motion-reduce:animate-none rounded-full bg-current" role="img" aria-label="working" />}
       </Button>
     </Tip>
@@ -520,8 +477,8 @@ const ClaudeButton = memo(function ClaudeButton({ claude, working, onClaude }: {
 const ExportButton = memo(function ExportButton({ onExport }: { onExport: () => void }) {
   return (
     <Tip label="Export">
-      <Button size="sm" className="h-7" onClick={onExport} aria-label="Export">
-        <Clapperboard className="size-3.5" /> Export
+      <Button look="main" onClick={onExport} aria-label="Export">
+        <Clapperboard /> Export
       </Button>
     </Tip>
   );

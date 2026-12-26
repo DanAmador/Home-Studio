@@ -97,6 +97,8 @@ export function usePlayhead({ fps, shift, outerSeconds, loop }: { fps: number; s
   const [playing] = useState(() => liveValue(false));
   const listened = useRef(new WeakSet<Seekable>());
   const wrapping = useRef(false);
+  /** How fast Space plays: what the speed under the picture says. J and L go faster from there, until the next play. */
+  const pace = useRef(1);
   const [teller] = useState(() => frameTeller(() => player.current));
   useEffect(() => teller.stop, [teller]);
   const bounds = useRef({ outerSeconds, loop, shift });
@@ -197,10 +199,10 @@ export function usePlayhead({ fps, shift, outerSeconds, loop }: { fps: number; s
     if (back.current) return stopBack();
     if (p.paused === false) {
       p.pause();
-      p.playbackRate = 1;
+      p.playbackRate = pace.current;
       return;
     }
-    p.playbackRate = 1;
+    p.playbackRate = pace.current;
     const { loop } = bounds.current;
     const t = time.get();
     if (loop && (t < loop.from || t >= loop.to - 0.5 / fps)) go(Math.round(loop.from * fps));
@@ -221,7 +223,7 @@ export function usePlayhead({ fps, shift, outerSeconds, loop }: { fps: number; s
         return;
       }
       if (now > 0) p.pause();
-      p.playbackRate = 1;
+      p.playbackRate = pace.current;
       if (way === 0) return;
       const speed = faster(now, -1);
       const { loop } = bounds.current;
@@ -242,6 +244,12 @@ export function usePlayhead({ fps, shift, outerSeconds, loop }: { fps: number; s
     },
     [fps, go, time, toggle, stopBack, playing],
   );
+
+  /** Plays at `speed` from now on, going at it at once if it's playing. */
+  const setPace = useCallback((speed: number) => {
+    pace.current = speed;
+    if (player.current) player.current.playbackRate = speed;
+  }, []);
 
   /** The player showing now, as HfPlayer hands each one over: what a seek tells. */
   const onPlayer = useCallback((p: Seekable) => {
@@ -272,5 +280,5 @@ export function usePlayhead({ fps, shift, outerSeconds, loop }: { fps: number; s
   );
 
   const playhead: Playhead = time;
-  return { playhead, playing, seek, hold, peek, toggle, shuttle, player: { startAt: playerStartAt, onTime, onPlayer } };
+  return { playhead, playing, seek, hold, peek, toggle, shuttle, setPace, player: { startAt: playerStartAt, onTime, onPlayer } };
 }

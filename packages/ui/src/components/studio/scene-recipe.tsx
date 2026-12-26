@@ -10,7 +10,7 @@ import { useLiveCheck } from "../recipe-editor/check";
 import { changedFrom, fmtSec, FPS, problemsFor, type Values } from "../recipe-editor/model";
 import { PropertyRow, type PropCtx } from "../recipe-editor/props";
 import { probeScene } from "./motion";
-import { Fold, matchesFilter, useInspectorFilter } from "./inspector-filter";
+import { Fold } from "./inspector-filter";
 import { MomentPalette } from "./moment-palette";
 import { paletteOf, pastePhrase, targetOf, type NewMoment } from "./moments";
 import type { PlayerElement } from "./project-panels";
@@ -94,7 +94,6 @@ export function CaseSettings({ c, filming, playhead, refilm, timing, inside = fa
   const [problems, setProblems] = useState<Problem[]>([]);
   const { last } = useCaseRuns(c.producer, c.ref);
   const shownProblems = problems.length > 0 || c.changed.length > 0 ? problems : (last?.state === "failed" ? problemsOf(last) : []);
-  const filter = useInspectorFilter();
   const propCtx: PropCtx = { catalog: { entries: c.entries, unavailable: c.catalogError }, valueTypes: c.valueTypes, hints: c.hints, ...(bodies?.length ? { bodies } : {}) };
   const act = async (what: string, work: () => Promise<unknown>) => {
     setBusy(what);
@@ -118,15 +117,6 @@ export function CaseSettings({ c, filming, playhead, refilm, timing, inside = fa
   });
   const rest = c.specs.filter((s) => !shown.has(s.name));
   if (rest.length) sections.push({ id: "more", title: "More", color: "var(--muted-foreground)", specs: rest });
-  // The filter keeps the settings whose name, label or hint holds it; a section it names keeps them all.
-  const kept = (title: string, specs: ParameterSpec[]) =>
-    matchesFilter(filter, title)
-      ? specs
-      : specs.filter((s) => {
-          const w = c.layout.words(s, c.values, c.entries);
-          return matchesFilter(filter, s.name, w.label, w.hint);
-        });
-  const filtered = sections.map((sec) => ({ ...sec, specs: kept(sec.title, sec.specs) }));
 
   const palette = paletteOf(c.layout, c.specs, c.valueTypes, c.values, (s) => c.layout.words(s, c.values, c.entries).label, c.entries);
   const put = (item: NewMoment) => {
@@ -137,20 +127,19 @@ export function CaseSettings({ c, filming, playhead, refilm, timing, inside = fa
 
   return (
     <div className="space-y-2.5">
-      {!filter && palette.length > 0 && (
+      {palette.length > 0 && (
         <Fold inner title="Add a moment" summary={`${palette.length}`}>
           <MomentPalette items={palette} playheadSec={playhead} onAdd={put} />
         </Fold>
       )}
-      {filter && filtered.every((sec) => sec.specs.length === 0) && <p className="text-[12px] text-muted-foreground">No setting of this case matches “{filter}”.</p>}
       <div className="-mx-1.5 space-y-1">
-        {filtered
+        {sections
           .filter((sec) => sec.specs.length > 0)
           .map((sec) => {
             const edited = sec.specs.filter((s) => c.changed.includes(s.name)).length;
             const broken = sec.specs.filter((s) => problemsFor(shownProblems, s.name).length > 0).length;
-            // Folded until opened, unless it holds edits not saved yet, problems from check, or the filter is narrowing it.
-            const unfolded = filter ? true : (open[sec.id] ?? (edited > 0 || broken > 0));
+            // Folded until opened, unless it holds edits not saved yet, or problems from check.
+            const unfolded = open[sec.id] ?? (edited > 0 || broken > 0);
             return (
               <div key={sec.id} className="rounded-lg border bg-card/40">
                 <button type="button" aria-expanded={unfolded} onClick={() => setOpen((o) => ({ ...o, [sec.id]: !unfolded }))} className="flex w-full items-center gap-1.5 px-2 py-1.5 text-left">

@@ -155,7 +155,7 @@ export function ActivityLinks({ exports = true, onNavigate }: { exports?: boolea
  * red when something is down): opens what it means, the running activity and a link to Settings. For a comedian the
  * links to the runs, exports and workflows pages are left out.
  */
-export function StatusMenu({ producers, producer, exports = true }: { producers: ProducerSummary[]; producer: string | null; /** The header has its own Exports link; the studio's bar has only this. */ exports?: boolean }) {
+export function StatusMenu({ producers, producer, exports = true, quiet = false }: { producers: ProducerSummary[]; producer: string | null; /** Nothing shows while all is well: only what is being made, waits for you or went wrong (the editor's bar). */ quiet?: boolean; /** The header has its own Exports link; the studio's bar has only this. */ exports?: boolean }) {
   const [open, setOpen] = useState(false);
   const [seen, setSeen] = useState(readSeen);
   const activity = useActivity();
@@ -180,6 +180,7 @@ export function StatusMenu({ producers, producer, exports = true }: { producers:
   const close = () => setOpen(false);
   useEffect(() => closeOnHashChange(window, close), []);
   const { light, label } = useStatus(producers, producer, activity);
+  if (quiet && light === "ok" && failures === 0 && !open && !settings) return null;
   return (
     <>
       <DropdownMenu open={open} onOpenChange={onOpenChange}>

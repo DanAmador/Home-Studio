@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Ellipsis, Magnet, Maximize2, Minus, Plus, RulerDimensionLine } from "lucide-react";
+import { Magnet, Maximize2, RulerDimensionLine, SlidersHorizontal, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { timecode } from "@/lib/format";
-import { useLiveSelect, type LiveValue } from "@/lib/live-value";
+import type { LiveValue } from "@/lib/live-value";
 import { cn } from "@/lib/utils";
-import { MAX_ZOOM, Ruler, Timeline, useAxis, usePlayheadSource, type Guide } from "../recipe-editor/timeline";
+import { MAX_ZOOM, PlayheadLine, Ruler, Timeline, useAxis, usePlayheadSource, type Guide } from "../recipe-editor/timeline";
 import { Keys } from "./command-palette";
-import { useSimpleShow } from "./studio-context";
+import { RowFill } from "./row-height";
+import { TOOL } from "./studio-toolbar";
 import { Tip } from "./tip";
 import { SnapGuide, useStudioDnd } from "./timeline-dnd";
 import { GUTTER } from "./tracks";
@@ -16,7 +16,7 @@ import { type BoxPress, PickBox } from "./pick-box";
 import type { Pick } from "./selection";
 
 /**
- * The studio's timeline: a tool row (what can be added, the playhead's time, the zoom), the ruler, and
+ * The studio's timeline: a row of actions (what's picked on the left; the comments, what the timeline shows and the zoom on the right), the ruler, and
  * the page's rows under it, all on one axis with one playhead. A range marked on it (a drag on the
  * ruler, or I and O) is a band through every row, a handle at each edge on the ruler. A drag on the
  * ruler marks a range only while ranging is on (the button beside the magnet); holding ⇧ turns it
@@ -27,7 +27,7 @@ import type { Pick } from "./selection";
 export const ZOOM_STEP = 1.4;
 export const clampZoom = (z: number): number => Math.min(MAX_ZOOM, Math.max(1, +z.toFixed(2)));
 
-/** The range on the axis, in frames, and in words for the tool row. */
+/** The range on the axis, in frames, and in words. */
 export interface RangeBand {
   from: number;
   to: number;
@@ -46,12 +46,15 @@ export function TimelinePanel({
   zoom,
   setZoom,
   tools,
+  aside,
   view,
+  fill,
   guides,
   end,
   follow,
   focus,
   crop,
+  above,
   pinned,
   range,
   onRange,
@@ -66,9 +69,13 @@ export function TimelinePanel({
   seek: (frame: number) => void;
   zoom: number;
   setZoom: (z: number) => void;
-  /** What the page can add or do at the playhead, at the row's left. */
+  /** What can be done to what's picked, at the row's left. */
   tools?: ReactNode;
-  /** The page's own switches in the ⋯ View menu (Moments, Animation), above the timeline's (Snapping, Mark ranges, Fit): checkbox items. */
+  /** The page's own on the row's right, before View: the comments. */
+  aside?: ReactNode;
+  /** The rows grow into the height the timeline has over (row-height.tsx). */
+  fill?: boolean;
+  /** The page's own switches in the View menu (Captions, Moments, Animation), above the timeline's (Snapping, Mark ranges, Fit): checkbox items. */
   view?: ReactNode;
   guides?: Guide[];
   end?: number;
@@ -78,6 +85,8 @@ export function TimelinePanel({
   focus?: { from: number; to: number } | null;
   /** The only span held, in the composition's frames (a cut opened on its own): the clock reads from its start. */
   crop?: { from: number; to: number } | null;
+  /** Rows between the ruler and the pictures, which scroll away: the text. */
+  above?: ReactNode;
   /** Rows that stay under the ruler while the rest scroll: the pictures. */
   pinned?: ReactNode;
   range?: RangeBand | null;
@@ -91,75 +100,72 @@ export function TimelinePanel({
   const set = (z: number) => setZoom(clampZoom(z));
   const { snapping, setSnapping } = useStudioDnd();
   const [ranging, setRanging] = useState(false);
-  // A comedian's show has the slider alone; ⌘ scroll and Fit are there too.
-  const simpleShow = useSimpleShow();
   const press = useRef<BoxPress>(null);
+  const rows = (
+    <>
+      {above}
+      {pinned && (
+        <div data-held-rows className="sticky top-6 z-30 bg-background">
+          {pinned}
+          {range && <RangeBody range={range} />}
+          <HeldPlayhead />
+        </div>
+      )}
+      {children}
+    </>
+  );
   return (
     <>
-      <div className="flex h-10 shrink-0 items-center gap-2 border-b px-2.5">
-        {/* Tools, timecode, view: the tools give way (scrolling sideways) before the timecode does. */}
-        <div className="flex min-w-0 flex-1 basis-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]">{tools}</div>
-        <div className="tc flex shrink-0 items-baseline gap-1.5 whitespace-nowrap text-[12px] leading-none">
-          {typeof playhead === "number" ? <span className="text-primary">{timecode(playhead - (crop?.from ?? 0), fps)}</span> : <PlayheadTimecode playhead={playhead} fps={fps} origin={crop?.from ?? 0} />}
-          <span className="text-muted-foreground">/</span>
-          <span className="text-muted-foreground">{timecode(crop ? crop.to - crop.from : frames, fps)}</span>
-          {range && (
-            <span className="ml-1.5 text-primary/80" title={`The range marked: ${timecode(range.from, fps)} to ${timecode(range.to, fps)}, ${range.to - range.from} frames. ⌫ cuts it, Esc lets it go, ⇧I and ⇧O go to its edges`}>
-              range {range.words}
-            </span>
-          )}
-        </div>
-        <div className="flex min-w-max flex-1 basis-0 items-center justify-end gap-1">
+      <div role="toolbar" aria-label="Actions on the timeline" className="flex h-11 shrink-0 items-center gap-2 border-b px-2.5">
+        {/* What's picked and what's shown: the actions give way (scrolling sideways) before the view does. */}
+        <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">{tools}</div>
+        <div className="flex shrink-0 items-center gap-0.5">
+          {aside}
           {/* The view switches fold into one menu: the page's own (Moments, Animation) above, then the timeline's. */}
           <DropdownMenu>
             <Tip label="View: what the timeline shows and how it behaves">
               <DropdownMenuTrigger asChild>
-                <Button size="sm" variant="ghost" className="h-7 gap-1 text-xs text-muted-foreground" aria-label="View">
-                  <Ellipsis className="size-3.5" /> View
+                <Button size="sm" variant="ghost" className={TOOL} aria-label="View">
+                  <SlidersHorizontal /> View
                 </Button>
               </DropdownMenuTrigger>
             </Tip>
             <DropdownMenuContent align="end" className="min-w-56">
               {view}
-              <DropdownMenuCheckboxItem className="text-xs" checked={snapping} onCheckedChange={setSnapping} title="Drags land on the playhead, edges, beats, actions and camera keys (hold ⌘ while dragging to go free)">
-                <Magnet className="size-3.5" /> Snapping
+              <DropdownMenuCheckboxItem className="text-sm" checked={snapping} onCheckedChange={setSnapping} title="Drags land on the playhead, edges, beats, actions and camera keys (hold ⌘ while dragging to go free)">
+                <Magnet className="size-4" /> Snapping
                 <DropdownMenuShortcut>
                   <Keys keys={keysOf("snapping")} />
                 </DropdownMenuShortcut>
               </DropdownMenuCheckboxItem>
               {onRange && (
-                <DropdownMenuCheckboxItem className="text-xs" checked={ranging} onCheckedChange={setRanging} title="A drag on the ruler marks a range instead of scrubbing (hold ⇧ to do the other)">
-                  <RulerDimensionLine className="size-3.5" /> Mark ranges
+                <DropdownMenuCheckboxItem className="text-sm" checked={ranging} onCheckedChange={setRanging} title="A drag on the ruler marks a range instead of scrubbing (hold ⇧ to do the other)">
+                  <RulerDimensionLine className="size-4" /> Mark ranges
                 </DropdownMenuCheckboxItem>
               )}
-              <DropdownMenuItem className="text-xs" disabled={zoom === 1} onSelect={() => set(1)}>
-                <Maximize2 className="size-3.5" /> Fit the whole timeline
+              <DropdownMenuItem className="text-sm" disabled={zoom === 1} onSelect={() => set(1)}>
+                <Maximize2 className="size-4" /> Fit the whole video
                 <DropdownMenuShortcut>
                   <Keys keys={keysOf("zoom-fit")} />
                 </DropdownMenuShortcut>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          {!simpleShow && (
-            <Button size="icon-sm" variant="ghost" onClick={() => set(zoom / ZOOM_STEP)} disabled={zoom <= 1} aria-label="Zoom out" title="Zoom out (⌘ scroll)">
-              <Minus />
-            </Button>
-          )}
-          <input type="range" min={1} max={MAX_ZOOM} step={0.1} value={zoom} onChange={(e) => set(Number(e.target.value))} aria-label="Zoom" className="h-1 w-24 cursor-pointer accent-[var(--primary)]" />
-          {!simpleShow && (
-            <Button size="icon-sm" variant="ghost" onClick={() => set(zoom * ZOOM_STEP)} disabled={zoom >= MAX_ZOOM} aria-label="Zoom in" title="Zoom in (⌘ scroll)">
-              <Plus />
-            </Button>
-          )}
+          <Button size="icon-sm" variant="ghost" className="text-muted-foreground" onClick={() => set(zoom / ZOOM_STEP)} disabled={zoom <= 1} aria-label="Zoom out" title="Zoom out (⌘ scroll)">
+            <ZoomOut />
+          </Button>
+          <input type="range" min={1} max={MAX_ZOOM} step={0.1} value={zoom} onChange={(e) => set(Number(e.target.value))} aria-label="Zoom" className="h-1 w-24 cursor-pointer accent-[var(--foreground)]" />
+          <Button size="icon-sm" variant="ghost" className="text-muted-foreground" onClick={() => set(zoom * ZOOM_STEP)} disabled={zoom >= MAX_ZOOM} aria-label="Zoom in" title="Zoom in (⌘ scroll)">
+            <ZoomIn />
+          </Button>
         </div>
       </div>
-      <Timeline frames={frames} fps={fps} zoom={zoom} gutter={GUTTER} playhead={playhead} seek={seek} onZoom={set} guides={guides} end={end} follow={follow} focus={focus} crop={crop} className="min-h-0 flex-1 overflow-y-auto bg-well/60" onPointerDown={(e) => press.current?.(e)}>
-        <div data-held-rows className="sticky top-0 z-30 border-b bg-background">
-          <RangeRuler fps={fps} onRange={onRange} ranging={ranging} />
-          {pinned}
+      <Timeline frames={frames} fps={fps} zoom={zoom} gutter={GUTTER} playhead={playhead} seek={seek} onZoom={set} guides={guides} end={end} follow={follow} focus={focus} crop={crop} line={LINE} className="min-h-0 flex-1 overflow-y-auto bg-well/60" onPointerDown={(e) => press.current?.(e)}>
+        <div data-held-ruler className="sticky top-0 z-[31] bg-background">
+          <RangeRuler onRange={onRange} ranging={ranging} />
           {range && <RangeHead range={range} fps={fps} onRange={onRange} />}
         </div>
-        {children}
+        {fill ? <RowFill>{rows}</RowFill> : rows}
         {range && <RangeBody range={range} />}
         <PickBox press={press} onPlace={onBackground} onBox={onBox} />
         <PlayheadSnap />
@@ -169,10 +175,10 @@ export function TimelinePanel({
   );
 }
 
-/** The playhead's time on the tool row: the one part of it drawn again as the playhead moves. */
-function PlayheadTimecode({ playhead, fps, origin }: { playhead: LiveValue<number>; fps: number; origin: number }) {
-  return <span className="text-primary">{timecode(Math.max(0, useLiveSelect(playhead, (f) => f) - origin), fps)}</span>;
-}
+const LINE = "w-0.5 bg-foreground";
+
+/** The playhead's line over the rows held in view, which cover the one through the others. */
+const HeldPlayhead = () => <PlayheadLine again playhead={usePlayheadSource()} className={LINE} />;
 
 /** The playhead is a snap point: read as a press begins (a drag starts with one), not as it moves. */
 function PlayheadSnap() {
@@ -194,7 +200,7 @@ function PlayheadSnap() {
  * The ruler: a drag on it marks a range while ranging is on, or with ⇧ held while it's off (⇧ held
  * while it's on scrubs), its edges snapping as a dragged edge does (⌘ held goes free).
  */
-function RangeRuler({ fps, onRange, ranging }: { fps: number; onRange?: RangeMarking; ranging: boolean }) {
+function RangeRuler({ onRange, ranging }: { onRange?: RangeMarking; ranging: boolean }) {
   const a = useAxis();
   const { snapFrame, showGuide } = useStudioDnd();
   const last = useRef<[number, number] | null>(null);
@@ -202,10 +208,10 @@ function RangeRuler({ fps, onRange, ranging }: { fps: number; onRange?: RangeMar
   const shown = useRef<number[]>([]);
   return (
     <Ruler
+      calm
+      h={24}
       label={
-        <div className="legend flex h-full items-center px-3" title={onRange ? `${ranging ? "Drag" : "⇧ drag"} on the ruler to mark a range, or mark it with I and O at the playhead` : undefined}>
-          {fps} fps
-        </div>
+        <div className="h-full" title={onRange ? `${ranging ? "Drag" : "⇧ drag"} on the ruler to mark a range, or mark it with I and O at the playhead` : undefined} />
       }
       canMark={(e) => ranging !== e.shiftKey}
       onMark={
@@ -297,7 +303,7 @@ function RangeHead({ range, fps, onRange }: { range: RangeBand; fps: number; onR
     </div>
   );
 }
-const GRIP = "pointer-events-auto absolute top-0 grid h-[26px] w-2.5 cursor-ew-resize touch-none place-items-center bg-primary shadow-sm transition-[filter] hover:brightness-110 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1";
+const GRIP = "pointer-events-auto absolute top-0 grid h-6 w-2.5 cursor-ew-resize touch-none place-items-center bg-primary shadow-sm transition-[filter] hover:brightness-110 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1";
 
 /** The range through the rows under the ruler: a tint and its edges, never in the way of a click. */
 function RangeBody({ range }: { range: RangeBand }) {

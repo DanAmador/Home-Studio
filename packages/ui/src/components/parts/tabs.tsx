@@ -3,7 +3,7 @@ import { Tabs as TabsPrimitive } from "radix-ui";
 import { cn } from "@/lib/utils";
 import { FOCUS } from "./look";
 
-export type TabItem<T extends string = string> = { id: T; label: string; count?: number };
+export type TabItem<T extends string = string> = { id: T; label: string; count?: number; /** What it says on hover, when its label is short for something. */ title?: string };
 
 /** Moves between the places of one page; `children` is the open place. Left, Right, Home and End move and open. To filter what is already on show, use `Switch`. */
 export function Tabs<T extends string>({ items, value, onChange, children, ...props }: { items: readonly TabItem<T>[]; value: T; onChange: (id: T) => void; children?: ReactNode; "aria-label": string }) {

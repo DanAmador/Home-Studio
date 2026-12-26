@@ -179,7 +179,7 @@ it("makes the picture full screen on F, plays and pauses there, and leaves on Es
   await expect.poll(full, { timeout: limit(5_000) }).toBe(false);
 });
 
-it("keeps the speed button inside a tall picture", async () => {
+it("keeps the play row whole under a tall picture", async () => {
   await seedEdit(studio, "view-wide", 3);
   await call(studio.url, "POST", "compositions/view-wide/copy", { to: "view-tall", width: 180, height: 320 });
   const hand = await Hand.on(browser, studio, "view-tall");
@@ -190,13 +190,18 @@ it("keeps the speed button inside a tall picture", async () => {
     await expect
       .poll(() => page.evaluate(() => document.querySelector("hyperframes-player")!.getBoundingClientRect().bottom <= document.querySelector("[data-monitor]")!.getBoundingClientRect().bottom), { timeout: limit(10_000) })
       .toBe(true);
-    const speed = page.getByRole("button", { name: "1x" });
-    const [button, box] = [(await speed.boundingBox())!, (await page.locator("hyperframes-player").boundingBox())!];
+    const row = (await page.getByRole("group", { name: "Play the video" }).boundingBox())!;
+    const box = (await page.locator("hyperframes-player").boundingBox())!;
     await shot(page, `tall-${size.height}`);
     expect(box.width).toBeLessThan(box.height);
-    expect(button.x).toBeGreaterThanOrEqual(box.x);
-    expect(button.x + button.width).toBeLessThanOrEqual(box.x + box.width);
-    // And the scrubber beside it is still there to take hold of.
-    expect(await page.locator("hyperframes-player .hfp-scrubber").evaluate((s) => s.getBoundingClientRect().width)).toBeGreaterThan(20);
+    // Every control of the row is under the picture, inside the row and pressable.
+    expect(row.y).toBeGreaterThanOrEqual(box.y + box.height);
+    for (const name of ["Play", "Sound", /^Playback speed/, "Full screen"]) {
+      const button = page.getByRole("button", { name, exact: true });
+      const at = (await button.boundingBox())!;
+      expect(at.x).toBeGreaterThanOrEqual(row.x);
+      expect(at.x + at.width).toBeLessThanOrEqual(row.x + row.width);
+      await button.click({ trial: true });
+    }
   }
 });

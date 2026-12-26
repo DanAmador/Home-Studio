@@ -20,11 +20,12 @@ export function Switch<T extends string>({ items, value, onChange, ...props }: {
   };
   return (
     <div role="radiogroup" aria-label={props["aria-label"]} onKeyDown={move} className="inline-flex max-w-full overflow-x-auto rounded-md bg-card p-0.5 type-body">
-      {items.map(({ id, label, count }, i) => (
+      {items.map(({ id, label, count, title }, i) => (
         <button
           key={id}
           type="button"
           role="radio"
+          title={title}
           aria-checked={i === chosen}
           tabIndex={i === Math.max(chosen, 0) ? 0 : -1}
           onClick={() => i !== chosen && onChange(id)}

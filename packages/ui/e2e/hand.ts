@@ -175,7 +175,7 @@ function install(): void {
     const r = rows();
     return [r.clips.length, ...r.clips.flatMap((b) => [b.left, b.right]), ...r.above.flatMap((b) => [b.left, b.right, b.row * 100]), ...r.sounds.flatMap((b) => [b.left, b.right])];
   };
-  const playhead = () => [...document.querySelectorAll("span.text-primary")].map((el) => el.textContent ?? "").find((t) => /^\d\d+:\d\d:\d\d$/.test(t)) ?? "";
+  const playhead = () => document.querySelector("[data-clock]")?.textContent ?? "";
   const same = (a: number[], b: number[]) => a.length === b.length && a.every((x, i) => Math.abs(x - b[i]!) <= 1);
   let release = NaN;
   // The last of them is what let go: for ⌘Z, the Z.
@@ -406,12 +406,18 @@ export class Hand {
 
   /** Types `rate` into the picked clip's speed, for `press("Enter")` to set. */
   async typeSpeed(rate: number): Promise<void> {
-    await this.page.getByLabel("How fast the scene plays its footage").fill(String(rate));
+    await this.page.getByLabel("Any other speed").fill(String(rate));
   }
 
-  /** Clicks a button of the tool row or of the bar over the picture ("Delete", "Later"). */
+  /** Clicks a button of the timeline's action row ("Delete"). */
   async tool(name: string): Promise<void> {
     await this.page.getByRole("button", { name, exact: true }).first().click();
+  }
+
+  /** Picks an action under More on the timeline's action row ("Move later"). */
+  async more(name: string): Promise<void> {
+    await this.page.getByRole("button", { name: "More actions", exact: true }).click();
+    await this.page.getByRole("menuitem", { name }).click();
   }
 
   /** Drags a recording from Media to the middle of the clip at `i`. */

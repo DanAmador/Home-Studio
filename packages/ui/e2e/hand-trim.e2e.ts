@@ -88,10 +88,10 @@ async function onScreen(hand: Hand): Promise<{ film: string; second: number }> {
     { shot, wide: WIDE, bar: BAR, seconds: SECONDS },
   );
 }
-/** The picture comes to `film` at `second` (within two frames, a pixel of the bar being about one) and stays there. */
+/** The picture comes to `film` at `second` and stays there: within three frames, as ffmpeg draws the bar on even pixels alone, up to two frames early, and a pixel of the bar is about one. */
 async function expectPicture(hand: Hand, film: string, second: number): Promise<void> {
   let seen = await onScreen(hand);
-  const right = () => seen.film === film && Math.abs(seen.second - second) <= 2.5 / FPS;
+  const right = () => seen.film === film && Math.abs(seen.second - second) <= 3 / FPS;
   for (const end = Date.now() + limit(5000); !right() && Date.now() < end; ) seen = await onScreen(hand);
   expect(right(), `the picture shows ${seen.film} at ${seen.second.toFixed(2)} s; wanted ${film} at ${second.toFixed(2)}`).toBe(true);
   await new Promise((r) => setTimeout(r, 400));
@@ -346,9 +346,6 @@ it("a sound's edge and a text's do the same: a label, the frame at the edge, and
   await hand.press("t");
   await hand.saved();
   const texts = hand.sent.length;
-  // The texts' own row is shut until it's opened, in Tracks and then in Overlays.
-  await hand.page.getByTitle("Tracks", { exact: true }).click();
-  await hand.page.getByText("Overlays", { exact: true }).click();
   const cue = hand.page.locator("[data-cue]").first();
   await cue.waitFor({ timeout: limit(5000) });
   for (const escape of [true, false]) {

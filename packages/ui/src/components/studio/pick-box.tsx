@@ -6,7 +6,8 @@ import { cueKey, type Pick, splitCueKey } from "./selection";
  * A press on the timeline that lands on nothing of its own (editor-by-hand 834). Let go in place, it moves the playhead
  * there and the page lets go of what it had picked. Dragged, it draws a box, and what the box touches is picked; ⇧ adds
  * to what was. Escape drops the box. Anything that can be clicked is left alone, and so are the rows' names and the
- * ruler, which moves the playhead with the pick kept, to where it is then split or trimmed.
+ * ruler, which moves the playhead with the pick kept, to where it is then split or trimmed. What an empty row offers
+ * (empty-row.tsx) keeps its press, and a box may start on it.
  */
 const CLICKABLE = 'button,a,input,select,textarea,summary,label,[role="button"],[role="radio"],[role="menuitem"],[role="slider"],[draggable="true"],[data-ruler]';
 const SLOP = 4;
@@ -27,17 +28,34 @@ interface Box {
   bottom: number;
 }
 
-/** What's drawn on the timeline that `box` touches, both on the screen; what lies hidden under the rows held at the top isn't touched. */
+/** What's drawn on the timeline that `box` touches, both on the screen; what lies hidden under the ruler or the rows held under it isn't touched. */
 function touched(scroller: HTMLElement, box: Box): Pick[] {
   const held = scroller.querySelector<HTMLElement>("[data-held-rows]");
   const under = held?.getBoundingClientRect().bottom ?? -Infinity;
+  const ruler = scroller.querySelector("[data-held-ruler]")?.getBoundingClientRect().bottom ?? -Infinity;
+  /** A row before the held ones (the text) scrolls away under the ruler. */
+  const before = (el: Element) => !!held && !!(held.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING);
   const picks = [...scroller.querySelectorAll<HTMLElement>(ITEMS)].flatMap((el) => {
     const r = el.getBoundingClientRect();
-    const top = held?.contains(el) ? r.top : Math.max(r.top, under);
+    const top = held?.contains(el) ? r.top : Math.max(r.top, before(el) ? ruler : under);
     return r.width > 0 && top < r.bottom && r.left <= box.right && r.right >= box.left && top <= box.bottom && r.bottom >= box.top ? (pickOf(el) ?? []) : [];
   });
   const key = (p: Pick) => (p?.kind === "cue" ? cueKey(p.slot, p.id) : JSON.stringify(p));
   return [...new Map(picks.map((p) => [key(p), p])).values()];
+}
+
+/** A box drawn from `offer` and let go on it still is no press: its click, which comes right after, is dropped. */
+function notPressed(offer: HTMLElement) {
+  const drop = (c: Event) => c.stopImmediatePropagation();
+  const over = () => {
+    window.removeEventListener("click", drop, true);
+    window.removeEventListener("pointerdown", over, true);
+  };
+  offer.blur();
+  window.addEventListener("click", drop, true);
+  // A quick next press can come before the timer: its click counts.
+  window.addEventListener("pointerdown", over, true);
+  setTimeout(over);
 }
 
 export type BoxPress = (e: ReactPointerEvent<HTMLElement>) => void;
@@ -51,7 +69,9 @@ export function PickBox({ press, onPlace, onBox }: { press: RefObject<BoxPress |
   useEffect(() => () => drop.current?.(), []);
   useImperativeHandle(press, () => (e) => {
     const { onPlace, onBox } = live.current;
-    if (!onPlace || e.button !== 0 || (e.target instanceof Element && e.target.closest(CLICKABLE))) return;
+    const on = e.target instanceof Element ? e.target.closest<HTMLElement>(CLICKABLE) : null;
+    const offer = on?.matches("[data-empty-row]") ? on : null;
+    if (!onPlace || e.button !== 0 || (on && !offer)) return;
     const scroller = e.currentTarget;
     const plot = () => scroller.getBoundingClientRect().left + live.current.a.gutter;
     const named = e.clientX < plot();
@@ -84,7 +104,11 @@ export function PickBox({ press, onPlace, onBox }: { press: RefObject<BoxPress |
     const up = (u: PointerEvent) => {
       if (u.pointerId !== id) return;
       stop();
-      if (now) return onBox?.(touched(scroller, now), u.shiftKey);
+      if (now) {
+        if (offer) notPressed(offer);
+        return onBox?.(touched(scroller, now), u.shiftKey);
+      }
+      if (offer) return;
       if (Math.abs(u.clientX - x0) > SLOP || Math.abs(u.clientY - y0) > SLOP) return;
       const { a } = live.current;
       if (!named) a.seek(a.frameAt(x0, plot() - scroller.scrollLeft));
@@ -96,6 +120,7 @@ export function PickBox({ press, onPlace, onBox }: { press: RefObject<BoxPress |
       // The page's own Escape (a pick let go, out of a scene) isn't for this one.
       k.preventDefault();
       k.stopImmediatePropagation();
+      if (offer) window.addEventListener("pointerup", () => notPressed(offer), { capture: true, once: true });
       stop();
     };
     const hold = (s: Event) => s.preventDefault();

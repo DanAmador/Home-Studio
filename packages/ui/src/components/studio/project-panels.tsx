@@ -26,7 +26,7 @@ import { pickable } from "@/components/workflows/graph";
  */
 
 /** The `<hyperframes-player>` element, as far as HomeStudio uses it. */
-export type PlayerElement = HTMLElement & { seek(t: number): void; play(): void; pause(): void; currentTime: number; paused: boolean; iframeElement: HTMLIFrameElement | null };
+export type PlayerElement = HTMLElement & { seek(t: number): void; play(): void; pause(): void; currentTime: number; paused: boolean; muted: boolean; iframeElement: HTMLIFrameElement | null };
 
 /** How long a new player may take to paint before it's shown anyway: a composition that never settles still replaces the old one. */
 const PAINT_WAIT = 6000;
@@ -240,11 +240,11 @@ export function HfPlayer({
   return (
     <section aria-label="Player" className="shrink-0">
       {header && <div className="mb-1.5 flex items-center gap-1.5">{header}</div>}
-      <div className="relative" style={size ? { width: size.w, height: size.h + 44 } : undefined}>
+      <div className="relative" style={size ? { width: size.w, height: size.h + (bare ? 0 : 44) } : undefined}>
         <div ref={box} className="relative h-full overflow-hidden rounded-lg bg-black" style={size ? undefined : { aspectRatio: `${width} / ${height}` }} />
         {/* Over the players, which stack at z-index 1 inside the box. */}
         {safe && (
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-10" style={{ height: size ? size.h : "calc(100% - 44px)" }} aria-hidden>
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-10" style={{ height: size ? size.h : bare ? "100%" : "calc(100% - 44px)" }} aria-hidden>
             <div className="absolute inset-[5%] border border-dashed border-white/60" title="Action-safe, 90%" />
             <div className="absolute inset-[10%] border border-dashed border-amber-300/80" title="Title-safe, 80%" />
           </div>

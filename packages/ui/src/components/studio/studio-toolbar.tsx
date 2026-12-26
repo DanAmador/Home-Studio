@@ -1,6 +1,6 @@
 import { cloneElement, createContext, Fragment, memo, type MouseEvent, type ReactElement, type ReactNode, useCallback, useContext, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { ChevronDown, type LucideIcon, Plus } from "lucide-react";
+import { ChevronDown, Ellipsis, type LucideIcon, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -10,13 +10,13 @@ import { Tip } from "./tip";
 
 /**
  * The tool row both editors share (the composition studio and the recipe page): on the left a way back out
- * when there is one, then what acts on the cut (Split, Cut range, Delete), then Add ▾ with every kind that
- * can go over the picture, then the page's modes (Comments, Animation). Each tool says what it does, and its
- * key when it has one, in a tooltip. `ItemMenu` is the same actions on a right-click: inside an `ItemMenuHost`,
+ * when there is one, then what acts on what's picked, each tool always in its place and dim when it can't act,
+ * then ⋯ with the rest of what can be done to it, then Add ▾ where the page has one. Each tool says what it
+ * does, and its key when it has one, in a tooltip. `ItemMenu` is the same actions on a right-click: inside an `ItemMenuHost`,
  * one menu for the whole page that opens with what was right-clicked, not one menu mounted on every row.
  */
 
-/** A tool on the row: a ghost button with its icon and word. */
+/** A tool on the row: a button with its icon and word, which acts, or opens a menu. */
 export interface Tool {
   id: string;
   label: string;
@@ -28,6 +28,8 @@ export interface Tool {
   /** It takes something away: red on hover. */
   danger?: boolean;
   run: () => void;
+  /** What it offers to choose from, made as it opens: the button opens that instead of running. One function for good. */
+  menu?: () => MenuItem[];
 }
 
 /** One thing Add ▾ puts at the playhead. */
@@ -49,20 +51,23 @@ export interface AddGroup {
   items: AddItem[];
 }
 
+/** How every button of the timeline's row looks: its icon and its word, no box. */
+export const TOOL = "h-8 shrink-0 gap-1.5 px-2.5 text-sm font-normal text-muted-foreground";
+
 const Sep = () => <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />;
 
-type ToolbarProps = { back?: ReactNode; tools: Tool[]; add?: AddGroup[] | (() => AddGroup[]); modes?: ReactNode };
+type ToolbarProps = { back?: ReactNode; tools: Tool[]; /** What ⋯ offers for what's picked, made as it opens; null, ⋯ is dim. Unsaid, there is no ⋯. */ more?: (() => MenuItem[]) | null; add?: AddGroup[] | (() => AddGroup[]) };
 
 /** The row is the same while its tools are (sameTool) and the nodes and the Add ▾ it was handed are the same ones. */
 function sameToolbar(a: ToolbarProps, b: ToolbarProps) {
-  return a.back === b.back && a.modes === b.modes && a.add === b.add && a.tools.length === b.tools.length && a.tools.every((t, i) => sameTool({ tool: t }, { tool: b.tools[i]! }));
+  return a.back === b.back && a.more === b.more && a.add === b.add && a.tools.length === b.tools.length && a.tools.every((t, i) => sameTool({ tool: t }, { tool: b.tools[i]! }));
 }
 
 /**
  * `add` as a function is made only as Add ▾ opens: what it offers depends on where the playhead is then.
  * Drawn again only when a tool changes, or a node it was handed (`useSameNode` keeps one while it's the same).
  */
-export const StudioToolbar = memo(function StudioToolbar({ back, tools, add, modes }: ToolbarProps) {
+export const StudioToolbar = memo(function StudioToolbar({ back, tools, more, add }: ToolbarProps) {
   const groups = typeof add === "function" ? add : (add ?? []).filter((g) => g.items.length > 0);
   return (
     <>
@@ -70,16 +75,11 @@ export const StudioToolbar = memo(function StudioToolbar({ back, tools, add, mod
       {tools.map((t) => (
         <ToolButton key={t.id} tool={t} />
       ))}
+      {more !== undefined && <MoreMenu items={more} />}
       {(typeof groups === "function" || groups.length > 0) && (
         <>
           {tools.length > 0 && <Sep />}
           <AddMenu groups={groups} />
-        </>
-      )}
-      {modes && (
-        <>
-          <Sep />
-          {modes}
         </>
       )}
     </>
@@ -88,18 +88,28 @@ export const StudioToolbar = memo(function StudioToolbar({ back, tools, add, mod
 
 /** A tool is the same while what it shows and does is: its `run` is the page's own stable function, the rest are words. */
 function sameTool({ tool: a }: { tool: Tool }, { tool: b }: { tool: Tool }) {
-  return a === b || (a.id === b.id && a.label === b.label && a.icon === b.icon && a.tip === b.tip && a.keys === b.keys && a.disabled === b.disabled && a.danger === b.danger && a.run === b.run);
+  return a === b || (a.id === b.id && a.label === b.label && a.icon === b.icon && a.tip === b.tip && a.keys === b.keys && a.disabled === b.disabled && a.danger === b.danger && a.run === b.run && a.menu === b.menu);
 }
 
 /** Drawn again only when its own tool changes: a pick changes Delete's tooltip and nothing else on the row. */
 const ToolButton = memo(function ToolButton({ tool: t }: { tool: Tool }) {
   const Icon = t.icon;
   const button = (
-    // Icons alone, as an editor's toolbar has them: the label is the tooltip's, and the screen reader's.
-    <Button size="icon-sm" variant="ghost" className={cn("size-7", t.danger && "hover:text-destructive")} disabled={t.disabled} onClick={t.run} aria-label={t.label}>
-      <Icon className="size-3.5" />
+    <Button size="sm" variant="ghost" className={cn(TOOL, t.danger && "hover:text-destructive")} disabled={t.disabled} onClick={t.menu ? undefined : t.run} aria-label={t.label}>
+      <Icon /> {t.label}
     </Button>
   );
+  if (t.menu && !t.disabled)
+    return (
+      <DropdownMenu>
+        <Tip label={t.tip} keys={t.keys}>
+          <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>
+        </Tip>
+        <DropdownMenuContent align="start" className="min-w-32">
+          <DropItems made={t.menu} />
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
   // A disabled button takes no pointer: its tooltip hangs on a span around it.
   return (
     <Tip label={t.tip} keys={t.keys}>
@@ -108,13 +118,55 @@ const ToolButton = memo(function ToolButton({ tool: t }: { tool: Tool }) {
   );
 }, sameTool);
 
+/** ⋯: the rest of what can be done to what's picked. */
+const MoreMenu = memo(function MoreMenu({ items }: { items: (() => MenuItem[]) | null }) {
+  return (
+    <DropdownMenu>
+      <Tip label="More to do with what's picked">
+        <DropdownMenuTrigger asChild>
+          <Button size="icon-sm" variant="ghost" className="shrink-0 text-muted-foreground" disabled={!items} aria-label="More actions">
+            <Ellipsis />
+          </Button>
+        </DropdownMenuTrigger>
+      </Tip>
+      <DropdownMenuContent align="start" className="min-w-56">{items && <DropItems made={items} />}</DropdownMenuContent>
+    </DropdownMenu>
+  );
+});
+
+/** A tool's own choices, made as its menu opens. */
+function DropItems({ made }: { made: () => MenuItem[] }) {
+  const items = made();
+  return (
+    <>
+      {items.map((item, i) => {
+        const Icon = item.icon;
+        return (
+          <Fragment key={item.id}>
+            {item.apart && i > 0 && <DropdownMenuSeparator />}
+            <DropdownMenuItem variant={item.danger ? "destructive" : "default"} disabled={item.disabled} onSelect={item.run} className="text-sm">
+              {Icon && <Icon className="size-4" />}
+              {item.label}
+              {item.keys && (
+                <DropdownMenuShortcut>
+                  <Keys keys={item.keys} />
+                </DropdownMenuShortcut>
+              )}
+            </DropdownMenuItem>
+          </Fragment>
+        );
+      })}
+    </>
+  );
+}
+
 const AddMenu = memo(function AddMenu({ groups }: { groups: AddGroup[] | (() => AddGroup[]) }) {
   return (
     <DropdownMenu>
       <Tip label="Add something over the picture at the playhead: text, a zoom, a highlight, a camera move">
         <DropdownMenuTrigger asChild>
-          <Button size="sm" variant="ghost" className="h-7 gap-1 text-xs" aria-label="Add">
-            <Plus className="size-3.5" /> Add <ChevronDown className="size-3 opacity-60" />
+          <Button size="sm" variant="ghost" className={TOOL} aria-label="Add">
+            <Plus /> Add <ChevronDown className="size-3 opacity-60" />
           </Button>
         </DropdownMenuTrigger>
       </Tip>

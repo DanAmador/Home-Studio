@@ -56,7 +56,7 @@ const frame = async (hand: Hand) => {
 };
 const expectFrame = (hand: Hand, seconds: number) => expect.poll(() => frame(hand), { timeout: limit(10_000) }).toBe(Math.round(seconds * FPS));
 const sound = (hand: Hand, name: string) => hand.page.locator(`[data-clip-button][aria-label="${name}.m4a"]`);
-const text = (hand: Hand) => hand.page.locator('[data-overlay-block="blue:hello"]');
+const text = (hand: Hand) => hand.page.locator('[data-cue="blue:hello"]');
 /** The player that shows: whether it plays, and how fast. */
 const player = (hand: Hand) =>
   hand.page.evaluate(() => {

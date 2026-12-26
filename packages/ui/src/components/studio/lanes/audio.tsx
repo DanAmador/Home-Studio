@@ -6,7 +6,7 @@ import { useStable } from "../tracks";
 import { useLaneHost } from "./host";
 import { registerLane, showsWhole, type LaneContext, type LaneDef } from "../lanes";
 
-export const AudioRows: FC<{ ctx: LaneContext }> = () => {
+export const AudioRows: FC<{ ctx: LaneContext }> = ({ ctx }) => {
   const { detail, fps, edit, run, seek } = useStudio();
   const host = useLaneHost();
   const words = host.words;
@@ -24,6 +24,7 @@ export const AudioRows: FC<{ ctx: LaneContext }> = () => {
       detail={detail}
       fps={fps}
       words={words}
+      showWords={ctx.captions !== false}
       edit={edit}
       run={run}
       pickedClip={pick?.kind === "audio" ? pick.id : null}
@@ -43,12 +44,8 @@ export const audioLaneDef: LaneDef = {
   label: "Audio",
   height: 30,
   visible: showsWhole,
-  empty: (c) => c.detail.audio.tracks.length === 0 && !c.soundOffered,
-  add: (c) => ({
-    label: "Sound",
-    hint: "Music or a voice, each on its own track: drag a sound from the Library's Audio tab, or a sound file, onto the timeline",
-    run: () => c.host?.say?.("Drag a sound from the Library's Audio tab, or a sound file from your computer, onto the timeline: it goes on a track of its own"),
-  }),
+  // Its last row takes a new sound.
+  empty: () => false,
   Rows: AudioRows,
 };
 

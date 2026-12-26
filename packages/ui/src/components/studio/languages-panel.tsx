@@ -9,7 +9,7 @@ import { api } from "@/lib/api";
 import { LANGUAGES } from "@/lib/format";
 import { languageName } from "@/lib/language-name";
 import { cn } from "@/lib/utils";
-import { Segmented } from "./shell";
+import { Switch } from "@/components/parts";
 import { useStudio } from "./studio-context";
 
 /** The languages offered to add, by BCP 47 tag. */
@@ -109,7 +109,7 @@ export function LanguagesPanel({ language, setLanguage, onEdited }: { language: 
       </div>
       {picked && (
         <>
-          {others.length > 1 && <Segmented label="Language shown" value={picked} onChange={setLanguage} options={others.map((t) => ({ value: t, label: languageName(t) }))} />}
+          {others.length > 1 && <Switch aria-label="Language shown" value={picked} onChange={setLanguage} items={others.map((t) => ({ id: t, label: languageName(t) }))} />}
           {lines.data?.missing[picked] ? <p className="text-amber-200">{lines.data.missing[picked]} missing in {languageName(picked)}</p> : null}
           {(lines.data?.lines ?? []).some((l) => l.stale?.includes(picked)) ? <p className="text-amber-200">Some words changed since they were translated: check the marked lines</p> : null}
           <div className="space-y-2" role="list" aria-label="Lines">

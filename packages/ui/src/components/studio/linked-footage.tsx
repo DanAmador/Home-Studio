@@ -18,7 +18,6 @@ import { SwapStrip } from "./swap-strip";
  */
 export function LinkedFootageList({ detail, scene, run, sceneSecond }: { detail: CompositionDetail; scene: CompositionShot; run: Run; sceneSecond: number }) {
   if (!scene.footage?.length) return null;
-  // Each opens while the filter holds words, its settings narrowed to them.
   const links = scene.footage;
   const now = links.filter((link) => onScreen(scene, link, sceneSecond) === true);
   const elsewhere = links.filter((link) => !now.includes(link));

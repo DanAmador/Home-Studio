@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
-import { Activity, ArrowLeft, ArrowLeftToLine, ArrowRight, ArrowRightToLine, BookmarkPlus, ClipboardCopy, ClipboardPaste, Copy, CopyPlus, CornerDownRight, Crop, Diamond, Group, Link2, Link2Off, MessageSquareText, Scissors, ScissorsLineDashed, Trash2, Ungroup, Unlink, Volume2 } from "lucide-react";
+import { Activity, ArrowLeft, ArrowLeftToLine, ArrowRight, ArrowRightToLine, AudioLines, BookmarkPlus, Captions, Check, ClipboardCopy, ClipboardPaste, Copy, CopyPlus, CornerDownRight, Diamond, Frame, Gauge, Group, Headphones, Link2, Link2Off, MessageSquareText, PenLine, Scissors, ScissorsLineDashed, Trash2, Ungroup, Unlink, Volume2 } from "lucide-react";
 import { orderAfterMove } from "@homestudio/contract/hand-edits";
 import { findScene, placedLeaves, sceneOf } from "@homestudio/contract/scenes";
 import type { AnchorState, AudioClip, CompositionShot, CueElement, SetAnchor, TimeRange } from "@homestudio/contract/api";
@@ -8,11 +8,10 @@ import { DropdownMenuCheckboxItem, DropdownMenuLabel, DropdownMenuRadioGroup, Dr
 import { LAYOUTS, type LayoutDef, type LayoutId, lanesFor } from "./layouts";
 import { api } from "@/lib/api";
 import { type LiveValue, useLiveSelect } from "@/lib/live-value";
-import { ContextBar } from "./context-bar";
 import { footageOf, r3 } from "./composition-helpers";
 import type { Level } from "./inside";
 import { useElementPicks } from "./element-editing";
-import { inFocus, type LaneContext, LaneStack, levelBlocks, type OverlayBlock, type OverlaysSummary, overlayBlocks, registeredLanes, useFilesOver, useStoredFlag } from "./lanes";
+import { inFocus, type LaneContext, hasRecordings, LaneStack, levelBlocks, type OverlayBlock, type OverlaysSummary, overlayBlocks, registeredLanes, useFilesOver, useStoredFlag } from "./lanes";
 import "./lanes/index";
 import { LaneHostProvider, type LaneHost } from "./lanes/host";
 import { useIncoming } from "./lanes/incoming";
@@ -38,11 +37,11 @@ import { inSoundRow } from "./use-put-in";
 import { anchorWords, type VoiceWord, wordNear } from "./words";
 
 /**
- * The studio's timeline, its lanes placed by `LaneStack` (lanes.tsx). Under the ruler: the Scenes row
- * (footage, sound or a composition dropped on it comes in as a scene), the picked scene's own rows and
- * the rows of the scene gone into. Then the Overlays (Camera, Text & effects: one row until opened), the
- * captions, the comments and the audio tracks; the motion of the scene playing only inside a scene or
- * with "Show animation" on. Lanes with nothing on them fold into "+ Add" at the bottom.
+ * The studio's timeline, its lanes placed by `LaneStack` (lanes.tsx). Over the rows: what can be done to what's picked,
+ * each in its place and dim when it can't be, then the comments and what is shown (studio-toolbar.tsx). Under the ruler:
+ * the text, then the clips (footage, sound or a composition dropped there comes in as one), the picked scene's own rows
+ * and those of the scene gone into, the voice and the music. The rows share all its height (row-height.tsx). The captions,
+ * the words under the voice and what HomeStudio found show when View asks for them.
  */
 export function StudioTimeline({
   layout,
@@ -79,7 +78,8 @@ export function StudioTimeline({
   peek,
   words,
   commentTool,
-  barHost,
+  safe,
+  onSafe,
   commentLane,
   cutsLane,
   split,
@@ -148,8 +148,9 @@ export function StudioTimeline({
   peek: (frame: number | null) => void;
   words: VoiceWord[];
   commentTool: ReactNode;
-  /** The strip over the picture the picked thing's bar is drawn into. */
-  barHost: HTMLElement | null;
+  /** Whether the picture shows its safe edges, and the switch for it. */
+  safe: boolean;
+  onSafe: () => void;
   commentLane: ReactNode;
   /** The source's Cuts lane (348), its count and its "+ Add". */
   cutsLane: CutsLane;
@@ -211,9 +212,8 @@ export function StudioTimeline({
   const shownCues = useMemo(() => inFocus(cues, span), [cues, span]);
   // Every scene's moments at once: off by default, remembered, because each row reads its scene's case.
   const [moments, setMoments] = useStoredFlag("homestudio.studio.moments", false);
-  // With the Audio lane folded, the voice's words are still where a drag snaps to.
-  const foldedWords = useMemo(() => (noTracks && !soundOffered ? words.flatMap((w) => [Math.round(w.start * fps), Math.round(w.end * fps)]) : NO_FRAMES), [noTracks, soundOffered, words, fps]);
-  useSnapPoints("words:folded", foldedWords);
+  const [showCaptions, setShowCaptions] = useStoredFlag("homestudio.studio.captions-shown", false);
+  const [found, setFound] = useStoredFlag("homestudio.studio.found-shown", false);
   const placedLines = usePlacedLines(name, detail);
   const lineKinds = useMemo(() => new Set<string>((placedLines.data ?? []).map((l) => l.kind)), [placedLines.data]);
   const placedLineFrames = useMemo(() => lineFrames(placedLines.data ?? [], fps), [placedLines.data, fps]);
@@ -236,16 +236,11 @@ export function StudioTimeline({
     seek(b.from);
   });
 
-  // ---- the tool row: Split, the Comments menu (studio-toolbar.tsx); what acts on the picked thing is the bar over the picture (context-bar.tsx)
+  // ---- the tool row: what can be done to what's picked (studio-toolbar.tsx)
   // Each tool's `run` is one function for good, so a pick changes the tools whose words changed and no others.
   const runSplit = useStable(() => split());
-  const runCutRange = useStable(() => cutRange());
   const runRemoveElement = useStable(() => elementPicks?.remove?.());
   const runDelete = useStable(() => toDelete && remove(toDelete));
-  const grouping = groupActs.find((a) => a.kind === "group");
-  const ungrouping = groupActs.find((a) => a.kind === "ungroup");
-  const runGroup = useStable(() => grouping && regroup(grouping));
-  const runUngroup = useStable(() => ungrouping && regroup(ungrouping));
   const shownRange = useMemo(() => (range ? { ...rangeFrames(range, fps), words: `${(range.end - range.start).toFixed(2)} s` } : null), [range, fps]);
   const onRange = useMemo(
     () => ({
@@ -451,6 +446,8 @@ export function StudioTimeline({
     sound,
     cuts: cutsLane.count,
     lineKinds,
+    captions: showCaptions,
+    found: found && !simpleShow,
     host,
   };
 
@@ -463,22 +460,6 @@ export function StudioTimeline({
   const lanes = lanesFor(registeredLanes(), layout, path.length > 0);
 
   const splitTool: Tool = { id: "split", label: "Split", icon: Scissors, tip: "Split the scene under the playhead there, into two playing the same shot", keys: keysOf("split"), run: runSplit };
-  // The toolbar keeps Split; what else acts on the cut acts on what's picked, in the bar over the picture.
-  const tools: Tool[] = [splitTool];
-  const cutRangeTool: Tool = {
-    id: "cut-range",
-    label: simpleShow ? "Remove this part" : "Cut range",
-    icon: ScissorsLineDashed,
-    tip: rangeIsComment ? "The range is the new comment's span: pin it or let go of it (Esc) to cut a range" : range ? `Cut the range, ${rangeWords(range)}: picture and sound, everything after it closing up` : "Cut the range: mark one first, with I and O at the playhead or a ⇧ drag on the ruler",
-    keys: keysOf("cut-range"),
-    disabled: !range || rangeIsComment,
-    danger: true,
-    run: runCutRange,
-  };
-  const groupTool: Tool[] = [
-    ...(grouping ? [{ id: "group", label: "Group", icon: Group, tip: `${grouping.label} into one scene that holds them, in their place`, keys: keysOf("group"), disabled: busy, run: runGroup }] : []),
-    ...(ungrouping ? [{ id: "ungroup", label: "Ungroup", icon: Ungroup, tip: `${ungrouping.label}: its scenes go in its place`, keys: keysOf("ungroup"), disabled: busy, run: runUngroup }] : []),
-  ];
   // An element picked on the picture or a motion row goes before whatever else is picked.
   const deleteTool: Tool = elementPicks?.remove
     ? { id: "delete", label: "Delete", icon: Trash2, tip: `Delete ${elementPicks.pickedLabel} and what animates it`, keys: keysOf("element-remove"), disabled: busy, danger: true, run: runRemoveElement }
@@ -495,43 +476,64 @@ export function StudioTimeline({
     const within = pickedAt.path.at(-1);
     if (order) void edit({ do: "move", order, ...(within !== undefined ? { within } : {}) });
   };
-  const runEarlier = useStable(() => step(-1));
-  const runLater = useStable(() => step(1));
-  // The bar acts on the clip picked, so the playhead must be in that one.
-  const runTrim = useStable(() => {
+  // It acts on the clip picked, so the playhead must be in that one.
+  const cutBefore = () => {
     const c = pick?.kind === "scene" ? [...clips, ...upper].find((x) => x.key === pick.slot) : undefined;
     const at = playheadFrame.get();
-    if (!c || at <= c.from || at >= c.to) return refuse("Put the playhead inside the scene to trim its start there");
+    if (!c || at <= c.from || at >= c.to) return refuse("Put the playhead inside the clip to cut away what comes before it");
     trimHere("start");
+  };
+  const runDuplicate = useStable(() => toDelete && clipActions.duplicate(toDelete));
+  const duplicateTool: Tool = { id: "duplicate", label: "Duplicate", icon: CopyPlus, tip: "Another one like it, at the playhead", keys: keysOf("duplicate"), disabled: !toDelete, run: runDuplicate };
+  // One place for what each kind of thing alone can do: a clip's speed, a text's words, a sound's hold on its clip.
+  const speedItems = useStable((): MenuItem[] => {
+    if (!pickedScene) return [];
+    const now = pickedScene.rate ?? 1;
+    return SPEEDS.map((rate) => ({ id: String(rate), label: `${rate}×`, icon: Math.abs(now - rate) < 0.001 ? Check : undefined, run: () => void edit({ do: "speed", slot: pickedScene.slot, rate }) }));
   });
-  const barTools: Tool[] = [
-    ...(pickedAt
-      ? [
-          { id: "earlier", label: "Earlier", icon: ArrowLeft, tip: "Move the scene one place earlier", disabled: pickedAt.index <= 0, run: runEarlier },
-          { id: "later", label: "Later", icon: ArrowRight, tip: "Move the scene one place later", disabled: pickedAt.index >= pickedAt.siblings.length - 1, run: runLater },
-        ]
-      : []),
-    ...(pickedScene
-      ? [
-          splitTool,
-          { id: "trim", label: "Trim", icon: Crop, tip: "Trim the scene's start to the playhead: it starts later in its footage, its end staying where it was (or drag its left edge on the timeline)", keys: keysOf("trim-start"), run: runTrim },
-        ]
-      : []),
-    ...(range && !rangeIsComment ? [cutRangeTool] : []),
-    ...groupTool,
-    pickedAt && playingScenes <= 1 ? { ...deleteTool, disabled: true } : deleteTool,
-  ];
-  const barLabel = pickedScene ? pickedScene.copy?.title || pickedScene.slot : (elementPicks?.pickedLabel ?? (toDelete ? toDelete.words.replace(/^Delete (the )?/, "").replace(/:.*$/, "") : ""));
-  const barMore = useStable((): MenuItem[] => {
-    const skip = new Set(["split-at", "split", "trim-start", "group", "ungroup", "delete"]);
-    if (pick?.kind === "scene") {
-      const c = [...clips, ...upper].find((x) => x.key === pick.slot);
-      return c ? sceneMenu(c, playheadFrame.get()).filter((m) => !skip.has(m.id)) : [];
-    }
-    if (pick?.kind === "cue") return (cueMenu(cueKey(pick.slot, pick.id)) ?? []).filter((m) => !skip.has(m.id));
-    return [];
+  const runWords = useStable(() => {
+    const words = document.querySelector<HTMLTextAreaElement>("[data-cue-words]");
+    if (!words?.checkVisibility()) return setSaid("This one has no words to edit in its settings");
+    words.focus();
+    words.select();
   });
-  const showBar = !!barHost && (!!elementPicks?.remove || (!!toDelete && (pick?.kind === "scene" || pick?.kind === "cue" || pick?.kind === "audio")) || scenePicks.size > 0 || groupTool.length > 0);
+  const pickedSound = pick?.kind === "audio" ? detail.audio.clips.find((c) => c.id === pick.id) : undefined;
+  const runUnlink = useStable(() => pickedSound && void edit({ do: "unlink", id: pickedSound.id }));
+  const kindTool: Tool =
+    pick?.kind === "cue"
+      ? { id: "words", label: "Edit words", icon: PenLine, tip: "Type its words, in its settings on the right", run: runWords }
+      : pick?.kind === "audio"
+        ? { id: "unlink", label: "Unlink", icon: Unlink, tip: pickedSound?.clip ? "Let the sound go of its clip: it stays where it is when the clip moves" : "It isn't held to a clip", disabled: !pickedSound?.clip, run: runUnlink }
+        : { id: "speed", label: "Speed", icon: Gauge, tip: "How fast the clip plays", disabled: !pickedScene || !!detail.source || scenePicks.size > 0, run: NOTHING, menu: speedItems };
+  const tools: Tool[] = [splitTool, duplicateTool, pickedAt && playingScenes <= 1 ? { ...deleteTool, disabled: true } : deleteTool, kindTool];
+  const canCutRange = !!range && !rangeIsComment;
+  const pickedTrack = pick?.kind === "track" ? pick.n : pickedSound?.track;
+  const onlyHear = detail.audio.tracks.find((t) => t.n === pickedTrack);
+  const more = useStable((): MenuItem[] => {
+    // On the row already, or first in this menu by its plain name.
+    const skip = new Set(["split-at", "split", "trim-start", "group", "ungroup", "duplicate", "delete", ...(pick?.kind === "audio" ? ["unlink"] : [])]);
+    const rest = (items: MenuItem[] | null) => (items ?? []).filter((m) => !skip.has(m.id));
+    const c = pick?.kind === "scene" ? [...clips, ...upper].find((x) => x.key === pick.slot) : undefined;
+    return [
+      ...(canCutRange
+        ? [
+            { id: "cut-range", label: simpleShow ? "Remove this part" : `Cut the range out, ${rangeWords(range!)}`, icon: ScissorsLineDashed, keys: keysOf("cut-range"), danger: true, run: () => cutRange() },
+            ...(detail.source && hasRecordings(detail) ? [{ id: "add-cut", label: "Save the range as a cut", icon: Scissors, run: () => cutsLane.add() }] : []),
+          ]
+        : []),
+      ...(pickedAt
+        ? [
+            { id: "earlier", label: "Move earlier", icon: ArrowLeft, disabled: pickedAt.index <= 0, apart: true, run: () => step(-1) },
+            { id: "later", label: "Move later", icon: ArrowRight, disabled: pickedAt.index >= pickedAt.siblings.length - 1, run: () => step(1) },
+          ]
+        : []),
+      ...(pickedScene ? [{ id: "cut-before", label: "Cut away before the playhead", icon: ArrowLeftToLine, keys: keysOf("trim-start"), run: cutBefore }] : []),
+      ...groupActs.map((a): MenuItem => ({ id: a.kind, label: a.label, icon: a.kind === "group" ? Group : Ungroup, keys: keysOf(a.kind), disabled: busy, run: () => regroup(a) })),
+      ...(onlyHear ? [{ id: "solo", label: onlyHear.solo ? "Hear every row again" : "Only hear this row", icon: Headphones, run: () => void run(() => api.editAudioTrack(name, onlyHear.n, { solo: !onlyHear.solo })) }] : []),
+      ...rest(c ? sceneMenu(c, playheadFrame.get()) : pick?.kind === "cue" ? cueMenu(cueKey(pick.slot, pick.id)) : pickedSound ? soundMenu(pickedSound) : null),
+    ];
+  });
+  const hasMore = canCutRange || !!pickedScene || pick?.kind === "cue" || !!onlyHear || groupActs.length > 0;
 
   // The tool row's own nodes: the same elements while what they show is, so a pick doesn't draw the row's buttons again.
   const goBack = useStable(() => goOut(path.length - 1));
@@ -540,16 +542,19 @@ export function StudioTimeline({
   const toggleSound = useStable(() => setSound(!sound));
   const toggleAnimation = useStable(() => setAnimation(!animation));
   const toggleMoments = useStable(() => setMoments(!moments));
+  const toggleCaptions = useStable(() => setShowCaptions(!showCaptions));
+  const toggleFound = useStable(() => setFound(!found));
   const commentToolNode = useHeldNode(commentTool);
-  const viewItems = <ViewItems simpleShow={!!simpleShow} layout={layout} setLayout={setLayout} inside={path.length > 0} sound={sound} animation={animation} moments={moments} onSound={toggleSound} onAnimation={toggleAnimation} onMoments={toggleMoments} />;
+  const viewItems = <ViewItems simpleShow={!!simpleShow} layout={layout} setLayout={setLayout} inside={path.length > 0} sound={sound} animation={animation} moments={moments} captions={showCaptions} found={found} safe={safe} onCaptions={toggleCaptions} onFound={toggleFound} onSafe={onSafe} onSound={toggleSound} onAnimation={toggleAnimation} onMoments={toggleMoments} />;
 
   return (
     <LaneHostProvider value={host}>
-      <ContextBar host={showBar ? barHost : null} label={barLabel} tools={barTools} more={showBar ? barMore() : []} />
       <StudioProvider value={drawn}>
       <TimelinePanel
         focus={focus}
         crop={crop}
+        fill
+        above={<LaneStack lanes={lanes} ctx={ctx} where="top" overlays={overlays} />}
         pinned={<LaneStack lanes={lanes} ctx={ctx} where="pinned" />}
         frames={frames}
         fps={fps}
@@ -564,17 +569,20 @@ export function StudioTimeline({
         zoom={zoom}
         setZoom={setZoom}
         follow={playing}
-        tools={<StudioToolbar back={backNode} tools={tools} modes={commentToolNode} />}
+        tools={<StudioToolbar back={backNode} tools={tools} more={hasMore ? more : null} />}
+        aside={commentToolNode}
         view={viewItems}
       >
-        <LaneStack lanes={lanes} ctx={ctx} where="body" overlays={overlays} />
+        <LaneStack lanes={lanes} ctx={ctx} where="body" />
       </TimelinePanel>
       </StudioProvider>
     </LaneHostProvider>
   );
 }
 
-const NO_FRAMES: number[] = [];
+/** The speeds a clip plays at with one press; its settings take any. */
+const SPEEDS = [0.5, 1, 1.5, 2];
+const NOTHING = () => {};
 const NO_SHOTS: CompositionShot[] = [];
 const NO_GUIDES: never[] = [];
 
@@ -582,43 +590,67 @@ const NO_GUIDES: never[] = [];
 const BackButton = memo(function BackButton({ depth, label, tip, onBack }: { depth: number; label: string; tip: string; onBack: () => void }) {
   return (
     <Tip label={tip} keys={keysOf("escape")}>
-      <Button size="sm" variant="secondary" className="mr-1 h-7 gap-1 rounded-full px-2.5 text-xs" onClick={onBack} aria-label={depth > 1 ? "Go back out" : "All scenes"}>
-        <ArrowLeft className="size-3.5" /> {label}
+      <Button size="sm" variant="secondary" className="mr-1 font-normal" onClick={onBack} aria-label={depth > 1 ? "Go back out" : "All scenes"}>
+        <ArrowLeft /> {label}
       </Button>
     </Tip>
   );
 });
 
-/** The page's switches in the ⋯ View menu: Moments, and Sound inside a scene or Animation outside one. */
-function ViewItems({ simpleShow, layout, setLayout, inside, sound, animation, moments, onSound, onAnimation, onMoments }: { simpleShow: boolean; layout: LayoutDef; setLayout: (id: LayoutId) => void; inside: boolean; sound: boolean; animation: boolean; moments: boolean; onSound: () => void; onAnimation: () => void; onMoments: () => void }) {
+/** The page's switches in the View menu: what the timeline and the picture show besides the video itself. */
+function ViewItems({ simpleShow, layout, setLayout, inside, sound, animation, moments, captions, found, safe, onSound, onAnimation, onMoments, onCaptions, onFound, onSafe }: { simpleShow: boolean; layout: LayoutDef; setLayout: (id: LayoutId) => void; inside: boolean; sound: boolean; animation: boolean; moments: boolean; captions: boolean; found: boolean; safe: boolean; onSound: () => void; onAnimation: () => void; onMoments: () => void; onCaptions: () => void; onFound: () => void; onSafe: () => void }) {
   const soundItem = (
-    <DropdownMenuCheckboxItem className="text-xs" checked={sound} onCheckedChange={onSound} title="The audio tracks and captions under this scene, to time it to the voice">
-      <Volume2 className="size-3.5" /> Sound
+    <DropdownMenuCheckboxItem checked={sound} onCheckedChange={onSound} title="The audio tracks and captions under this scene, to time it to the voice">
+      <Volume2 className="size-4" /> Sound
     </DropdownMenuCheckboxItem>
   );
   // A comedian's show has one layout, and no scenes' moments or motion rows to show.
-  if (simpleShow) return inside ? soundItem : null;
+  const captionsItem = (
+    <DropdownMenuCheckboxItem checked={captions} onCheckedChange={onCaptions} title="The captions on a row of their own, and the words under the voice, to read and cut there">
+      <Captions className="size-4" /> Show captions
+    </DropdownMenuCheckboxItem>
+  );
+  const safeItem = (
+    <DropdownMenuCheckboxItem checked={safe} onCheckedChange={onSafe} title="Where a phone or a site covers the picture's edges with its own buttons">
+      <Frame className="size-4" /> Show safe edges
+    </DropdownMenuCheckboxItem>
+  );
+  if (simpleShow)
+    return (
+      <>
+        {captionsItem}
+        {safeItem}
+        {inside && soundItem}
+        <DropdownMenuSeparator />
+      </>
+    );
   return (
     <>
-      <DropdownMenuLabel className="text-[12px] font-normal text-muted-foreground">Layout</DropdownMenuLabel>
+      {captionsItem}
+      <DropdownMenuCheckboxItem checked={found} onCheckedChange={onFound} title="What the prep heard and saw in the recordings, under the sound">
+        <AudioLines className="size-4" /> Show what HomeStudio found
+      </DropdownMenuCheckboxItem>
+      {safeItem}
+      <DropdownMenuSeparator />
+      <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Layout</DropdownMenuLabel>
       <DropdownMenuRadioGroup value={layout.id} onValueChange={(v) => setLayout(v as LayoutId)}>
         {LAYOUTS.map((l) => (
-          <DropdownMenuRadioItem key={l.id} value={l.id} className="text-xs" title={l.hint}>
+          <DropdownMenuRadioItem key={l.id} value={l.id} title={l.hint}>
             {l.label}
           </DropdownMenuRadioItem>
         ))}
       </DropdownMenuRadioGroup>
       <DropdownMenuSeparator />
       {!inside && (
-        <DropdownMenuCheckboxItem className="text-xs" checked={moments} onCheckedChange={onMoments} title={moments ? "Hide the moments: each scene still has its own row when it's picked" : "Show every scene's moments at once, one row each: what the cut does end to end"}>
-          <Diamond className="size-3.5" /> Moments
+        <DropdownMenuCheckboxItem checked={moments} onCheckedChange={onMoments} title={moments ? "Hide the moments: each scene still has its own row when it's picked" : "Show every scene's moments at once, one row each: what the cut does end to end"}>
+          <Diamond className="size-4" /> Moments
         </DropdownMenuCheckboxItem>
       )}
       {inside ? (
         soundItem
       ) : (
-        <DropdownMenuCheckboxItem className="text-xs" checked={animation} onCheckedChange={onAnimation} title="The motion rows of the scene playing, as inside a scene">
-          <Activity className="size-3.5" /> Animation
+        <DropdownMenuCheckboxItem checked={animation} onCheckedChange={onAnimation} title="The motion rows of the scene playing, as inside a scene">
+          <Activity className="size-4" /> Animation
         </DropdownMenuCheckboxItem>
       )}
       <DropdownMenuSeparator />

@@ -24,8 +24,8 @@ const lengths = (blocks: Pick<Block, "key" | "from" | "to">[]) => blocks.map((b)
 /** Of five. */
 const median = (ms: number[]) => [...ms].sort((a, b) => a - b)[2]!;
 const pause = (ms: number) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
-/** How often "saving" is written on the page. */
-const saving = (hand: Hand) => hand.page.getByText("saving", { exact: true }).count();
+/** How often "Saving…" is written on the page. */
+const saving = (hand: Hand) => hand.page.getByText("Saving…", { exact: true }).count();
 
 /** Once these changes are sent and saved, and the page opened again, it shows what it showed before, and the engine keeps the same. */
 async function expectKept(hand: Hand, sent: string[] | number): Promise<void> {
@@ -150,7 +150,7 @@ it("saving is said only after a second, and closing the tab before it is saved a
   await hand.trim(0, "end", -1);
   const made = Date.now();
   expect(await saving(hand)).toBe(0);
-  await hand.page.getByText("saving", { exact: true }).first().waitFor({ timeout: limit(5000) });
+  await hand.page.getByText("Saving…", { exact: true }).first().waitFor({ timeout: limit(5000) });
   expect(Date.now() - made).toBeGreaterThan(900);
   // Leaving by the page's own door: the question is the same as a closed tab's.
   await hand.page.evaluate(() => void setTimeout(() => location.reload()));
@@ -278,7 +278,8 @@ it("the picture never goes black in the 3 seconds after an edit, whatever the ed
     ["a split", () => hand.press("s")],
     ["a delete", () => hand.tool("Delete")],
     ["a speed", () => hand.press("Enter")],
-    ["a move", () => hand.tool("Later")],
+    // By hand: the menu with Move later lies over the picture for a moment as it closes.
+    ["a move", () => hand.dragClip(2, 4)],
     ["a new text", () => hand.press("t")],
     ["a sound's delete", () => hand.press("Delete")],
     ["an Undo", () => hand.undo()],

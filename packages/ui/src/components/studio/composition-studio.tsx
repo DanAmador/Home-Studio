@@ -64,6 +64,7 @@ import { clipboard, type Copied, goesWith } from "./clipboard";
 import { useClipboard } from "./use-clipboard";
 import { needsAdopting, type EditByHand, useHandEdits } from "./use-hand-edits";
 import { RefusedLine } from "./refused-line";
+import { PlayRow } from "./play-row";
 import { usePlayhead } from "./use-playhead";
 import { openLibrary } from "./library-events";
 import { useWordEditorState, WordEditorProvider } from "./word-editor";
@@ -175,6 +176,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   const setZoom = zoom$.set;
   const [claude, setClaude] = useState(false);
   const [safe, setSafe] = useState(false);
+  const [muted, setMuted] = useState(false);
   /** Counts Export presses: each one takes the Render panel into view. */
   const [exportAsked, setExport] = useState(0);
   /** Counts "Open project" presses in the palette: each one opens the Project sheet. */
@@ -345,7 +347,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   // The playhead is a live value, not state: it moving renders only what shows it, not this page (`playhead.get()` where it's read when acting).
   // What the player goes round: the range marked, or else the scene gone into.
   const loop = useMemo(() => (range ? { from: range.start, to: range.end } : (inside ?? cropSeconds)), [range, inside, cropSeconds]);
-  const { playhead, playing, seek, hold, peek, toggle: togglePlay, shuttle, player: playerTime } = usePlayhead({ fps: FPS, shift: outer?.offset ?? 0, outerSeconds: outer?.seconds ?? null, loop });
+  const { playhead, playing, seek, hold, peek, toggle: togglePlay, shuttle, setPace, player: playerTime } = usePlayhead({ fps: FPS, shift: outer?.offset ?? 0, outerSeconds: outer?.seconds ?? null, loop });
 
   /**
    * Into a scene of the level the studio is at, as a double-click on it does: one that holds scenes shows them as the
@@ -532,13 +534,6 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
       });
     },
     [detail, run, name, setPick],
-  );
-  const removeCue = useCallback(
-    (slot: string, id: string) => {
-      setPick(null);
-      void edit({ do: "delete", texts: [{ slot, id }] });
-    },
-    [edit, setPick],
   );
 
   /** The clip above that a cut at `at` (seconds of the composition) is for: `slot`, or unsaid one of those picked; with the cut a frame or more from its ends. */
@@ -861,8 +856,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
         "zoom-in": { can: () => zoom$.get() < MAX_ZOOM, run: () => zoomBy(ZOOM_STEP) },
         "zoom-out": { can: () => zoom$.get() > 1, run: () => zoomBy(1 / ZOOM_STEP) },
         fullscreen: {
-          // The whole stage, not the player: the player an edit loads takes the old one's place inside it.
-          run: () => void (document.fullscreenElement ? document.exitFullscreen() : document.querySelector("[data-monitor]")?.requestFullscreen()),
+          run: toggleFullScreen,
         },
         format: {
           can: () => detail.formats.length > 1,
@@ -907,8 +901,6 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   }, [detail, cameraPick]);
   const pickedWords = wordEd.picked ? cutWords.slice(wordEd.picked.from, wordEd.picked.to + 1).map((w) => w.word) : [];
   // Mentions (HomeStudio#114): the chips of the message being written to Claude, what is picked and what `@` offers. The page keeps the chips so a box drawn on the monitor can add one.
-  // The strip over the picture the picked thing's bar is drawn into.
-  const [barHost, setBarHost] = useState<HTMLElement | null>(null);
   const [chips, setChips] = useState<Mention[]>([]);
   const [mentionDrawing, setMentionDrawing] = useState(false);
   /** "Ask Claude about this" on a right-click: the drawer opens with the scene or cue mentioned in the message being written. */
@@ -996,6 +988,27 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
         return !!job && !["done", "failed", "cancelled"].includes(job.state);
       });
   const showMissingCard = !outer && detail.shotsInOrder.length > 0 && missingInfo !== null && !allMissingFilming;
+  const lastFrame = Math.max(0, Math.round(detail.seconds * FPS) - 1);
+  const playRow = (
+    <PlayRow
+      playhead={playhead}
+      fps={FPS}
+      from={crop?.from ?? 0}
+      frames={crop ? crop.to - crop.from : Math.max(1, Math.round(detail.seconds * FPS))}
+      range={range}
+      playing={playing}
+      onPlay={togglePlay}
+      onStart={() => seek(clips[0]?.from ?? 0)}
+      onEnd={() => seek(clips.at(-1)?.to ?? lastFrame)}
+      muted={muted}
+      onMuted={(off) => {
+        setMuted(off);
+        if (player) player.muted = off;
+      }}
+      onPace={setPace}
+      onFullScreen={toggleFullScreen}
+    />
+  );
   const openFootageList = () => setProject((p) => ({ n: p.n + 1, at: "footage" }));
 
   return (
@@ -1007,7 +1020,6 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
     <ItemMenuHost>
       <PublishStudio state={published} />
       <StudioShell
-        idle={!(elementEditing.panel || comments.inspector || cutsLane.inspector || pickedAudio || pickedTrack || cameraPick !== null || pickedCue || picked)}
         top={
           <>
           <StudioTopBar
@@ -1028,8 +1040,6 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
             undo={undo}
             redoNext={redoNext}
             redo={redo}
-            safe={safe}
-            onSafe={() => setSafe(!safe)}
             claude={claude}
             claudeWorking={!!conversation.data?.running}
             onClaude={() => setClaude((c) => !c)}
@@ -1078,15 +1088,14 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
           />
         }
         monitor={
-          <Fitted aspect={outer ? outer.width / outer.height : format.width / format.height}>
+          <Fitted aspect={outer ? outer.width / outer.height : format.width / format.height} controls={playRow}>
             {(size) => (
               <div className="relative">
-                {/* The bar for what's picked floats here, over the top of the picture (context-bar.tsx). */}
-                <div ref={setBarHost} className="pointer-events-none absolute inset-x-2 top-2 z-30 flex justify-center" />
                 {showMissingCard ? (
                   <div style={{ width: size.w, height: size.h }} className="rounded-lg bg-zinc-950" />
                 ) : (
                   <HfPlayer
+                    bare
                     src={src!}
                     width={outer?.width ?? format.width}
                     height={outer?.height ?? format.height}
@@ -1096,6 +1105,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
                     safe={safe}
                     onPlayer={(el) => {
                       showing.current = el.getAttribute("src");
+                      el.muted = muted;
                       playerTime.onPlayer(el);
                       setPlayer(el);
                     }}
@@ -1135,6 +1145,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
             )}
           </Fitted>
         }
+        transport={playRow}
         inspector={
           <StudioInspector
             elementPanel={elementEditing.panel}
@@ -1146,8 +1157,6 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
             pickedCue={pickedCue}
             picked={picked}
             setPick={setPick}
-            copyCue={copyCue}
-            removeCue={removeCue}
             words={words}
             moments={moments ?? []}
             regionsOf={regionsOf}
@@ -1207,7 +1216,8 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
             peek={peek}
             words={words}
             commentTool={simpleShow && comments.comments.length === 0 && !comments.mode.on ? null : comments.tool}
-            barHost={barHost}
+            safe={safe}
+            onSafe={() => setSafe(!safe)}
             commentLane={comments.lane}
             cutsLane={cutsLane}
             split={split}
@@ -1254,12 +1264,22 @@ function PublishStudio({ state }: { state: Omit<StudioPublish, "time"> | null })
   return null;
 }
 
-/** The monitor's picture, as big as the stage allows in the format's shape, under the player's own controls. */
-function Fitted({ aspect, children }: { aspect: number; children: (size: { w: number; h: number }) => React.ReactNode }) {
-  const { ref, size } = useFit(aspect, 44);
+/** The whole stage, not the player: the player an edit loads takes the old one's place inside it. */
+const toggleFullScreen = () => void (document.fullscreenElement ? document.exitFullscreen() : document.querySelector("[data-monitor]")?.requestFullscreen());
+
+/** The monitor's picture, as big as the stage allows in the format's shape. On a full screen `controls` go under it, as nothing else of the page is there. */
+function Fitted({ aspect, controls, children }: { aspect: number; controls: React.ReactNode; children: (size: { w: number; h: number }) => React.ReactNode }) {
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    const told = () => setFull(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", told);
+    return () => document.removeEventListener("fullscreenchange", told);
+  }, []);
+  const { ref, size } = useFit(aspect, full ? 88 : 0, full ? 0 : 14);
   return (
     <div ref={ref} data-monitor className="absolute inset-0 grid place-items-center">
-      {size && <div className="overflow-hidden rounded-lg shadow-[0_24px_60px_-20px_rgb(0_0_0/0.8)] ring-1 ring-white/10">{children(size)}</div>}
+      {size && <div className="overflow-hidden rounded-lg">{children(size)}</div>}
+      {full && <div className="absolute inset-x-0 bottom-0 bg-background">{controls}</div>}
     </div>
   );
 }

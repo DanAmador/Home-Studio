@@ -1,5 +1,5 @@
 import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronRight, Layers, Plus, Video } from "lucide-react";
+import { ChevronDown, ChevronRight, Video } from "lucide-react";
 import type { CompositionDetail, CompositionShot, CueElement } from "@homestudio/contract/api";
 import { joined } from "@homestudio/contract/hand-edits";
 import { placedLeaves } from "@homestudio/contract/scenes";
@@ -10,23 +10,23 @@ import { inSpan, Row, useAxis, useViewSpan } from "../recipe-editor/timeline";
 import { sceneAt, trackOfScenes, type CameraScene } from "./camera";
 import { kindLook, packRows, type KindLook } from "./kinds";
 import { ItemMenu, type MenuItem } from "./studio-toolbar";
-import { useSnapPoints, useStudioDnd } from "./timeline-dnd";
+import { useCarryNow, useSnapPoints, useStudioDnd } from "./timeline-dnd";
 import { cueWords, trimmedOut } from "./composition-helpers";
 import { BlendSlope } from "./blend-slope";
 import type { SceneLevel } from "./scene-level";
 import { cueKey } from "./selection";
-import { TrackLabel, type TrackCue } from "./tracks";
+import { ROW_H, type TrackCue } from "./tracks";
 import { anchorWords } from "./words";
 import type { KeyBinding } from "./use-studio-keys";
 import type { LaneHost } from "./lanes/host";
+import { useRowHeight } from "./row-height";
 import { RowSwitches } from "./row-switches";
 
 /**
  * The composition studio's timeline lanes, described once and placed by `LaneStack` instead of by hand.
- * A lane says whether it's drawn at all (`visible`) and whether it has anything on it (`empty`); an empty
- * one that can be started from here folds into one quiet "+ Add" row at the bottom, the rest aren't drawn.
- * Text & effects and Camera make one Overlays group: shut (the default) it's one row of what's on them,
- * coloured by kind; open, each lane with all its editing.
+ * A lane says whether it's drawn at all (`visible`) and whether it has anything on it (`empty`: not drawn either).
+ * Text lies over the pictures as it does in the video, edited on its own row; with camera keys, or more texts at once
+ * than two rows hold, it is one row of what's there, coloured by kind, that opens into each lane.
  */
 
 /** What a lane's rules read: the composition, its cues, and how the timeline is looked at. */
@@ -44,19 +44,16 @@ export interface LaneContext {
   soundOffered: boolean;
   /** "Show sound" inside a scene: the audio tracks and captions, which belong to the whole composition, drawn there too. */
   sound: boolean;
+  /** The captions and the words under the voice are asked for in View; unsaid, they show. */
+  captions?: boolean;
+  /** What HomeStudio found in the recordings (its track bands) is asked for in View; unsaid, it shows. */
+  found?: boolean;
   /** How many cuts the source has, ranges and promoted (348); unsaid is none. */
   cuts?: number;
   /** Line kinds present in this composition's placed lines (`GET …/script/lines`). */
   lineKinds?: ReadonlySet<string>;
   /** What the page owns and lanes read. */
   host?: LaneHost;
-}
-
-/** What starting an empty lane does, from the "+ Add" row. */
-export interface LaneAdd {
-  label: string;
-  hint: string;
-  run: () => void;
 }
 
 export type LaneGroup = "scenes" | "tracks" | "overlays" | "audio" | "words" | "comments" | "advanced";
@@ -71,11 +68,9 @@ export interface Lane {
   height?: number;
   /** Drawn at all: Comment mode for "comments", scene focus or "Show animation" for "advanced". */
   visible: (ctx: LaneContext) => boolean;
-  /** Nothing on it: folds into the "+ Add" row, or isn't drawn if it can't be started from there. */
+  /** Nothing on it: it isn't drawn. A row that offers to start itself is never empty (Text, Music). */
   empty: (ctx: LaneContext) => boolean;
   render: (ctx: LaneContext) => ReactNode;
-  /** How to start it while it's empty. */
-  add?: LaneAdd;
 }
 
 /** One definition of a lane in one file, plugged into the timeline via `registerLane`. */
@@ -88,7 +83,6 @@ export interface LaneDef {
   visible: (ctx: LaneContext) => boolean;
   empty: (ctx: LaneContext) => boolean;
   Rows: React.FC<{ ctx: LaneContext }>;
-  add?: (ctx: LaneContext) => LaneAdd | null;
   Inspector?: React.FC<{ ctx: LaneContext }>;
   keys?: KeyBinding[];
 }
@@ -124,12 +118,11 @@ export function clearRegisteredLanes(): void {
 
 // ---- the rules, pure
 
-/** Where each lane goes: under the ruler, in the rows, folded into "+ Add", or nowhere. In registration order. */
-export function placeLanes(lanes: readonly (Lane | LaneDef)[], ctx: LaneContext): { pinned: Lane[]; body: Lane[]; folded: Lane[] } {
-  const out = { pinned: [] as Lane[], body: [] as Lane[], folded: [] as Lane[] };
+/** Where each lane goes: held under the ruler, in the rows, or nowhere. In registration order. */
+export function placeLanes(lanes: readonly (Lane | LaneDef)[], ctx: LaneContext): { pinned: Lane[]; body: Lane[] } {
+  const out = { pinned: [] as Lane[], body: [] as Lane[] };
   for (const item of lanes) {
-    if (!item.visible(ctx)) continue;
-    const addAction = typeof item.add === "function" ? item.add(ctx) ?? undefined : item.add;
+    if (!item.visible(ctx) || item.empty(ctx)) continue;
     const render = "Rows" in item ? ((c: LaneContext) => <item.Rows ctx={c} />) : item.render;
     const placed: Lane = {
       id: item.id,
@@ -140,12 +133,7 @@ export function placeLanes(lanes: readonly (Lane | LaneDef)[], ctx: LaneContext)
       visible: item.visible,
       empty: item.empty,
       render,
-      add: addAction,
     };
-    if (item.empty(ctx)) {
-      if (placed.add) out.folded.push(placed);
-      continue;
-    }
     (placed.pinned ? out.pinned : out.body).push(placed);
   }
   return out;
@@ -299,23 +287,39 @@ export interface OverlaysSummary {
   menu?: (b: OverlayBlock) => MenuItem[] | null;
 }
 
-/** The lanes of one part of the timeline: `pinned` under the ruler, else the rows under them, Overlays as one group and "+ Add" last. */
-export function LaneStack({ lanes, ctx, where, overlays }: { lanes: readonly (Lane | LaneDef)[]; ctx: LaneContext; where: "pinned" | "body"; overlays?: OverlaysSummary }) {
+/** Over the pictures: the text, and the captions when they are asked for. */
+const onTop = (lane: Lane) => lane.group === "overlays" || lane.id === "captions";
+
+/** The lanes of one part of the timeline: `top` over the pictures, `pinned` the pictures, `body` the rows under them. */
+export function LaneStack({ lanes, ctx, where, overlays }: { lanes: readonly (Lane | LaneDef)[]; ctx: LaneContext; where: "top" | "pinned" | "body"; overlays?: OverlaysSummary }) {
   const placed = placeLanes(lanes, ctx);
-  if (where === "pinned") return placed.pinned.map((l) => <Fragment key={l.id}>{l.render(ctx)}</Fragment>);
+  const own = where === "pinned" ? placed.pinned : placed.body.filter((l) => onTop(l) === (where === "top"));
+  return groupRuns(own).map((run) =>
+    run.group === "overlays" && overlays ? (
+      <Overlays key={`overlays:${run.lanes[0]!.id}`} lanes={run.lanes} ctx={ctx} summary={overlays} />
+    ) : (
+      run.lanes.map((l) => <Fragment key={l.id}>{l.render(ctx)}</Fragment>)
+    ),
+  );
+}
+
+/** The most rows of overlapping texts drawn as they are; past it, and with camera keys, they fold into one row. */
+const OPEN_ROWS = 2;
+
+/** The texts, on their own row to edit there; where they'd take the pictures' room, one row that opens. */
+function Overlays({ lanes, ctx, summary }: { lanes: Lane[]; ctx: LaneContext; summary: OverlaysSummary }) {
+  const many = useMemo(() => packRows([...ctx.cues], (c) => ({ from: c.from, to: c.to })).length > OPEN_ROWS, [ctx.cues]) || lanes.length > 1;
+  // As it was while something is carried: the row under the hand stays the one it was taken from.
+  const carried = useCarryNow() !== null;
+  const folds = useRef(many);
+  if (!carried) folds.current = many;
+  if (folds.current) return <OverlaysGroup lanes={lanes} ctx={ctx} summary={summary} />;
   return (
-    <>
-      {groupRuns(placed.body).map((run) =>
-        run.group === "tracks" ? (
-          <TracksGroup key={`tracks:${ctx.detail.name}`} lanes={run.lanes} ctx={ctx} />
-        ) : run.group === "overlays" && overlays ? (
-          <OverlaysGroup key={`overlays:${run.lanes[0]!.id}`} lanes={run.lanes} ctx={ctx} summary={overlays} />
-        ) : (
-          run.lanes.map((l) => <Fragment key={l.id}>{l.render(ctx)}</Fragment>)
-        ),
-      )}
-      {placed.folded.length > 0 && <AddRow lanes={placed.folded} />}
-    </>
+    <div data-lane-group="overlays">
+      {lanes.map((l) => (
+        <Fragment key={l.id}>{l.render(ctx)}</Fragment>
+      ))}
+    </div>
   );
 }
 
@@ -329,20 +333,19 @@ function OverlaysGroup({ lanes, ctx, summary }: { lanes: Lane[]; ctx: LaneContex
     <CollapsibleTrigger asChild>
       <button
         type="button"
-        className="flex h-full w-full items-center gap-1.5 px-3 text-left text-[12px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="flex h-full w-full min-w-0 items-center gap-1.5 pl-3.5 text-left text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         title={open ? `Show ${names} as one row` : `Open ${names}, each on its own row to edit`}
       >
         {open ? <ChevronDown className="size-3.5 shrink-0" /> : <ChevronRight className="size-3.5 shrink-0" />}
-        <Layers className="size-3.5 shrink-0" />
-        <span className="truncate">Overlays</span>
-        {!open && <span className="tc ml-auto text-[12px] text-muted-foreground">{summary.blocks.length}</span>}
+        <span className="truncate">Text</span>
+        {!open && <span className="tc ml-auto text-xs text-muted-foreground">{summary.blocks.length}</span>}
       </button>
     </CollapsibleTrigger>
   );
   // Shut, the text row's eye and lock stand beside the group's name; open, on the row itself.
   const label =
     !open && lanes.some((l) => l.id === "text") ? (
-      <div className="flex h-full items-center pr-2">
+      <div className="flex h-full items-center pr-1.5">
         {trigger}
         <RowSwitches row="text" />
       </div>
@@ -363,40 +366,6 @@ function OverlaysGroup({ lanes, ctx, summary }: { lanes: Lane[]; ctx: LaneContex
   );
 }
 
-/** Blocks and the recording's track bands as one group: one bare "Tracks" row shut (the default, remembered per composition), each lane open. */
-function TracksGroup({ lanes, ctx }: { lanes: Lane[]; ctx: LaneContext }) {
-  const [open, setOpen] = useStoredFlag(`homestudio.studio.tracks-open:${ctx.detail.name}`, false);
-  return (
-    <Collapsible open={open} onOpenChange={setOpen} asChild>
-      <div data-lane-group="tracks">
-        <Row
-          h={22}
-          className="bg-card/40"
-          label={
-            <CollapsibleTrigger asChild>
-              <button
-                type="button"
-                className="flex h-full w-full items-center gap-1.5 px-3 text-left text-[12px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                title="Tracks"
-              >
-                {open ? <ChevronDown className="size-3.5 shrink-0" /> : <ChevronRight className="size-3.5 shrink-0" />}
-                <span className="truncate">Tracks</span>
-              </button>
-            </CollapsibleTrigger>
-          }
-        />
-        <CollapsibleContent>
-          {lanes.map((l) => (
-            <Fragment key={l.id}>{l.render(ctx)}</Fragment>
-          ))}
-        </CollapsibleContent>
-      </div>
-    </Collapsible>
-  );
-}
-
-const ROW_H = 30;
-
 /** The Overlays shut: every cue and camera keyframe on one row, overlapping ones in thinner strips. Read-only; a click picks. */
 function OverlaysRow({ label, summary }: { label: ReactNode; summary: OverlaysSummary }) {
   const { blocks, isPicked, onPick, menu } = summary;
@@ -404,13 +373,14 @@ function OverlaysRow({ label, summary }: { label: ReactNode; summary: OverlaysSu
   const edges = useMemo(() => blocks.flatMap((b) => [b.from, b.to]), [blocks]);
   useSnapPoints("overlays", edges);
   const strips = useMemo(() => packRows(blocks, (b) => b), [blocks]);
-  const stripH = Math.max(4, Math.floor((ROW_H - 6) / Math.max(1, strips.length)));
+  const h = useRowHeight(ROW_H, 1);
+  const stripH = Math.max(4, Math.floor((h - 6) / Math.max(1, strips.length)));
   // Only the blocks in view (a screen either side), and the picked ones wherever they are.
   const a = useAxis();
   const span = useViewSpan();
   const shown = strips.map((strip) => (span.to === Infinity ? strip : strip.filter((b) => inSpan(a, span, b.from, b.to) || isPicked(b))));
   return (
-    <Row h={ROW_H} label={label} group="Overlays">
+    <Row h={h} label={label} group="Text">
       {shown.map((strip, i) =>
         strip.map((b) => <OverlayButton key={b.key} block={b} on={isPicked(b)} top={3 + i * stripH} height={stripH - 1} showLabel={stripH >= 14} onPick={onPick} menu={menu} />),
       )}
@@ -451,8 +421,8 @@ const OverlayButton = memo(function OverlayButton({
         onClick={(e) => !justDragged() && onPick(b, e.shiftKey || e.metaKey || e.ctrlKey)}
         title={`${look.label}${b.label ? `: ${b.label}` : ""}`}
         className={cn(
-          "absolute flex items-center gap-1 overflow-hidden rounded-[4px] px-1 text-[12px] font-medium text-black/85 outline-none transition-[filter]",
-          on ? "z-10 ring-2 ring-foreground ring-offset-1 ring-offset-background" : "hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring",
+          "absolute flex items-center gap-1 overflow-hidden rounded-[4px] px-1 text-xs font-medium text-black/85 outline-none transition-[filter]",
+          on ? "z-10 ring-2 ring-primary ring-offset-1 ring-offset-background" : "hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring",
         )}
         style={{ left, width: Math.max(6, a.x(b.to) - left), top, height, background: look.color }}
       >
@@ -467,25 +437,6 @@ const OverlayButton = memo(function OverlayButton({
     </ItemMenu>
   );
 });
-
-/** The empty lanes, folded: one quiet row, each a button that starts it. */
-function AddRow({ lanes }: { lanes: Lane[] }) {
-  const a = useAxis();
-  return (
-    <Row h={26} className="border-b-0" label={<TrackLabel icon={Plus} hint="Lanes with nothing on them yet">Add</TrackLabel>}>
-      <div className="sticky flex h-full w-max items-center gap-1 px-2 text-[12px] text-muted-foreground" style={{ left: a.gutter }}>
-        {lanes.map((l, i) => (
-          <Fragment key={l.id}>
-            {i > 0 && <span className="text-muted-foreground">·</span>}
-            <button type="button" onClick={l.add!.run} title={l.add!.hint} data-add-lane={l.id} className="rounded px-1 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
-              {l.add!.label}
-            </button>
-          </Fragment>
-        ))}
-      </div>
-    </Row>
-  );
-}
 
 /** A sound file dragged over the page from outside it: true while it's over, false a moment after it leaves or drops. */
 export function useFilesOver(watch: boolean): boolean {

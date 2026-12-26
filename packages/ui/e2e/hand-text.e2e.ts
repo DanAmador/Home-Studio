@@ -27,7 +27,6 @@ async function open(name: string, more = false): Promise<Hand> {
   if (more) await call(studio.url, "PUT", `compositions/${edit}/cues`, { slot: "green", cue: { ...cue, id: "too", start: 2, duration: 1, text: "AND MORE", textAt: "top" } });
   const hand = await Hand.on(browser, studio, edit);
   hand.page.setDefaultTimeout(limit(10_000));
-  await hand.page.getByRole("button", { name: /^Overlays/ }).click();
   await block(hand, "HELLO THERE").waitFor();
   return hand;
 }

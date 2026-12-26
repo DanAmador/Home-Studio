@@ -25,6 +25,13 @@ async function api<T>(route: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
+/** The Script tab, open: pressed when it is already, it would fold away. */
+async function openScript(page: Page): Promise<void> {
+  const tab = page.getByRole("tab", { name: "Script", exact: true });
+  await tab.waitFor();
+  if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click();
+}
+
 /** Waits until `test` holds of what the engine says, so a path is judged by what it did to the store, not by the screen alone. */
 async function eventually<T>(read: () => Promise<T>, test: (value: T) => boolean, what: string, ms = 20_000): Promise<T> {
   const end = Date.now() + ms;
@@ -154,7 +161,7 @@ describe("the four core paths", () => {
     await expectScreen(screen, "Clips1", "project");
     expect(page.url()).toContain(`project=${SEED.project}`);
     await page.locator("main a", { hasText: SEED.title }).first().click();
-    await expectScreen(screen, "Tracks", "studio");
+    await expectScreen(screen, "This video", "studio");
     await page.getByRole("button", { name: `${SEED.title}, menu` }).waitFor();
     expect(page.url()).toContain(SEED.composition);
   });
@@ -182,7 +189,7 @@ describe("the four core paths", () => {
     const screen = await newScreen(browser);
     const { page } = screen;
     const renamed = `${SEED.title}, renamed`;
-    await openScreen(screen, url, `#/:compositions/${SEED.composition}`, "Tracks");
+    await openScreen(screen, url, `#/:compositions/${SEED.composition}`, "This video");
     await page.getByRole("button", { name: `${SEED.title}, menu` }).click();
     await page.getByRole("menuitem", { name: "Rename" }).click();
     const title = page.getByRole("dialog").getByLabel("Title");
@@ -196,8 +203,8 @@ describe("the four core paths", () => {
   it("script: shift-picking several words in the Script shows the phrase with Cut enabled (751)", async () => {
     const screen = await newScreen(browser);
     const { page } = screen;
-    await openScreen(screen, url, `#/:compositions/${SEED.composition}`, "Tracks");
-    await page.getByRole("tab", { name: "Script", exact: true }).click();
+    await openScreen(screen, url, `#/:compositions/${SEED.composition}`, "This video");
+    await openScript(page);
     const panel = page.locator("[data-transcript-panel]");
     const word1 = panel.locator("[data-word]").nth(0);
     const word5 = panel.locator("[data-word]").nth(4);
@@ -225,8 +232,8 @@ describe("the four core paths", () => {
     });
     const screen = await newScreen(browser);
     const { page } = screen;
-    await openScreen(screen, url, `#/:compositions/${compName}`, "Tracks");
-    await page.getByRole("tab", { name: "Script", exact: true }).click();
+    await openScreen(screen, url, `#/:compositions/${compName}`, "This video");
+    await openScript(page);
     const panel = page.locator("[data-transcript-panel]");
     const words = panel.locator("[data-word]");
     await words.nth(11).waitFor();
@@ -243,7 +250,7 @@ describe("the four core paths", () => {
   it("export: Export in the studio queues a render, and the Exports page lists it", async () => {
     const screen = await newScreen(browser);
     const { page } = screen;
-    await openScreen(screen, url, `#/:compositions/${SEED.composition}`, "Tracks");
+    await openScreen(screen, url, `#/:compositions/${SEED.composition}`, "This video");
     await page.getByRole("button", { name: "Export", exact: true }).first().click();
     const dialog = page.getByRole("dialog");
     await dialog.getByText(/^Export /).first().waitFor();

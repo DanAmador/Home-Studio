@@ -172,7 +172,7 @@ export interface Carry {
   /** It can't be let go here. */
   refused?: boolean;
   /** The frame the hand has taken it to, and how many pixels up or down; `row` is how many more the clips go, over another row, what is theirs in the rows below staying there. */
-  at: LiveValue<{ frame: number; y: number; row?: number }>;
+  at: LiveValue<HeldAt>;
   /** The clips held go down to the main row, each by what its own row says it is from there (`--to-main`). */
   toMain?: boolean;
   /** Nothing on the timeline is held: its clips make room for what comes in from outside it. */
@@ -205,6 +205,14 @@ export const useCarryNow = (): Carry | null => useContext(CarryCtx);
 /** How far up what is held in the main row is drawn, in pixels. */
 export const LIFT = -3;
 
+/** Where what is held is drawn: its frame, how far up or down from its own row, that row's shift, and how high a clip is there when that isn't as in its own. */
+export interface HeldAt {
+  frame: number;
+  y: number;
+  row?: number;
+  h?: number;
+}
+
 /** How others make room while something is carried: they glide there. */
 export const GLIDE = "transition-[left] duration-100 motion-reduce:transition-none";
 
@@ -216,7 +224,9 @@ export function useCarried(carry: Carry | null, node: RefObject<HTMLElement | nu
     const el = node.current;
     if (!carry || !el) return;
     const place = () => {
-      const { frame, y, row = 0 } = carry.at.get();
+      const { frame, y, row = 0, h } = carry.at.get();
+      if (rows && h) el.style.setProperty("--carried-h", `${h}px`);
+      else el.style.removeProperty("--carried-h");
       el.style.transform = `translate(${(frame - carry.from) * axis$.get().pxPerFrame}px, ${rows && carry.toMain ? `calc(${y}px + var(--to-main, 0px))` : `${rows ? y + row : y}px`})`;
     };
     place();
@@ -224,6 +234,7 @@ export function useCarried(carry: Carry | null, node: RefObject<HTMLElement | nu
     return () => {
       off.forEach((stop) => stop());
       el.style.transform = "";
+      el.style.removeProperty("--carried-h");
     };
   }, [carry, node, axis$, rows]);
 }
