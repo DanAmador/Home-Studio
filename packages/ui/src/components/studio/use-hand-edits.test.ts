@@ -31,6 +31,7 @@ const shownOf = (d: CompositionDetail) => ({
   shots: d.shots,
   footage: d.footage,
   tracks: d.audio.tracks,
+  above: d.above?.map((s) => ({ slot: s.slot, row: s.row, over: s.over, at: s.at, start: s.start, seconds: s.seconds, head: s.head, elements: s.elements.map(heldTo) })),
   scenes: d.shotsInOrder.map(function scene(s): unknown {
     // The engine writes a scene's own file for each; its name isn't drawn.
     return { slot: s.slot, start: s.start, seconds: s.seconds, head: s.head, rate: s.rate, hold: s.hold, anchor: pin(s.anchor), camera: s.camera, copy: s.copy, elements: s.elements.map(heldTo), scenes: s.scenes?.map(scene) };
@@ -147,6 +148,17 @@ describe("the queue", () => {
     one.give(split.detail);
     await vi.waitFor(() => expect(queue.now().waiting).toBe(0));
     expect(remove).toHaveBeenCalledWith("edit", { slots: [next] });
+  });
+
+  it("sends a paste, without the timeline it was copied from, and draws it with its answer", async () => {
+    const one = held<CompositionDetail>();
+    const paste = vi.spyOn(api, "pasteItems").mockReturnValue(one.promise);
+    const sent = queue.edit({ do: "paste", source: timelineOf(before.detail), from: "other", clips: [{ slot: a }] });
+    expect(paste).toHaveBeenCalledWith("edit", { from: "other", clips: [{ slot: a }] });
+    expect(queue.now().detail).toBe(before.detail);
+    one.give(headed.detail);
+    await sent;
+    expect(read()).toEqual(headed.detail);
   });
 
   it("sends a sound's place in its file as the file is when it is sent", async () => {

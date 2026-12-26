@@ -512,6 +512,9 @@ it.runIf(process.env.RECORD_HAND_DETAILS)("a run of edits is recorded for the pa
     { do: "move", order: [long, a, block, fast, held] },
     { do: "cutRange", start: 0.5, end: 1 },
     { do: "delete", texts: [{ slot: a, id: "hello" }], sounds: [voice] },
+    { do: "lift", slots: [fast], at: 1 },
+    { do: "trimEnd", slot: long, seconds: 0.8 },
+    { do: "lower", slots: [fast], before: a },
   ];
   const read = async (edit?: HandEdit) => ({ ...(edit ? { edit } : {}), detail: await ok("GET", EDIT), comments: await ok("GET", `${EDIT}/comments`) });
   const steps = [await read()];

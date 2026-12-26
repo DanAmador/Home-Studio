@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useSyncExternalStore } from "react";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
-import type { AudioClip, AudioTrack, CommentsAnswer, CompositionDetail, CompositionShot, CueElement, Footage } from "@homestudio/contract/api";
+import type { AboveShot, AudioClip, AudioTrack, CommentsAnswer, CompositionDetail, CompositionShot, CueElement, Footage } from "@homestudio/contract/api";
 import { applyEdit, commentsAfter, freeSlot, type HandEdit, playedIn, renamedId, type Timeline, type TimelineClip, timelineOf, type TimelineSound, type TimelineText } from "@homestudio/contract/hand-edits";
 import { findScene, isHolding, leafUnder, slotsOf } from "@homestudio/contract/scenes";
 import { cameraTrackOf } from "@homestudio/runtime/camera-track";
@@ -20,11 +20,14 @@ import { r3, type Run } from "./composition-helpers";
 /** The composition as the page draws it with its clips, sounds and texts as `to` has them; what `to` leaves alone is the same object. */
 export function drawOn(detail: CompositionDetail, to: Timeline): CompositionDetail {
   const footage: Footage[] = [...detail.footage];
+  const inside = (s: CompositionShot): CompositionShot[] => [s, ...(s.scenes ?? []).flatMap(inside)];
+  /** Every clip as it was, a block's too: one lifted or brought down is looked for where it came from. */
+  const all: CompositionShot[] = [...detail.shotsInOrder.flatMap(inside), ...(detail.above ?? []).map(({ row: _, over: _o, at: _a, ...shot }) => shot)];
   /** The clips of a level that begins at `from`, on the shots it had. */
   const level = (clips: readonly TimelineClip[], was: CompositionShot[], from: number): CompositionShot[] => {
     const out: CompositionShot[] = [];
     for (const c of clips) {
-      let shot = was.find((s) => s.slot === c.slot);
+      let shot = was.find((s) => s.slot === c.slot) ?? all.find((s) => s.slot === c.slot);
       if (!shot) {
         // The new half of a clip cut in two stands after the half it was cut from.
         const first = out.at(-1)!;
@@ -38,15 +41,26 @@ export function drawOn(detail: CompositionDetail, to: Timeline): CompositionDeta
     return alike(out, was);
   };
   const shotsInOrder = level(to.clips, detail.shotsInOrder, 0);
+  const wasAbove = detail.above ?? [];
+  const above = alike(
+    (to.above ?? []).map((c): AboveShot => {
+      const place = { row: c.row, over: c.over, at: c.at };
+      const own = wasAbove.find((s) => s.slot === c.slot) ?? { ...all.find((s) => s.slot === c.slot)!, ...place };
+      return changed(shotAt(own, c, r3(c.start), !detail.source), place);
+    }),
+    wasAbove,
+  );
   const { clips, tracks } = detail.audio;
+  const { above: _, ...rest } = detail;
   return {
-    ...detail,
+    ...rest,
     shotsInOrder,
+    ...(above.length ? { above } : {}),
     footage: alike(footage, detail.footage),
     audio: {
       ...detail.audio,
       clips: alike(to.sounds.map((s) => soundAt(clips, s)), clips),
-      tracks: alike(to.tracks.map((t) => tracks.find((x) => x.n === t.n) ?? newTrack(t.n)), tracks),
+      tracks: alike(to.tracks.map((t) => tracks.find((x) => x.n === t.n) ?? newTrack(t.n, t.voice)), tracks),
     },
     seconds: r3(shotsInOrder.reduce((end, s) => Math.max(end, s.start + s.seconds), 0)),
     shots: shotsInOrder.length,
@@ -71,7 +85,7 @@ function pieceOf(first: CompositionShot, slot: string): CompositionShot {
   return { ...same, slot, elements: first.elements.map(named), cues: first.cues.map(named) };
 }
 
-function shotAt(shot: CompositionShot, c: TimelineClip, start: number, ours: boolean): CompositionShot {
+function shotAt<S extends CompositionShot>(shot: S, c: TimelineClip, start: number, ours: boolean): S {
   const texts = new Map(c.texts.map((x) => [x.id, x]));
   const elements = alike(shot.elements.flatMap((e) => (texts.has(e.id) ? [elementAt(e, texts.get(e.id)!)] : [])), shot.elements);
   const cues = alike(
@@ -82,7 +96,7 @@ function shotAt(shot: CompositionShot, c: TimelineClip, start: number, ours: boo
     shot.cues,
   );
   const held = shot.hold === undefined || c.footageSeconds === undefined ? 0 : r3(c.seconds - (c.footageSeconds - c.head) / c.rate);
-  return changed(shot, {
+  return changed<CompositionShot>(shot, {
     start,
     seconds: c.seconds,
     head: c.head,
@@ -92,7 +106,7 @@ function shotAt(shot: CompositionShot, c: TimelineClip, start: number, ours: boo
     ...(elements !== shot.elements && ours ? { camera: cameraTrackOf(elements) } : {}),
     ...(c.pin ? {} : { anchor: undefined }),
     ...(shot.hold === undefined ? {} : { hold: held > 0.001 ? held : undefined }),
-  });
+  }) as S;
 }
 
 function elementAt(e: CueElement, x: TimelineText): CueElement {
@@ -119,7 +133,7 @@ function soundAt(clips: readonly AudioClip[], s: TimelineSound): AudioClip {
   });
 }
 
-const newTrack = (n: number): AudioTrack => ({ n, id: `track-a${n}`, label: `A${n}`, volume: 1, muted: false, solo: false, hidden: false, voice: false, duck: false });
+const newTrack = (n: number, voice: boolean): AudioTrack => ({ n, id: `track-a${n}`, label: voice ? "Voice" : `A${n}`, volume: 1, muted: false, solo: false, hidden: false, voice, duck: false });
 
 // ---- an edit sent ---------------------------------------------------------------------------------------------------
 
@@ -145,6 +159,18 @@ export function send(name: string, edit: HandEdit): Promise<CompositionDetail> {
     case "splitSound": {
       const { do: _, id, ...how } = edit;
       return api.splitAudioClip(name, id, how);
+    }
+    case "lift": {
+      const { do: _, ...clips } = edit;
+      return api.liftClips(name, clips);
+    }
+    case "lower": {
+      const { do: _, ...clips } = edit;
+      return api.lowerClips(name, clips);
+    }
+    case "paste": {
+      const { do: _, source: _s, ...items } = edit;
+      return api.pasteItems(name, items);
     }
     case "moveSound":
     case "trimSound": {
@@ -314,7 +340,10 @@ export class HandQueue {
       let at = { detail: this.base, timeline: this.baseTimeline! };
       for (const e of this.entries) {
         if (!e.edit) continue;
-        const timeline = applyEdit(at.timeline, e.edit(at.timeline));
+        const edit = e.edit(at.timeline);
+        // What a paste copies isn't on a timeline whole (its film, its look): it is drawn with the engine's answer.
+        if (edit.do === "paste") continue;
+        const timeline = applyEdit(at.timeline, edit);
         if (timeline === at.timeline) continue;
         comments = follow(comments, at.timeline, timeline);
         at = { detail: drawOn(at.detail, timeline), timeline };
