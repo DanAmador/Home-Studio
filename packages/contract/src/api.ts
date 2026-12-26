@@ -2318,6 +2318,8 @@ export interface RemoveItems {
   slots?: string[];
   sounds?: string[];
   texts?: CueElementRef[];
+  /** Kept to be pasted (`PasteItems.cut`), until the next cut of this composition or the engine stops. */
+  cut?: true;
 }
 
 /**
@@ -2366,12 +2368,14 @@ export interface LowerClips {
 
 /**
  * `POST /api/compositions/:name/paste` and the MCP tool `paste_items`: copies of clips, sounds and cue elements put into
- * the composition as one change. What is copied must still be there. A new thing's name is used as asked, refused (409)
+ * the composition as one change. What is copied must still be there, unless a cut took it (`cut`). A new thing's name is used as asked, refused (409)
  * when taken, a free one when left out.
  */
 export interface PasteItems {
   /** The composition they are copied from; this one when left out. From another, a clip must play recordings alone. */
   from?: string;
+  /** What its last cut took (`RemoveItems.cut`), as it was then; its names are as taken as if it were still there. */
+  cut?: true;
   /** The clip of the main row the clips go before, or after; at the end when neither is said. */
   before?: string;
   after?: string;

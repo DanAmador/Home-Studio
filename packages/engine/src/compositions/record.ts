@@ -13,6 +13,7 @@ import type { RefRoots } from "../refs";
 import { MADE, type Store } from "../store";
 import { type EditBy, editing, Edits } from "./edits";
 import { type Look, lookAt } from "./look";
+import type { Copied } from "./paste";
 import { formatId } from "./project";
 import type { Transcriber } from "./transcript";
 
@@ -168,6 +169,8 @@ export class CompositionFolders {
   afterEdit: (name: string) => Promise<unknown> = async () => undefined;
   /** The compositions whose sound an edit changed and hasn't mixed again yet (`audio.mixIn`). */
   readonly unmixed = new Set<string>();
+  /** What the last cut of each composition took, to paste (`paste.ts`): in memory, as a clipboard is. */
+  readonly cuts = new Map<string, Copied>();
   /** Mixes the sound of one in `unmixed` again, for what plays: before a change is kept, once it is whole. */
   mix: (name: string) => Promise<unknown> = async () => undefined;
   /** The number of Claude's turn running on a composition, if one is: what an MCP tool's edit is told it belongs to. */

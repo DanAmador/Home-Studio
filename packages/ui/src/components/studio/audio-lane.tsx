@@ -527,6 +527,7 @@ const AudioClipBlock = memo(function AudioClipBlock({
         if (e.key === "Enter") return e.preventDefault(), onPick(c, false);
         listeners?.onKeyDown?.(e);
       }}
+      data-sound={c.id}
       title={`${c.file} · ${c.start.toFixed(2)}s for ${c.duration.toFixed(2)}s${c.ducked ? " · ducked" : ""}`}
       className={cn(
         "group/audio absolute top-1 touch-none select-none rounded-md border outline-none",

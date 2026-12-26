@@ -1,4 +1,4 @@
-import type { AudioClip, CompositionDetail, PasteItems } from "@homestudio/contract/api";
+import type { AudioClip, CompositionDetail, PasteItems, RemoveItems } from "@homestudio/contract/api";
 import { copiesOf, freeSlot, pasteAsked, pasteNames, pastedPin, pastedText, pastedWords, pasteTrack, playingAt } from "@homestudio/contract/hand-edits";
 import { canLift, keepAbove, leavesOf, overAt, placedLeaves, ROWS, rowTaken, slotsOf, sumUp } from "@homestudio/contract/scenes";
 import { openComposition } from "@hyperframes/sdk";
@@ -10,7 +10,7 @@ import { cueElement } from "./elements";
 import { type AboveRecord, CompositionError, type CompositionFolders, r3, type ShotRecord } from "./record";
 import { copyFootageData, renamedScene, TRIMMED } from "./retime";
 import { hostIn, mountOverlay, overlaysIn, SAID, sceneRel, syncHosts } from "./root";
-import { newSlot } from "./scenes";
+import { newSlot, removeItems } from "./scenes";
 import { clipPlaceIn, rowsFull, takenSlots } from "./tree";
 
 /**
@@ -26,7 +26,7 @@ type Doc = Awaited<ReturnType<typeof openComposition>>;
 type Attributes = Readonly<Record<string, string>>;
 
 /** What is copied, read whole from the composition it is in before anything is written. */
-interface Copied {
+export interface Copied {
   name: string;
   shots: ShotRecord[];
   above: AboveRecord[];
@@ -38,7 +38,7 @@ interface Copied {
   over: Map<string, { id: string; block: string; at: number; seconds: number; html: string }[]>;
   /** Every sound there, as `audioOf` lists them, each with the clip it goes with. */
   sounds: (AudioClip & { from: number; attributes: Attributes; voice: boolean })[];
-  texts: Awaited<ReturnType<typeof cueElement>>["el"][];
+  texts: { slot: string; id: string; el: Awaited<ReturnType<typeof cueElement>>["el"] }[];
 }
 
 export async function pasteItems(io: CompositionFolders, name: string, items: PasteItems): Promise<CompositionDetail> {
@@ -52,14 +52,51 @@ export async function pasteItems(io: CompositionFolders, name: string, items: Pa
     if (row !== undefined && !(Number.isInteger(row) && row >= 1 && row <= ROWS)) throw new CompositionError(400, `The rows above the main one are 1 to ${ROWS}.`);
   }
   const from = items.from ?? name;
+  if (items.cut) return io.one(name, async () => pasteIn(io, name, items, ofCut(io, from, items, from !== name)));
   if (from === name) return io.one(name, async () => pasteIn(io, name, items, await copiedFrom(io, name, items, false)));
   // Read in its own queue, so none of its edits lands halfway through, and before this one's starts.
   const copied = await io.one(from, () => copiedFrom(io, from, items, true));
   return io.one(name, () => pasteIn(io, name, items, copied));
 }
 
-async function copiedFrom(io: CompositionFolders, name: string, { clips = [], sounds = [], texts = [] }: PasteItems, away: boolean): Promise<Copied> {
-  const record = clips.length ? await io.writable(name) : await io.record(name);
+/**
+ * Clips, sounds and cue elements deleted together and kept as they were, to be pasted here or in another composition as
+ * often as asked (`PasteItems.cut`), an Undo between them or not. Their footage's data and sound files stay on disk for
+ * Undo, so only what is in files the delete takes away is held.
+ */
+export async function cutItems(io: CompositionFolders, name: string, items: RemoveItems): Promise<CompositionDetail> {
+  const { slots = [], sounds = [], texts = [] } = items;
+  let took: Copied | null = null;
+  const d = await removeItems(io, name, items, async () => {
+    const at = { start: 0 };
+    took = await copiedFrom(io, name, { clips: slots.map((slot) => ({ slot })), sounds: sounds.map((id) => ({ id, ...at })), texts: texts.map((t) => ({ ...t, ...at })) }, false);
+  });
+  if (took) io.cuts.set(name, took);
+  return d;
+}
+
+/** What the last cut of a composition took, in the order it is asked for now. */
+function ofCut(io: CompositionFolders, name: string, items: PasteItems, away: boolean): Copied {
+  const { clips = [], sounds = [], texts = [] } = items;
+  const cut = io.cuts.get(name);
+  const gone = () => new CompositionError(409, `What was cut from "${name}" isn't kept any more: undo the cut, then cut again.`);
+  if (!cut) throw gone();
+  if (sounds.some(({ id }) => !cut.sounds.some((s) => s.id === id))) throw gone();
+  const copied: Copied = {
+    ...cut,
+    clips: clips.map(({ slot }) => cut.clips.find((c) => c.slot === slot) ?? raise(gone())),
+    texts: texts.map((t) => cut.texts.find((x) => x.slot === t.slot && x.id === t.id) ?? raise(gone())),
+  };
+  mayGo(copied, items, away);
+  return copied;
+}
+const raise = (error: Error): never => {
+  throw error;
+};
+
+async function copiedFrom(io: CompositionFolders, name: string, items: PasteItems, away: boolean): Promise<Copied> {
+  const { clips = [], sounds = [], texts = [] } = items;
+  const record = structuredClone(clips.length ? await io.writable(name) : await io.record(name));
   const elements = (await io.lookIndex(name)).getElements();
   const audio = audioOf(elements, []);
   const leaves = audio.clips.some((c) => c.unmatched) ? placedLeaves((await io.read(name)).shotsInOrder) : [];
@@ -86,18 +123,25 @@ async function copiedFrom(io: CompositionFolders, name: string, { clips = [], so
     for (const o of host ? overlaysIn(host.doc) : []) if (o.over === slot) over.push({ ...o, html: (await io.store.readText(io.rel(name, `compositions/${o.id}.html`))) ?? "" });
     copied.over.set(slot, over);
     if (!leafSlots.has(slot)) continue;
-    const { scene } = clipPlaceIn(record, slot, name);
-    const copies = copiesOf(scene, over.length > 0);
-    if (copies === "nowhere") throw new CompositionError(409, `${slot} plays ${scene.composition ? `the composition ${scene.composition}` : "a scene"} that HyperFrames can play only once in a composition, so it can't be pasted.`);
-    if (away && copies !== "anywhere") throw new CompositionError(409, `${slot} plays more than a recording, so it stays in "${name}": only a clip of a recording can be pasted into another composition.`);
     const html = await io.store.readText(await sceneRel(io, name, slot));
     if (html === null) throw new CompositionError(409, `${slot} has no file yet, so there is nothing to copy.`);
     copied.files.set(slot, html);
   }
-  if (away && [...copied.over.values()].some((o) => o.length)) throw new CompositionError(409, `A block with something over it stays in "${name}": only clips of recordings can be pasted into another composition.`);
-  for (const [i, { slot, start }] of clips.entries()) if (start !== undefined && !canLift(copied.clips[i]!, copied.over.get(slot)!.length > 0)) throw new CompositionError(409, `${slot} goes on the main row: only a clip of a recording, with no block over it, goes in a row above.`);
-  for (const { slot, id } of texts) copied.texts.push((await cueElement(io, name, slot, id)).el);
+  mayGo(copied, items, away);
+  for (const { slot, id } of texts) copied.texts.push({ slot, id, el: (await cueElement(io, name, slot, id)).el });
   return copied;
+}
+
+/** Refuses what can't be pasted where it's asked. */
+function mayGo(copied: Copied, { clips = [] }: PasteItems, away: boolean): void {
+  const { name } = copied;
+  for (const { scene } of leavesOf(copied.clips)) {
+    const copies = copiesOf(scene, copied.over.get(scene.slot)!.length > 0);
+    if (copies === "nowhere") throw new CompositionError(409, `${scene.slot} plays ${scene.composition ? `the composition ${scene.composition}` : "a scene"} that HyperFrames can play only once in a composition, so it can't be pasted.`);
+    if (away && copies !== "anywhere") throw new CompositionError(409, `${scene.slot} plays more than a recording, so it stays in "${name}": only a clip of a recording can be pasted into another composition.`);
+  }
+  if (away && slotsOf(copied.clips).some((slot) => copied.over.get(slot)!.length)) throw new CompositionError(409, `A block with something over it stays in "${name}": only clips of recordings can be pasted into another composition.`);
+  for (const [i, { slot, start }] of clips.entries()) if (start !== undefined && !canLift(copied.clips[i]!, copied.over.get(slot)!.length > 0)) throw new CompositionError(409, `${slot} goes on the main row: only a clip of a recording, with no block over it, goes in a row above.`);
 }
 
 /** The paste made and committed. All of it is worked out first, then the sound is written, then the rest: refused, nothing has changed. */
@@ -112,7 +156,8 @@ async function pasteIn(io: CompositionFolders, name: string, items: PasteItems, 
 
   // The names: those asked for checked, then a free one for the rest.
   const here = audioOf((await io.lookIndex(name)).getElements(), []);
-  const taken = [...takenSlots(record, await io.around(name)), ...(await rootIds(io, name))];
+  const cut = items.cut ? [...slotsOf(copied.shots), ...copied.above.map((c) => c.slot), ...copied.sounds.flatMap((c) => [c.id, c.wordsOf])] : [];
+  const taken = [...takenSlots(record, await io.around(name)), ...(await rootIds(io, name)), ...cut];
   const slotNames = clips.flatMap(({ slot, as, names = {} }, i) => {
     const held = new Set(slotsOf([copied.clips[i]!]).filter((s) => s !== slot));
     return [...(as !== undefined ? [as] : []), ...Object.entries(names).flatMap(([k, v]) => (held.has(k) ? [v] : []))];
@@ -161,7 +206,7 @@ async function pasteIn(io: CompositionFolders, name: string, items: PasteItems, 
   const tracks = here.tracks.map(({ n, voice }) => ({ n, voice }));
   const onTrack = (s: Copied["sounds"][number], asked?: number) => {
     const n = asked ?? (away ? pasteTrack(tracks, { n: s.track, voice: s.voice }) : s.track);
-    const voice = away && s.voice;
+    const voice = (away || !!items.cut) && s.voice;
     if (!tracks.some((t) => t.n === n)) tracks.push({ n, voice });
     tracks.sort((a, b) => a.n - b.n);
     return { track: n, voice };
@@ -197,7 +242,7 @@ async function pasteIn(io: CompositionFolders, name: string, items: PasteItems, 
         doc = files.get(rel) ?? (await openComposition((await io.store.readText(rel)) ?? ""));
         files.set(rel, doc);
       }
-      addText(doc, copied.texts[i]!, text, clip, { from: copied.name, to: name });
+      addText(doc, copied.texts[i]!.el, text, clip, { from: copied.name, to: name });
     }
   }
 
@@ -266,7 +311,7 @@ function ownScene(html: string, from: string, to: string): string {
 }
 
 /** A cue element put on a clip at a second of the composition, held to nothing and shown whole. */
-function addText(doc: Doc, el: Copied["texts"][number], text: NonNullable<PasteItems["texts"]>[number], clip: { slot: string; start: number }, refs: { from: string; to: string }): void {
+function addText(doc: Doc, el: Copied["texts"][number]["el"], text: NonNullable<PasteItems["texts"]>[number], clip: { slot: string; start: number }, refs: { from: string; to: string }): void {
   const ids = doc.getElements().flatMap((e) => e.attributes.id ?? []);
   if (text.as !== undefined) newSlot(clip.slot, text.as, ids);
   const attributes: Record<string, string> = { ...el.attributes, id: text.as ?? freeSlot(pastedText(text, clip.slot), ids), "data-start": String(r3(text.start - clip.start)) };

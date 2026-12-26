@@ -140,9 +140,10 @@ export function setClipCopy(io: CompositionFolders, name: string, slot: string, 
 /**
  * Clips (each with everything inside it and its linked sound), sounds and cue elements taken out together, as one
  * change Undo takes back whole. Everything asked for is found before anything is written, so a refused delete
- * leaves the composition as it was. A cue element on a scene that goes, goes with it.
+ * leaves the composition as it was. A cue element on a scene that goes, goes with it. `first` runs once it is known
+ * that they can go, while they are still there.
  */
-export function removeItems(io: CompositionFolders, name: string, items: RemoveItems): Promise<CompositionDetail> {
+export function removeItems(io: CompositionFolders, name: string, items: RemoveItems, first?: () => Promise<unknown>): Promise<CompositionDetail> {
   return io.one(name, async () => {
     const slots = [...new Set(items.slots ?? [])];
     const sounds = [...new Set(items.sounds ?? [])];
@@ -152,6 +153,7 @@ export function removeItems(io: CompositionFolders, name: string, items: RemoveI
     const gone = new Set(slots.length ? takeOut(await io.writable(name), slots, name).gone : []);
     const texts = asked.filter((t) => !gone.has(t.slot));
     if (sounds.length) await soundsIn(io, name, sounds);
+    await first?.();
     if (texts.length) await removeElementsIn(io, name, texts);
     if (slots.length + sounds.length) {
       await adoptIfNeeded(io, name);

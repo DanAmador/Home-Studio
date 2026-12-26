@@ -157,6 +157,38 @@ describe("a paste", () => {
     expect(back.audio.clips).toEqual([]);
   }, LIMIT);
 
+  it("puts back what was cut, as often as asked, after an Undo, and in another composition", async () => {
+    const { was, music } = await worked();
+    const cut = { slots: ["first", "second"], sounds: [music], texts: [{ slot: "third", id: "alone" }], cut: true };
+    const less = await ok("POST", `${EDIT}/delete`, cut);
+    expect(spans(less)).toEqual([["third", 0, 2]]);
+    const paste = { cut: true, clips: [{ slot: "first", as: "first-back" }, { slot: "second", as: "second-back" }], sounds: [{ id: music, as: "music-back", start: 0 }], texts: [{ slot: "third", id: "alone", start: 0.2 }] };
+    const d = await ok("POST", `${EDIT}/paste`, { ...paste, after: "third" });
+    expect(spans(d)).toEqual([["third", 0, 2], ["first-back", 2, 2], ["second-back", 4, 2]]);
+    for (const slot of ["first", "second"]) {
+      const copy = shot(d, `${slot}-back`);
+      expect(plays(copy)).toEqual(plays(shot(was, slot)));
+      expect(hears(voice(d, copy.slot), copy.start)).toEqual(hears(voice(was, slot), shot(was, slot).start));
+    }
+    expect(hears(sound(d, "music-back"), 0)).toEqual(hears(sound(was, music), 0));
+    expect(shot(d, "third").elements.map(says)).toEqual(shot(was, "third").elements.map(says));
+
+    // Again, with the cut taken back in between: the originals are there, and the names are free ones.
+    await ok("POST", `${EDIT}/undo`);
+    const { composition: back } = await ok<{ composition: CompositionDetail }>("POST", `${EDIT}/undo`);
+    expect(back.shotsInOrder).toEqual(was.shotsInOrder);
+    const again = await ok("POST", `${EDIT}/paste`, { cut: true, clips: [{ slot: "second", as: "second-back" }] });
+    expect(spans(again)).toEqual([...spans(was), ["second-back", 6, 2]]);
+
+    await ok("POST", "/api/compositions", { name: "other", shots: [], width: 90, height: 160 });
+    const there = await ok("POST", "/api/compositions/other/paste", { from: "edit", cut: true, clips: [{ slot: "first" }] });
+    expect(plays(there.shotsInOrder[0]!)).toEqual(plays(shot(was, "first")));
+    expect(there.audio.clips).toHaveLength(1);
+    // Nothing was cut from this one, and a clip that wasn't cut isn't in the cut.
+    expect((await send("POST", "/api/compositions/other/paste", { cut: true, clips: [{ slot: "first" }] })).statusCode).toBe(409);
+    expect((await send("POST", `${EDIT}/paste`, { cut: true, clips: [{ slot: "third" }] })).statusCode).toBe(409);
+  }, LIMIT);
+
   it("gives a card someone wrote ids of its own, in its style and script too", async () => {
     const html = `<template id="card">
   <style>#card-root { color: red } #title { color: blue }</style>

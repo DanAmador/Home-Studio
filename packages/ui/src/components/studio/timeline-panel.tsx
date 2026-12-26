@@ -12,6 +12,8 @@ import { Tip } from "./tip";
 import { SnapGuide, useStudioDnd } from "./timeline-dnd";
 import { GUTTER } from "./tracks";
 import { keysOf } from "./keys";
+import { type BoxPress, PickBox } from "./pick-box";
+import type { Pick } from "./selection";
 
 /**
  * The studio's timeline: a tool row (what can be added, the playhead's time, the zoom), the ruler, and
@@ -50,6 +52,7 @@ export function TimelinePanel({
   range,
   onRange,
   onBackground,
+  onBox,
   children,
 }: {
   frames: number;
@@ -74,8 +77,10 @@ export function TimelinePanel({
   pinned?: ReactNode;
   range?: RangeBand | null;
   onRange?: RangeMarking;
-  /** A press on the rows that lands on nothing: what the page lets go of. Not called after a drag. */
+  /** A press on the rows that lands on nothing, the playhead moved there: what the page lets go of. Not called after a drag. */
   onBackground?: () => void;
+  /** A box drawn from such a press: what it touches, which joins what's picked when ⇧ is held (`add`). */
+  onBox?: (picks: Pick[], add: boolean) => void;
   children: ReactNode;
 }) {
   const set = (z: number) => setZoom(Math.min(MAX_ZOOM, Math.max(1, +z.toFixed(2))));
@@ -83,7 +88,7 @@ export function TimelinePanel({
   const [ranging, setRanging] = useState(false);
   // A comedian's show has the slider alone; ⌘ scroll and Fit are there too.
   const simpleShow = useSimpleShow();
-    const background = useBackgroundPress(onBackground);
+  const press = useRef<BoxPress>(null);
   return (
     <>
       <div className="flex h-10 shrink-0 items-center gap-2 border-b px-2.5">
@@ -140,14 +145,15 @@ export function TimelinePanel({
           )}
         </div>
       </div>
-      <Timeline frames={frames} fps={fps} zoom={zoom} gutter={GUTTER} playhead={playhead} seek={seek} onZoom={set} guides={guides} end={end} follow={follow} focus={focus} crop={crop} className="min-h-0 flex-1 overflow-y-auto bg-well/60" {...background}>
-        <div className="sticky top-0 z-30 border-b bg-background">
+      <Timeline frames={frames} fps={fps} zoom={zoom} gutter={GUTTER} playhead={playhead} seek={seek} onZoom={set} guides={guides} end={end} follow={follow} focus={focus} crop={crop} className="min-h-0 flex-1 overflow-y-auto bg-well/60" onPointerDown={(e) => press.current?.(e)}>
+        <div data-held-rows className="sticky top-0 z-30 border-b bg-background">
           <RangeRuler fps={fps} onRange={onRange} ranging={ranging} />
           {pinned}
           {range && <RangeHead range={range} fps={fps} onRange={onRange} />}
         </div>
         {children}
         {range && <RangeBody range={range} />}
+        <PickBox press={press} onPlace={onBackground} onBox={onBox} />
         <PlayheadSnap />
         <SnapGuide />
       </Timeline>
@@ -174,32 +180,6 @@ function PlayheadSnap() {
     };
   }, [playhead, setPoints]);
   return null;
-}
-
-/**
- * A press on the timeline that lands on nothing of its own: the page lets go of what it had picked, so there is
- * a way back to the composition itself from anywhere in the cut. Anything that can be clicked is left alone, and
- * so is a drag — scrubbing, marking a range or moving a clip keeps the pick — and the ruler, which moves the playhead
- * to where what's picked is then split or trimmed.
- */
-const CLICKABLE = 'button,a,input,select,textarea,summary,label,[role="button"],[role="radio"],[role="menuitem"],[role="slider"],[draggable="true"],[data-ruler]';
-const SLOP = 4;
-
-function useBackgroundPress(onBackground: (() => void) | undefined) {
-  const from = useRef<{ x: number; y: number } | null>(null);
-  if (!onBackground) return {};
-  return {
-    onPointerDown: (e: React.PointerEvent) => {
-      from.current = e.target instanceof Element && e.target.closest(CLICKABLE) ? null : { x: e.clientX, y: e.clientY };
-    },
-    onPointerUp: (e: React.PointerEvent) => {
-      const start = from.current;
-      from.current = null;
-      if (!start || Math.abs(e.clientX - start.x) > SLOP || Math.abs(e.clientY - start.y) > SLOP) return;
-      if (e.target instanceof Element && e.target.closest(CLICKABLE)) return;
-      onBackground();
-    },
-  };
 }
 
 /**

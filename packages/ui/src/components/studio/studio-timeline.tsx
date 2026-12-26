@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
-import { Activity, ArrowLeft, ArrowLeftToLine, ArrowRight, ArrowRightToLine, BookmarkPlus, ClipboardCopy, Copy, CornerDownRight, Crop, Diamond, Group, Link2, Link2Off, MessageSquareText, Scissors, ScissorsLineDashed, Trash2, Ungroup, Unlink, Volume2 } from "lucide-react";
+import { Activity, ArrowLeft, ArrowLeftToLine, ArrowRight, ArrowRightToLine, BookmarkPlus, ClipboardCopy, ClipboardPaste, Copy, CopyPlus, CornerDownRight, Crop, Diamond, Group, Link2, Link2Off, MessageSquareText, Scissors, ScissorsLineDashed, Trash2, Ungroup, Unlink, Volume2 } from "lucide-react";
 import { orderAfterMove } from "@homestudio/contract/hand-edits";
 import { findScene, placedLeaves, sceneOf } from "@homestudio/contract/scenes";
 import type { AnchorState, AudioClip, CompositionShot, CueElement, SetAnchor, TimeRange } from "@homestudio/contract/api";
@@ -27,6 +27,7 @@ import { type MenuItem, StudioToolbar, type Tool } from "./studio-toolbar";
 import { useDraggingType, useSnapPoints } from "./timeline-dnd";
 import { TimelinePanel } from "./timeline-panel";
 import type { CutsLane } from "./cuts-lane";
+import type { ClipActions } from "./use-clipboard";
 import { Tip } from "./tip";
 import { type DeleteTarget, deleteTarget, type GroupAction } from "./toolbar";
 import { keysOf } from "./keys";
@@ -83,6 +84,8 @@ export function StudioTimeline({
   splitAt,
   toDelete,
   remove,
+  clipActions,
+  pickAll,
   askClaude,
   copyBrief,
   cutRange,
@@ -151,6 +154,10 @@ export function StudioTimeline({
   /** What Delete would delete, given what's picked. */
   toDelete: DeleteTarget | null;
   remove: (t: DeleteTarget) => void;
+  /** Copy, cut, paste and duplicate. */
+  clipActions: ClipActions;
+  /** All of these picked, and nothing else. */
+  pickAll: (picks: Pick[]) => void;
   /** Opens Claude's drawer with this scene or cue mentioned. */
   askClaude: (p: Pick) => void;
   /** Copies a prompt for a Claude Code session outside the studio that works this scene's open comments, held to it (claude-brief.ts). */
@@ -222,7 +229,6 @@ export function StudioTimeline({
   });
 
   // ---- the tool row: Split, the Comments menu (studio-toolbar.tsx); what acts on the picked thing is the bar over the picture (context-bar.tsx)
-  const at = (s: CompositionShot) => r3(Math.max(0, Math.min(s.seconds, playhead.get() - s.start)));
   // Each tool's `run` is one function for good, so a pick changes the tools whose words changed and no others.
   const runSplit = useStable(() => split());
   const runCutRange = useStable(() => cutRange());
@@ -264,12 +270,31 @@ export function StudioTimeline({
           const near = offer ? wordNear(words, at) : null;
           return near ? [{ id, label: `Hold ${what}to this word: “${near.text}”`, icon: Link2, run: () => set({ word: near.word, edge: near.edge }) }] : [];
         });
-  /** Delete on a right-click: all that's picked when it's on one of them, else the one clicked; `one` is what that is called. */
-  const deleteItems = (clicked: NonNullable<Pick>, one: string): MenuItem[] => {
-    const all = allPicks(pick, { scenes: scenePicks, cues: cuePicks, sounds: soundPicks });
+  const picksNow = () => allPicks(pick, { scenes: scenePicks, cues: cuePicks, sounds: soundPicks });
+  /** What a right-click acts on: all that's picked when it's on one of them (`among`), else the one clicked. */
+  const targetOf = (clicked: NonNullable<Pick>) => {
+    const all = picksNow();
     const among = all.length > 1 && all.some((p) => writePick(p) === writePick(clicked));
-    const target = among ? toDelete : deleteTarget([clicked], detail);
+    return { among, target: among ? toDelete : deleteTarget([clicked], detail) };
+  };
+  /** Delete on a right-click; `one` is what the one clicked is called. */
+  const deleteItems = (clicked: NonNullable<Pick>, one: string): MenuItem[] => {
+    const { among, target } = targetOf(clicked);
     return target ? [{ id: "delete", label: among ? target.words : one, icon: Trash2, keys: keysOf("delete"), danger: true, apart: true, run: () => remove(target) }] : [];
+  };
+  /** Copy, cut, paste and duplicate on a right-click. */
+  const copyItems = (clicked: NonNullable<Pick>): MenuItem[] => {
+    const { target } = targetOf(clicked);
+    return [
+      ...(target
+        ? [
+            { id: "copy", label: "Copy", icon: Copy, keys: keysOf("copy"), apart: true, run: () => clipActions.copy(target) },
+            { id: "cut", label: "Cut", icon: Scissors, keys: keysOf("cut"), run: () => clipActions.cut(target) },
+          ]
+        : []),
+      { id: "paste", label: "Paste at the playhead", icon: ClipboardPaste, keys: keysOf("paste"), apart: !target, disabled: !clipActions.canPaste, run: clipActions.paste },
+      ...(target ? [{ id: "duplicate", label: "Duplicate at the playhead", icon: CopyPlus, keys: keysOf("duplicate"), run: () => clipActions.duplicate(target) }] : []),
+    ];
   };
   /** Each sound held to this clip let go of it, staying where it is. */
   const unlinkItems = (sounds: AudioClip[]): MenuItem[] =>
@@ -287,6 +312,7 @@ export function StudioTimeline({
             { id: "trim-end", label: "Trim end to the playhead", icon: ArrowRightToLine, keys: keysOf("trim-end"), disabled: off, run: () => trimHere("end") },
           ]),
       ...unlinkItems(detail.audio.clips.filter((s) => s.clip === c.key)),
+      ...copyItems({ kind: "scene", slot: c.key }),
       { id: "in", label: simpleShow ? "Open" : "Go inside", icon: CornerDownRight, keys: keysOf("enter-scene"), apart: true, run: () => enterScene(c.key) },
       // Group the picked ones this is among, or Ungroup this one.
       ...groupActs.flatMap((a): MenuItem[] =>
@@ -307,6 +333,7 @@ export function StudioTimeline({
     return [
       { id: "split", label: "Split at the playhead", icon: Scissors, keys: keysOf("split"), disabled: at <= s.start || at >= s.start + s.duration, run: () => void edit({ do: "splitSound", id: s.id, at: r3(at) }) },
       ...(s.clip ? unlinkItems([s]) : []),
+      ...copyItems({ kind: "audio", id: s.id }),
       ...deleteItems({ kind: "audio", id: s.id }, "Delete the audio clip"),
     ];
   });
@@ -317,7 +344,7 @@ export function StudioTimeline({
     const e = s?.elements.find((x) => x.id === id);
     if (!s || !e) return null;
     return [
-      { id: "duplicate", label: "Duplicate at the playhead", icon: Copy, keys: keysOf("cue-copy"), run: () => copyCue(slot, e, at(s)) },
+      ...copyItems({ kind: "cue", slot, id }),
       ...holdItems([
         { what: "its start ", state: e.anchor, at: s.start + e.start, held: { slot, id, end: false } },
         { what: "its end ", state: e.anchorEnd, at: s.start + e.start + e.duration, held: { slot, id, end: true } },
@@ -329,6 +356,7 @@ export function StudioTimeline({
   // Handed to rows that are drawn again only when what they hold changes: each is the same function every render.
   const overlayMenu = useStable((b: OverlayBlock) => (b.camera === undefined ? cueMenu(b.key) : null));
   const letGo = useStable(() => setPick(null));
+  const pickBox = useStable((touched: Pick[], add: boolean) => pickAll(add ? [...picksNow().filter((p) => p?.kind === "scene" || p?.kind === "cue" || p?.kind === "audio"), ...touched] : touched));
 
   const host: LaneHost = useMemo(
     () => ({
@@ -515,6 +543,7 @@ export function StudioTimeline({
         onRange={onRange}
         // A press on nothing lets go of what's picked, which is how the inspector comes back to the composition.
         onBackground={letGo}
+        onBox={pickBox}
         playhead={playheadFrame}
         seek={seek}
         zoom={zoom}

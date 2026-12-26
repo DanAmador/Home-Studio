@@ -655,7 +655,9 @@ function cutRange(t: Timeline, startAt: number, endAt: number): void {
   dropOwnWordPins(t);
 }
 
-function paste(t: Timeline, { before, after, clips = [], sounds = [], texts = [] }: PasteItems, other?: Timeline): void {
+/** `source` is the timeline copied from, when that isn't this one as it is: another composition's, or the one a cut was made on. */
+function paste(t: Timeline, { from: composition, cut, before, after, clips = [], sounds = [], texts = [] }: PasteItems, source?: Timeline): void {
+  const away = composition !== undefined || (!!source && !cut);
   if (clips.length + sounds.length + texts.length === 0) refuse("nothing to paste");
   if (before !== undefined && after !== undefined) refuse("before one clip or after one, not both");
   for (const { start } of [...sounds, ...texts]) if (!(Number.isFinite(start) && start >= 0)) refuse("a paste is at 0 or later");
@@ -663,29 +665,29 @@ function paste(t: Timeline, { before, after, clips = [], sounds = [], texts = []
     if (start !== undefined ? !(Number.isFinite(start) && start >= 0) : row !== undefined) refuse("a clip goes in a row above at a moment, 0 or later");
     if (row !== undefined && !(Number.isInteger(row) && row >= 1 && row <= ROWS)) refuse("there is no such row");
   }
-  if (clips.length && (t.broughtIn || other?.broughtIn)) refuse("a brought-in project's clips are its own");
+  if (clips.length && (t.broughtIn || source?.broughtIn)) refuse("a brought-in project's clips are its own");
   const beside = before ?? after;
   const index = beside === undefined ? t.clips.length : t.clips.findIndex((c) => c.slot === beside) + (after === undefined ? 0 : 1);
   if (beside !== undefined && !t.clips.some((c) => c.slot === beside)) refuse(`no clip ${beside} on the main row`);
 
   const spans = spansIn(t);
   if (clips.length + sounds.length) matchSounds(t);
-  const from = structuredClone(other ?? t);
+  const from = structuredClone(source ?? t);
   matchSounds(from);
-  const taken = [...namesIn(t), ...t.sounds.map((s) => s.wordsOf)];
+  const taken = [t, ...(cut ? [from] : [])].flatMap((x) => [...namesIn(x), ...x.sounds.map((s) => s.wordsOf)]);
   const asked = pasteAsked({ clips, sounds });
   asked.forEach((name, i) => freeName(name, [...taken, ...asked.slice(0, i)]));
   const originals = clips.map(({ slot }) => found(from, slot).scene);
-  for (const { scene } of leavesOf(originals)) if (scene.copies === "nowhere" || (other && scene.copies !== "anywhere")) refuse(`${scene.slot} can't be copied there`);
+  for (const { scene } of leavesOf(originals)) if (scene.copies === "nowhere" || (away && scene.copies !== "anywhere")) refuse(`${scene.slot} can't be copied there`);
   if (clips.some((c, i) => c.start !== undefined && originals[i]!.copies !== "anywhere")) refuse("only a recording's clip goes in a row above");
   const alone = sounds.map(({ id }) => soundIn(from, id));
   const names = pasteNames({ clips, sounds }, { clips: [...from.clips, ...(from.above ?? [])], sounds: from.sounds }, taken) ?? refuse("a name for something that isn't copied");
 
   const voice = (s: TimelineSound) => from.tracks.some((x) => x.n === s.track && x.voice);
   const onTrack = (s: TimelineSound, asked?: number): number => {
-    const n = asked ?? (other ? pasteTrack(t.tracks, { n: s.track, voice: voice(s) }) : s.track);
+    const n = asked ?? (away ? pasteTrack(t.tracks, { n: s.track, voice: voice(s) }) : s.track);
     if (!(Number.isInteger(n) && n >= 1 && n <= 99)) refuse("a track is 1 to 99");
-    if (!t.tracks.some((x) => x.n === n)) t.tracks = [...t.tracks, { n, voice: !!other && voice(s) }].sort((a, b) => a.n - b.n);
+    if (!t.tracks.some((x) => x.n === n)) t.tracks = [...t.tracks, { n, voice: (away || !!cut) && voice(s) }].sort((a, b) => a.n - b.n);
     return n;
   };
   const came = originals.map((scene, i) => copyOf(scene, names.clips[i]!, names.linked[i]!, from.sounds));

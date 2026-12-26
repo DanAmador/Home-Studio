@@ -526,9 +526,9 @@ export class Compositions {
     return scenes.removeItems(this.io, name, { slots: [slot] });
   }
 
-  /** Scenes, sounds and cue elements deleted together: one change. */
+  /** Scenes, sounds and cue elements deleted together, or cut to be pasted: one change. */
   removeItems(name: string, items: RemoveItems): Promise<CompositionDetail> {
-    return scenes.removeItems(this.io, name, items);
+    return items.cut ? pasting.cutItems(this.io, name, items) : scenes.removeItems(this.io, name, items);
   }
 
   /** Clips of the main row put in a row above it: one change. */

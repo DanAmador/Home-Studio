@@ -3,7 +3,7 @@ import { keepPreviousData, useQueries, useQuery, useQueryClient } from "@tanstac
 import type { CompositionDetail, Cue, CueElement, FilmJob, Mention, PlayerDocument, ProducerSummary, ScriptMoment, ShotSummary, StudioPublish, TimeRange } from "@homestudio/contract/api";
 import { ClipboardCopy, Film } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { type HandEdit, orderAfterMove } from "@homestudio/contract/hand-edits";
+import { type HandEdit, orderAfterMove, timelineOf } from "@homestudio/contract/hand-edits";
 import { findScene, placedLeaves, sceneOf } from "@homestudio/contract/scenes";
 import { TryAgainNotice } from "@/components/Notice";
 import { api, explain, failedActions, retryReach } from "@/lib/api";
@@ -39,7 +39,7 @@ import { useSceneClips } from "./scene-clips";
 import { sceneAtTime, sceneLevel, subtreeLeaves } from "./scene-level";
 import { MissingFootageCard, MissingFootageStrip } from "./missing-footage";
 import { missingFootage } from "./scene-status";
-import { allPicks, cueKey, itemOf, type MorePicks, NO_MORE, type Pick, pickAlso, readPick, slotOf, writePick } from "./selection";
+import { allPicks, cueKey, itemOf, type MorePicks, moreOf, NO_MORE, type Pick, pickAlso, readPick, slotOf, writePick } from "./selection";
 import { StudioShell, useFit } from "./shell";
 import { isSimpleShow, StudioProvider, type Studio, useStudio } from "./studio-context";
 import { useConfiguration } from "@/lib/configuration";
@@ -55,6 +55,8 @@ import { type DeleteTarget, deleteTarget, type GroupAction, groupActions } from 
 import { trackUndos, useTrackUndo } from "./track-undo";
 import type { TrackCue } from "./tracks";
 import { bindKeys, useStudioKeys } from "./use-studio-keys";
+import { clipboard, type Copied, goesWith } from "./clipboard";
+import { useClipboard } from "./use-clipboard";
 import { needsAdopting, type EditByHand, useHandEdits } from "./use-hand-edits";
 import { RefusedLine } from "./refused-line";
 import { usePlayhead } from "./use-playhead";
@@ -217,6 +219,14 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
       setSel(writePick(next.lead));
     },
     [sel, more, setSel],
+  );
+  /** All of these picked: what a box touched, what a paste put in. None lets go of everything. */
+  const pickAll = useCallback(
+    (picks: Pick[]) => {
+      setMore(picks.length > 1 ? moreOf(picks) : NO_MORE);
+      setSel(writePick(picks[0] ?? null));
+    },
+    [setSel],
   );
 
   // ---- films the page asked for, by footage name, to show their progress
@@ -673,17 +683,28 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
 
   /** What Delete would delete, given what's picked: the key, the toolbar's Delete and its tooltip. */
   const toDelete = useMemo(() => (detail ? deleteTarget(allPicks(pick, more), detail) : null), [detail, pick, more]);
-  /** Clips, sounds and cues taken away (the key, the toolbar's Delete, a right-click's Delete): one change Undo takes back. */
+  /**
+   * Clips, sounds and cues taken away (the key, the toolbar's Delete, a right-click's Delete, a cut): one change Undo takes
+   * back. The engine keeps what is cut for a paste, and what was copied and is deleted before it was pasted.
+   */
   const remove = useCallback(
-    ({ slots, sounds, texts }: DeleteTarget) => {
+    async (target: DeleteTarget, cut?: Copied): Promise<boolean> => {
+      const { slots, sounds, texts } = target;
+      const copied = clipboard.get();
+      const timeline = detail && timelineOf(detail);
+      const kept = !cut && copied && timeline && goesWith(copied, name, timeline, target) ? ({ ...copied, timeline, cut: true } satisfies Copied) : null;
+      if (kept) clipboard.set(kept);
       setPick(null);
       // Inside a scene deleted: back out to the level it's in first.
       const out = path.findIndex((slot) => slots.includes(slot));
       if (out >= 0) goOut(out);
-      void edit({ do: "delete", ...(slots.length ? { slots } : {}), ...(sounds.length ? { sounds } : {}), ...(texts.length ? { texts } : {}) });
+      const gone = !!(await edit({ do: "delete", ...(slots.length ? { slots } : {}), ...(sounds.length ? { sounds } : {}), ...(texts.length ? { texts } : {}), ...(cut || kept ? { cut: true } : {}) }));
+      if (!gone && kept && clipboard.get() === kept) clipboard.set(copied);
+      return gone;
     },
-    [setPick, edit, path, goOut],
+    [setPick, edit, path, goOut, detail, name],
   );
+  const clipActions = useClipboard({ name, detail, edit, remove, pickAll, refuse, playhead });
 
   // ---- keys: what each of keys.ts's does here
   const ownEnter = (e: KeyboardEvent) => {
@@ -708,7 +729,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   };
   const picksAny = pick?.kind === "scene" || pick?.kind === "cue" || pick?.kind === "audio";
   // The moments picked on a scene's row take their keys themselves, before the page (moment-lane.tsx).
-  const held = { element: elementEditing.canDelete, moments: false, range: !!range && !comments.holdsRange, words: !!wordEd.picked, picked: picksAny };
+  const held = { element: elementEditing.canDelete, moments: false, range: !!range && !comments.holdsRange, words: !!wordEd.picked, picked: picksAny, copiedMoments: clipActions.moments };
   const keys = !detail
     ? []
     : bindKeys(held, {
@@ -737,15 +758,18 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
           },
         },
         delete: { can: () => !!toDelete, run: () => (toDelete ? remove(toDelete) : detail.source && locked?.()) },
+        // Words selected on the page (a comment's, the Script's) are the browser's to copy.
+        copy: { can: () => !!toDelete, takes: () => !!toDelete && !window.getSelection()?.toString(), run: () => toDelete && clipActions.copy(toDelete) },
+        cut: { can: () => !!toDelete, run: () => (toDelete ? clipActions.cut(toDelete) : detail.source && locked?.()) },
+        paste: { can: () => clipActions.canPaste, run: clipActions.paste },
+        duplicate: { can: () => !!toDelete, run: () => (toDelete ? clipActions.duplicate(toDelete) : detail.source && locked?.()) },
         split: { can: () => !detail.source, run: split },
         "trim-start": { can: () => !detail.source, run: () => trimHere("start") },
         "trim-end": { can: () => !detail.source, run: () => trimHere("end") },
         "pick-all": {
           run: () => {
-            const slots = clips.map((c) => c.key);
-            if (!slots.length) return;
-            setMore({ ...NO_MORE, scenes: new Set(slots) });
-            setSel(writePick({ kind: "scene", slot: pick?.kind === "scene" && slots.includes(pick.slot) ? pick.slot : slots[0]! }));
+            const all = clips.map((c) => ({ kind: "scene", slot: c.key }) as const);
+            if (all.length) pickAll([...all.filter((p) => pick?.kind === "scene" && p.slot === pick.slot), ...all]);
           },
         },
         escape: {
@@ -783,11 +807,6 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
         "add-caption": { can: canAdd, run: () => addNative("caption") },
         "add-zoom": { can: canAdd, run: () => addNative("zoom") },
         "add-highlight": { can: canAdd, run: () => addNative("highlight") },
-        "cue-copy": {
-          can: () => !!picked && !!pickedCue,
-          takes: () => !!picked && !!pickedCue,
-          run: () => picked && pickedCue && copyCue(picked.slot, pickedCue, r3(Math.max(0, Math.min(picked.seconds, playhead.get() - picked.start)))),
-        },
         "words-cut": { run: () => wordEd.cut() },
         "words-hide": { run: () => wordEd.toggleHide() },
         "words-break": { run: () => wordEd.toggleBreak() },
@@ -1136,6 +1155,8 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
             splitAt={(at) => splitAt(at, "Split a scene a frame or more from its ends")}
             toDelete={toDelete}
             remove={remove}
+            clipActions={clipActions}
+            pickAll={pickAll}
             askClaude={askClaude}
             copyBrief={(slot) => detail && copyBrief(sceneTarget(detail, slot, comments.comments))}
             cutRange={cutRange}

@@ -309,6 +309,7 @@ export function registerCompositions(app: FastifyInstance, compositions: Composi
     additionalProperties: false,
     properties: {
       slots: { type: "array", items: { type: "string" } },
+      cut: { type: "boolean", const: true },
       sounds: { type: "array", items: { type: "string" } },
       texts: { type: "array", items: { type: "object", required: ["slot", "id"], additionalProperties: false, properties: { slot: { type: "string" }, id: { type: "string" } } } },
     },
@@ -333,6 +334,7 @@ export function registerCompositions(app: FastifyInstance, compositions: Composi
     additionalProperties: false,
     properties: {
       from: { type: "string" },
+      cut: { type: "boolean", const: true },
       before: { type: "string" },
       after: { type: "string" },
       clips: { type: "array", items: { type: "object", required: ["slot"], additionalProperties: false, properties: { slot: { type: "string" }, as: { type: "string" }, names: { type: "object", additionalProperties: { type: "string" } }, start: { type: "number", minimum: 0 }, row: { type: "integer", minimum: 1, maximum: ROWS } } } },
@@ -843,7 +845,7 @@ const TOOLS = {
   },
   removeShot: { name: "remove_shot", set: "scenes", title: "Remove a shot", description: `Destructive: takes a scene out, at any depth, with every scene inside it; the rest of its level close up end to end, and a scene left holding none goes too. ${UNDO}`, effect: "destroy" },
   removeItems: {
-    name: "delete_items", set: "scenes",
+    name: "delete_items", set: "scenes", omit: ["cut"],
     title: "Delete several things",
     description: `Destructive: deletes scenes (each with its linked sound), sounds and cue elements together, all or none. ${UNDO}`,
     effect: "destroy",
@@ -868,7 +870,7 @@ const TOOLS = {
     args: { slots: "Clips of the rows above.", at: "Where the first starts, in seconds; where it is when left out.", row: "1 to 3, for the lowest of them; the rows they are in when left out." },
   },
   pasteItems: {
-    name: "paste_items", set: "scenes",
+    name: "paste_items", set: "scenes", omit: ["cut"],
     title: "Copy and paste several things",
     description: `Puts copies of scenes (each with its trim, speed, cues, look and linked sound), sounds and cue elements in together, all or none. Times are seconds of the composition with the scenes in. \`as\` names a copy; a free name when left out. ${UNDO}`,
     args: {

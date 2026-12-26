@@ -501,6 +501,14 @@ describe("the page's timeline after an edit by hand is the engine's", () => {
     await agree(add([[first, "anew"]]));
   }, LIMIT);
 
+  it("for a cut and its paste", async () => {
+    const t = await now();
+    const [a, , long, fast] = slots(t) as [string, string, string, string, string];
+    await agree({ do: "delete", slots: [a, fast], cut: true });
+    await agree({ do: "paste", cut: true, source: t, after: long, clips: [{ slot: fast }, { slot: a, as: "back" }] });
+    await agree({ do: "paste", cut: true, source: t, clips: [{ slot: a, as: a }] });
+  }, LIMIT);
+
   it("for a paste from another composition", async () => {
     await ok("POST", "/api/compositions", { name: "other", shots: [], width: 90, height: 160 });
     await ok("POST", "/api/compositions/other/audio/files?name=music.wav&track=1&start=0", media.get("music.wav"), { "content-type": "audio/wav" });

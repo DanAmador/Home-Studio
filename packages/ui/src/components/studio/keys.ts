@@ -19,6 +19,8 @@ export interface Held {
   words: boolean;
   /** Clips, sounds or texts picked. */
   picked: boolean;
+  /** The last thing copied is moments of a scene's row, which ⌘V then puts in. */
+  copiedMoments: boolean;
 }
 
 /** One press a key answers. `command` is ⌘ or Ctrl; what isn't said must not be held, but ⇧, which then doesn't matter. */
@@ -52,8 +54,10 @@ export interface StudioKey {
 }
 
 const DELETE = [{ key: "Delete" }, { key: "Backspace" }] as const;
+/** Nothing smaller picked inside them (an element, moments, words), which copy and cut would be about. */
+const clipsHeld = (h: Held) => !h.element && !h.moments && !h.words;
 /** Nothing that goes before the clips, sounds and texts picked. */
-const nothingFirst = (h: Held) => !h.element && !h.moments && !h.range && !h.words;
+const nothingFirst = (h: Held) => clipsHeld(h) && !h.range;
 
 export const KEYS = [
   { id: "palette", keys: "⌘K", words: "Every action, to search and run", group: "Project", press: [{ key: "k", command: true, shift: false }], noPalette: true },
@@ -101,6 +105,10 @@ export const KEYS = [
   },
 
   { id: "delete", keys: "⌫", words: "Delete everything picked", group: "Edit", press: DELETE, when: (h) => h.picked && nothingFirst(h) },
+  { id: "copy", keys: "⌘C", words: "Copy everything picked", group: "Edit", press: [{ key: "c", command: true, shift: false }], when: (h) => h.picked && clipsHeld(h) },
+  { id: "cut", keys: "⌘X", words: "Cut everything picked, to paste it", group: "Edit", press: [{ key: "x", command: true, shift: false }], when: (h) => h.picked && clipsHeld(h) },
+  { id: "paste", keys: "⌘V", words: "Paste at the playhead", group: "Edit", press: [{ key: "v", command: true, shift: false }], when: (h) => !h.copiedMoments },
+  { id: "duplicate", keys: "⌘D", words: "Duplicate everything picked at the playhead", group: "Edit", press: [{ key: "d", command: true, shift: false }], when: (h) => h.picked && clipsHeld(h) },
   { id: "split", keys: "S / ⌘B", words: "Split at the playhead: what's picked there, or the main clip", group: "Edit", press: [{ key: "s" }, { key: "b", command: true }] },
   { id: "trim-start", keys: "Q", words: "Trim the clip's start to the playhead", group: "Edit", press: [{ key: "q", shift: false }] },
   { id: "trim-end", keys: "W", words: "Trim the clip's end to the playhead", group: "Edit", press: [{ key: "w", shift: false }] },
@@ -130,7 +138,7 @@ export const KEYS = [
   { id: "moments-remove", keys: "⌫", words: "Take out the moments picked", group: "Scenes", press: DELETE, when: (h) => h.moments, by: "moments" },
   { id: "moments-copy", keys: "⌘C", words: "Copy the moments picked", group: "Scenes", press: [{ key: "c", command: true }], when: (h) => h.moments, by: "moments" },
   { id: "moments-cut", keys: "⌘X", words: "Cut the moments picked", group: "Scenes", press: [{ key: "x", command: true }], when: (h) => h.moments, by: "moments" },
-  { id: "moments-paste", keys: "⌘V", words: "Paste the moments copied at the playhead", group: "Scenes", press: [{ key: "v", command: true }], by: "moments" },
+  { id: "moments-paste", keys: "⌘V", words: "Paste the moments copied at the playhead", group: "Scenes", press: [{ key: "v", command: true }], when: (h) => h.copiedMoments, by: "moments" },
   { id: "moments-duplicate", keys: "⌘D", words: "Duplicate the moments picked at the playhead", group: "Scenes", press: [{ key: "d", command: true }], when: (h) => h.moments, by: "moments" },
   {
     id: "moments-move",
@@ -149,7 +157,6 @@ export const KEYS = [
   { id: "add-caption", keys: "T", words: "Add text and a caption at the playhead", group: "Cues", press: [{ key: "t", shift: false }] },
   { id: "add-zoom", keys: "Z", words: "Add a zoom at the playhead", group: "Cues", press: [{ key: "z", shift: false }] },
   { id: "add-highlight", keys: "H", words: "Add a highlight at the playhead", group: "Cues", press: [{ key: "h", shift: false }], when: (h) => !h.words },
-  { id: "cue-copy", keys: "⌘D", words: "Duplicate the cue at the playhead", group: "Cues", press: [{ key: "d", command: true }], when: (h) => h.picked && !h.moments },
 
   { id: "words-cut", keys: "⌫", words: "Cut the words picked", group: "Words", press: DELETE, when: (h) => h.words && !h.range && !h.element && !h.moments },
   { id: "words-hide", keys: "H", words: "Hide the words picked from the captions", group: "Words", press: [{ key: "h" }], when: (h) => h.words },

@@ -10,7 +10,7 @@ import { isMac, keycaps } from "./palette-entries";
 import { bindKeys, type KeyAct } from "./use-studio-keys";
 
 const ALL: readonly StudioKey[] = KEYS;
-const HELD = ["element", "moments", "range", "words", "picked"] as const;
+const HELD = ["element", "moments", "range", "words", "picked", "copiedMoments"] as const;
 /** Everything that can be held at once, each way. */
 const holds = Array.from({ length: 2 ** HELD.length }, (_, n) => Object.fromEntries(HELD.map((k, i) => [k, !!(n & (1 << i))])) as unknown as Held);
 
@@ -29,6 +29,7 @@ const LISTENERS: Record<string, string> = {
   "moment-lane.tsx": "keys.ts, by: moments",
   "timeline-dnd.tsx": "keys.ts, by: snapping; Escape while something is carried",
   "edge-drag.tsx": "Escape while an edge is held",
+  "pick-box.tsx": "Escape while a box is drawn",
 };
 const FROM_THE_LIST = { comments: "comments-studio.tsx", moments: "moment-lane.tsx", snapping: "timeline-dnd.tsx" } as const;
 
@@ -48,7 +49,7 @@ describe("every key of the page", () => {
 
   it("is bound with the words and the caps it has there", () => {
     const acts = Object.fromEntries(ALL.filter((k) => !k.by).map((k) => [k.id, { run: () => {} }])) as unknown as Record<PageKeyId, KeyAct>;
-    const bound = bindKeys({ element: false, moments: false, range: false, words: false, picked: true }, acts);
+    const bound = bindKeys({ element: false, moments: false, range: false, words: false, picked: true, copiedMoments: false }, acts);
     expect(bound.map((b) => [b.id, b.keys])).toEqual(ALL.filter((k) => !k.by).map((k) => [k.id, k.keys]));
   });
 

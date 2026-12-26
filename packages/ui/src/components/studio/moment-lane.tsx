@@ -29,6 +29,8 @@ const setClip = (p: Phrase | null) => {
   clip = p;
   listeners.forEach((l) => l());
 };
+/** Something else was copied since: ⌘V is no longer for the moments. */
+export const forgetMoments = () => setClip(null);
 export const useMomentClipboard = (): Phrase | null =>
   useSyncExternalStore(
     (l) => {

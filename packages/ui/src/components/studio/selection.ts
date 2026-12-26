@@ -70,17 +70,16 @@ export function allPicks(lead: Pick, more: MorePicks): Pick[] {
   return [...new Set(keys)].flatMap((key) => readPick(key) ?? []);
 }
 
+/** These picked together, each kind its own. */
+export const moreOf = (picks: readonly Pick[]): MorePicks => ({
+  scenes: new Set(picks.flatMap((p) => (p?.kind === "scene" ? [p.slot] : []))),
+  cues: new Set(picks.flatMap((p) => (p?.kind === "cue" ? [cueKey(p.slot, p.id)] : []))),
+  sounds: new Set(picks.flatMap((p) => (p?.kind === "audio" ? [p.id] : []))),
+});
+
 /** A ⇧ or ⌘ click on a clip, a text or a sound: it joins what's picked, whatever its kind, or leaves it (`toggleMore`). */
 export function pickAlso(lead: Pick, more: MorePicks, clicked: Pick): { more: MorePicks; lead: Pick } {
   const joins = lead?.kind === "scene" || lead?.kind === "cue" || lead?.kind === "audio";
   const { picks, lead: now } = toggleMore(new Set(allPicks(joins ? lead : null, more).map((p) => writePick(p)!)), null, writePick(clicked)!);
-  const all = [...picks].map(readPick);
-  return {
-    more: {
-      scenes: new Set(all.flatMap((p) => (p?.kind === "scene" ? [p.slot] : []))),
-      cues: new Set(all.flatMap((p) => (p?.kind === "cue" ? [cueKey(p.slot, p.id)] : []))),
-      sounds: new Set(all.flatMap((p) => (p?.kind === "audio" ? [p.id] : []))),
-    },
-    lead: readPick(now),
-  };
+  return { more: moreOf([...picks].map(readPick)), lead: readPick(now) };
 }
