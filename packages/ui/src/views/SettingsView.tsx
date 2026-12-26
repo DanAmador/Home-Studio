@@ -375,7 +375,6 @@ function OwnerPagesSection() {
     { label: "Workflows", href: workflowsHref() },
     { label: "Runs", href: runsHref() },
     { label: "Exports", href: exportsHref() },
-    { label: "Connect an assistant", href: connectHref },
   ];
   return (
     <Section id="settings-owner-pages" title="Owner pages" hint="The pages behind the studio.">
@@ -471,7 +470,7 @@ export function SettingsView({ producers, producer, live }: { producers: Produce
         {!simple && (
           <>
             <br />
-            Claude or another AI assistant: <a href={connectHref} className="text-primary underline-offset-4 hover:underline">Connect an assistant →</a>
+            An assistant outside HomeStudio: <a href={connectHref} className="text-primary underline-offset-4 hover:underline">Set one up →</a>
             <br />
             Building a page: <a href={partsHref} className="text-primary underline-offset-4 hover:underline">Shared parts →</a>
           </>

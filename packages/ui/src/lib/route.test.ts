@@ -1,6 +1,6 @@
 import { lazy } from "react";
 import { describe, expect, it } from "vitest";
-import { compositionHref, showCutHref, compositionsListHref, cutsHref, exportsHref, partsHref, homeHref, hrefTo, libraryHref, parseHash, producerProjectName, projectHref, projectTabOf, projectWorkflowsHref, recipesHref, workflowsHref, runCutsHref, runExportsHref, runHref, runsHref, navTabs, pageOf, PAGES, pluginRoute, registerPage, tabOf, type PageDef } from "./route";
+import { claudeHref, compositionHref, connectHref, showCutHref, compositionsListHref, cutsHref, exportsHref, partsHref, homeHref, hrefTo, libraryHref, parseHash, producerProjectName, projectHref, projectTabOf, projectWorkflowsHref, recipesHref, workflowsHref, runCutsHref, runExportsHref, runHref, runsHref, navTabs, pageOf, PAGES, pluginRoute, registerPage, tabOf, type PageDef } from "./route";
 
 describe("parseHash", () => {
   it("reads a producer's shots", () => {
@@ -190,13 +190,13 @@ describe("the page list", () => {
     const route = parseHash("#/:testpage", pages);
     expect(pageOf(route, pages)).toBe(testPage);
     expect(tabOf(route, pages)).toBe("test");
-    expect(navTabs(pages).map((t) => t.tab)).toEqual(["test", "projects", "library", "workflows", "exports"]);
+    expect(navTabs(pages).map((t) => t.tab)).toEqual(["test", "projects", "library", "workflows", "exports", "claude"]);
     // Without the entry the address is an unknown producer, as before.
     expect(parseHash("#/:testpage")).toMatchObject({ producer: ":testpage", page: "shots" });
   });
 
-  it("keeps the top bar's four tabs and which pages light them", () => {
-    expect(navTabs().map((t) => t.label)).toEqual(["Projects", "Library", "Workflows", "Exports"]);
+  it("keeps the top bar's five tabs and which pages light them", () => {
+    expect(navTabs().map((t) => t.label)).toEqual(["Projects", "Library", "Workflows", "Exports", "Work with Claude"]);
     const lit = (hash: string) => tabOf(parseHash(hash));
     expect(lit("#/")).toBe("projects");
     expect(lit("#/:library")).toBe("library");
@@ -205,7 +205,15 @@ describe("the page list", () => {
     // All runs and a run's page are on the one Workflows page (499).
     for (const h of ["#/:workflows/x", "#/:runs", "#/:runs/r"]) expect(lit(h)).toBe("workflows");
     for (const h of ["#/:compositions", "#/arcade", "#/arcade/:recipes", "#/:compositions/a/cuts", "#/:compositions/cuts?run=r"]) expect(lit(h)).toBe("projects");
-    for (const h of ["#/:connect", "#/arcade/:compositions/c"]) expect(lit(h)).toBeNull();
+    for (const h of [claudeHref(), claudeHref("a b"), connectHref]) expect(lit(h)).toBe("claude");
+    expect(lit("#/arcade/:compositions/c")).toBeNull();
+  });
+
+  it("opens Work with Claude from an edit, and the old set-up address on its set-up", () => {
+    const from = parseHash(claudeHref("a b"));
+    expect(from).toMatchObject({ page: "claude", setup: false });
+    expect(from.params.get("edit")).toBe("a b");
+    expect(parseHash(connectHref)).toMatchObject({ page: "claude", setup: true });
   });
 
   it("gives every page a view, and only a producer's own pages need a producer", () => {

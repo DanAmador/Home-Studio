@@ -87,7 +87,6 @@
   "packages/ui/src/components/workflows/WorkflowsShell.tsx": {"buttons":1,"sizes":4},
   "packages/ui/src/components/workflows/states.tsx": {"sizes":3},
   "packages/ui/src/views/CompositionsView.tsx": {"buttons":5,"sizes":13},
-  "packages/ui/src/views/ConnectView.tsx": {"sizes":2},
   "packages/ui/src/views/LibraryView.tsx": {"buttons":7,"sizes":12},
   "packages/ui/src/views/RunView.tsx": {"buttons":4,"sizes":24},
   "packages/ui/src/views/RunsView.tsx": {"sizes":1},

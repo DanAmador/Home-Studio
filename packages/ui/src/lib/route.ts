@@ -30,8 +30,8 @@ export type Route = { producer: string | null; params: URLSearchParams } & (
   | { page: "runs" }
   /** `#/:runs/<run>`: one run, its steps lit by state and each step's items with what went in and came out (inspects-runs 449). */
   | { page: "run"; run: string }
-  /** `#/:connect`: the setup for each AI tool, and whether one has connected (ships 469). It belongs to no producer. */
-  | { page: "connect" }
+  /** `#/:claude`: what an assistant can do here and how to ask it (861); `?edit=<composition>` is the edit it was opened from. `#/:connect` is the same page with the set-up of an assistant outside open (`setup`). It belongs to no producer. */
+  | { page: "claude"; setup: boolean }
   /** `#/:parts`: the ten shared parts, live (786). It belongs to no producer. */
   | { page: "parts" }
   /** `#/:projects`: every project, one card each (gig-stress-test 347). It belongs to no producer. */
@@ -48,6 +48,7 @@ const LIBRARY = ":library";
 const PRODUCERS = ":producers";
 const PROJECTS = ":projects";
 const RUNS = ":runs";
+const CLAUDE = ":claude";
 const CONNECT = ":connect";
 const PARTS = ":parts";
 const CUTS = "cuts";
@@ -200,7 +201,10 @@ export function workflowsHref(id?: string | null, run?: string | null): string {
   return `#/${WORKFLOWS}${id ? `/${encodeURIComponent(id)}` : ""}${id && run ? `?run=${encodeURIComponent(run)}` : ""}`;
 }
 
-/** `#/:connect`: the setup for each AI tool, and whether one has connected. */
+/** `#/:claude`: the Work with Claude page; `edit` is the edit it is opened from, which its examples can be sent to. */
+export const claudeHref = (edit?: string | null): string => `#/${CLAUDE}${edit ? `?edit=${encodeURIComponent(edit)}` : ""}`;
+
+/** `#/:connect`: the same page, with the set-up of an assistant outside HomeStudio open. */
 export const connectHref = `#/${CONNECT}`;
 /** The shared parts, live. */
 export const partsHref = `#/${PARTS}`;
@@ -276,12 +280,6 @@ export const PAGES: PageDef[] = [
     key: (route) => `run:${(route as On<"run">).run}`,
   },
   {
-    page: "connect",
-    match: (producer, _rest, params) => (producer === CONNECT ? none(params, { page: "connect" }) : null),
-    view: view(() => import("@/views/ConnectView").then((m) => () => createElement(m.ConnectView))),
-    tab: null,
-  },
-  {
     page: "parts",
     match: (producer, _rest, params) => (producer === PARTS ? none(params, { page: "parts" }) : null),
     view: view(() => import("@/views/PartsView").then((m) => () => createElement(m.PartsView))),
@@ -353,6 +351,13 @@ export const PAGES: PageDef[] = [
     view: view(() => import("@/views/ExportsView").then((m) => () => createElement(m.ExportsView))),
     tab: "exports",
     nav: { label: "Exports", href: exportsHref() },
+  },
+  {
+    page: "claude",
+    match: (producer, _rest, params) => (producer === CLAUDE || producer === CONNECT ? none(params, { page: "claude", setup: producer === CONNECT }) : null),
+    view: view(() => import("@/views/ClaudeView").then((m) => ({ route }: PageProps) => createElement(m.ClaudeView, { edit: route.params.get("edit"), setup: (route as On<"claude">).setup }))),
+    tab: "claude",
+    nav: { label: "Work with Claude", href: claudeHref() },
   },
   {
     // A composition, in the store; the producer is the page's context. The studio has a top bar of its own.

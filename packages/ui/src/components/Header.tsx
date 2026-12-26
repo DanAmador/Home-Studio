@@ -1,4 +1,4 @@
-import { createContext, lazy, Suspense, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, lazy, Suspense, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { ProducerSummary } from "@homestudio/contract/api";
 import { Settings as SettingsIcon } from "lucide-react";
@@ -8,6 +8,7 @@ import { useWorkers } from "@/hooks/useWorkers";
 import { Slot } from "@/lib/extensions";
 import { ShortcutsHost } from "@/components/ShortcutsSheet";
 import { api, retryReach } from "@/lib/api";
+import { assistantWord, saidOf, useAgents } from "@/lib/assistant";
 import { useConfiguration } from "@/lib/configuration";
 import { useOwnerTools } from "@/lib/owner-tools";
 import { activityRows, failedRows, unseenCount, type ActivityRow } from "@/lib/activity";
@@ -240,14 +241,27 @@ export function Brand({ className }: { className?: string }) {
   );
 }
 
+/** The tabs a comedian's top bar keeps. */
+const SIMPLE_TABS = ["projects", "claude"];
+
 /** The tabs of the top bar, from the page list: the one the route's page belongs to is lit. */
-export function Tabs({ route, pages, simple = false, children }: { route: Route; pages?: readonly PageDef[]; /** Only Projects. */ simple?: boolean; children?: ReactNode }) {
+export function Tabs({ route, pages, simple = false, who = "Claude", children }: { route: Route; pages?: readonly PageDef[]; /** Only Projects and Work with Claude. */ simple?: boolean; /** What the assistant is called (`assistantWord`). */ who?: string; children?: ReactNode }) {
   const here = tabOf(route, pages);
+  const nav = useRef<HTMLElement>(null);
+  // On a phone the tabs scroll sideways: the lit one is brought into view, and again once the font is in, which widens them.
+  useEffect(() => {
+    const show = () => {
+      const lit = nav.current?.querySelector<HTMLElement>("[aria-current=page]");
+      if (nav.current && lit) nav.current.scrollLeft = lit.offsetLeft + lit.offsetWidth - nav.current.offsetLeft - nav.current.clientWidth;
+    };
+    show();
+    void document.fonts?.ready.then(show);
+  }, [here, who, simple]);
   return (
-    <nav aria-label="Pages" className="order-last flex w-full min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] sm:order-none sm:w-auto">
-      {navTabs(pages).filter(({ tab }) => !simple || tab === "projects").map(({ tab, label, href }) => (
+    <nav ref={nav} aria-label="Pages" className="order-last flex w-full min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] sm:order-none sm:w-auto">
+      {navTabs(pages).filter(({ tab }) => !simple || SIMPLE_TABS.includes(tab)).map(({ tab, label, href }) => (
         <a key={tab} href={href} aria-current={tab === here ? "page" : undefined} className={cn("tc shrink-0 rounded-md px-2 py-1 text-[12px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", tab === here ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground")}>
-          {label}
+          {tab === "claude" ? saidOf(label, who) : label}
         </a>
       ))}
       {children}
@@ -271,8 +285,8 @@ export function ProducerBadge({ producer, project }: { producer: ProducerSummary
 }
 
 /**
- * The bar over every page but the studio: the brand home, then Projects, Library, Workflows and Exports, the open producer (its logo, or its name) leading to its project,
- * Settings, and the status dot. For a comedian (owner tools off) it is the brand, Projects, Settings and the dot. The dot holds the running activity and a link to Settings, as the studio's bar's does; a halt shows
+ * The bar over every page but the studio: the brand home, then Projects, Library, Workflows, Exports and Work with Claude, the open producer (its logo, or its name) leading to its project,
+ * Settings, and the status dot. For a comedian (owner tools off) it is the brand, Projects, Work with Claude, Settings and the dot. The dot holds the running activity and a link to Settings, as the studio's bar's does; a halt shows
  * under the bar until it's cleared.
  */
 export function Header({ producers, producer, children }: { producers: ProducerSummary[]; producer: string | null; /** What stands right under the menu and stays with it: the connection-lost bar. */ children?: ReactNode }) {
@@ -280,6 +294,7 @@ export function Header({ producers, producer, children }: { producers: ProducerS
   const { simple } = useOwnerTools();
   const route = useRoute();
   const projects = useQuery({ queryKey: ["projects"], queryFn: api.projects, retry: retryReach, enabled: !!open, staleTime: 30_000 });
+  const who = assistantWord(useAgents().data?.agents);
   const [settings, setSettings] = useState(false);
   const settingsButton = (
     <button type="button" onClick={() => setSettings(true)} title={simple ? "Settings: accounts, storage, version" : "Settings: accounts, producers, engine"} className="tc flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
@@ -292,7 +307,7 @@ export function Header({ producers, producer, children }: { producers: ProducerS
       <div className="mx-auto flex min-h-14 max-w-[1680px] flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1 sm:h-14 sm:flex-nowrap sm:gap-4 sm:px-5 sm:py-0">
         <Brand className="text-[26px]" />
         {open && !simple && <ProducerBadge producer={open} project={producerProjectName(open, projects.data?.projects)} />}
-        <Tabs route={route} simple={simple}>{simple && settingsButton}</Tabs>
+        <Tabs route={route} simple={simple} who={who}>{simple && settingsButton}</Tabs>
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {!simple && settingsButton}
           <StatusMenu producers={producers} producer={producer} exports={false} />

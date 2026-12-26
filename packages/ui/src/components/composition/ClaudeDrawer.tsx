@@ -7,6 +7,7 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { Textarea } from "@/components/ui/textarea";
 import { useDroppable } from "@dnd-kit/core";
 import { api, explain } from "@/lib/api";
+import { claudeHref } from "@/lib/route";
 import { type LiveValue } from "@/lib/live-value";
 import { cn } from "@/lib/utils";
 import { isPlan, turnsOf, type ChangeEntry } from "../studio/claude-changes";
@@ -207,7 +208,7 @@ export function ClaudeDrawer({ name, view, onClose, mention, onShowChange }: { n
       </header>
 
       <Jobs name={name} />
-      <Messages conversation={conversation} loading={query.isLoading} sending={sending} onContinue={onContinue} onGo={onGo} onChangePlan={onChangePlan} onChip={onChip} onUndoTurn={onUndoTurn} />
+      <Messages name={name} conversation={conversation} loading={query.isLoading} sending={sending} onContinue={onContinue} onGo={onGo} onChangePlan={onChangePlan} onChip={onChip} onUndoTurn={onUndoTurn} />
 
       <footer className="border-t p-3">
         {error && <p className="mb-2 text-xs text-destructive">{error}</p>}
@@ -306,7 +307,7 @@ interface TurnActions {
   onUndoTurn: (n: number) => void;
 }
 
-const Messages = memo(function Messages({ conversation, loading, sending, onContinue, ...actions }: { conversation: Conversation | undefined; loading: boolean; sending: boolean; onContinue: () => void } & TurnActions) {
+const Messages = memo(function Messages({ name, conversation, loading, sending, onContinue, ...actions }: { name: string; conversation: Conversation | undefined; loading: boolean; sending: boolean; onContinue: () => void } & TurnActions) {
   const scroller = useRef<HTMLDivElement>(null);
   const count = conversation?.entries.length ?? 0;
   const last = conversation?.entries.at(-1);
@@ -327,6 +328,11 @@ const Messages = memo(function Messages({ conversation, loading, sending, onCont
   return (
     <div ref={scroller} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
       {loading && <p className="text-xs text-muted-foreground">Reading the conversation…</p>}
+      {conversation && count === 0 && !conversation.running && (
+        <p className="text-sm">
+          <a href={claudeHref(name)} className="text-primary underline underline-offset-4">See what to ask</a>
+        </p>
+      )}
       {conversation &&
         turnsOf(conversation.entries).map((turn, i, all) => (
           <Turn key={`${turn.n}-${turn.entries[0]?.at}`} n={turn.n} entries={turn.entries} last={i === all.length - 1} running={conversation.running} sending={sending} {...actions} />

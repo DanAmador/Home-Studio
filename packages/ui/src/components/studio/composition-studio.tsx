@@ -174,7 +174,14 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   // The timeline's zoom, held outside the page: a wheel step draws the timeline and not the whole page (StudioTimeline reads it).
   const zoom$ = useMemo(() => liveValue(1), []);
   const setZoom = zoom$.set;
-  const [claude, setClaude] = useState(false);
+  // `?claude=1`: opened with the panel on show (a request sent from the Work with Claude page); read once, then out of the address.
+  const [claudeAsked, setClaudeAsked] = useAddressParam("claude");
+  const [claude, setClaude] = useState(claudeAsked !== null);
+  useEffect(() => {
+    if (claudeAsked === null) return;
+    setClaude(true);
+    setClaudeAsked(null);
+  }, [claudeAsked, setClaudeAsked]);
   const [safe, setSafe] = useState(false);
   const [muted, setMuted] = useState(false);
   /** Counts Export presses: each one takes the Render panel into view. */

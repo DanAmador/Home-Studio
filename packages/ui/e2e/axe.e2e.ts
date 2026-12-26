@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import type { Browser, Page } from "playwright-core";
 import type { AxeResults } from "axe-core";
 import exported from "../src/lib/fixtures/exported-show-api.json";
-import { compositionHref, exportsHref, partsHref, projectClipsHref, projectHref, projectsHref } from "../src/lib/route";
+import { claudeHref, compositionHref, exportsHref, partsHref, projectClipsHref, projectHref, projectsHref } from "../src/lib/route";
 import { SETUP_PAGE } from "../../app/src/setup-page";
 import { SEED } from "./studio";
 import { launch, newScreen, openScreen } from "./screen";
@@ -36,6 +36,7 @@ const PAGES: [name: string, href: string, mustShow: string | RegExp][] = [
   ["the project page", projectHref(SEED.project), SEED.title],
   ["Clips", projectClipsHref(SEED.project), "To review"],
   ["the studio", compositionHref(SEED.composition, SEED.project), SEED.words[1]],
+  ["Work with Claude", claudeHref(SEED.composition), "Take out the ums"],
   ["the shared parts", partsHref, "Who is on stage"],
   ["Exports", exportsHref(), "1 video exported"],
   ["an opened export", exportsHref(exported["/api/exports?limit=500"].exports[0]!.id), "Export again"],

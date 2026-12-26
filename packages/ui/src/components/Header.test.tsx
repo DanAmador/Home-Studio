@@ -44,13 +44,18 @@ describe("Tabs", () => {
     for (const h of ["#/", "#/:projects", "#/:compositions", "#/acme", "#/arcade", "#/:compositions/a/cuts", "#/:compositions/cuts?run=r"]) {
       expect(litTab(h)).toBe("Projects");
     }
-    expect(litTab("#/:connect")).toBeNull();
+    for (const h of ["#/:claude", "#/:claude?edit=a", "#/:connect"]) expect(litTab(h)).toBe("Work with Claude");
   });
 
-  it("shows only Projects when simple", () => {
+  it("shows only Projects and Work with Claude when simple", () => {
     const html = renderToStaticMarkup(<Tabs route={parseHash("#/")} pages={[testPage, ...PAGES]} simple />);
-    expect(html.match(/<a /g)).toHaveLength(1);
+    expect(html.match(/<a /g)).toHaveLength(2);
     expect(html).toContain(">Projects</a>");
+    expect(html).toContain(">Work with Claude</a>");
+  });
+
+  it("says your assistant where another than Claude is chosen", () => {
+    expect(renderToStaticMarkup(<Tabs route={parseHash("#/")} who="your assistant" />)).toContain(">Work with your assistant</a>");
   });
 
   it("shows a page added with one entry as a tab, lit on its page", () => {
@@ -72,11 +77,11 @@ describe("Header in the comedian configuration (759)", () => {
   };
   const navItems = (html: string) => [...html.match(/<nav[^>]*>(.*?)<\/nav>/)![1]!.matchAll(/<(a|button)\b[^>]*>(.*?)<\/\1>/g)].map((m) => m[2]!.replace(/<svg.*<\/svg>/, ""));
 
-  it("has the brand, exactly Projects and Settings in the nav, and the status dot", () => {
+  it("has the brand, exactly Projects, Work with Claude and Settings in the nav, and the status dot", () => {
     vi.stubGlobal("window", { location: { hash: "#/" }, addEventListener: () => {}, removeEventListener: () => {} });
     const html = renderHeader("comedian");
     expect(html).toContain("Comedian Studio");
-    expect(navItems(html)).toEqual(["Projects", "Settings"]);
+    expect(navItems(html)).toEqual(["Projects", "Work with Claude", "Settings"]);
     expect(html).toContain("All well");
     expect(html).not.toContain('title="Game"');
     vi.unstubAllGlobals();
@@ -86,7 +91,7 @@ describe("Header in the comedian configuration (759)", () => {
     vi.stubGlobal("window", { location: { hash: "#/" }, addEventListener: () => {}, removeEventListener: () => {} });
     vi.stubGlobal("localStorage", { getItem: (key: string) => (key === "homestudio.ownerTools" ? "on" : null), setItem: () => {} });
     const html = renderHeader("comedian");
-    expect(navItems(html)).toEqual(["Projects", "Library", "Workflows", "Exports"]);
+    expect(navItems(html)).toEqual(["Projects", "Library", "Workflows", "Exports", "Work with Claude"]);
     expect(html).toContain('title="Game"');
     vi.unstubAllGlobals();
   });
