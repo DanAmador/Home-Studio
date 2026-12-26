@@ -8,7 +8,7 @@ export const JOBS: { job: string; examples: Example[] }[] = [
   {
     job: "Find moments",
     examples: [
-      { ask: "Find the five strongest moments in this edit and propose each one as a cut.", tools: ["script", "add_cut"] },
+      { ask: "Find the five strongest parts of this edit and propose each one as a clip.", tools: ["script", "add_cut"] },
       { ask: "List every place where someone talks about money, with the time.", tools: ["script_lines"] },
       { ask: "Which two minutes would work best as a short? Tell me why before you change anything.", tools: ["script"] },
     ],
@@ -74,13 +74,13 @@ export const PANEL: Record<Picked, Example[]> = {
     { ask: "Take out the words I picked and close the gap.", tools: ["cut_words"] },
     { ask: "Check the words I picked for misheard names, and fix them.", tools: ["edit_word"] },
     { ask: "Zoom in slowly while the words I picked are said.", tools: ["set_camera"] },
-    { ask: "Propose a cut that starts on the words I picked.", tools: ["add_cut"] },
+    { ask: "Propose a clip that starts on the words I picked.", tools: ["add_cut"] },
   ],
   range: [
     { ask: "Take out the ums and the long pauses in the range I marked.", tools: ["cut_words"] },
     { ask: "Shorten the range I marked to half its length and keep the point.", tools: ["cut_range"] },
     { ask: "Put a title over the start of the range I marked that sums it up.", tools: ["set_cue"] },
-    { ask: "Propose the range I marked as a cut that starts and ends on whole sentences.", tools: ["add_cut"] },
+    { ask: "Propose the range I marked as a clip that starts and ends on whole sentences.", tools: ["add_cut"] },
   ],
   clip: [
     { ask: "Take the long pauses out of the clip I picked.", tools: ["cut_words"] },

@@ -15,12 +15,22 @@ import { momentsOf, targetOf } from "@/components/studio/moments";
 import { StudioDnd } from "@/components/studio/timeline-dnd";
 
 /** Go inside, Cue, Moments, Film again, Prep, Tracks, and "cut" as a thing rather than the act. */
-const OLD = /\bgo(es|ing)? inside\b|\bcues?\b|\bmoments?\b|\bprep(s|ped|ping)?\b|\bfilm(s|ed|ing)?( \w+){0,3} again\b|\bre-?film\w*|\btracks?\b|\b(a|an|the|this|that|these|every|each|new|whole|previous|next|kept|proposed|picked) cuts?\b|(^|· )cuts\b/i;
+const OLD = /\bgo(es|ing)? inside\b|\bcues?\b|\bmoments?\b|\bprep(s|ped|ping)?\b|\bfilm(s|ed|ing)?( \w+){0,3} again\b|\bre-?film\w*|\btracks?\b|\bcut (start|end)s?\b|\b(split|remove|move|make) cuts?\b|\bcut "|\b(a|an|the|this|that|these|every|each|new|whole|previous|next|kept|proposed|picked) cuts?\b|(^|· )cuts\b/i;
 
 /** The recorded show with a zoom on its clip, so that an effect can be picked and right-clicked. */
 const detail = answers["/api/compositions/e2e-cut"];
 const zoomed: Answers = {
   "/api/compositions/e2e-cut": { ...detail, shotsInOrder: detail.shotsInOrder.map((s) => ({ ...s, elements: [{ id: "z1", kind: "zoom", start: 1, duration: 2, words: [], props: {} }] })) },
+};
+
+/** The same show with its recording's words out of date, so that Media offers to get it ready again, and with the edit made from a recording's clip. */
+const library = answers["/api/library"];
+const later: Answers = {
+  "/api/library": {
+    folders: library.folders.map((f) => ({ ...f, recordings: f.recordings.map((r) => ({ ...r, prep: { ...r.prep, steps: r.prep.steps.map((s) => (s.id === "words" ? { ...s, state: "stale" } : s)) } })) })),
+  },
+  "/api/library/folders/gig/prep": { queued: [{ recording: "gig/clip.mp4" }], current: ["gig/other.mp4"] },
+  "/api/compositions": answers["/api/compositions"].map((c) => ({ ...c, cut: { source: { source: "gig/clip.mp4" } } })),
 };
 
 /** Everything a person can read on the page, or be read: text, and the labels, titles and hints of what's there. */
@@ -85,8 +95,48 @@ async function pick(selector: string) {
   });
 }
 
+/** The saved clip on the Clips row: its panel, its menus, and what its words offer once one is picked. */
+async function savedClip() {
+  const { until } = studio!;
+  await pick("[data-range]");
+  const panel = await until(() => document.querySelector<HTMLElement>('[aria-label="Clip opener"]'), "the saved clip's panel");
+  plain("the saved clip picked");
+  await menus("the saved clip picked");
+  // Its ⋯ opens the right-click menu of the panel.
+  await rightClick('[aria-label="Clip opener"] button[aria-label="More actions"]');
+  // The last word inside it, which it can be split before; the greyed ones around it only move its edges.
+  const word = await until(() => [...panel.querySelectorAll<HTMLElement>("[data-word-index]:not([data-context])")].at(-1), "the saved clip's words");
+  await act(async () => {
+    word.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+    window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0 }));
+    word.click();
+  });
+  await until(() => [...panel.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Split here"), "what a picked word offers");
+  plain("a word of the saved clip picked");
+  await rightClick('[aria-label="Clip opener"] [data-word-index]:not([data-context])');
+}
+
+/** Media's "Get ready again", to the note it leaves. */
+async function getReadyAgain() {
+  const { until } = studio!;
+  const tab = [...document.querySelectorAll<HTMLElement>("[role=tab]")].find((t) => t.textContent?.trim() === "Media")!;
+  await act(async () => {
+    tab.focus();
+    tab.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+    tab.click();
+  });
+  await key(await until(() => document.querySelector<HTMLElement>('button[aria-label="More for Media"]'), "Media's ⋯"), { key: "Enter" });
+  const again = await until(() => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((i) => /^(Get ready again|Update) \(/.test((i.textContent ?? "").trim())), "Get ready again");
+  await act(async () => again.click());
+  const yes = await until(() => [...document.querySelectorAll<HTMLElement>("[role=dialog] button, [role=alertdialog] button")].find((b) => b.textContent?.trim() === "Run again"), "the question first");
+  plain("the question before getting ready again");
+  await act(async () => yes.click());
+  await until(() => document.body.textContent?.includes("Getting 1 recording ready; 1 already on the way."), "the note on what is getting ready");
+  plain("getting ready");
+}
+
 async function walk(change: Answers) {
-  studio = await openStudio({ ...zoomed, ...change });
+  studio = await openStudio({ ...zoomed, ...later, ...change });
   const { host, until } = studio;
   await until(() => host.querySelector("[data-word]"), "the script's words");
   await until(() => host.querySelector("button[data-clip]"), "the clip");
@@ -117,6 +167,16 @@ async function walk(change: Answers) {
   const clip = await rightClick("button[data-clip]");
   expect(clip.length, clip.join("\n")).toBeLessThanOrEqual(MENU_LINES);
   expect(clip.join("\n")).toContain("Open");
+
+  await savedClip();
+  // What Undo would take back: the engine's own name for the last change, `cut "opener" added, 1–3 s`.
+  const undo = await until(() => document.querySelector<HTMLElement>('button[aria-label="Undo"]:not(:disabled)'), "Undo");
+  await act(async () => undo.focus());
+  await until(() => document.body.textContent?.includes('Undo clip "opener" added, 1–3 s'), "what Undo takes back");
+  plain("Undo's tooltip");
+  await act(async () => undo.blur());
+  expect([...seen].join("\n")).toMatch(/All clips of/);
+  await getReadyAgain();
 
   await key(document.body, { key: "k", code: "KeyK", metaKey: true });
   await until(() => document.querySelector("[cmdk-list]"), "⌘K");

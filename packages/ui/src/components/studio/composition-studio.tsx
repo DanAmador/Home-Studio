@@ -24,6 +24,7 @@ import { useCommentsStudio } from "./comments-studio";
 import { ShortcutsSheet } from "../ShortcutsSheet";
 import { CommandPalette } from "./command-palette";
 import { keysOf } from "./keys";
+import { changeWords } from "./kinds";
 import { entriesOf, groupEntries, type PaletteEntry } from "./palette-entries";
 import { useAddressParam } from "./address";
 import { cueWords, FPS, r3, sceneAt, titleOf, trimmedOut } from "./composition-helpers";
@@ -683,11 +684,11 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
         if (way === "undo") {
           const answer = await api.undoTrackEdit(rec);
           trackUndos.undid();
-          setSaid(`Undid ${answer.undid}`);
+          setSaid(`Undid ${changeWords(answer.undid)}`);
         } else {
           const answer = await api.redoTrackEdit(rec);
           trackUndos.redid();
-          setSaid(`Redid ${answer.redid}`);
+          setSaid(`Redid ${changeWords(answer.redid)}`);
         }
       } catch (error) {
         trackUndos.clear();
@@ -705,7 +706,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
       // The inspector's writes still on their way are part of the change Undo takes back.
       await settle();
       const answer = await api.undo(name);
-      setSaid(`Undid ${answer.undid}`);
+      setSaid(`Undid ${changeWords(answer.undid)}`);
       return answer.composition;
     });
   }, [trackUndoNext, tracksUndone.recording, trackStep, step, name, settle, setSaid]);
@@ -714,7 +715,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
     void step("redo", async () => {
       await settle();
       const answer = await api.redo(name);
-      setSaid(`Redid ${answer.redid}`);
+      setSaid(`Redid ${changeWords(answer.redid)}`);
       return answer.composition;
     });
   }, [trackRedoNext, tracksUndone.recording, trackStep, step, name, settle, setSaid]);

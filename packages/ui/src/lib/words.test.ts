@@ -32,16 +32,14 @@ describe("Ticket 557: One word for each thing on every screen", () => {
     expect(text).toContain("format and cut again");
   });
 
-  it("project-panels uses Exporting phase and does not tell user to mark a range", () => {
+  it("project-panels uses Exporting phase and says what to mark", () => {
     const text = read("components/studio/project-panels.tsx");
-    expect(text).not.toContain('"Mark a range on the timeline with I and O"');
-    expect(text).toContain('"Mark a cut on the timeline with I and O"');
+    expect(text).toContain('"Mark a range on the timeline with I and O"');
     expect(text).not.toContain('job.progress?.phase ?? "Rendering"');
   });
 
-  it("cuts-lane uses Exporting and does not use range or promoted on screen", () => {
+  it("cuts-lane uses Exporting and does not use promoted on screen", () => {
     const text = read("components/studio/cuts-lane.tsx");
-    expect(text).not.toContain('"Mark a range first');
     expect(text).not.toContain("Rendering ${range.name}");
     expect(text).not.toContain("Rendering ${promotedCut.title}");
     expect(text).not.toContain("Add the range marked");
@@ -52,22 +50,22 @@ describe("Ticket 557: One word for each thing on every screen", () => {
     expect(text).toContain("Detached copy");
   });
 
-  it("track-bands says Make a cut instead of Make a short", () => {
+  it("track-bands says Make a clip instead of Make a short", () => {
     const text = read("components/studio/track-bands.tsx");
     expect(text).not.toContain('"Make a short of it…"');
     expect(text).not.toContain("Make a short of “");
     expect(text).not.toContain('"Make the short"');
-    expect(text).toContain('"Make a cut of it…"');
-    expect(text).toContain("Make a cut of “");
-    expect(text).toContain('"Make the cut"');
+    expect(text).toContain('"Make a clip of it…"');
+    expect(text).toContain("Make a clip of “");
+    expect(text).toContain('"Make the clip"');
   });
 
-  it("PickedRange says Detached copy and cut instead of promoted or unit", () => {
+  it("PickedRange says Detached copy and clip instead of promoted or unit", () => {
     const text = read("components/cuts/PickedRange.tsx");
     expect(text).not.toContain("Promoted → open");
     expect(text).not.toContain('"a unit a run dropped"');
     expect(text).toContain("Detached copy → open");
-    expect(text).toContain('"a cut a run dropped"');
+    expect(text).toContain('"a clip a run dropped"');
   });
 
   it("SourceTimeline does not tell user to cut unit", () => {

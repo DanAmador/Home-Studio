@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { EASES, kindLook, kindProps, packRows } from "./kinds";
+import answers from "@/lib/fixtures/show-studio-api.json";
+import { changeWords, EASES, kindLook, kindProps, packRows } from "./kinds";
 
 describe("packRows", () => {
   const span = (c: { from: number; to: number }) => c;
@@ -46,5 +47,26 @@ describe("kindProps", () => {
   it("gives the cursor a look of its own", () => {
     expect(kindLook("cursor").label).toBe("Cursor");
     expect(kindLook("cursor").icon).not.toBe(kindLook("lower-third").icon);
+  });
+});
+
+describe("changeWords", () => {
+  it("says the change the engine really recorded in the editor's words", () => {
+    expect(answers["/api/compositions/e2e-cut"].history.undo).toBe('cut "opener" added, 1–3 s');
+    expect(changeWords(answers["/api/compositions/e2e-cut"].history.undo)).toBe('clip "opener" added, 1–3 s');
+  });
+
+  it("renames the things and keeps the act of cutting and what is in quotes", () => {
+    for (const [was, now] of [
+      ["cue z1 removed", "text or effect z1 removed"],
+      ["2 cues moved", "2 texts or effects moved"],
+      ["1 cut made ranges", "1 clip added"],
+      ["tracks made continuous", "tracking data made continuous"],
+      ['"the cue" cut from intro', '"the cue" cut from intro'],
+      ["1–3 s cut", "1–3 s cut"],
+      ["cut again from 1 to 3 s", "cut again from 1 to 3 s"],
+      ["intro moved", "intro moved"],
+    ] as const)
+      expect(changeWords(was), was).toBe(now);
   });
 });

@@ -281,8 +281,8 @@ export async function rerunOn(stale: StalePrepFolder[], prepFolder: (folder: str
 
 /** What a run asked for came to, in words. */
 export function queuedWords({ queued, current }: { queued: number; current: number }): string {
-  const q = queued === 0 ? "Nothing new to run" : `${queued} ${queued === 1 ? "prep" : "preps"} queued on the analyser`;
-  return current > 0 ? `${q}; ${current} already had one on the way.` : `${q}.`;
+  const q = queued === 0 ? "Nothing new to run" : `Getting ${queued} ${queued === 1 ? "recording" : "recordings"} ready`;
+  return current > 0 ? `${q}; ${current} already on the way.` : `${q}.`;
 }
 
 /** What binding a folder to a prep sends: the default is no binding at all, so the folder follows the engine's own. */

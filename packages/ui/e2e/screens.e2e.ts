@@ -391,13 +391,13 @@ describe("the four core paths", () => {
     await openScreen(screen, url, "#/:compositions", "Cut from recordings");
     await page.getByRole("navigation", { name: "Cuts of recordings" }).getByRole("link", { name: recording }).click();
     await section.waitFor();
-    // "Cut of …" on the clip's card, then "All cuts of …" in its studio: each opens on that clip, the second one, not the first in the lane.
+    // "Cut of …" on the clip's card, then "All clips of …" in its studio: each opens on that clip, the second one, not the first in the lane.
     await openScreen(screen, url, "#/:compositions", "Cut from recordings");
     await page.locator(`main a[href*="cut=jab-2"]`).first().click();
     await onClips(page, "jab-2");
     await section.getByRole("button", { name: /^Keep( A)?$/ }).waitFor();
-    await openScreen(screen, url, "#/:compositions/jab-2", `All cuts of ${recording}`);
-    await page.getByRole("link", { name: `All cuts of ${recording}` }).click();
+    await openScreen(screen, url, "#/:compositions/jab-2", `All clips of ${recording}`);
+    await page.getByRole("link", { name: `All clips of ${recording}` }).click();
     await onClips(page, "jab-2");
     await section.getByRole("button", { name: /^Keep( A)?$/ }).waitFor();
     await expectScreen(screen, "Jab two", "recording-cuts");

@@ -14,6 +14,7 @@ import { projectNames } from "@/lib/projects";
 import { CopyDialog, MoveDialog, RenameDialog } from "@/components/composition/composition-dialogs";
 import { cutChip, r3, titleOf } from "./composition-helpers";
 import type { Level } from "./inside";
+import { changeWords } from "./kinds";
 import { InsideCrumbs } from "./inside-rows";
 import { LookPicker, lookOrigin } from "./look-picker";
 import { shapeLabel } from "./project-panels";
@@ -398,14 +399,14 @@ const TopRight = memo(function TopRight({
 const UndoRedo = memo(function UndoRedo({ undoNext, redoNext, undo, redo }: { undoNext: string | null | undefined; redoNext: string | null | undefined; undo: () => void; redo: () => void }) {
   return (
     <div className="flex">
-      <Tip label={undoNext ? `Undo ${undoNext}` : "Nothing to undo"} keys={keysOf("undo")}>
+      <Tip label={undoNext ? `Undo ${changeWords(undoNext)}` : "Nothing to undo"} keys={keysOf("undo")}>
         <span>
           <Button look="bare" className="w-8 px-0" disabled={!undoNext} onClick={undo} aria-label="Undo">
             <Undo2 />
           </Button>
         </span>
       </Tip>
-      <Tip label={redoNext ? `Redo ${redoNext}` : "Nothing to redo"} keys={keysOf("redo")}>
+      <Tip label={redoNext ? `Redo ${changeWords(redoNext)}` : "Nothing to redo"} keys={keysOf("redo")}>
         <span>
           <Button look="bare" className="w-8 px-0" disabled={!redoNext} onClick={redo} aria-label="Redo">
             <Redo2 />

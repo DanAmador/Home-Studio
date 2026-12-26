@@ -37,6 +37,28 @@ export function kindLook(kind: string): KindLook {
 /** What a person calls a cue: a caption is text on the picture, everything else an effect. */
 export const cueNoun = (kind: string): "text" | "effect" => (kind === "caption" ? "text" : "effect");
 
+const WORDS: readonly (readonly [RegExp, string])[] = [
+  [/^cuts: /, "clips: "],
+  [/(\d+) cut(s?) made ranges/, "$1 clip$2 added"],
+  // `cut "opener" added` is a clip; "cut again from 1 to 3 s" is the act.
+  [/^cut (?!again )/, "clip "],
+  [/\bits cut taken off/, "its clip taken off"],
+  [/\bafter the cut again$/, "after cutting again"],
+  [/(?<![\w-])cues(?![\w-])/g, "texts or effects"],
+  [/(?<![\w-])cue(?![\w-])/g, "text or effect"],
+  [/\btracks made continuous\b/, "tracking data made continuous"],
+  [/^track edit$/, "an edit of what HomeStudio found"],
+  [/\bon a voice track\b/, "on a voice row"],
+  [/\blet go of its moment$/, "let go of its line"],
+];
+
+/** A change as the engine names it for Undo and Redo, in the editor's words; what is in quotes is the owner's own and stays. */
+export const changeWords = (label: string): string =>
+  label
+    .split(/("[^"]*")/)
+    .map((part, i) => (i % 2 ? part : WORDS.reduce((s, [was, now]) => s.replace(was, now), part)))
+    .join("");
+
 /** GSAP eases a zoom offers by name (any other GSAP name works too, typed). */
 export const EASES = ["none", "power1.inOut", "power2.inOut", "power3.inOut", "power2.out", "power2.in", "sine.inOut", "expo.inOut", "circ.inOut", "back.out"];
 

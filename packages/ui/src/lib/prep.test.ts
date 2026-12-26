@@ -187,7 +187,7 @@ describe("saving a prep: stale recordings and Re-run on N", () => {
       ["/api/library/folders/club/prep", "POST", { requestedBy: "ui" }],
     ]);
     expect(ran).toEqual({ queued: 2, current: 1 });
-    expect(queuedWords(ran)).toBe("2 preps queued on the analyser; 1 already had one on the way.");
+    expect(queuedWords(ran)).toBe("Getting 2 recordings ready; 1 already on the way.");
     expect(queuedWords({ queued: 0, current: 0 })).toBe("Nothing new to run.");
   });
 

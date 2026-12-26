@@ -8,7 +8,7 @@ import { waitingOn } from "./runs";
 
 /**
  * Under the studio's top bar when a workflow run has a Review waiting on this composition: where, Continue (the run panel's Continue for this one item)
- * and the way back to the run. After Continue it says it went on. On a cut (330 R6) the way back is "All cuts of <source>", its Cuts board, which shows
+ * and the way back to the run. After Continue it says it went on. On a cut (330 R6) the way back is "All clips of <source>", its Cuts board, which shows
  * whether or not a Review waits.
  */
 export function WaitingBar({ composition }: { composition: string }) {
@@ -33,7 +33,7 @@ export function WaitingBar({ composition }: { composition: string }) {
   const board = source ? `${cutsHref(source)}?cut=${encodeURIComponent(composition)}` : null;
   return (
     <div role="status" className={cn("tc flex flex-wrap items-center gap-x-3 gap-y-1 border-t px-4 py-1.5 text-xs", shown && !went ? "bg-primary/10" : "bg-muted/40")}>
-      {shown ? <span>{went ? `Went on in ${name}` : `Waiting on your review in ${name}`}</span> : <span>A cut of {source}</span>}
+      {shown ? <span>{went ? `Went on in ${name}` : `Waiting on your review in ${name}`}</span> : <span>A clip of {source}</span>}
       {!went && waiting && (
         <Button size="xs" disabled={cont.isPending} onClick={() => cont.mutate({ run: waiting.run.id, item: waiting.item })}>
           Continue
@@ -41,7 +41,7 @@ export function WaitingBar({ composition }: { composition: string }) {
       )}
       {board ? (
         <a href={board} className="text-primary underline-offset-4 hover:underline">
-          All cuts of {source}
+          All clips of {source}
         </a>
       ) : (
         shown && (

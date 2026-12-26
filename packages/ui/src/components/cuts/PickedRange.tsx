@@ -31,7 +31,7 @@ export function PickedRange(props: RangeHeadProps & RangeBodyProps & { source: s
   if (!span) return null;
   const panel = cutPanelOf(span, props.stateOf);
   return (
-    <article aria-label={`Cut ${panel.title}`} className="min-w-0 space-y-4">
+    <article aria-label={`Clip ${panel.title}`} className="min-w-0 space-y-4">
       <RangeHead {...props} span={span} />
       <RangeBody {...props} span={span} />
     </article>
@@ -147,7 +147,7 @@ export function RangeHead({
   }
 
   return (
-    <div aria-label={`Cut ${panel.title}`} className="min-w-0 space-y-4">
+    <div aria-label={`Clip ${panel.title}`} className="min-w-0 space-y-4">
       <header className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
           <span className="tc inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[12px]">
@@ -169,7 +169,7 @@ export function RangeHead({
             Its run waits on your review: Approve or Reject answers it.
           </p>
         )}
-        {!simple && panel.foldedFrom && <p className="text-[12px] text-muted-foreground" title="That composition is in the store's trash; its exports are this cut's">Was the composition {panel.foldedFrom.composition}, folded back</p>}
+        {!simple && panel.foldedFrom && <p className="text-[12px] text-muted-foreground" title="That composition is in the store's trash; its exports are this clip's">Was the composition {panel.foldedFrom.composition}, folded back</p>}
         {panel.copy && span.kind === "range" && (
           <a href={devlogsHref(panel.copy)} className="inline-flex items-center gap-1 text-xs text-primary underline-offset-4 hover:underline" title={simple ? "A video of its own" : "A composition of its own"}>
             <ExternalLink className="size-3" /> {simple ? `Open ${panel.copy}` : `Detached copy → open ${panel.copy}`}
@@ -240,7 +240,7 @@ export function RangeHead({
             </Button>
           </ItemMenu>
           {onRemove && span.kind === "range" && (
-            <Button size="icon-sm" variant="ghost" disabled={busy} onClick={onRemove} title="Remove the cut from the source" aria-label="Remove the cut">
+            <Button size="icon-sm" variant="ghost" disabled={busy} onClick={onRemove} title="Remove the clip from the source" aria-label="Remove the clip">
               <Trash2 />
             </Button>
           )}
@@ -253,7 +253,7 @@ export function RangeHead({
       </header>
 
       <section aria-label="Edges" className="space-y-2">
-        <p className="legend">{span.kind === "promoted" ? "Move an edge · a re-cut from the source" : "Move an edge"}</p>
+        <p className="legend">{span.kind === "promoted" ? "Move an edge · cut again from the source" : "Move an edge"}</p>
         {(["start", "end"] as const).map((edge) => (
           <div key={edge} role="group" aria-label={`Move the ${edge}`} className="flex flex-wrap items-center gap-x-1 gap-y-0.5">
             <span className="tc basis-full text-[12px] text-muted-foreground">{edge}</span>
@@ -265,7 +265,7 @@ export function RangeHead({
           </div>
         ))}
         {onPlay && (
-          <Button size="xs" variant="ghost" onClick={() => onPlay(panel.start ?? panel.from)} title="Play the source from where the cut starts">
+          <Button size="xs" variant="ghost" onClick={() => onPlay(panel.start ?? panel.from)} title="Play the source from where the clip starts">
             <Play /> Play from its start
           </Button>
         )}
@@ -479,7 +479,7 @@ export function RangeBody({
                       ({restoredFrom.item})
                     </>
                   ) : (
-                    "a cut a run dropped"
+                    "a clip a run dropped"
                   )}
                 </dd>
               </>

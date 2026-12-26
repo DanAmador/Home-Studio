@@ -620,7 +620,7 @@ export function CutWordEditor({
         type="button"
         data-edge-handle={edge}
         disabled={busy}
-        aria-label={edge === "start" ? "Move cut start" : "Move cut end"}
+        aria-label={edge === "start" ? "Move the clip's start" : "Move the clip's end"}
         title={edge === "start" ? "Drag or press arrows to move start" : "Drag or press arrows to move end"}
         onPointerDown={(e) => {
           if (e.button !== 0 || busy) return;
@@ -854,7 +854,7 @@ export function CutWordEditor({
                   variant="outline"
                   disabled={busy || !canSplit}
                   onClick={handleSplit}
-                  title={canSplit ? "Split cut before first selected word" : "Pick a word after the start"}
+                  title={canSplit ? "Split the clip before the first selected word" : "Pick a word after the start"}
                 >
                   <Split /> Split here
                 </Button>
@@ -865,7 +865,7 @@ export function CutWordEditor({
                   variant="outline"
                   disabled={busy || !canJoin}
                   onClick={handleJoin}
-                  title="Join this cut with the next one"
+                  title="Join this clip with the next one"
                 >
                   <Unlink2 /> Join with next
                 </Button>
@@ -878,9 +878,9 @@ export function CutWordEditor({
                     onMakeCut(selectedWords[0]!, selectedWords.at(-1)!);
                     setSel(null);
                   }}
-                  title="Make a proposed cut from these words"
+                  title="Make a proposed clip from these words"
                 >
-                  <Scissors /> Make a cut
+                  <Scissors /> Make a clip
                 </Button>
               )}
               <Button
