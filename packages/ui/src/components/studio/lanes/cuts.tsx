@@ -15,7 +15,7 @@ export const CutsInspector: FC<{ ctx: LaneContext }> = () => {
 export const cutsLaneDef: LaneDef = {
   id: "cuts",
   group: "scenes",
-  label: "Cuts",
+  label: "Clips",
   height: 28,
   visible: (c) => !c.focus && hasRecordings(c.detail),
   empty: (c) => !c.cuts,

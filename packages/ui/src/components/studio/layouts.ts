@@ -17,7 +17,7 @@ export interface LayoutDef {
 const ALWAYS = ["above", "comments", "pickedScene", "text", "camera"];
 
 export const LAYOUTS: readonly LayoutDef[] = [
-  { id: "words", label: "Words first", hint: "The words, the player and the cut's ends: Video, Voice, Captions and Cuts", tab: "script", lanes: ["scenes", "tracks", "audio", "captions", "cuts", ...ALWAYS] },
+  { id: "words", label: "Words first", hint: "The words, the player and the video's ends: Video, Voice, Captions and Clips", tab: "script", lanes: ["scenes", "tracks", "audio", "captions", "cuts", ...ALWAYS] },
   { id: "steps", label: "Steps first", hint: "The steps and the footage list", tab: "media", lanes: ["scenes", "tracks", "audio", "captions", "blocks", "lines-step", "lines-action", "lines-sound", ...ALWAYS] },
   { id: "full", label: "Full timeline", hint: "Every lane", tab: null, lanes: null },
 ];

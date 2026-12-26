@@ -133,14 +133,14 @@ export function MomentLane({
   };
   const copy = (ms: Moment[]) => {
     const { phrase, left } = copyPhrase(ms);
-    if (!phrase) return say(left ? "A lone moment is a setting: it moves, but doesn't copy" : "Nothing picked");
+    if (!phrase) return say(left ? "A lone highlight is a setting: it moves, but doesn't copy" : "Nothing picked");
     setClip(phrase);
     say(`Copied ${plural(phrase.items.length, "moment")}${left ? ` (${left} lone, left)` : ""}: ⌘V puts them in at the playhead`);
     return phrase;
   };
   const remove = (ms: Moment[]) => {
     const { patch, removed } = removeMoments(values, ms);
-    if (removed === 0) return say("A lone moment is a setting the recipe needs: move it instead");
+    if (removed === 0) return say("A lone highlight is a setting the recipe needs: move it instead");
     write(patch);
     setSel(new Set());
     say(`Took ${plural(removed, "moment")} out`);
@@ -212,10 +212,10 @@ export function MomentLane({
     const g = groupOf(m);
     if (asCopy) {
       const { phrase, left } = copyPhrase(g);
-      if (!phrase) return say("A lone moment is a setting: it moves, but doesn't copy");
+      if (!phrase) return say("A lone highlight is a setting: it moves, but doesn't copy");
       const first = Math.min(...g.filter((x) => x.kind !== "single").map((x) => x.sec));
       paste(phrase, first + by, "Copied");
-      if (left) say(`Copied the keys and actions; ${plural(left, "lone moment")} stayed`);
+      if (left) say(`Copied the keys and actions; ${plural(left, "lone highlight")} stayed`);
       return;
     }
     const lowest = Math.min(...g.map((x) => x.sec));
@@ -288,7 +288,7 @@ export function MomentLane({
   return (
     <Row
       h={labelled ? 42 : 30}
-      group={typeof title === "string" ? title : "Moments"}
+      group={typeof title === "string" ? title : "Highlights"}
       label={
         <TrackLabel icon={icon} hint={hint}>
           {title}

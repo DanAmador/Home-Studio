@@ -5,6 +5,7 @@ import { findScene, placedLeaves, sceneOf } from "@homestudio/contract/scenes";
 import type { AnchorState, AudioClip, CompositionShot, CueElement, SetAnchor, TimeRange } from "@homestudio/contract/api";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuCheckboxItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { cueNoun } from "./kinds";
 import { LAYOUTS, type LayoutDef, type LayoutId, lanesFor } from "./layouts";
 import { api } from "@/lib/api";
 import { type LiveValue, useLiveSelect } from "@/lib/live-value";
@@ -28,7 +29,7 @@ import { TimelinePanel } from "./timeline-panel";
 import type { CutsLane } from "./cuts-lane";
 import type { ClipActions } from "./use-clipboard";
 import { Tip } from "./tip";
-import { type DeleteTarget, deleteTarget, type GroupAction } from "./toolbar";
+import { type DeleteTarget, deleteTarget, type GroupAction, clipMenu } from "./toolbar";
 import { keysOf } from "./keys";
 import { everyClip, type SceneLevel } from "./scene-level";
 import { useTrial } from "./use-trial";
@@ -302,7 +303,7 @@ export function StudioTimeline({
   /** Each sound held to this clip let go of it, staying where it is. */
   const unlinkItems = (sounds: AudioClip[]): MenuItem[] =>
     sounds.length === 0 ? [] : [{ id: "unlink", label: "Unlink sound", icon: Unlink, run: () => void sounds.forEach((s) => void edit({ do: "unlink", id: s.id })) }];
-  const sceneMenu = useStable((c: TrackClip, frame: number): MenuItem[] => {
+  const sceneActions = useStable((c: TrackClip, frame: number): MenuItem[] => {
     const at = playheadFrame.get();
     const off = at <= c.from || at >= c.to;
     const above = !!detail.above?.some((s) => s.slot === c.key);
@@ -318,7 +319,7 @@ export function StudioTimeline({
       ...unlinkItems(detail.audio.clips.filter((s) => s.clip === c.key)),
       ...copyItems({ kind: "scene", slot: c.key }),
       // A clip above is a recording's: nothing is inside it, and it lies where it was put, not on a word.
-      ...(above ? [] : [{ id: "in", label: simpleShow ? "Open" : "Go inside", icon: CornerDownRight, keys: keysOf("enter-scene"), apart: true, run: () => enterScene(c.key) }]),
+      ...(above ? [] : [{ id: "in", label: "Open", icon: CornerDownRight, keys: keysOf("enter-scene"), apart: true, run: () => enterScene(c.key) }]),
       // Group the picked ones this is among, or Ungroup this one.
       ...groupActs.flatMap((a): MenuItem[] =>
         (a.kind === "group" && a.slots.includes(c.key)) || (a.kind === "ungroup" && a.slot === c.key) ? [{ id: a.kind, label: a.label, icon: a.kind === "group" ? Group : Ungroup, keys: keysOf(a.kind), run: () => regroup(a) }] : [],
@@ -332,6 +333,10 @@ export function StudioTimeline({
       ...(simpleShow ? [] : [{ id: "brief", label: "Copy brief for Claude Code", icon: ClipboardCopy, run: () => copyBrief(c.key) }]),
       ...deleteItems({ kind: "scene", slot: c.key }, above ? "Delete the clip" : "Delete the scene"),
     ];
+  });
+  const sceneMenu = useStable((c: TrackClip, frame: number): MenuItem[] => {
+    const at = playheadFrame.get();
+    return clipMenu(sceneActions(c, frame), at > c.from && at < c.to);
   });
   const soundMenu = useStable((s: AudioClip): MenuItem[] => {
     const at = playhead.get();
@@ -355,7 +360,7 @@ export function StudioTimeline({
         { what: "its end ", state: e.anchorEnd, at: s.start + e.start + e.duration, held: { slot, id, end: true } },
       ]),
       ask({ kind: "cue", slot, id }),
-      ...deleteItems({ kind: "cue", slot, id }, simpleShow ? "Delete" : "Delete the cue"),
+      ...deleteItems({ kind: "cue", slot, id }, simpleShow ? "Delete" : `Delete the ${cueNoun(e.kind)}`),
     ];
   });
   // Handed to rows that are drawn again only when what they hold changes: each is the same function every render.
@@ -518,7 +523,7 @@ export function StudioTimeline({
       ...(canCutRange
         ? [
             { id: "cut-range", label: simpleShow ? "Remove this part" : `Cut the range out, ${rangeWords(range!)}`, icon: ScissorsLineDashed, keys: keysOf("cut-range"), danger: true, run: () => cutRange() },
-            ...(detail.source && hasRecordings(detail) ? [{ id: "add-cut", label: "Save the range as a cut", icon: Scissors, run: () => cutsLane.add() }] : []),
+            ...(detail.source && hasRecordings(detail) ? [{ id: "add-cut", label: "Save the range as a clip", icon: Scissors, run: () => cutsLane.add() }] : []),
           ]
         : []),
       ...(pickedAt
@@ -530,7 +535,7 @@ export function StudioTimeline({
       ...(pickedScene ? [{ id: "cut-before", label: "Cut away before the playhead", icon: ArrowLeftToLine, keys: keysOf("trim-start"), run: cutBefore }] : []),
       ...groupActs.map((a): MenuItem => ({ id: a.kind, label: a.label, icon: a.kind === "group" ? Group : Ungroup, keys: keysOf(a.kind), disabled: busy, run: () => regroup(a) })),
       ...(onlyHear ? [{ id: "solo", label: onlyHear.solo ? "Hear every row again" : "Only hear this row", icon: Headphones, run: () => void run(() => api.editAudioTrack(name, onlyHear.n, { solo: !onlyHear.solo })) }] : []),
-      ...rest(c ? sceneMenu(c, playheadFrame.get()) : pick?.kind === "cue" ? cueMenu(cueKey(pick.slot, pick.id)) : pickedSound ? soundMenu(pickedSound) : null),
+      ...rest(c ? sceneActions(c, playheadFrame.get()) : pick?.kind === "cue" ? cueMenu(cueKey(pick.slot, pick.id)) : pickedSound ? soundMenu(pickedSound) : null),
     ];
   });
   const hasMore = canCutRange || !!pickedScene || pick?.kind === "cue" || !!onlyHear || groupActs.length > 0;
@@ -600,7 +605,7 @@ const BackButton = memo(function BackButton({ depth, label, tip, onBack }: { dep
 /** The page's switches in the View menu: what the timeline and the picture show besides the video itself. */
 function ViewItems({ simpleShow, layout, setLayout, inside, sound, animation, moments, captions, found, safe, onSound, onAnimation, onMoments, onCaptions, onFound, onSafe }: { simpleShow: boolean; layout: LayoutDef; setLayout: (id: LayoutId) => void; inside: boolean; sound: boolean; animation: boolean; moments: boolean; captions: boolean; found: boolean; safe: boolean; onSound: () => void; onAnimation: () => void; onMoments: () => void; onCaptions: () => void; onFound: () => void; onSafe: () => void }) {
   const soundItem = (
-    <DropdownMenuCheckboxItem checked={sound} onCheckedChange={onSound} title="The audio tracks and captions under this scene, to time it to the voice">
+    <DropdownMenuCheckboxItem checked={sound} onCheckedChange={onSound} title="The sound rows and captions under this scene, to time it to the voice">
       <Volume2 className="size-4" /> Sound
     </DropdownMenuCheckboxItem>
   );
@@ -627,7 +632,7 @@ function ViewItems({ simpleShow, layout, setLayout, inside, sound, animation, mo
   return (
     <>
       {captionsItem}
-      <DropdownMenuCheckboxItem checked={found} onCheckedChange={onFound} title="What the prep heard and saw in the recordings, under the sound">
+      <DropdownMenuCheckboxItem checked={found} onCheckedChange={onFound} title="What HomeStudio heard and saw in the recordings, under the sound">
         <AudioLines className="size-4" /> Show what HomeStudio found
       </DropdownMenuCheckboxItem>
       {safeItem}
@@ -642,8 +647,8 @@ function ViewItems({ simpleShow, layout, setLayout, inside, sound, animation, mo
       </DropdownMenuRadioGroup>
       <DropdownMenuSeparator />
       {!inside && (
-        <DropdownMenuCheckboxItem checked={moments} onCheckedChange={onMoments} title={moments ? "Hide the moments: each scene still has its own row when it's picked" : "Show every scene's moments at once, one row each: what the cut does end to end"}>
-          <Diamond className="size-4" /> Moments
+        <DropdownMenuCheckboxItem checked={moments} onCheckedChange={onMoments} title={moments ? "Hide the highlights: each scene still has its own row when it's picked" : "Show every scene's highlights at once, one row each: what the video does end to end"}>
+          <Diamond className="size-4" /> Highlights
         </DropdownMenuCheckboxItem>
       )}
       {inside ? (

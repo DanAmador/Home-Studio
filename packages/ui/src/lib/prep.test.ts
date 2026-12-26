@@ -204,7 +204,7 @@ describe("binding a folder", () => {
     expect(fetch.mock.calls[0]?.[0]).toBe("/api/library/folders/sets/prep-binding");
     expect(JSON.parse((fetch.mock.calls[0]?.[1] as RequestInit).body as string)).toEqual({ prep: "standup-set" });
     expect((fetch.mock.calls[0]?.[1] as RequestInit).method).toBe("PUT");
-    expect(bindingOffer(bound)).toEqual({ count: 2, label: "Prep the 2 already here" });
+    expect(bindingOffer(bound)).toEqual({ count: 2, label: "Get the 2 already here ready" });
     await api.bindFolder("sets", bindingFor("default"));
     expect(JSON.parse((fetch.mock.calls[1]?.[1] as RequestInit).body as string)).toEqual({ prep: null });
     expect(bindingOffer({ folder: "sets", waiting: [] })).toBeNull();
@@ -302,7 +302,7 @@ describe("a Prep workflow written back as its recipe", () => {
     const draft = { nodes: [{ id: "words", node: "words.parakeet" }, { id: "probe", node: "probe.ffprobe", params: { x: 1 } }, { id: "words-2", node: "words.parakeet" }] };
     const made = recipeOf(draft, recipe, ["probe"], (n) => (n === "probe.ffprobe" ? "probe" : caps[n]));
     expect(made.steps).toEqual([{ id: "words", capability: "words" }, { id: "probe", capability: "probe", use: "probe.ffprobe", params: { x: 1 } }, { id: "words-2", capability: "words", use: "words.parakeet" }]);
-    expect(() => recipeOf({ nodes: [{ id: "x", node: "cut.composition" }] }, recipe, [], capabilityOf)).toThrow(/not a prep part/);
+    expect(() => recipeOf({ nodes: [{ id: "x", node: "cut.composition" }] }, recipe, [], capabilityOf)).toThrow(/not a Get ready part/);
   });
 
   it("finds the recipe in the store first, else in a shipped preset, and says which preset a new copy comes from", () => {

@@ -34,6 +34,9 @@ export function kindLook(kind: string): KindLook {
   return { label: cap(kind), color: SPARE[h % SPARE.length]!, icon: Sparkles };
 }
 
+/** What a person calls a cue: a caption is text on the picture, everything else an effect. */
+export const cueNoun = (kind: string): "text" | "effect" => (kind === "caption" ? "text" : "effect");
+
 /** GSAP eases a zoom offers by name (any other GSAP name works too, typed). */
 export const EASES = ["none", "power1.inOut", "power2.inOut", "power3.inOut", "power2.out", "power2.in", "sine.inOut", "expo.inOut", "circ.inOut", "back.out"];
 

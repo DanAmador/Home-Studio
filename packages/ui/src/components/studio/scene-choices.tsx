@@ -29,7 +29,7 @@ export function SceneChoices({ detail, scene, run }: { detail: CompositionDetail
     <div className="space-y-1">
       {f && !f.present && (
         <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[12px] text-amber-200">
-          Its clip ({f.shot}) is missing on disk. Film it again from Recipe above, or pick another film below.
+          Its clip ({f.shot}) is missing on disk. Record it again from Recipe above, or pick another film below.
         </p>
       )}
       {alternatives.map((a, i) => (

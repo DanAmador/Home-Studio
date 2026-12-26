@@ -787,7 +787,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
           takes: () => !!moments?.length,
           run: (e) => {
             const at = stepMoment(moments ?? [], playhead.get(), e.key === "]" ? 1 : -1, FPS);
-            if (at === null) return setSaid(e.key === "]" ? "No moment after the playhead" : "No moment before the playhead");
+            if (at === null) return setSaid(e.key === "]" ? "No highlight after the playhead" : "No highlight before the playhead");
             seek(Math.round(at * FPS));
           },
         },
@@ -1127,7 +1127,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
                   <div className="absolute inset-x-0 top-0 z-10 grid place-items-center rounded-lg bg-black/70 text-center" style={{ height: size.h }}>
                     <div className="space-y-2 px-6">
                       <Film className="mx-auto size-6 text-muted-foreground" />
-                      <p className="text-sm text-foreground">Nothing on the cut yet</p>
+                      <p className="text-sm text-foreground">Nothing in the video yet</p>
                       <Button size="sm" variant="outline" onClick={() => openLibrary("media")}>
                         Add footage
                       </Button>

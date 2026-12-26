@@ -327,7 +327,7 @@ const TrackRow = memo(function TrackRow({
         inert={locked}
         className={cn("absolute inset-0", locked && "opacity-70", offered && "bg-primary/[0.03]", offered && isOver && "bg-primary/15 ring-1 ring-inset ring-primary/60")}
       >
-        {!track && <EmptyRow lit={offered && isOver} label={offered && isOver ? "Let go to put it on a new track" : only ? "Drop a song here, or press to add one" : "Drop a sound here, or press to add one"} onPress={() => openLibrary("audio")} />}
+        {!track && <EmptyRow lit={offered && isOver} label={offered && isOver ? "Let go to put it on a new row" : only ? "Drop a song here, or press to add one" : "Drop a sound here, or press to add one"} onPress={() => openLibrary("audio")} />}
         {clips.filter((c) => view.to === Infinity || c.id === pickedClip || carry?.sounds.has(c.id) || inSpan(a, view, Math.round(c.start * fps), Math.round((c.start + c.duration) * fps))).map((c) => (
           <AudioClipBlock key={c.id} carry={carry?.sounds.has(c.id) ? carry : null} glide={!!carry && (carry.room || carry.clips.size > 0)} composition={composition} clip={c} file={fileOf.get(c.file)} h={h} color={color} band={voice && showWords} on={pickedClip === c.id || picked.has(c.id)} editable={editable} fps={fps} edit={edit} run={run} onPick={onPickClip} anchored={anchored} fits={fits} onPeek={onPeek} menu={menu} narrow={narrow(c)} density={narrow(c) ? coarse : density} {...seen(c)} simpleShow={simpleShow} />
         ))}

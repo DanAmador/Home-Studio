@@ -128,7 +128,7 @@ export function CaseSettings({ c, filming, playhead, refilm, timing, inside = fa
   return (
     <div className="space-y-2.5">
       {palette.length > 0 && (
-        <Fold inner title="Add a moment" summary={`${palette.length}`}>
+        <Fold inner title="Add a highlight" summary={`${palette.length}`}>
           <MomentPalette items={palette} playheadSec={playhead} onAdd={put} />
         </Fold>
       )}
@@ -183,12 +183,12 @@ export function CaseSettings({ c, filming, playhead, refilm, timing, inside = fa
         <div className="space-y-2 rounded-lg border border-primary/40 bg-primary/[0.06] p-2.5">
           <p className="text-[12px] leading-snug">
             {c.changed.length} {c.changed.length === 1 ? "setting differs" : "settings differ"} from case {c.ref.case}, which the footage was filmed with.
-            {inside || c.inBrowser ? " They're kept in this browser until it's filmed again." : " They're kept as the scene's settings until it's filmed again."}
+            {inside || c.inBrowser ? " They're kept in this browser until it's recorded again." : " They're kept as the scene's settings until it's recorded again."}
           </p>
           <LiveCheck producer={c.producer} recipe={c.recipe.name} parameters={changedFrom(c.specs, c.values, c.defaults)} onProblems={setProblems} />
           <div className="flex flex-wrap gap-1.5">
-            <Button size="xs" disabled={!!busy || filming} onClick={() => void act("save", async () => setSaid(await c.save(refilm)))} title="Write settings and film again">
-              {busy === "save" ? <Loader2 className="size-3 animate-spin motion-reduce:animate-none" /> : <Film className="size-3" />} Film again
+            <Button size="xs" disabled={!!busy || filming} onClick={() => void act("save", async () => setSaid(await c.save(refilm)))} title="Write settings and record again">
+              {busy === "save" ? <Loader2 className="size-3 animate-spin motion-reduce:animate-none" /> : <Film className="size-3" />} Record again
             </Button>
             <Button size="xs" variant="ghost" disabled={!!busy} onClick={() => void act("back", c.putBack)}>
               <RotateCcw className="size-3" /> Put back
@@ -222,7 +222,7 @@ function timingFromTimeline(c: SceneCase, scene: CompositionShot, player: Player
   const win = player?.iframeElement?.contentWindow;
   const motion = win ? probeScene(win, scene.slot) : null;
   if (!motion) return "The scene's timeline isn't in the player yet.";
-  if (clipOffset === null) return "Where the scene starts in its clip isn't read yet; try again in a moment.";
+  if (clipOffset === null) return "Where the scene starts in its clip isn't read yet; try again shortly.";
   // A take's shot plays one clip: its timeline is that clip's schedule.
   const [schedule] = clipSchedules(scheduleSpecs(c.specs, c.valueTypes, c.entries), c.values);
   if (!schedule) return "Its recipe takes no schedule.";

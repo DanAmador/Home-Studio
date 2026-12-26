@@ -73,7 +73,7 @@ export function useCutIntoBits(say: (note: string | null) => void) {
   };
   const cut = async (r: Recording, shown: string) => {
     const out = staleSteps(r);
-    if (out.length > 0 && !(await ask(`${r.file}'s prep is out of date (${out.join(", ")}). Cutting runs its prep again, which asks Claude for the parts again, and they may change. Go on?`, "Cut again"))) return;
+    if (out.length > 0 && !(await ask(`${r.file} needs getting ready again (${out.join(", ")}). Cutting gets it ready again, which asks Claude for the parts again, and they may change. Go on?`, "Get ready and cut"))) return;
     setCutting(r.path);
     say(null);
     try {
@@ -125,7 +125,7 @@ export function RecordingsTab({ detail, putIn, lists = [], onShow }: { detail: C
   const rerun = async (folder: string, out: Recording[]) => {
     const steps = [...new Set(out.flatMap(staleSteps))];
     const bits = out.some((r) => bitsStep(r));
-    if (!(await ask(`Run ${steps.join(", ")} again on ${out.length} ${out.length === 1 ? "recording" : "recordings"} in ${folder}?${bits ? " What comes after runs again too, so Claude is asked for the parts again and they may change; compositions already cut from them stay as they are." : ""}`, "Run again"))) return;
+    if (!(await ask(`Run ${steps.join(", ")} again on ${out.length} ${out.length === 1 ? "recording" : "recordings"} in ${folder}?${bits ? " What comes after runs again too, so Claude is asked for the parts again and they may change; compositions already made from them stay as they are." : ""}`, "Run again"))) return;
     setNote(null);
     try {
       const answer = await api.prepFolder(folder);
@@ -251,7 +251,7 @@ export function RecordingsTab({ detail, putIn, lists = [], onShow }: { detail: C
         )}
         {stale.map((f) => (
           <DropdownMenuItem key={f.name} onSelect={() => void rerun(f.name, f.out)}>
-            <RotateCw /> {simpleShow ? `Update (${f.out.length} ${f.out.length === 1 ? "video" : "videos"})` : `Run the prep again (${f.name}, ${f.out.length})`}
+            <RotateCw /> {simpleShow ? `Update (${f.out.length} ${f.out.length === 1 ? "video" : "videos"})` : `Get ready again (${f.name}, ${f.out.length})`}
           </DropdownMenuItem>
         ))}
       </PanelMenu>
@@ -459,12 +459,12 @@ function RecordingRow({
               )}
               {steps !== undefined && (
                 <DropdownMenuItem className="text-xs" onSelect={onSteps}>
-                  <ListChecks /> {steps ? "Hide the prep" : "Show the prep"}
+                  <ListChecks /> {steps ? "Hide Get ready" : "Show Get ready"}
                 </DropdownMenuItem>
               )}
               {tracks !== undefined && (
                 <DropdownMenuItem className="text-xs" onSelect={onTracks}>
-                  <AudioWaveform /> {tracks ? "Hide the tracks" : "Show the tracks"}
+                  <AudioWaveform /> {tracks ? "Hide what HomeStudio found" : "Show what HomeStudio found"}
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem className="text-xs" variant="destructive" onSelect={onRemove}>

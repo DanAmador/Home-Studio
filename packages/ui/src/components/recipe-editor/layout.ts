@@ -164,7 +164,7 @@ export function buildLayout(recipe: RecipeSpec, hints: RecipeHints): Layout {
     columnWords: (name) => hints.columnWords?.(name) ?? sentence(name),
     echo: (spec, columns) => {
       const column = extra(spec).column;
-      if (column && columns.some((c) => c.name === column && c.type === "boolean")) return { column, when: true, label: `${column} in the data track` };
+      if (column && columns.some((c) => c.name === column && c.type === "boolean")) return { column, when: true, label: `${column} in the tracking data` };
       return hints.echo?.(spec, columns) ?? null;
     },
     columnsOf,
@@ -175,7 +175,7 @@ export function buildLayout(recipe: RecipeSpec, hints: RecipeHints): Layout {
       const own = columnsOf(lane, data.columns).filter((c) => c.type === "number" || c.type === "boolean");
       if (own.length === 0) return null;
       const line = own.find((c) => c.type === "number" && !c.constant);
-      return { heading: "Data track", sub: `${own.length} ${own.length === 1 ? "column" : "columns"}`, line: line?.name, rows: own.map((c) => ({ kind: "column", column: c.name })) };
+      return { heading: "Tracking data", sub: `${own.length} ${own.length === 1 ? "column" : "columns"}`, line: line?.name, rows: own.map((c) => ({ kind: "column", column: c.name })) };
     },
     problemsOf: (lane, problems) => problems.filter((p) => (p.parameter === null || !byName.has(p.parameter) ? lane === global : laneOf(p.parameter) === lane)),
   };

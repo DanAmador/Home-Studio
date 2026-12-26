@@ -18,7 +18,7 @@ export interface SceneStatusInput {
   missing?: boolean;
   /** Its footage is filming now, and how far along in percent when known. */
   filming?: { percent?: number | null } | null;
-  /** The shot's marks have changed since they were copied in as cues. */
+  /** The shot's marks have changed since they were copied in as text and effects. */
   marksChanged?: boolean;
   /** Seconds it holds its last frame past its footage. */
   hold?: number;
@@ -45,9 +45,9 @@ export function sceneStatus(i: SceneStatusInput): SceneStatus {
   const warn: string[] = [];
   const busy: string[] = [];
   // A footage being filmed isn't missing for long: say that it's filming instead.
-  if (i.missing && !filming) bad.push("Footage is missing: film it again");
+  if (i.missing && !filming) bad.push("Footage is missing: record it again");
   if (i.hold !== undefined && i.hold > 1) bad.push(`Footage runs out ${secs(i.hold)} before the next scene's word and its last frame holds: film it longer, or move a scene`);
-  if (i.marksChanged) warn.push("Marks changed since they were copied in as cues");
+  if (i.marksChanged) warn.push("Marks changed since they were copied in as text and effects");
   if (i.hold !== undefined && i.hold > 0 && i.hold <= 1) warn.push(`Footage runs out ${secs(i.hold)} before the next scene's word and its last frame holds`);
   if (i.outdated !== undefined && i.outdated !== null) warn.push(i.outdated ? `Footage is outdated: ${i.outdated}` : "Footage is outdated");
   if (i.filming) busy.push(typeof i.filming.percent === "number" ? `Filming ${Math.round(i.filming.percent)}%` : "Filming");

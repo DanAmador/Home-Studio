@@ -95,7 +95,7 @@ describe("what applying came to", () => {
     );
     expect(account.tone).toBe("applied");
     expect(account.headline).toBe("Applied Opener to zz-b. Undo takes it back as one change.");
-    expect(account.lines).toEqual(["Put title card on the cut as title-card, wrote title, subtitle.", "Applied grain overlay to title-card.", "End card was there already (end-card)."]);
+    expect(account.lines).toEqual(["Put title card in the video as title-card, wrote title, subtitle.", "Applied grain overlay to title-card.", "End card was there already (end-card)."]);
   });
 
   it("says a piece the cut had no place for, and that the rest went in regardless", () => {

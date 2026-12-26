@@ -174,16 +174,16 @@ export function useCutsLane({
   };
   const add = () => {
     const span = markedCut(marked);
-    if (!span) return say("Mark a cut first (I and O at the playhead, or ⇧ drag on the ruler), then add it as a cut");
+    if (!span) return say("Mark a range first (I and O at the playhead, or ⇧ drag on the ruler), then add it as a clip");
     void act(async () => {
       const made = await api.addCutRange(name, span);
       if (made.range) setPicked(made.range.id);
-    }, "Added a cut: it is proposed, on the Cuts lane");
+    }, "Added a clip: it is proposed, on the Clips row");
   };
   const addSpan: MakeCut = (span) => {
     const from = Math.round(span.from * 1000) / 1000;
     const to = Math.round(span.to * 1000) / 1000;
-    if (!(to - from >= 0.1)) return say("Pick a slightly longer stretch to make a cut");
+    if (!(to - from >= 0.1)) return say("Pick a slightly longer stretch to make a clip");
     let madeName = span.name ?? "cut";
     void act(
       async () => {
@@ -200,7 +200,7 @@ export function useCutsLane({
           seek(Math.round((made.range.start ?? made.range.from) * fps));
         }
       },
-      () => `Made a cut: ${madeName}`,
+      () => `Made a clip: ${madeName}`,
     );
   };
 
@@ -270,7 +270,7 @@ export function useCutsLane({
       source={name}
       busy={busy}
       error={error}
-      onEdges={(body: CutRecut, what: string) => void act(() => api.recut(promotedCut.name, body), `Re-cut ${promotedCut.title}: ${what}`)}
+      onEdges={(body: CutRecut, what: string) => void act(() => api.recut(promotedCut.name, body), `Moved the edges of ${promotedCut.title}: ${what}`)}
       onRender={() => void act(() => api.render({ composition: promotedCut.name, formats: ["9x16"] }), `Exporting ${promotedCut.title}: Exports shows it going`)}
       onPlay={(t) => seek(Math.round(t * fps))}
       onPause={pausePlayer}
@@ -310,13 +310,13 @@ export function CutsLaneRows({
   const label = (i: number) =>
     i === 0 ? (
       <div className="flex h-full items-center gap-1 pr-1.5">
-        <a href={cutsHref(source)} className="flex min-w-0 flex-1 items-center gap-2 px-3 text-[12px] text-muted-foreground hover:text-foreground" title={simpleShow ? "Open this show's clips" : "The source's cuts: open them on the Cuts board"}>
+        <a href={cutsHref(source)} className="flex min-w-0 flex-1 items-center gap-2 px-3 text-[12px] text-muted-foreground hover:text-foreground" title={simpleShow ? "Open this show's clips" : "The recording's clips: open them on the Clips board"}>
           <Scissors className="size-3.5 shrink-0" />
-          <span className="truncate">{simpleShow ? "Clips" : "Cuts"}</span>
+          <span className="truncate">Clips</span>
         </a>
         {/* On a comedian's show the + comes with a range to add. */}
         {onAdd && (canAdd || !simpleShow) && (
-          <Button size="icon-xs" variant="ghost" disabled={!canAdd} onClick={onAdd} title={canAdd ? "Add the marked range as a cut" : "Mark with I and O to add a cut"} aria-label="Add marked range">
+          <Button size="icon-xs" variant="ghost" disabled={!canAdd} onClick={onAdd} title={canAdd ? "Add the marked range as a clip" : "Mark with I and O to add a clip"} aria-label="Add marked range">
             <Plus />
           </Button>
         )}
@@ -327,8 +327,8 @@ export function CutsLaneRows({
   return (
     <>
       {Array.from({ length: rows }, (_, row) => (
-        <Row key={row} h={ROW_H} label={label(row)} group={row === 0 ? "Cuts" : `Cuts, row ${row + 1}`} className={row < rows - 1 ? "border-b-0" : undefined}>
-          {spans.length === 0 && row === 0 && <div className="flex h-full items-center px-3 text-[12px] text-muted-foreground">{simpleShow ? "Pick words in the Script, then Make a clip" : "No cuts yet: mark on the ruler and press + to add a cut"}</div>}
+        <Row key={row} h={ROW_H} label={label(row)} group={row === 0 ? "Clips" : `Clips, row ${row + 1}`} className={row < rows - 1 ? "border-b-0" : undefined}>
+          {spans.length === 0 && row === 0 && <div className="flex h-full items-center px-3 text-[12px] text-muted-foreground">{simpleShow ? "Pick words in the Script, then Make a clip" : "No clips yet: mark on the ruler and press + to add one"}</div>}
           {(packedRows[row] ?? [])
             .filter((item) => view.to === Infinity || inSpan(a, view, item.from * fps, item.to * fps))
             .map((item) => (
@@ -383,7 +383,7 @@ export function CutChip({
       <a
         href={`${cutsHref(source)}?cut=${encodeURIComponent(c.name)}`}
         data-cut={c.name}
-        title={simpleShow ? `${c.title}\nSeparate video, ${c.state}` : `${c.title}\nDetached copy, ${c.state}: opens on the Cuts board`}
+        title={simpleShow ? `${c.title}\nSeparate video, ${c.state}` : `${c.title}\nDetached copy, ${c.state}: opens on the Clips board`}
         className="tc absolute top-[3px] flex h-5 items-center truncate rounded-[4px] border border-dashed border-foreground/40 bg-background/60 px-1.5 text-[12px] leading-[18px] text-muted-foreground outline-none hover:border-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         style={{ left, width }}
       >
@@ -491,7 +491,7 @@ function CutRangeInspector({
   return (
     <div className="space-y-3 p-3">
       <div className="flex items-center justify-between gap-2">
-        <p className="legend">Cut of this source</p>
+        <p className="legend">Clip of this recording</p>
         <button type="button" onClick={onClose} className="text-[12px] text-muted-foreground underline-offset-4 hover:underline">
           Close
         </button>
@@ -555,7 +555,7 @@ function PromotedCutInspector({
   return (
     <div className="space-y-3 p-3">
       <div className="flex items-center justify-between gap-2">
-        <p className="legend">Cut copy</p>
+        <p className="legend">Clip copy</p>
         <button type="button" onClick={onClose} className="text-[12px] text-muted-foreground underline-offset-4 hover:underline">
           Close
         </button>

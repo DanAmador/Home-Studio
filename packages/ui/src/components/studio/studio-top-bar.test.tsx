@@ -27,14 +27,14 @@ describe("the title's menu", () => {
   it("on a show names no films, formulas or workflows", async () => {
     const items = await titleMenu();
     expect(items).toEqual(SHOW);
-    expect(items.join(" ")).not.toMatch(/film|footage|formula|workflow|recipe|camera|continuous/i);
+    expect(items.join(" ")).not.toMatch(/film|footage|formula|workflow|recipe|camera|glide/i);
   });
 
   it("has everything in the owner's configuration", async () => {
     const items = await titleMenu(ownerAnswers);
     expect(items).toEqual(expect.arrayContaining([...SHOW, "Settings", "Run a workflow on it…"]));
     expect(items.join(" ")).toMatch(/formula/i);
-    expect(items.join(" ")).toMatch(/continuous/i);
+    expect(items.join(" ")).toMatch(/glide zooms/i);
   });
 
   it("has everything on a trailer, in the comedian configuration too", async () => {

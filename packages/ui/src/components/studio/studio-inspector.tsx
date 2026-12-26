@@ -460,11 +460,11 @@ function SceneInspector({
               <div className="flex flex-wrap items-center gap-2">
                 <span className={cn("flex items-center gap-1.5 text-xs", filming ? "text-foreground" : failed ? "text-destructive" : f.present ? "text-ok" : "text-muted-foreground")}>
                   <span className={cn("size-1.5 rounded-full", filming ? "animate-pulse motion-reduce:animate-none bg-primary" : failed ? "bg-destructive" : f.present ? "bg-ok" : "bg-muted-foreground/50")} />
-                  {filming ? (progress !== null ? `filming ${progress}%` : job!.state) : failed ? (f.present ? `refilm failed · its ${f.media} is here` : "film failed") : f.present ? `its ${f.media} is here` : `its ${f.media} is missing`}
+                  {filming ? (progress !== null ? `recording ${progress}%` : job!.state) : failed ? (f.present ? `recording again failed · its ${f.media} is here` : "film failed") : f.present ? `its ${f.media} is here` : `its ${f.media} is missing`}
                 </span>
                 {f.case && (
                   <Button size="xs" variant="outline" className="ml-auto" disabled={filming} onClick={() => void refilm([f.shot], f.present)} title={f.present ? `Film case ${f.case.case} again and use the new shot` : `Film case ${f.case.case}`}>
-                    <RotateCcw className="size-3" /> {f.present ? "Film again" : "Film it"}
+                    <RotateCcw className="size-3" /> {f.present ? "Record again" : "Film it"}
                   </Button>
                 )}
               </div>

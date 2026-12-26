@@ -15,7 +15,7 @@ export function MomentPalette({ items, playheadSec, onAdd }: { items: PaletteIte
   return (
     <div className="space-y-1.5 rounded-lg border bg-card/40 px-2 py-1.5" data-keeps-moments>
       <p className="text-[12px] leading-snug text-muted-foreground">
-        Drag onto the Moments row, or click to put in at {playheadSec === null ? "the playhead (over this clip)" : fmtSec(playheadSec)}.
+        Drag onto the Highlights row, or click to put in at {playheadSec === null ? "the playhead (over this clip)" : fmtSec(playheadSec)}.
       </p>
       {groups.map((g) => (
         <div key={g} className="flex flex-wrap items-center gap-1">

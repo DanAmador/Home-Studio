@@ -57,7 +57,7 @@ export function saveState(detail: Pick<CompositionDetail, "shotsInOrder">): Save
   if (made.blocks === 0 && made.components === 0) {
     return {
       can: false,
-      why: "Nothing here to save yet. A formula keeps the blocks and components a composition is made of, and a scene filmed or written by hand says neither. Put a block on the cut from the Media rail, or apply a component to a scene, and it can be saved.",
+      why: "Nothing here to save yet. A formula keeps the blocks and components a composition is made of, and a scene filmed or written by hand says neither. Put a block in the video from the Media rail, or apply a component to a scene, and it can be saved.",
     };
   }
   const parts = made.scenes.map((s) => ({ name: s.block ?? `a scene of its own (${s.slot})`, components: s.components }));
@@ -171,7 +171,7 @@ export function stepSaid(step: FormulaStep): string {
   const on = step.slot ? ` ${step.slot}` : "";
   if (step.skipped) return `Left out ${what}: ${step.skipped}`;
   const did: string[] = [];
-  if (step.placed) did.push(`put ${what} on the cut as${on}`);
+  if (step.placed) did.push(`put ${what} in the video as${on}`);
   if (step.applied) did.push(`applied ${what} to${on}`);
   // Over a scene and not on the cut: the same distinction the rail makes on a drop (HomeStudio#145).
   if (step.mounted) did.push(`laid ${what} over ${step.over ?? "the scene"}`);
@@ -183,7 +183,7 @@ export function stepSaid(step: FormulaStep): string {
 /**
  * What applying a formula came to, said from the engine's answer. `changed: false` is a real and good outcome,
  * not a failure: the composition already says what the formula says it is made of, so it reads as done, and the
- * only time it reads otherwise is when a piece could not be applied to this cut at all (`skipped`).
+ * only time it reads otherwise is when a piece could not be applied to this video at all (`skipped`).
  */
 export function accountOf(answer: Pick<AppliedFormula, "formula" | "changed" | "steps">, composition: string): Account {
   const { formula, changed, steps } = answer;
@@ -195,12 +195,12 @@ export function accountOf(answer: Pick<AppliedFormula, "formula" | "changed" | "
     }
     return {
       tone: "none",
-      headline: `Nothing changed: ${plural(skipped, "piece")} of ${formula.name} could not be applied to this cut${skipped === steps.length ? "" : ", and the rest was there already"}.`,
+      headline: `Nothing changed: ${plural(skipped, "piece")} of ${formula.name} could not be applied to this video${skipped === steps.length ? "" : ", and the rest was there already"}.`,
       lines,
     };
   }
   if (skipped > 0) {
-    return { tone: "partly", headline: `Applied ${formula.name} to ${composition}, except ${plural(skipped, "piece")} this cut has no place for. Undo takes back what went in, as one change.`, lines };
+    return { tone: "partly", headline: `Applied ${formula.name} to ${composition}, except ${plural(skipped, "piece")} this video has no place for. Undo takes back what went in, as one change.`, lines };
   }
   return { tone: "applied", headline: `Applied ${formula.name} to ${composition}. Undo takes it back as one change.`, lines };
 }

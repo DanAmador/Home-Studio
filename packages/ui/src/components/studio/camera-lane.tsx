@@ -273,7 +273,7 @@ export function FilmedCameraLane({
       rowId={rowId}
       title="Camera · filmed"
       icon={Video}
-      hint={`The camera the producer moves in the picture (${tracks[0]!.verbs.join(", ")}): each keyframe holds until the next. It's a view: filming it again moves only what's seen. Drag to move, ⌘C ⌘V to repeat, ⌫ to take out`}
+      hint={`The camera the producer moves in the picture (${tracks[0]!.verbs.join(", ")}): each keyframe holds until the next. It's a view: recording it again moves only what's seen. Drag to move, ⌘C ⌘V to repeat, ⌫ to take out`}
       moments={moments}
       values={values}
       target={{ keys: new Set(), schedules: tracks }}

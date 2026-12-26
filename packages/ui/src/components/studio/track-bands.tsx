@@ -243,9 +243,9 @@ export function RecordingTracksPreview({ recording }: { recording: string }) {
   return (
     <div ref={box} data-tracks-preview={recording} className="overflow-hidden rounded bg-black/20">
       {!listing ? (
-        <p className="px-1.5 py-1 text-[12px] text-muted-foreground">Reading its tracks…</p>
+        <p className="px-1.5 py-1 text-[12px] text-muted-foreground">Reading what HomeStudio found…</p>
       ) : bands.length === 0 ? (
-        <p className="px-1.5 py-1 text-[12px] text-muted-foreground">No tracks yet: its prep hasn't made any.</p>
+        <p className="px-1.5 py-1 text-[12px] text-muted-foreground">Nothing found yet: it isn't ready.</p>
       ) : (
         bands.map((b) => <BandView key={b.key} band={b} recording={recording} listing={listing} prep={prep} surface={surface} frame={frame} prefix={null} />)
       )}
@@ -304,7 +304,7 @@ function BandLabel({ open, toggle, icon: Icon, name, chip, extra, hint, problem 
       {chip && (
         <span
           className={cn("tc ml-auto shrink-0 rounded px-1 text-[12px] leading-[12px]", chip.state === "failed" ? "text-red-300" : chip.state === "stale" ? "text-amber-300/90" : "text-sky-300/90")}
-          title={chip.state === "stale" ? "Its prep step's inputs changed since it ran: what it made is drawn until it runs again" : chip.state === "failed" ? "Its prep step failed: what it made before is drawn" : "Its prep step is on its way: what it made before is drawn"}
+          title={chip.state === "stale" ? "What this step reads changed since it ran: what it made is drawn until it runs again" : chip.state === "failed" ? "This step failed: what it made before is drawn" : "This step is on its way: what it made before is drawn"}
         >
           {chip.words}
         </span>
@@ -424,7 +424,7 @@ function CurveBand({ band, recording, listing, surface, frame, open, toggle, pre
       name={named(prefix, bar ? option!.label : (option?.label ?? band.track.id))}
       chip={chip}
       problem={problem}
-      hint={`${bar ? `${option!.label} · ${reads}. ` : ""}${band.track.id}: a curve the prep made${bar ? `. ${bar.label}: drag its line to set its ${bar.param}; the spans it finds show as it moves, and letting go keeps it on this recording` : ""}`}
+      hint={`${bar ? `${option!.label} · ${reads}. ` : ""}${band.track.id}: a curve found while getting ready${bar ? `. ${bar.label}: drag its line to set its ${bar.param}; the spans it finds show as it moves, and letting go keeps it on this recording` : ""}`}
       extra={
         band.options.length > 1 ? (
           <select
@@ -491,7 +491,7 @@ function SegmentsBand({ band, recording, listing, surface, frame, open, toggle, 
   const h = open ? H.segments : FOLDED;
   const lost = t.lost?.length ?? 0;
   const forget = async () => {
-    if (!(await ask(`Let go of ${lost} edit${lost === 1 ? "" : "s"} on ${t.id} that a re-run of its prep couldn't find again?`, "Let go"))) return;
+    if (!(await ask(`Let go of ${lost} edit${lost === 1 ? "" : "s"} on ${t.id} that getting ready again couldn't find?`, "Let go"))) return;
     try {
       await api.forgetLostTrackEdits(recording);
       await queryClient.invalidateQueries({ queryKey: ["tracks", recording] });
@@ -553,10 +553,10 @@ function SegmentsBand({ band, recording, listing, surface, frame, open, toggle, 
       icon={band.speakers ? Users : Bookmark}
       name={named(prefix, `${band.speakers ? "Speakers" : t.id}${live ? ` · ${live.edge === "start" ? "starts" : "ends"} ${live.t.toFixed(2)}s` : ""}`)}
       chip={chip}
-      hint={band.speakers ? "Who speaks when, as the speakers module heard it: double-click a turn to name its speaker, drag an edge to move it" : `${t.id}: what the prep cut the recording into. Drag an edge to move it, double-click to retitle; your edits are kept apart and survive a re-run${bits ? ". Its clapperboard, or a right-click, makes a part a composition of its own" : ""}`}
+      hint={band.speakers ? "Who speaks when, as the speakers module heard it: double-click a turn to name its speaker, drag an edge to move it" : `${t.id}: what getting ready cut the recording into. Drag an edge to move it, double-click to retitle; your edits are kept apart and survive getting ready again${bits ? ". Its clapperboard, or a right-click, makes a part a composition of its own" : ""}`}
       extra={
         lost > 0 ? (
-          <button type="button" onClick={() => void forget()} className="tc ml-auto shrink-0 rounded px-1 text-[12px] leading-[12px] text-amber-300/90 hover:bg-white/10" title="Let go of edits prep lost">
+          <button type="button" onClick={() => void forget()} className="tc ml-auto shrink-0 rounded px-1 text-[12px] leading-[12px] text-amber-300/90 hover:bg-white/10" title="Let go of edits that were lost">
             {lost} lost
           </button>
         ) : null
@@ -651,7 +651,7 @@ function SegmentsBand({ band, recording, listing, surface, frame, open, toggle, 
           if (!bits) return block;
           return (
             <Fragment key={s.id}>
-              <ItemMenu items={() => [{ id: "short", label: "Make a cut of it…", icon: Clapperboard, run: makeShort }]}>{block}</ItemMenu>
+              <ItemMenu items={() => [{ id: "short", label: "Make a clip of it…", icon: Clapperboard, run: makeShort }]}>{block}</ItemMenu>
               {short?.id === s.id && short.place === place.key && <MakeShort recording={recording} track={t.id} segment={s} title={text} x={x} w={w} h={h} onClose={() => setShort(null)} />}
             </Fragment>
           );
@@ -723,7 +723,7 @@ function MakeShort({ recording, track, segment, title, x, w, h, onClose }: { rec
         onPointerDown={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.stopPropagation()}
       >
-        <p className="text-xs font-medium">Make a cut of “{title}”</p>
+        <p className="text-xs font-medium">Make a clip of “{title}”</p>
         <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
           Name
           <Input
@@ -760,7 +760,7 @@ function MakeShort({ recording, track, segment, title, x, w, h, onClose }: { rec
           </Button>
           <Button size="sm" className="h-7" disabled={making || !wanted} onClick={() => void make()} title="Make a composition of this bit">
             <Clapperboard className="size-3.5" />
-            {making ? "Making it…" : "Make the cut"}
+            {making ? "Making it…" : "Make the clip"}
           </Button>
         </div>
       </PopoverContent>
@@ -883,7 +883,7 @@ function EventsBand({ band, recording, listing, surface, frame, open, toggle, pr
     return out;
   }, [body$.data]);
   const h = open ? H.events : FOLDED;
-  const label = <BandLabel open={open} toggle={toggle} icon={Zap} name={named(prefix, t.id)} chip={chip} hint={`${t.id}: events the prep found, ${[...byLabel.keys()].map((l) => labelName(t, l)).join(", ") || "none"}`} />;
+  const label = <BandLabel open={open} toggle={toggle} icon={Zap} name={named(prefix, t.id)} chip={chip} hint={`${t.id}: events found while getting ready, ${[...byLabel.keys()].map((l) => labelName(t, l)).join(", ") || "none"}`} />;
   const body = (
     <Places surface={surface} h={h}>
       {(place, { c0, c1 }) => (

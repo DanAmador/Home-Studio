@@ -35,7 +35,7 @@ export function SwapStrip({ detail, scene, element, run }: { detail: Composition
         answer = await api.swapFootage(detail.name, scene.slot, { element, shot: c.shot, producer: c.producer });
         return answer.detail;
       });
-      if (answer) setNote(answer.note ?? (answer.synced ? null : "It could not keep the moment on its second."));
+      if (answer) setNote(answer.note ?? (answer.synced ? null : "It could not keep the highlight on its second."));
     } finally {
       await queryClient.invalidateQueries({ queryKey: ["footage-candidates", detail.name, scene.slot] });
       setBusy(null);
@@ -56,8 +56,8 @@ export function SwapStrip({ detail, scene, element, run }: { detail: Composition
       <div className="flex items-baseline gap-2">
         <span className="legend">Swap</span>
         {found.data && (
-          <span className="tc truncate text-[12px] text-muted-foreground" title="A swap keeps this moment of the new shot on the second the clip is cut on">
-            Keep in sync on: {found.data.sync ?? "no moment"}
+          <span className="tc truncate text-[12px] text-muted-foreground" title="A swap keeps this highlight of the new shot on the second the clip is cut on">
+            Keep in sync on: {found.data.sync ?? "no highlight"}
           </span>
         )}
       </div>
@@ -74,7 +74,7 @@ export function SwapStrip({ detail, scene, element, run }: { detail: Composition
                 type="button"
                 disabled={c.playing || busy !== null}
                 onClick={() => void swap(c)}
-                title={`${c.shot}${c.filmedAt ? ` · ${relativeTime(c.filmedAt)}` : ""}${c.outdated ? ` · outdated: ${c.outdated}` : ""}${c.hasSync ? "" : ` · no ${found.data?.sync ?? "such moment"}`}`}
+                title={`${c.shot}${c.filmedAt ? ` · ${relativeTime(c.filmedAt)}` : ""}${c.outdated ? ` · outdated: ${c.outdated}` : ""}${c.hasSync ? "" : ` · no ${found.data?.sync ?? "such highlight"}`}`}
                 className={cn("relative w-24 shrink-0 overflow-hidden rounded-md border bg-well text-left", c.playing ? "border-primary shadow-[0_0_0_1px_var(--primary)]" : "border-white/5 hover:border-white/20", c.review === "dropped" && "opacity-60", busy === c.shot && "animate-pulse motion-reduce:animate-none")}
               >
                 <Thumb src={mediaUrl(media, c.producer, c.shot, c.filmedAt)} />

@@ -51,7 +51,7 @@ export function AudioClipInspector({ detail, clip, time, busy, edit, run, onRemo
           <NumberBox label="Starts" unit="s" value={clip.start} step={0.04} min={0} onCommit={(v) => move({ start: v })} />
           <NumberBox label="Lasts" unit="s" value={clip.duration} step={0.04} min={0.04} onCommit={(v) => trim({ duration: v })} />
           <NumberBox label="From its file at" unit="s" value={clip.mediaStart} step={0.04} min={0} onCommit={(v) => trim({ mediaStart: v })} />
-          <NumberBox label="Track" value={clip.track} step={1} min={1} max={99} onCommit={(v) => move({ track: Math.round(v) })} />
+          <NumberBox label="Row" value={clip.track} step={1} min={1} max={99} onCommit={(v) => move({ track: Math.round(v) })} />
         </div>
         <div className="space-y-1">
           <NumberBox label={`Gain, ${dbText(clip.volume)}`} unit="dB" value={db(clip.volume)} step={0.5} min={-60} max={12} onCommit={(v) => set({ volume: gain(v) })} />
@@ -82,13 +82,13 @@ export function AudioTrackInspector({ detail, track, run }: { detail: Compositio
       <Panel
         title={
           <>
-            {track.voice ? <Mic className="size-3.5" style={{ color: VOICE }} /> : <AudioLines className="size-3.5" style={{ color: MUSIC }} />} Track A{track.n}
+            {track.voice ? <Mic className="size-3.5" style={{ color: VOICE }} /> : <AudioLines className="size-3.5" style={{ color: MUSIC }} />} Row A{track.n}
           </>
         }
       >
         <p className="text-muted-foreground">
           {clips.length} {clips.length === 1 ? "clip" : "clips"}. A HyperFrames audio bus: its fader sets every clip on it, and muting it drops it from the mix, in the preview and the render.
-          {track.hidden && !track.muted ? " Out of the mix now: another track is soloed." : ""}
+          {track.hidden && !track.muted ? " Out of the mix now: another row is soloed." : ""}
         </p>
         <label className="block space-y-1">
           <span className="legend">Name</span>
@@ -98,8 +98,8 @@ export function AudioTrackInspector({ detail, track, run }: { detail: Compositio
         <div className="space-y-2">
           <Flag label="Mute" checked={track.muted} onChange={(muted) => set({ muted })} />
           <Flag label="Solo" checked={track.solo} onChange={(solo) => set({ solo })} />
-          <Flag label="Voice track" hint="What music ducks under; its words come from its transcript" checked={track.voice} onChange={(voice) => set({ voice })} />
-          {!track.voice && <Flag label="Duck under voice" hint="HyperFrames' voiceover carve on each clip, against the voice tracks, written again as they change" checked={track.duck} onChange={(duck) => set({ duck })} />}
+          <Flag label="Voice row" hint="What music ducks under; its words come from its transcript" checked={track.voice} onChange={(voice) => set({ voice })} />
+          {!track.voice && <Flag label="Duck under voice" hint="HyperFrames' voiceover carve on each clip, against the voice rows, written again as they change" checked={track.duck} onChange={(duck) => set({ duck })} />}
         </div>
       </Panel>
     </div>
@@ -126,7 +126,7 @@ function WordsPanel({ detail, file, busy, run }: { detail: CompositionDetail; fi
       }
     >
       <p className="text-muted-foreground">
-        {t.state === "none" && "Not transcribed yet. A file on a voice track is transcribed by itself."}
+        {t.state === "none" && "Not transcribed yet. A file on a voice row is transcribed by itself."}
         {t.state === "queued" && "Waiting for another file to finish transcribing."}
         {t.state === "running" && (simpleShow ? "Transcribing…" : "Transcribing with Parakeet…")}
         {t.state === "failed" && <span className="text-destructive">Couldn't transcribe: {t.error}</span>}

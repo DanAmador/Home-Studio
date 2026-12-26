@@ -175,7 +175,7 @@ const voiceOfWord = (word: string): string => word.slice(0, word.lastIndexOf(":"
 export function wordCutOf(words: readonly VoiceWord[], a: number, b: number): { clip: string; cut: WordCut; text: string } | { refused: string } | null {
   const runs = cutRuns(words, a, b);
   if (runs.length === 0) return null;
-  if (new Set(runs.map((r) => voiceOfWord(r.from))).size > 1) return { refused: "A cut runs within one voice: pick words of one voice clip" };
+  if (new Set(runs.map((r) => voiceOfWord(r.from))).size > 1) return { refused: "Cutting works within one voice: pick words of one voice clip" };
   const text = runs.map((r) => r.text).join(" ");
   const first = runs[0]!;
   return { clip: first.clip, cut: runs.length === 1 ? { from: first.from, to: first.to } : { runs: runs.map((r) => ({ from: r.from, to: r.to })) }, text };
@@ -210,12 +210,12 @@ export function anchorWords(a: Pick<AnchorState, "text" | "word" | "edge" | "fra
 
 /** Why an anchor isn't where it says, in words, or null when it is. */
 export function anchorTrouble(a: Pick<AnchorState, "flag" | "moment">): string | null {
-  const what = a.moment ? "moment" : "word";
+  const what = a.moment ? "line" : "word";
   switch (a.flag) {
     case "cut":
-      return `its ${what} was cut: it sits where the cut closed up`;
+      return `its ${what} was cut: it sits where the gap closed up`;
     case "missing":
-      return a.moment ? "its moment is gone from the Script: it stays where it was" : "its word or voice clip is gone: it stays where it was";
+      return a.moment ? "its line is gone from the Script: it stays where it was" : "its word or voice clip is gone: it stays where it was";
     case "first":
       return "the first scene always starts at 0";
     case "conflict":

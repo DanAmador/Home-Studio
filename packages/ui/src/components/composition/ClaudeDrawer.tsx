@@ -45,7 +45,7 @@ const PLAN_FIRST_KEY = "homestudio.claude.plan-first";
 /** What a message is sent with, in words: the playhead and what's picked. */
 export function viewWords(view: ViewContext | null): string {
   if (!view) return "";
-  const picked = view.picked ? (view.picked.kind === "cue" ? ` · cue ${view.picked.id}` : ` · scene ${view.picked.slot}`) : "";
+  const picked = view.picked ? (view.picked.kind === "cue" ? ` · ${view.picked.id}` : ` · scene ${view.picked.slot}`) : "";
   return `at ${r1(view.time)} s${picked}`;
 }
 

@@ -55,7 +55,7 @@ export function RecordingPrepSteps({ recording: r }: { recording: Recording }) {
     setSaid(null);
     try {
       const job = (await api.jobs()).lanes.preps.find((j) => j.recording === r.path);
-      if (!job) setSaid("Its prep has ended already.");
+      if (!job) setSaid("It has finished getting ready already.");
       else await api.cancelPrep(job.id);
       void queryClient.invalidateQueries({ queryKey: ["library"] });
     } catch (error) {
@@ -65,11 +65,11 @@ export function RecordingPrepSteps({ recording: r }: { recording: Recording }) {
     }
   };
   return (
-    <div className="space-y-1 rounded-md bg-well/60 px-2 py-1.5" aria-label={`The prep of ${r.file}`} title={`Prep: ${plan.data?.recipe ?? r.prep?.recipe ?? "…"}`}>
+    <div className="space-y-1 rounded-md bg-well/60 px-2 py-1.5" aria-label={`Getting ${r.file} ready`} title={`Get ready: ${plan.data?.recipe ?? r.prep?.recipe ?? "…"}`}>
       <div className="flex items-center gap-1.5">
         <p className="min-w-0 flex-1 text-[12px] text-amber-300/90">{plan.data?.errors.join(" ")}</p>
         {live && (
-          <button type="button" disabled={asking !== null} onClick={() => void cancel()} className="flex shrink-0 items-center gap-0.5 rounded px-1 text-[12px] text-muted-foreground hover:text-foreground disabled:opacity-40" aria-label={`Cancel the prep of ${r.file}`} title="Stop this prep">
+          <button type="button" disabled={asking !== null} onClick={() => void cancel()} className="flex shrink-0 items-center gap-0.5 rounded px-1 text-[12px] text-muted-foreground hover:text-foreground disabled:opacity-40" aria-label={`Stop getting ${r.file} ready`} title="Stop getting ready">
             {asking === "cancel" ? <Loader2 className="size-3 animate-spin motion-reduce:animate-none" /> : <X className="size-3" />} Cancel
           </button>
         )}

@@ -188,7 +188,7 @@ export function uploadsOf<E extends Pick<Export, "composition" | "cut" | "range"
 
 /** What a render is called: its label, else the stretch of the composition it shows. */
 export function exportName(e: Pick<Export, "label" | "range">): string {
-  return e.label ?? (e.range ? `${clock(e.range.from)} – ${clock(e.range.to)}` : "Whole cut");
+  return e.label ?? (e.range ? `${clock(e.range.from)} – ${clock(e.range.to)}` : "Whole video");
 }
 
 /** `9:16 · 1080×1920`, or what's known of it: a render that hasn't started has no picture yet, and one made before formats no format. */

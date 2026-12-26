@@ -225,7 +225,7 @@ const TopLeft = memo(function TopLeft({
       ))}
       {heldCut ? (
         <>
-          <a href={heldCut.back} className="min-w-0 truncate text-xs text-muted-foreground transition-colors hover:text-foreground" title="Back to the show, with this cut picked">
+          <a href={heldCut.back} className="min-w-0 truncate text-xs text-muted-foreground transition-colors hover:text-foreground" title="Back to the show, with this clip picked">
             {title}
           </a>
           <CrumbSep />
@@ -242,7 +242,7 @@ const TopLeft = memo(function TopLeft({
       )}
       <InsideCrumbs levels={levels} onGo={goOut} />
       {chip && (
-        <a href={chip.href} className="tc max-w-48 shrink-0 truncate rounded-md border px-1.5 py-0.5 type-small text-muted-foreground hover:text-foreground" title="Every cut of this show">
+        <a href={chip.href} className="tc max-w-48 shrink-0 truncate rounded-md border px-1.5 py-0.5 type-small text-muted-foreground hover:text-foreground" title="Every clip of this show">
           {chip.label}
         </a>
       )}
@@ -322,7 +322,7 @@ function TitleMenu({ title, about, producerId, onSettings }: { title: string; ab
           {!simpleShow && (
             <>
               <DropdownMenuItem onSelect={() => void run(() => api.makeContinuous(name))}>
-                <Spline /> Make tracks continuous (zooms and camera glide across cuts)
+                <Spline /> Glide zooms and camera across clips
               </DropdownMenuItem>
               <DropdownMenuItem disabled={locked} onSelect={() => void run(() => api.followSpeakers(name))}>
                 <Video /> Camera follows who talks

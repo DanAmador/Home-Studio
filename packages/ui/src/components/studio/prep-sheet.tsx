@@ -52,7 +52,7 @@ export function PrepSheet({ open, onOpenChange }: { open: boolean; onOpenChange:
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="w-[480px] max-w-full gap-0 sm:max-w-[480px]">
         <SheetHeader className="border-b pr-12">
-          <SheetTitle>Prep</SheetTitle>
+          <SheetTitle>Get ready</SheetTitle>
           <SheetDescription>What the library learns of a recording when it comes in: a chain of modules, run on the analyser one recording at a time.</SheetDescription>
         </SheetHeader>
         <div className="min-h-0 flex-1 overflow-y-auto pb-6 [scrollbar-width:thin]">
@@ -89,7 +89,7 @@ function PrepList({ onEdit }: { onEdit: (recipe: PrepRecipe, isNew: boolean) => 
   const make = async () => {
     setSaid(null);
     const taken = list.map((p) => p.id);
-    if (from === "") return onEdit({ id: freeId("my-prep", taken), name: "My prep", steps: [] }, true);
+    if (from === "") return onEdit({ id: freeId("my-prep", taken), name: "My steps", steps: [] }, true);
     const preset = usable.find((p) => `${p.shippedBy}/${p.id}` === from);
     if (!preset?.recipe) return;
     // A preset is the module's, read-only: using it saves a copy in the store as the owner's.
@@ -103,8 +103,8 @@ function PrepList({ onEdit }: { onEdit: (recipe: PrepRecipe, isNew: boolean) => 
   };
   return (
     <>
-      <Group title="Preps">
-        {preps.isError && <p className="text-destructive">The preps didn't load.</p>}
+      <Group title="Get ready setups">
+        {preps.isError && <p className="text-destructive">The setups didn't load.</p>}
         <ul className="space-y-1">
           {list.map((p) => {
             const folders = (bindings.data?.bindings ?? []).filter((b) => b.prep === p.id).map((b) => b.folder);
@@ -124,7 +124,7 @@ function PrepList({ onEdit }: { onEdit: (recipe: PrepRecipe, isNew: boolean) => 
           })}
         </ul>
         <div className="flex items-center gap-1.5 pt-1">
-          <select value={from} onChange={(e) => setFrom(e.target.value)} aria-label="Start a new prep from" className={cn(SELECT, "flex-1")}>
+          <select value={from} onChange={(e) => setFrom(e.target.value)} aria-label="Start a new setup from" className={cn(SELECT, "flex-1")}>
             <option value="">Empty</option>
             {usable.map((p) => (
               <option key={`${p.shippedBy}/${p.id}`} value={`${p.shippedBy}/${p.id}`}>
@@ -133,7 +133,7 @@ function PrepList({ onEdit }: { onEdit: (recipe: PrepRecipe, isNew: boolean) => 
             ))}
           </select>
           <Button size="sm" variant="outline" onClick={() => void make()}>
-            <Plus /> New prep
+            <Plus /> New setup
           </Button>
         </div>
                 {said && <p className="text-destructive">{said}</p>}
@@ -209,7 +209,7 @@ function FolderBindings({ preps }: { preps: PrepRecipe[] }) {
                 <span className="tc w-28 shrink-0 truncate text-[12px]" title={b.folder}>
                   {b.folder}
                 </span>
-                <select value={b.prep} onChange={(e) => void bind(b.folder, e.target.value)} aria-label={`The prep ${b.folder} runs`} className={cn(SELECT, "flex-1")}>
+                <select value={b.prep} onChange={(e) => void bind(b.folder, e.target.value)} aria-label={`What gets ${b.folder} ready`} className={cn(SELECT, "flex-1")}>
                   {options}
                   {!preps.some((p) => p.id === b.prep) && !workflows.some((w) => `workflow:${w.id}` === b.prep) && <option value={b.prep}>{b.prep} (not found)</option>}
                 </select>
@@ -231,7 +231,7 @@ function FolderBindings({ preps }: { preps: PrepRecipe[] }) {
       </ul>
       <div className="flex items-center gap-1.5 border-t pt-2">
         <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Another folder: sets" aria-label="A folder to bind" className="tc h-7 w-28 text-[12px] md:text-[12px]" />
-        <select value={prep} onChange={(e) => setPrep(e.target.value)} aria-label="The prep it runs" className={cn(SELECT, "flex-1")}>
+        <select value={prep} onChange={(e) => setPrep(e.target.value)} aria-label="The setup it runs" className={cn(SELECT, "flex-1")}>
           {options}
         </select>
         <Button
@@ -305,7 +305,7 @@ function PrepEditor({ start, isNew: startedNew, onBack }: { start: PrepRecipe; i
     }
   };
   const remove = async () => {
-    if (!(await ask(`Take the prep "${recipe.name}" out of the store? A folder bound to it learns nothing of what comes in until it is bound to another.`, "Remove"))) return;
+    if (!(await ask(`Take the setup "${recipe.name}" out of the store? A folder bound to it learns nothing of what comes in until it is bound to another.`, "Remove"))) return;
     try {
       await api.removePrep(recipe.id);
       void queryClient.invalidateQueries({ queryKey: ["prep"] });
@@ -319,7 +319,7 @@ function PrepEditor({ start, isNew: startedNew, onBack }: { start: PrepRecipe; i
     <>
       <div className="flex items-center gap-2 border-b px-3.5 py-2">
         <Button size="xs" variant="ghost" onClick={onBack}>
-          <ArrowLeft /> All preps
+          <ArrowLeft /> All setups
         </Button>
         {builtin && (
           <Button
@@ -327,16 +327,16 @@ function PrepEditor({ start, isNew: startedNew, onBack }: { start: PrepRecipe; i
             variant="outline"
             className="ml-auto"
             onClick={() => {
-              edit({ ...copyOf(recipe, taken, "My prep"), id: freeId("my-prep", taken) });
+              edit({ ...copyOf(recipe, taken, "My steps"), id: freeId("my-prep", taken) });
               setIsNew(true);
               setSavedAs(null);
             }}
-            title="The engine's own prep is fixed">
+            title="The engine's own setup is fixed">
             Make a copy
           </Button>
         )}
       </div>
-      <Group title={builtin ? "The engine's own prep" : isNew ? "A new prep" : "Prep"}>
+      <Group title={builtin ? "The engine's own setup" : isNew ? "A new setup" : "Get ready"}>
         <label className="flex items-center gap-2">
           <span className="w-14 shrink-0 text-[12px] text-muted-foreground">Name</span>
           <Input value={recipe.name} disabled={builtin} onChange={(e) => edit({ ...recipe, name: e.target.value, ...(isNew ? { id: freeId(e.target.value, taken) } : {}) })} className="h-7 flex-1 text-xs md:text-xs" />
@@ -527,7 +527,7 @@ function ParamInput({ stepId, field: f, params, readOnly, onChange }: { stepId: 
       input = <Input id={id} disabled={readOnly} value={draft} placeholder={f.options ? f.options.join(", ") : "one, two, three"} onChange={(e) => typed(e.target.value)} className="tc h-7 flex-1 text-xs md:text-xs" />;
       break;
     default:
-      input = <span className="tc flex-1 truncate text-[12px] text-muted-foreground" title={JSON.stringify(value)}>{JSON.stringify(value) ?? "—"} (set in the prep's file)</span>;
+      input = <span className="tc flex-1 truncate text-[12px] text-muted-foreground" title={JSON.stringify(value)}>{JSON.stringify(value) ?? "—"} (set in the setup's file)</span>;
   }
   return (
     <div className={cn("flex gap-2", f.kind === "string" && f.long ? "items-start" : "items-center")}>

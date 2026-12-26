@@ -73,7 +73,7 @@ export function MissingFootageCard({
           </p>
           {!simpleShow && down && downProducer && (
             <p className="tc pt-1 text-xs text-amber-300/90">
-              Start {downProducer} ({down.producer}) to film them again{down.detail ? ` — ${down.detail}` : ""}.
+              Start {downProducer} ({down.producer}) to record them again{down.detail ? ` — ${down.detail}` : ""}.
             </p>
           )}
         </div>
@@ -83,10 +83,10 @@ export function MissingFootageCard({
             size="sm"
             disabled={busy || !!down || info.filmable === 0}
             onClick={() => void filmMissing()}
-            title={down && downProducer ? `${downProducer} is unreachable` : "Put back earlier films or film again"}
+            title={down && downProducer ? `${downProducer} is unreachable` : "Put back earlier films or record again"}
           >
             <RotateCcw className="size-3.5" />
-            {down && downProducer ? `Start ${downProducer} to film them again` : busy ? "Filming…" : "Film them again"}
+            {down && downProducer ? `Start ${downProducer} to record them again` : busy ? "Recording…" : "Record them again"}
           </Button>
           <Button size="sm" variant="outline" onClick={onShowFootage}>
             Show the footage list
@@ -134,7 +134,7 @@ export function MissingFootageStrip({
       <AlertTriangle className="size-3.5 shrink-0 text-amber-400" />
       <span>
         {info.missing} of {info.of} {info.of === 1 ? "scene has" : "scenes have"} missing footage
-        {!simpleShow && down && downProducer ? ` · Start ${downProducer} to film them again` : ""}
+        {!simpleShow && down && downProducer ? ` · Start ${downProducer} to record them again` : ""}
       </span>
       {!simpleShow && <div className="ml-auto flex items-center gap-1.5">
         <Button

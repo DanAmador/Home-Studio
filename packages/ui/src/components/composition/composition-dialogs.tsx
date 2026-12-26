@@ -150,7 +150,7 @@ export function CopyDialog({ c, onClose, onCopied }: { c: Subject; onClose: () =
         >
           <DialogHeader>
             <DialogTitle>Make a copy of {shown}</DialogTitle>
-            <DialogDescription>A new composition with its scenes, cues and sound. Name it.</DialogDescription>
+            <DialogDescription>A new composition with its scenes, text, effects and sound. Name it.</DialogDescription>
           </DialogHeader>
           <Input value={to} onChange={(e) => setTo(e.target.value)} onFocus={(e) => e.target.select()} aria-label="Name of the copy" maxLength={100} autoFocus />
           {copy.isError && <p className="text-xs text-destructive">{explain(copy.error).detail}</p>}

@@ -479,7 +479,7 @@ export function FootagePanel({
     setSaid(null);
     try {
       const answer = await onRefilm(undefined, false, undefined, true);
-      setSaid(`${answer.queued.length} filming again${answer.uncased.length ? `, ${answer.uncased.length} with no case` : ""}. Each new film is offered here as it lands; the footage stays as it is until you use it.`);
+      setSaid(`${answer.queued.length} recording again${answer.uncased.length ? `, ${answer.uncased.length} with no case` : ""}. Each new film is offered here as it lands; the footage stays as it is until you use it.`);
     } catch (e) {
       setSaid(explain(e).detail);
     } finally {
@@ -581,7 +581,7 @@ export function FootagePanel({
       <h2 className="legend flex items-center gap-1.5">
         <Film className="size-3.5" /> Footage
         <span className="tc ml-auto normal-case tracking-normal text-muted-foreground">
-          {footage.length + linked.length} in the cut{missing.length > 0 ? `, ${missing.length} missing` : ""}
+          {footage.length + linked.length} in the video{missing.length > 0 ? `, ${missing.length} missing` : ""}
         </span>
       </h2>
       <div className="flex flex-wrap gap-2">
@@ -604,7 +604,7 @@ export function FootagePanel({
             disabled={busy !== null}
             onClick={() => void runOutdated()}
           >
-            {busy === "outdated" ? "Asking…" : `Refilm outdated (${stale.length})`}
+            {busy === "outdated" ? "Asking…" : `Record outdated again (${stale.length})`}
           </Button>
         )}
         {behind.length > 0 && (
@@ -642,9 +642,9 @@ export function FootagePanel({
         )}
       </div>
       {confirmAll && (
-        <div role="alertdialog" aria-label="Refilm the footage" className="space-y-2 rounded-md border border-primary/50 bg-primary/[0.06] p-2.5">
+        <div role="alertdialog" aria-label="Record the footage again" className="space-y-2 rounded-md border border-primary/50 bg-primary/[0.06] p-2.5">
           <p>
-            Films {everything === 1 ? "the 1 take" : `all ${everything} takes`} the cut plays again from their cases, one after another
+            Films {everything === 1 ? "the 1 take" : `all ${everything} takes`} the video plays again from their cases, one after another
             {cased.length > 0 && linked.length > 0 ? ` (${cased.length} ${cased.length === 1 ? "shot" : "shots"}, ${linked.length} ${linked.length === 1 ? "case" : "cases"} its scenes play)` : ""}, and puts
             each new film in as it lands. Shots' films are overwritten; a case's new film goes in beside the one it played,
             into every scene that plays it.
@@ -745,10 +745,10 @@ export function FootagePanel({
                   className="h-5 px-1.5 text-[12px] text-muted-foreground hover:text-foreground"
                   disabled={busy !== null || isFilming}
                   onClick={() => void runRefilmShot(f.shot)}
-                  title={f.present ? `Refilm ${f.shot} from case ${f.case.case} and overwrite this footage` : `Film ${f.shot} from case ${f.case.case}`}
+                  title={f.present ? `Record ${f.shot} again from case ${f.case.case} and overwrite this footage` : `Film ${f.shot} from case ${f.case.case}`}
                 >
                   <RotateCcw className="mr-1 size-2.5" />
-                  {f.present ? "Refilm" : "Film"}
+                  {f.present ? "Record again" : "Film"}
                 </Button>
               )}
               {failureWhy && <p className="basis-full pl-3.5 text-[12px] leading-snug text-destructive">{failureWhy}</p>}
@@ -805,7 +805,7 @@ export function FootagePanel({
                 title={c.recipe ? `Film ${c.case.case} again and put it in` : `${c.ref} has no case saved to film`}
               >
                 <RotateCcw className="mr-1 size-2.5" />
-                Refilm
+                Record again
               </Button>
             </li>
           );
@@ -948,10 +948,10 @@ export interface RenderSpans {
 type Each = "cuts" | "scenes";
 type Span = "whole" | "picked" | "marked" | Each;
 const SPANS: { id: Span; word: string }[] = [
-  { id: "whole", word: "Whole cut" },
+  { id: "whole", word: "Whole video" },
   { id: "picked", word: "Picked scenes" },
   { id: "marked", word: "Marked (I–O)" },
-  { id: "cuts", word: "Each cut" },
+  { id: "cuts", word: "Each clip" },
   { id: "scenes", word: "Each scene" },
 ];
 /** One file of Each cut or Each scene: its id (the range's, the scene's slot), its name and its stretch of the composition. */
@@ -966,7 +966,7 @@ interface Piece {
 const stretch = (from: number, to: number) => `${clock(from)} – ${clock(to)}`;
 
 /** A render as its row names it: its label, else what of the composition it shows. */
-const renderName = (r: RenderRecord) => r.label ?? (r.range ? stretch(r.range.from, r.range.to) : "Whole cut");
+const renderName = (r: RenderRecord) => r.label ?? (r.range ? stretch(r.range.from, r.range.to) : "Whole video");
 
 /** The renders of one request (its formats, in the composition's order), newest request first; one made before batches is a request of its own. */
 function batchesOf(records: RenderRecord[], formats: string[]): RenderRecord[][] {
@@ -1098,12 +1098,12 @@ export function RenderPanel({ name, formats, languages = [], seconds, spans, ask
   const ready = chosen.length > 0 && (languages.length < 2 || chosenLanguages.length > 0) && (span === "whole" || range !== null || tickedPieces.length > 0) && !sending && (!!each || !twice);
   const says =
     span === "whole"
-      ? `Whole cut · ${clock(seconds)}`
+      ? `Whole video · ${clock(seconds)}`
       : range
         ? `${span === "picked" && spans.picked ? `${spans.picked.label} · ` : ""}${stretch(range.from, range.to)} (${(range.to - range.from).toFixed(1)} s)`
         : span === "picked"
           ? "Pick a scene on the timeline, ⇧-click for more"
-          : "Mark a cut on the timeline with I and O";
+          : "Mark a range on the timeline with I and O";
 
   const render = async () => {
     if (inFlight.current) return;
@@ -1174,7 +1174,7 @@ export function RenderPanel({ name, formats, languages = [], seconds, spans, ask
         ))}
       </div>
       {each ? (
-        <ul aria-label={each === "cuts" ? "Cuts to export" : "Scenes to export"} className="max-h-48 divide-y overflow-y-auto rounded-md border">
+        <ul aria-label={each === "cuts" ? "Clips to export" : "Scenes to export"} className="max-h-48 divide-y overflow-y-auto rounded-md border">
           <li>
             <label className="flex items-center gap-2 px-2.5 py-1 text-muted-foreground">
               <input type="checkbox" aria-label="All" checked={pieces[each].length > 0 && tickedPieces.length === pieces[each].length} onChange={() => setTicked((t) => ({ ...t, [each]: tickedPieces.length === pieces[each].length ? [] : pieces[each].map((p) => p.id) }))} />
@@ -1224,12 +1224,12 @@ export function RenderPanel({ name, formats, languages = [], seconds, spans, ask
       {dialog && runnable.length > 0 && (
         // One Run button (499): the Run picker holds the workflows that take what Export is on (the cuts ticked, else this composition) and opens the picked one's Run sheet.
         <Button size="sm" variant="outline" className="h-7 w-full text-[12px]" disabled={span === "cuts" && tickedPieces.length === 0} onClick={() => setPicking(true)}>
-          <Play className="size-3" /> With a workflow, {span === "cuts" ? `on ${tickedPieces.length === 1 ? "this cut" : `these ${tickedPieces.length} cuts`}` : "on this composition"}…
+          <Play className="size-3" /> With a workflow, {span === "cuts" ? `on ${tickedPieces.length === 1 ? "this clip" : `these ${tickedPieces.length} clips`}` : "on this composition"}…
         </Button>
       )}
       <RunStart
-        title={span === "cuts" ? `Run a workflow on ${tickedPieces.length === 1 ? "this cut" : `these ${tickedPieces.length} cuts`}` : "Run a workflow on this composition"}
-        about={span === "cuts" ? "Pick one. Its Run sheet opens with the ticked cuts already in, one item each." : "Pick one. Its Run sheet opens with this composition already in."}
+        title={span === "cuts" ? `Run a workflow on ${tickedPieces.length === 1 ? "this clip" : `these ${tickedPieces.length} clips`}` : "Run a workflow on this composition"}
+        about={span === "cuts" ? "Pick one. Its Run sheet opens with the ticked clips already in, one item each." : "Pick one. Its Run sheet opens with this composition already in."}
         fits={(w) => runnable.some((x) => x.id === w.id)}
         inputOf={(w) => compositionInputs(w.inputs, name, null, span === "cuts" ? tickedPieces.map((p) => ({ id: p.id, name: p.label })) : [])}
         open={picking}

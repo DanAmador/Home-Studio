@@ -60,7 +60,7 @@ export const stillUrl = (name: string): string => `/api/hyperframes/stills/${enc
 
 /** What a tile says of a picture that is HomeStudio's and not the registry's, so it is not read as the registry's own preview. */
 export function stillSaid(state: StillState | undefined): string {
-  if (state === "ready") return "A picture HomeStudio took of it, one moment of it: the registry has none";
+  if (state === "ready") return "A picture HomeStudio took of it, one frame of it: the registry has none";
   if (state === "none") return "HyperFrames' registry has no preview of this one, and HomeStudio could not take a picture of it";
   return "HyperFrames' registry has no preview of this one: HomeStudio is taking a picture of it";
 }
@@ -242,7 +242,7 @@ export function putSaid(answer: { item: { name: string }; scene?: { slot: string
     const cut = m.seconds > 0 ? `, for ${secs(m.seconds)}` : "";
     return { words: `${title} is over ${m.over}, ${secs(m.start)} in${cut}.`, instead: true };
   }
-  if (answer.scene) return { words: `${title} is on the cut at ${secs(answer.scene.at)}, ${secs(answer.scene.seconds)} of its own.`, instead: false };
+  if (answer.scene) return { words: `${title} is in the video at ${secs(answer.scene.at)}, ${secs(answer.scene.seconds)} of its own.`, instead: false };
   return null;
 }
 

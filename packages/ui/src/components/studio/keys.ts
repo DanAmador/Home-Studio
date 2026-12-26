@@ -71,8 +71,8 @@ export const KEYS = [
   { id: "play-on", keys: "L", words: "Play forward, faster on each press", group: "Playhead", press: [{ key: "l", shift: false }] },
   { id: "go-start", keys: "Home", words: "Go to the start", group: "Playhead", press: [{ key: "Home" }] },
   { id: "go-end", keys: "End", words: "Go to the end", group: "Playhead", press: [{ key: "End" }] },
-  { id: "cut-before", keys: "↑", words: "Go to the previous cut", group: "Playhead", press: [{ key: "ArrowUp" }] },
-  { id: "cut-after", keys: "↓", words: "Go to the next cut", group: "Playhead", press: [{ key: "ArrowDown" }] },
+  { id: "cut-before", keys: "↑", words: "Go to the previous clip edge", group: "Playhead", press: [{ key: "ArrowUp" }] },
+  { id: "cut-after", keys: "↓", words: "Go to the next clip edge", group: "Playhead", press: [{ key: "ArrowDown" }] },
   {
     id: "step",
     keys: ", .",
@@ -91,7 +91,7 @@ export const KEYS = [
   {
     id: "moment-step",
     keys: "[ ]",
-    words: "Go to the previous or the next moment",
+    words: "Go to the previous or the next highlight",
     group: "Playhead",
     // A German Mac types [ and ] with ⌥5 and ⌥6.
     press: [
@@ -99,8 +99,8 @@ export const KEYS = [
       { key: "]", alt: "any" },
     ],
     variants: [
-      { keys: "]", words: "Go to the next moment", event: { key: "]", code: "BracketRight" } },
-      { keys: "[", words: "Go to the previous moment", event: { key: "[", code: "BracketLeft" } },
+      { keys: "]", words: "Go to the next highlight", event: { key: "]", code: "BracketRight" } },
+      { keys: "[", words: "Go to the previous highlight", event: { key: "[", code: "BracketLeft" } },
     ],
   },
 
@@ -112,7 +112,7 @@ export const KEYS = [
   { id: "split", keys: "S / ⌘B", words: "Split at the playhead: what's picked there, or the main clip", group: "Edit", press: [{ key: "s" }, { key: "b", command: true }] },
   { id: "trim-start", keys: "Q", words: "Trim the clip's start to the playhead", group: "Edit", press: [{ key: "q", shift: false }] },
   { id: "trim-end", keys: "W", words: "Trim the clip's end to the playhead", group: "Edit", press: [{ key: "w", shift: false }] },
-  { id: "transition", keys: "X", words: "Transition on the picked cuts, or the cut nearest the playhead", group: "Edit", press: [{ key: "x", shift: false }] },
+  { id: "transition", keys: "X", words: "Transition between the picked clips, or at the clip edge nearest the playhead", group: "Edit", press: [{ key: "x", shift: false }] },
   { id: "pick-all", keys: "⌘A", words: "Pick all the clips", group: "Edit", press: [{ key: "a", command: true, shift: false }] },
   { id: "escape", keys: "Esc", words: "Let go of the range or what's picked, or go back out", group: "Edit", press: [{ key: "Escape" }], when: (h) => !h.moments, keepDefault: true },
   { id: "snapping", keys: "N", words: "Turn snapping on or off", group: "Edit", press: [{ key: "n" }], by: "snapping" },
@@ -132,19 +132,19 @@ export const KEYS = [
   },
   { id: "cut-range", keys: "⌫", words: "Cut the range", group: "Range", press: DELETE, when: (h) => h.range && !h.element && !h.moments },
 
-  { id: "enter-scene", keys: "Enter", words: "Go inside the picked scene, or add the recording looked at", group: "Scenes", press: [{ key: "Enter", shift: false }], when: (h) => h.picked && !h.words },
+  { id: "enter-scene", keys: "Enter", words: "Open the picked scene, or add the recording looked at", group: "Scenes", press: [{ key: "Enter", shift: false }], when: (h) => h.picked && !h.words },
   { id: "group", keys: "⌘G", words: "Group the scenes picked", group: "Scenes", press: [{ key: "g", command: true, shift: false }], noPalette: true },
   { id: "ungroup", keys: "⇧⌘G", words: "Ungroup the scene picked", group: "Scenes", press: [{ key: "g", command: true, shift: true }], noPalette: true },
   { id: "element-remove", keys: "⌫", words: "Delete the element picked", group: "Scenes", press: DELETE, when: (h) => h.element && !h.moments },
-  { id: "moments-remove", keys: "⌫", words: "Take out the moments picked", group: "Scenes", press: DELETE, when: (h) => h.moments, by: "moments" },
-  { id: "moments-copy", keys: "⌘C", words: "Copy the moments picked", group: "Scenes", press: [{ key: "c", command: true }], when: (h) => h.moments, by: "moments" },
-  { id: "moments-cut", keys: "⌘X", words: "Cut the moments picked", group: "Scenes", press: [{ key: "x", command: true }], when: (h) => h.moments, by: "moments" },
-  { id: "moments-paste", keys: "⌘V", words: "Paste the moments copied at the playhead", group: "Scenes", press: [{ key: "v", command: true }], when: (h) => h.copiedMoments, by: "moments" },
-  { id: "moments-duplicate", keys: "⌘D", words: "Duplicate the moments picked at the playhead", group: "Scenes", press: [{ key: "d", command: true }], when: (h) => h.moments, by: "moments" },
+  { id: "moments-remove", keys: "⌫", words: "Take out the highlights picked", group: "Scenes", press: DELETE, when: (h) => h.moments, by: "moments" },
+  { id: "moments-copy", keys: "⌘C", words: "Copy the highlights picked", group: "Scenes", press: [{ key: "c", command: true }], when: (h) => h.moments, by: "moments" },
+  { id: "moments-cut", keys: "⌘X", words: "Cut the highlights picked", group: "Scenes", press: [{ key: "x", command: true }], when: (h) => h.moments, by: "moments" },
+  { id: "moments-paste", keys: "⌘V", words: "Paste the highlights copied at the playhead", group: "Scenes", press: [{ key: "v", command: true }], when: (h) => h.copiedMoments, by: "moments" },
+  { id: "moments-duplicate", keys: "⌘D", words: "Duplicate the highlights picked at the playhead", group: "Scenes", press: [{ key: "d", command: true }], when: (h) => h.moments, by: "moments" },
   {
     id: "moments-move",
     keys: "⌥← / ⌥→",
-    words: "Move the moments picked a frame (⇧ ten)",
+    words: "Move the highlights picked a frame (⇧ ten)",
     group: "Scenes",
     press: [
       { key: "ArrowLeft", alt: true },
@@ -153,7 +153,7 @@ export const KEYS = [
     when: (h) => h.moments,
     by: "moments",
   },
-  { id: "moments-let-go", keys: "Esc", words: "Let go of the moments picked", group: "Scenes", press: [{ key: "Escape" }], when: (h) => h.moments, by: "moments" },
+  { id: "moments-let-go", keys: "Esc", words: "Let go of the highlights picked", group: "Scenes", press: [{ key: "Escape" }], when: (h) => h.moments, by: "moments" },
 
   { id: "add-caption", keys: "T", words: "Add text and a caption at the playhead", group: "Cues", press: [{ key: "t", shift: false }] },
   { id: "add-zoom", keys: "Z", words: "Add a zoom at the playhead", group: "Cues", press: [{ key: "z", shift: false }] },

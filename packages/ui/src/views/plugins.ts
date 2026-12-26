@@ -33,7 +33,7 @@ export function stepRows(nodes: readonly WorkflowNode[], modules: readonly PrepM
     .filter((n) => n.prepPart || !n.hidden)
     .map((n) => {
       const m = n.prepPart ? module(n.id) : undefined;
-      const source = n.prepPart ? (m && !m.builtin ? `Prep module · ${m.dir}` : "Prep module · built in") : n.from === "configuration" ? "Configuration" : "Built in";
+      const source = n.prepPart ? (m && !m.builtin ? `Get ready module · ${m.dir}` : "Get ready module · built in") : n.from === "configuration" ? "Configuration" : "Built in";
       const runs = n.runs ?? m?.runs ?? null;
       return { id: n.id, name: n.name, source, works: runs ? runs.ok : true, why: runs ? (runs.ok ? "Runs on this machine" : runs.why) : "Runs on this machine" };
     });

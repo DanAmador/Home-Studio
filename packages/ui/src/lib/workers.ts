@@ -18,7 +18,7 @@ export function describeWorker(worker: Worker): { label: string; tone: WorkerTon
     case "rendering":
       return { label: "Rendering", tone: "run" };
     case "analysing":
-      return { label: "Prepping", tone: "run" };
+      return { label: "Getting ready", tone: "run" };
     case "yielding":
       return { label: "Waiting", tone: "wait" };
     case "held":

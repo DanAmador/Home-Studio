@@ -152,7 +152,7 @@ function ElementFraming({ el, format, formatLabel, readOnly, busy, set }: { el: 
             )}
             {regions.length <= REGION_CHIPS ? (
               regions.map((r) => (
-                <Button key={r} size="sm" variant="outline" className={cn("tc h-6 px-2 text-[12px]", target === r && "border-primary")} disabled={busy} onClick={() => set({ target: r })} title={`Follow ${r}, a region the shot's data track records`}>
+                <Button key={r} size="sm" variant="outline" className={cn("tc h-6 px-2 text-[12px]", target === r && "border-primary")} disabled={busy} onClick={() => set({ target: r })} title={`Follow ${r}, a region the shot's tracking data records`}>
                   {r}
                 </Button>
               ))
@@ -163,7 +163,7 @@ function ElementFraming({ el, format, formatLabel, readOnly, busy, set }: { el: 
                 onChange={(e) => e.target.value && set({ target: e.target.value })}
                 className="tc h-6 rounded-md border bg-transparent px-1 text-[12px]"
                 aria-label="Follow a region"
-                title="A region the shot's data track records"
+                title="A region the shot's tracking data records"
               >
                 <option value="">Region… ({regions.length})</option>
                 {regions.map((r) => (
@@ -311,7 +311,7 @@ function FootageFraming({ el, name, slot, format, formatLabel, readOnly, busy, s
           {lost.length > 0 && !plays && (
             <div className="space-y-1">
               <p className="text-[12px] text-amber-500">Crop loses the action {lost.map((s) => `${seconds(s.from)}–${seconds(s.to)} s`).join(", ")}</p>
-              {!simpleShow && <Button size="xs" variant="outline" disabled={!el.ref || pass.isPending || filming} title={el.ref ? `Film this case through ${formatLabel}'s tall view` : "This clip's shot has no case to film again"} onClick={() => pass.mutate()}>
+              {!simpleShow && <Button size="xs" variant="outline" disabled={!el.ref || pass.isPending || filming} title={el.ref ? `Film this case through ${formatLabel}'s tall view` : "This clip's shot has no case to record again"} onClick={() => pass.mutate()}>
                 {filming ? "Filming a tall pass" : "Film a tall pass"}
               </Button>}
               {error && <p className="text-destructive">{error}</p>}

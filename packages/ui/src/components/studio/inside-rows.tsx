@@ -117,7 +117,7 @@ export function InsideRows({ level, fps, seek, onEnter, composition, run, editab
     return (
       <Row h={30} label={<TrackLabel icon={Layers}>Inside</TrackLabel>}>
         <span className="absolute inset-y-0 flex items-center text-[12px] text-muted-foreground" style={{ left: a.x(Math.round(level.from * fps)) + 6 }}>
-          Nothing timed inside {level.label} but its cues
+          Nothing timed inside {level.label} but its text and effects
         </span>
       </Row>
     );

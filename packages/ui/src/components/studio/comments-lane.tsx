@@ -56,7 +56,7 @@ export function CommentsLane({
     i === 0 ? (
       <div className="flex h-full items-center pr-2">
         <div className="min-w-0 flex-1">
-          <TrackLabel icon={MessageSquare} hint="What needs changing, pinned to a span of the cut by you or Claude. Open until resolved">
+          <TrackLabel icon={MessageSquare} hint="What needs changing, pinned to a span of the video by you or Claude. Open until resolved">
             Comments
           </TrackLabel>
         </div>

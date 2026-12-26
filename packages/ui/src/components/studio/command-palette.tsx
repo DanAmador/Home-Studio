@@ -1,7 +1,7 @@
 import { Fragment, memo, useMemo } from "react";
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
-import { available, isMac, keycaps, type PaletteEntry } from "./palette-entries";
+import { available, GROUP_NAMES, isMac, keycaps, type PaletteEntry } from "./palette-entries";
 
 /** A key written for people as key caps: "⌘Z" is ⌘ and Z, "I / O" is I or O. */
 export function Keys({ keys }: { keys: string }) {
@@ -41,9 +41,9 @@ export const CommandPalette = memo(function CommandPalette({ open, onOpenChange,
         <CommandList>
           <CommandEmpty>Nothing here does that.</CommandEmpty>
           {groups.map((g) => (
-            <CommandGroup key={g.group} heading={g.group}>
+            <CommandGroup key={g.group} heading={GROUP_NAMES[g.group]}>
               {g.entries.map((e) => (
-                <CommandItem key={e.id} value={e.id} keywords={[e.label, e.group]} onSelect={() => runEntry(e)}>
+                <CommandItem key={e.id} value={e.id} keywords={[e.label, GROUP_NAMES[e.group]]} onSelect={() => runEntry(e)}>
                   <span className="truncate">{e.label}</span>
                   {e.keys && (
                     <CommandShortcut>

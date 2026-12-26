@@ -53,7 +53,7 @@ describe("a scene's status", () => {
     expect(sceneStatus({ recipe: "login", framedIn: "9:16" })).toEqual({ level: "ok", lines: ["Made from recipe login", "Framed apart in 9:16"] });
     const s = sceneStatus({ recipe: "login", marksChanged: true });
     expect(s.level).toBe("warn");
-    expect(s.lines).toEqual(["Marks changed since they were copied in as cues", "Made from recipe login"]);
+    expect(s.lines).toEqual(["Marks changed since they were copied in as text and effects", "Made from recipe login"]);
   });
 });
 

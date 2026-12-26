@@ -19,7 +19,7 @@ describe("Plug-ins rows from what the engine really answers", () => {
   it("lists the engine's steps with their source", () => {
     const rows = stepRows((nodes as unknown as { nodes: WorkflowNode[] }).nodes, (modules as unknown as PrepModulesAnswer).modules);
     expect(rows.some((r) => r.source === "Built in")).toBe(true);
-    expect(rows.some((r) => r.source.startsWith("Prep module"))).toBe(true);
+    expect(rows.some((r) => r.source.startsWith("Get ready module"))).toBe(true);
     expect(rows.every((r) => r.works)).toBe(true);
   });
 

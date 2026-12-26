@@ -106,7 +106,7 @@ export function useSceneCase(
   const changed = useMemo(() => differing(specs, values, base), [specs, values, base]);
 
   if (!scene || !footage) return { state: "none", why: "Its footage isn't one HomeStudio knows." };
-  if (!ref) return { state: "none", why: "Footage only: no case of a recipe films it, so it can't be changed or filmed again. Save its case from the composition's Footage." };
+  if (!ref) return { state: "none", why: "Footage only: no case of a recipe films it, so it can't be changed or recorded again. Save its case from the composition's Footage." };
   if (saved.isError || recipes.isError) return { state: "error", why: "The recipe or its case didn't load. Is the producer's Editor open?" };
   if (!exp || !recipe || !recipes.data || !layout || !hints) return { state: "loading" };
 
@@ -148,7 +148,7 @@ export function useSceneCase(
       if (refused.length) return `Saved, but check refuses it: ${refused.join(" ")} Not filmed.`;
       setDraft(undefined);
       await refilm();
-      return `Case ${ref.case} saved; filming it again.`;
+      return `Case ${ref.case} saved; recording it again.`;
     },
   };
   return { state: "ready", scene: sceneCase };

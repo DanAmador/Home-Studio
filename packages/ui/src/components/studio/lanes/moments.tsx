@@ -13,7 +13,7 @@ export const MomentsRows: FC<{ ctx: LaneContext }> = () => {
 export const momentsLaneDef: LaneDef = {
   id: "moments",
   group: "scenes",
-  label: "All moments",
+  label: "All highlights",
   height: 26,
   visible: (c) => c.moments && !c.focus,
   empty: () => false,

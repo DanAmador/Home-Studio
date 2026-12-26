@@ -14,11 +14,11 @@ const KIND_WORDS: Record<Mention["kind"], string> = {
   camera: "camera key",
   words: "words",
   audioClip: "audio clip",
-  track: "audio track",
+  track: "sound row",
   comment: "comment",
   box: "box on the picture",
   range: "range",
-  moment: "moment of the Script",
+  moment: "line of the Script",
   element: "element of a scene",
 };
 

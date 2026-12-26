@@ -53,7 +53,7 @@ export function PlayRow({
         <Clock playhead={playhead} fps={fps} from={from} />
         <span className="text-muted-foreground">/ {timecode(frames, fps)}</span>
         {range && (
-          <span className="ml-1.5 truncate text-muted-foreground" title={`The part marked: ${timecode(Math.round(range.start * fps), fps)} to ${timecode(Math.round(range.end * fps), fps)}. ⌫ cuts it, Esc lets it go, ⇧I and ⇧O go to its edges`}>
+          <span className="ml-1.5 truncate text-muted-foreground" title={`The part marked: ${timecode(Math.round(range.start * fps), fps)} to ${timecode(Math.round(range.end * fps), fps)}. ⌫ cuts it out, Esc lets it go, ⇧I and ⇧O go to its edges`}>
             range {(range.end - range.start).toFixed(2)} s
           </span>
         )}

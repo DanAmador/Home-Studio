@@ -5,6 +5,19 @@ import type { KeyBinding } from "./use-studio-keys";
 /** What the ⌘K palette lists, in this order. */
 export const GROUPS: KeyGroup[] = ["Project", "Playhead", "Edit", "Range", "Scenes", "Cues", "Words", "Audio", "View"];
 
+/** The job each group of keys does, as the palette and the ? sheet head it. */
+export const GROUP_NAMES: Record<KeyGroup, string> = {
+  Project: "Project and undo",
+  Playhead: "Play and move",
+  Edit: "Edit clips",
+  Range: "Mark a range",
+  Scenes: "Scenes",
+  Cues: "Add text and effects",
+  Words: "Fix words",
+  Audio: "Sound",
+  View: "Look and comment",
+};
+
 /** One thing the palette can run: a key of the page's keymap, or an action that has no key. */
 export interface PaletteEntry {
   id: string;

@@ -237,7 +237,7 @@ export function ScriptTab({
     if (pick?.kind === "cue")
       return {
         id: "hold",
-        label: "Hold the picked cue to this moment",
+        label: "Hold the picked text or effect to this line",
         icon: Link2,
         run: () => void run(() => api.setAnchor(name, { slot: pick.slot, id: pick.id, moment: m.id, edge: "start" })).then((d) => d && say(`Held ${pick.id} to ${m.text}`)),
       };
@@ -247,7 +247,7 @@ export function ScriptTab({
       const before = order.indexOf(m.path[0] ?? slotOfLine) < order.indexOf(pick.slot);
       return {
         id: "hold",
-        label: before ? "Hold the picked scene to this moment" : "Hold the picked scene to this moment (one in a scene before it)",
+        label: before ? "Hold the picked scene to this line" : "Hold the picked scene to this line (one in a scene before it)",
         icon: Link2,
         disabled: !before,
         run: () => void run(() => api.setAnchor(name, { slot: pick.slot, moment: m.id })).then((d) => d && say(`${pick.slot} starts at ${m.text}`)),
@@ -268,9 +268,9 @@ export function ScriptTab({
     const lineSpan = targetLines.some((l) => l.kind === "sentence") ? spanOf(targetLines, groups) : null;
     return [
       ...(effectiveMakeCut && m.kind !== "comment" && lineSpan && lineSpan.end - lineSpan.start >= 0.1
-        ? [{ id: "make-cut", label: simpleShow ? "Make a clip of this" : "Make a cut", icon: Scissors, run: () => makeCutFromLines(targetLines, lineSpan) }]
+        ? [{ id: "make-cut", label: simpleShow ? "Make a clip of this" : "Make a clip", icon: Scissors, run: () => makeCutFromLines(targetLines, lineSpan) }]
         : []),
-      ...(editable && m.kind !== "comment" ? [{ id: "cut", label: simpleShow ? "Delete to next moment" : "Cut from here to the next moment", icon: Scissors, danger: true, disabled: !next, run: () => next && cut(next) }] : []),
+      ...(editable && m.kind !== "comment" ? [{ id: "cut", label: simpleShow ? "Delete to next line" : "Cut from here to the next line", icon: Scissors, danger: true, disabled: !next, run: () => next && cut(next) }] : []),
       ...[hold(m, slotOfLine)].filter((x): x is MenuItem => !!x),
       { id: "ask", label: "Ask Claude about this", icon: MessageSquarePlus, apart: true, run: () => askAbout(m) },
       ...(addAt && m.kind !== "comment"
@@ -393,8 +393,8 @@ export function ScriptTab({
           <span className="tc truncate text-[12px] text-muted-foreground">
             {pickedLines.length} {pickedLines.length === 1 ? "line" : "lines"} · {clock(pickedSentenceSpan.start - origin)}–{clock(pickedSentenceSpan.end - origin)}
           </span>
-          <Button size="xs" variant="outline" onClick={() => makeCutFromLines(pickedLines, pickedSentenceSpan)} title={simpleShow ? "Make a clip from picked lines" : "Make a proposed cut from picked lines"}>
-            <Scissors /> {simpleShow ? "Make a clip of this" : "Make a cut"}
+          <Button size="xs" variant="outline" onClick={() => makeCutFromLines(pickedLines, pickedSentenceSpan)} title={simpleShow ? "Make a clip from picked lines" : "Make a proposed clip from picked lines"}>
+            <Scissors /> {simpleShow ? "Make a clip of this" : "Make a clip"}
           </Button>
         </div>
       )}

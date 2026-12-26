@@ -53,5 +53,5 @@ export function cutChip(cut: CompositionDetail["cut"], all: { name: string; titl
   const { source, kind } = cut.source;
   const found = all?.find((c) => c.name === source)?.title;
   const show = found || (kind === "recording" ? source.split("/")[0] : source);
-  return { label: `Cut of ${show}`, href: cutsHref(source) };
+  return { label: `Clip of ${show}`, href: cutsHref(source) };
 }

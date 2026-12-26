@@ -10,6 +10,22 @@ import type { Pick } from "./selection";
  * picked, and the cue kinds a composition already uses, which the Add menu and the Text tab copy.
  */
 
+/** The most lines a clip's right-click menu has. */
+export const MENU_LINES = 10;
+/** A clip's actions, the most wanted first: past ten lines the last ones are left to the ⋯ menu. */
+const WANTED = ["split", "split-at", "delete", "copy", "cut", "paste", "duplicate", "trim-start", "trim-end", "in", "unlink", "hold", "hold-end", "group", "ungroup", "ask", "brief", "recipe"];
+
+/**
+ * A clip's right-click menu out of everything that can be done to it, in the same order: one Split line (at the playhead
+ * when it is over the clip, else where the click was), no trim that can't act, and never more than ten lines.
+ */
+export function clipMenu<T extends { id: string }>(actions: readonly T[], overClip: boolean): T[] {
+  const can = actions.filter((a) => (overClip ? a.id !== "split-at" : !["split", "trim-start", "trim-end"].includes(a.id)));
+  const rank = (a: T) => (WANTED.indexOf(a.id) + 1 || WANTED.length + 1);
+  const kept = new Set([...can].sort((a, b) => rank(a) - rank(b)).slice(0, MENU_LINES));
+  return can.filter((a) => kept.has(a));
+}
+
 /** What Delete takes away in one change, and how its tooltip says so. */
 export interface DeleteTarget {
   slots: string[];

@@ -189,7 +189,7 @@ export function recipeOf(draft: Pick<Workflow, "nodes">, recipe: PrepRecipe, imp
     }
     if (implicit.includes(n.id) && !("params" in params)) return [];
     const capability = capabilityOf(n.node);
-    if (!capability) throw new Error(`"${n.node}" is not a prep part, so it can't be a step of a prep.`);
+    if (!capability) throw new Error(`"${n.node}" is not a Get ready part, so it can't be a step of one.`);
     const id = implicit.includes(n.id) ? n.id : freeId(capability, taken);
     taken.add(id);
     return [{ id, capability, use: n.node, ...params }];
@@ -291,7 +291,7 @@ export const bindingFor = (prep: string): string | null => (prep === DEFAULT_PRE
 /** What a binding offers: a prep of the recordings already in the folder that have steps of it to run. Binding runs none. */
 export function bindingOffer(answer: { folder: string; waiting: string[] }): { count: number; label: string } | null {
   const count = answer.waiting.length;
-  return count === 0 ? null : { count, label: `Prep the ${count} already here` };
+  return count === 0 ? null : { count, label: `Get the ${count} already here ready` };
 }
 
 /** One step of a recording as the page shows it. */

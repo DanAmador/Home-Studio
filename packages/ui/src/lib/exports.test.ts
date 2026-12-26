@@ -177,7 +177,7 @@ describe("words", () => {
   it("name a render by its label, else the stretch it shows, else the whole cut", () => {
     expect(exportName({ label: "final", range: null })).toBe("final");
     expect(exportName({ label: null, range: { from: 42, to: 70.5 } })).toBe("0:42.0 – 1:10.5");
-    expect(exportName({ label: null, range: null })).toBe("Whole cut");
+    expect(exportName({ label: null, range: null })).toBe("Whole video");
     expect(clock(67.44)).toBe("1:07.4");
   });
 

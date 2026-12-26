@@ -775,7 +775,7 @@ const ClipBlock = memo(function ClipBlock({
       }}
       aria-pressed={on}
       data-clip={c.key}
-      title={onEnter ? `${c.label} · double-click, or Enter again, to go inside` : c.label}
+      title={onEnter ? `${c.label} · double-click, or Enter again, to open` : c.label}
       className={cn(
         "group/clip absolute top-1 touch-none rounded-md border bg-card text-left outline-none",
         glide && !carry ? GLIDE : "transition-shadow",

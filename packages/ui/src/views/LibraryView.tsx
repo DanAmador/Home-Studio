@@ -170,7 +170,7 @@ export function LibraryView({ producers }: { producers: ProducerSummary[] }) {
           <RailRow on={!source} onClick={() => go({ source: null })} label="Everything" />
           {folders.map((f) => {
             const prep = prepName(bindings.data?.bindings.find((b) => b.folder === f.name)?.prep);
-            return <RailRow key={f.name} on={sourceFolder === f.name} onClick={() => go({ source: `folder:${f.name}`, kind: null })} label={f.name} sub={[folderProjectName(f), prep].filter(Boolean).join(" · ") || undefined} meta={String(f.recordings.length)} action={{ label: `Prep for ${f.name}`, icon: <ListChecks className="size-3.5" />, onClick: () => setPrepOpen(true) }} />;
+            return <RailRow key={f.name} on={sourceFolder === f.name} onClick={() => go({ source: `folder:${f.name}`, kind: null })} label={f.name} sub={[folderProjectName(f), prep].filter(Boolean).join(" · ") || undefined} meta={String(f.recordings.length)} action={{ label: `Get ready for ${f.name}`, icon: <ListChecks className="size-3.5" />, onClick: () => setPrepOpen(true) }} />;
           })}
           {library.isError && <p className="px-2 text-xs text-destructive">The library didn't load.</p>}
           <PrepSheet open={prepOpen} onOpenChange={setPrepOpen} />
@@ -629,7 +629,7 @@ function PrepFound({ recording: r }: { recording: Recording }) {
       <Dialog open={wide} onOpenChange={setWide}>
         <DialogContent className="max-w-[95vw] sm:max-w-[95vw]">
           <DialogHeader>
-            <DialogTitle>{simple ? "About this video" : "What prep learned"}</DialogTitle>
+            <DialogTitle>{simple ? "About this video" : "What HomeStudio learned"}</DialogTitle>
             <DialogDescription>{r.file}</DialogDescription>
           </DialogHeader>
           <RecordingTracksPreview recording={r.path} />
@@ -689,8 +689,8 @@ function Panel({ asset: a, projectNames }: { asset: Asset; projectNames: string[
         </p>
       </div>
 
-      <section aria-label={simple ? "About this video" : "What prep learned"} className="space-y-2 rounded-lg border bg-background/40 p-3">
-        <p className="legend">{a.kind === "brand" ? "What it holds" : simple ? "About this video" : "What prep learned"}</p>
+      <section aria-label={simple ? "About this video" : "What HomeStudio learned"} className="space-y-2 rounded-lg border bg-background/40 p-3">
+        <p className="legend">{a.kind === "brand" ? "What it holds" : simple ? "About this video" : "What HomeStudio learned"}</p>
         {a.kind === "recording" &&
           (a.recording.missing ? (
             <p className="text-xs text-destructive">Its original is gone.</p>
@@ -705,7 +705,7 @@ function Panel({ asset: a, projectNames }: { asset: Asset; projectNames: string[
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
             <dt className="text-muted-foreground">recipe</dt>
             <dd>{a.shot.recipeLabel ?? a.shot.recipe ?? "—"}</dd>
-            <dt className="text-muted-foreground">data track</dt>
+            <dt className="text-muted-foreground">tracking data</dt>
             <dd>{a.shot.hasData ? "yes" : "none"}</dd>
             <dt className="text-muted-foreground">review</dt>
             <dd>{a.shot.review}</dd>

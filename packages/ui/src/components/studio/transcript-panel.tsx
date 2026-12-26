@@ -107,7 +107,7 @@ export function TranscriptPanel({ detail, onMakeCut }: { detail: CompositionDeta
                 </Button>
               </span>
             ) : (
-              "A voice clip's words show here as text once it's transcribed: drop a recording on a voice track."
+              "A voice clip's words show here as text once it's transcribed: drop a recording on a voice row."
             )}
           </p>
         ) : (
@@ -189,13 +189,13 @@ const WordBlock = memo(function WordBlock({
         {prev && gap >= PARAGRAPH && !joined && <span className="block h-2" aria-hidden />}
         {turn && prev && !(gap >= PARAGRAPH && !joined) && <span className="block h-1" aria-hidden />}
         {turn && (
-          <span data-speaker={speaker.label} className="tc mr-1.5 inline-flex -translate-y-0.5 items-center gap-1 align-middle text-[12px] font-medium not-italic" style={{ color: speaker.color }} title={`${speaker.name}: the speakers track's ${speaker.label}`}>
+          <span data-speaker={speaker.label} className="tc mr-1.5 inline-flex -translate-y-0.5 items-center gap-1 align-middle text-[12px] font-medium not-italic" style={{ color: speaker.color }} title={`${speaker.name}: speaker ${speaker.label}`}>
             <span aria-hidden className="size-1.5 rounded-full" style={{ background: speaker.color }} />
             {speaker.name}
           </span>
         )}
         {joined && (
-          <span className="mx-0.5 inline-flex -translate-y-0.5 items-center align-middle text-amber-300/90" title="A cut closed up here">
+          <span className="mx-0.5 inline-flex -translate-y-0.5 items-center align-middle text-amber-300/90" title="Words were cut out here">
             <Scissors className="size-3" />
           </span>
         )}
@@ -330,9 +330,9 @@ function Picked({ ed, detail, onMakeCut }: { ed: WordEditor; detail: Composition
             className="ml-auto"
             disabled={!canMakeCut}
             onClick={makeCutFromPicked}
-            title={simpleShow ? "Make a clip from these words" : "Make a proposed cut from these words"}
+            title={simpleShow ? "Make a clip from these words" : "Make a proposed clip from these words"}
           >
-            {simpleShow ? "Make a clip of this" : "Make a cut"}
+            {simpleShow ? "Make a clip of this" : "Make a clip"}
           </Button>
         )}
         <Button

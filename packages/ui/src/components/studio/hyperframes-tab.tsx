@@ -233,7 +233,7 @@ function Item({ item, shape, editable, working, said, applied, put, picked, onPu
           disabled={!can}
           onClick={onPut}
           title={why}
-          aria-label={block ? `Put block ${item.name} on the cut` : `Apply ${item.name} to ${into ?? "the picked scene"}`}
+          aria-label={block ? `Put block ${item.name} in the video` : `Apply ${item.name} to ${into ?? "the picked scene"}`}
           className="mt-0.5 grid size-6 shrink-0 place-items-center self-start rounded-md border border-primary/40 text-primary transition-colors hover:bg-primary hover:text-primary-foreground disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-primary"
         >
           <Plus className="size-3.5" />

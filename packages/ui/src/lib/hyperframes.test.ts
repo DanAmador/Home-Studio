@@ -307,7 +307,7 @@ describe("what a block's drop came to, and the overlays on the timeline (HomeStu
     expect(putSaid(mounted("gp-intro", 5, 9), titles)).toEqual({ words: "Follow Badge is over gp-intro, 5 s in, for 9 s.", instead: true });
     // A block that became a scene of its own is on the cut at a second, which is a different thing said differently.
     expect(putSaid({ item: { name: "follow-badge" }, scene: { slot: "follow-badge", at: 12, seconds: 4.5 } }, titles)).toEqual({
-      words: "Follow Badge is on the cut at 12 s, 4.5 s of its own.",
+      words: "Follow Badge is in the video at 12 s, 4.5 s of its own.",
       instead: false,
     });
     // An install with no second placed nothing, so there is nothing to say.

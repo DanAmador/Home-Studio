@@ -11,7 +11,7 @@ export const TracksRows: FC<{ ctx: LaneContext }> = () => {
 export const tracksLane: LaneDef = {
   id: "tracks",
   group: "tracks",
-  label: "Tracks",
+  label: "What HomeStudio found",
   height: 26,
   visible: (c) => c.found !== false && hasRecordings(c.detail),
   empty: () => false,

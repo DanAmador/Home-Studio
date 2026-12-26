@@ -109,7 +109,7 @@ describe("the word editor's words (HomeStudio#73)", () => {
     expect(wordCutOf(words, 0, 1)).toEqual({ clip: "voice", cut: { runs: [{ from: "voice:w0", to: "voice:w0" }, { from: "voice:w2", to: "voice:w2" }] }, text: "One three." });
     // Two voices are two cuts.
     const two = [...words, { ...words[1]!, word: "other:w0", clip: "other", file: "other.wav", id: "w0", start: 20, end: 21 }];
-    expect(wordCutOf(two, 0, 2)).toEqual({ refused: "A cut runs within one voice: pick words of one voice clip" });
+    expect(wordCutOf(two, 0, 2)).toEqual({ refused: "Cutting works within one voice: pick words of one voice clip" });
     expect(wordCutOf([], 0, 0)).toBeNull();
   });
 
@@ -154,7 +154,7 @@ describe("anchors held to moments of the Script (T3.3)", () => {
     const held = { text: "graph appears", word: "moment:a/beat:graph appears#1", moment: "a/beat:graph appears#1", edge: "start" as const, frames: 0 };
     expect(anchorWords(held)).toBe("◆ graph appears");
     expect(anchorWords({ ...held, moment: undefined, text: "Four", word: "voice:w3", frames: 3 })).toBe("“Four” +3f");
-    expect(anchorTrouble({ flag: "cut", moment: held.moment })).toBe("its moment was cut: it sits where the cut closed up");
+    expect(anchorTrouble({ flag: "cut", moment: held.moment })).toBe("its line was cut: it sits where the gap closed up");
   });
 
   it("says an anchor on a word that is gone as that, not as the placeholder id the word was given", () => {

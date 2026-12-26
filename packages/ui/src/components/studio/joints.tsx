@@ -16,7 +16,7 @@ import type { TrackClip } from "./tracks";
  */
 
 const TRANSITIONS: [SceneTransition, string][] = [
-  ["cut", "Cut"],
+  ["cut", "None"],
   ["crossfade", "Crossfade"],
   ["slide-left", "Slide left"],
   ["slide-right", "Slide right"],
@@ -198,7 +198,7 @@ function Cut({
   const [opened, setOpened] = useState(open);
   if (open && !opened) setOpened(true);
   const set = kind !== "cut";
-  const said = set ? `${labelOf(kind)}, ${seconds} s` : "Cut";
+  const said = set ? `${labelOf(kind)}, ${seconds} s` : "No transition";
   const takes = (e: KeyboardEvent) => e.key === "Delete" || e.key === "Backspace";
   const swallow = (e: KeyboardEvent) => {
     e.preventDefault();
@@ -295,7 +295,7 @@ function Cut({
               }
             }}
           >
-            <p className="type-small text-muted-foreground">{among.length > 1 ? `Transition on ${among.length} cuts` : `Transition before ${clip.label}`}</p>
+            <p className="type-small text-muted-foreground">{among.length > 1 ? `Transition on ${among.length} clip edges` : `Transition before ${clip.label}`}</p>
             <Kinds now={among.every((c) => c.kind === among[0]!.kind) ? among[0]!.kind : null} seconds={seconds} onChoose={onChoose} />
             <div className="flex items-end gap-2">
               <Length seconds={seconds} max={max} disabled={among.every((c) => c.kind === "cut")} onLength={onLength} />

@@ -100,7 +100,7 @@ it("three cuts picked are set at once, and one Undo takes all of them back", asy
   const cuts = (await slots(hand)).slice(1);
   for (const slot of cuts) await mark(hand, slot).click({ modifiers: ["Shift"] });
   await mark(hand, cuts[1]!).click();
-  expect(await menu(hand).innerText()).toContain("Transition on 3 cuts");
+  expect(await menu(hand).innerText()).toContain("Transition on 3 clip edges");
   const before = hand.sent.length;
   await kind(hand, "Push").click();
   await hand.saved();
@@ -122,7 +122,7 @@ it("is added and taken away with only the keyboard", async () => {
   // To the next cut, its transitions, along to Crossfade.
   await hand.press("ArrowDown");
   await hand.press("x");
-  await expect.poll(() => kind(hand, "Cut").evaluate((el) => el === document.activeElement)).toBe(true);
+  await expect.poll(() => kind(hand, "None").evaluate((el) => el === document.activeElement)).toBe(true);
   await hand.press("ArrowRight");
   await hand.press("Enter");
   await hand.saved();
@@ -139,7 +139,7 @@ it("is added and taken away with only the keyboard", async () => {
   // Every clip picked is every cut between them; ⌫ in the open list takes all of theirs away.
   await hand.press(`${COMMAND}+a`);
   await hand.press("x");
-  await expect.poll(() => kind(hand, "Cut").evaluate((el) => el === document.activeElement)).toBe(true);
+  await expect.poll(() => kind(hand, "None").evaluate((el) => el === document.activeElement)).toBe(true);
   await hand.press("ArrowRight");
   await hand.press("Space");
   await hand.saved();
