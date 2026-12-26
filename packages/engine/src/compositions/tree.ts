@@ -1,5 +1,5 @@
-import { findScene, isHolding, leavesOf, slotsOf, sumUp, withoutEmpty } from "@homestudio/contract/scenes";
-import { CompositionError, type CompositionRecord, hashOf, r3, type ShotRecord } from "./record";
+import { findScene, isHolding, leavesOf, rowTaken, slotsOf, spansWithAbove, sumUp, withoutEmpty } from "@homestudio/contract/scenes";
+import { type AboveRecord, CompositionError, type CompositionRecord, hashOf, r3, type ShotRecord } from "./record";
 
 /**
  * A composition's record as a tree (scenes made of scenes): a holding scene's `scenes` are its scenes in
@@ -13,6 +13,23 @@ export function sceneIn(record: CompositionRecord, slot: string, name: string): 
   if (!found && record.above?.some((a) => a.slot === slot)) throw new CompositionError(409, `${slot} lies in a row above the main one: bring it down first (lower_clips), then edit it.`);
   if (!found) throw new CompositionError(404, `"${name}" has no scene "${slot}".`);
   return found;
+}
+
+/** `sceneIn` for the edits a clip above takes too: that one stands among the clips above, inside nothing. */
+export function clipPlaceIn(record: CompositionRecord, slot: string, name: string): ReturnType<typeof sceneIn> {
+  return findScene<ShotRecord>(record.above ?? [], slot) ?? sceneIn(record, slot, name);
+}
+
+/** The clip above with this slot and where it starts, and where the main row under it ends; null for one of the main row. */
+export function aboveOf(record: CompositionRecord, slot: string): { clip: AboveRecord; start: number; end: number } | null {
+  const clip = record.above?.find((a) => a.slot === slot);
+  return clip ? { clip, start: spansWithAbove(record.shots, record.above).get(slot)!.start, end: r3(record.shots.reduce((n, s) => n + s.seconds, 0)) } : null;
+}
+
+/** Refused (409) where a clip would lie on another of its row, the clips of `aside` not counted. */
+export function mustFitAbove(record: CompositionRecord, clip: { row: number; start: number; seconds: number }, aside: readonly string[]): void {
+  const others = [...spansWithAbove(record.shots, record.above)].flatMap(([slot, span]) => (aside.includes(slot) ? [] : [span]));
+  if (rowTaken(clip.row, clip.start, clip.seconds, others)) throw new CompositionError(409, `Row ${clip.row} has another clip there.`);
 }
 
 /** The clip with this slot, on the main row at any depth or in a row above it. */

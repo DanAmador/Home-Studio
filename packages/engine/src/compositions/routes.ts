@@ -3,7 +3,7 @@ import path from "node:path";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import * as z from "zod/v4";
 import { ROWS } from "@homestudio/contract/scenes";
-import type { LiftClips, LowerClips, PasteItems, RemoveItems, AudioClipEdit, AudioTrackEdit, CaptionEdit, CutRecut, ClipCopyEdit, SetAnchor, WordCut, WordEdit, ElementTimes, GroupScenes, NewAudioClip, SceneOrder, Within, RangeCut, SceneSplit, SoundSplit, CompositionAboutEdit, CompositionDeliveryEdit, CompositionHistory, LineEdit, CueElementCopy, CueElementEdit, FramingEdit, ImportComposition, NewComposition, SceneVariables, SetCamera, SetCue, SetSceneJoint } from "@homestudio/contract/api";
+import type { LiftClips, LowerClips, MoveAbove, PasteItems, RemoveItems, AudioClipEdit, AudioTrackEdit, CaptionEdit, CutRecut, ClipCopyEdit, SetAnchor, WordCut, WordEdit, ElementTimes, GroupScenes, NewAudioClip, SceneOrder, Within, RangeCut, SceneSplit, SoundSplit, CompositionAboutEdit, CompositionDeliveryEdit, CompositionHistory, LineEdit, CueElementCopy, CueElementEdit, FramingEdit, ImportComposition, NewComposition, SceneVariables, SetCamera, SetCue, SetSceneJoint } from "@homestudio/contract/api";
 import { MetaError, scriptForMeta, writeMeta, type MetaTurn } from "../agent/delivery-meta";
 import type { AgentSessions } from "../agent/session";
 import { sendFile } from "../files";
@@ -325,6 +325,9 @@ export function registerCompositions(app: FastifyInstance, compositions: Composi
   app.post<Named & { Body: LowerClips }>("/api/compositions/:name/lower", { schema: { body: lowerBody }, config: { tool: TOOLS.lowerClips } }, async (req, reply) =>
     run(reply, () => compositions.lowerClips(req.params.name, req.body)),
   );
+  app.post<Named & { Body: MoveAbove }>("/api/compositions/:name/above/move", { schema: { body: liftBody }, config: { tool: TOOLS.moveAbove } }, async (req, reply) =>
+    run(reply, () => compositions.moveAbove(req.params.name, req.body)),
+  );
   const pasteBody = {
     type: "object",
     additionalProperties: false,
@@ -332,7 +335,7 @@ export function registerCompositions(app: FastifyInstance, compositions: Composi
       from: { type: "string" },
       before: { type: "string" },
       after: { type: "string" },
-      clips: { type: "array", items: { type: "object", required: ["slot"], additionalProperties: false, properties: { slot: { type: "string" }, as: { type: "string" }, names: { type: "object", additionalProperties: { type: "string" } } } } },
+      clips: { type: "array", items: { type: "object", required: ["slot"], additionalProperties: false, properties: { slot: { type: "string" }, as: { type: "string" }, names: { type: "object", additionalProperties: { type: "string" } }, start: { type: "number", minimum: 0 }, row: { type: "integer", minimum: 1, maximum: ROWS } } } },
       sounds: { type: "array", items: { type: "object", required: ["id", "start"], additionalProperties: false, properties: { id: { type: "string" }, as: { type: "string" }, start: { type: "number", minimum: 0 }, track: { type: "integer", minimum: 1, maximum: 99 } } } },
       texts: { type: "array", items: { type: "object", required: ["slot", "id", "start"], additionalProperties: false, properties: { slot: { type: "string" }, id: { type: "string" }, as: { type: "string" }, start: { type: "number", minimum: 0 } } } },
     },
@@ -858,6 +861,12 @@ const TOOLS = {
     description: `Puts clips of the rows above in the main row, end to end, with their linked sound. ${UNDO}`,
     args: { slots: "Clips of the rows above.", before: "The clip of the main row to go before.", after: "Or the one to go after; at the end when neither is said." },
   },
+  moveAbove: {
+    name: "move_clips_above", set: "scenes",
+    title: "Move clips of the rows above",
+    description: `Puts clips of the rows above at another moment, in another row or both, with their linked sound and the distances between them; refused where another clip lies. ${UNDO}`,
+    args: { slots: "Clips of the rows above.", at: "Where the first starts, in seconds; where it is when left out.", row: "1 to 3, for the lowest of them; the rows they are in when left out." },
+  },
   pasteItems: {
     name: "paste_items", set: "scenes",
     title: "Copy and paste several things",
@@ -866,7 +875,7 @@ const TOOLS = {
       from: "The composition to copy from, when another: only scenes of recordings.",
       before: "The top-level scene to put the scenes before.",
       after: "Or after; at the end when neither is said.",
-      clips: "Scenes, in order. `names`: names for its linked sounds and the scenes it holds, by the ones they have.",
+      clips: "Scenes, in order. `names`: names for its linked sounds and the scenes it holds, by the ones they have. With `start`, a recording's clip goes in a row above then: `row`, or the lowest with room.",
       sounds: "Audio clips by themselves.",
       texts: "Cue elements, each put on the scene that plays at `start`.",
     },

@@ -2,16 +2,16 @@ import { cp, readdir, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import type { CompositionDetail, ElementTimes, SceneSplit } from "@homestudio/contract/api";
 import { freeSlot, renamedId } from "@homestudio/contract/hand-edits";
-import { isHolding } from "@homestudio/contract/scenes";
+import { headAbove, isHolding, overAt, splitsAbove } from "@homestudio/contract/scenes";
 import { openComposition } from "@hyperframes/sdk";
 import { footageTag, isFootageSrc } from "../refs";
 import { dropOwnWordPins } from "./anchors";
-import { adoptIfNeeded, followClipsIn, freeSounds, recordSpans, rootIds, soundFirst, soundPerSceneIn, splitLinkedIn } from "./audio";
+import { adoptIfNeeded, followClipsIn, freeSounds, makeRoomIn, recordSpans, rootIds, soundFirst, soundPerSceneIn, splitLinkedIn } from "./audio";
 import { reachSoundIn, type VoiceSource } from "./recordings";
 import { footageEnd, sceneData } from "./scene-length";
 import { CompositionError, type CompositionFolders, type CompositionRecord, r3, type ShotRecord } from "./record";
 import { hostIn, hostOf, overlaysAfter, SAID, sceneFile, sceneRel, syncHosts } from "./root";
-import { leafUnder, levelIn, resum, sceneIn, takenSlots } from "./tree";
+import { aboveOf, clipPlaceIn, leafUnder, levelIn, mustFitAbove, resum, takenSlots } from "./tree";
 import { unanchorMoved } from "./elements";
 import { newSlot } from "./scenes";
 import { PIECE_OF } from "./cues";
@@ -114,7 +114,7 @@ export async function playsFootage(io: CompositionFolders, name: string, slot: s
 
 async function sceneOf(io: CompositionFolders, name: string, slot: string): Promise<{ record: CompositionRecord; shot: ShotRecord; siblings: ShotRecord[]; path: string[] }> {
   const record = await io.writable(name);
-  const { scene, siblings, path } = sceneIn(record, slot, name);
+  const { scene, siblings, path } = clipPlaceIn(record, slot, name);
   return { record, shot: scene, siblings, path };
 }
 
@@ -130,16 +130,24 @@ async function lengthen(io: CompositionFolders, name: string, record: Compositio
  * Where a scene starts in its footage (`head`, seconds of the footage), its end staying where it was
  * in the footage: trimming the head shortens the scene, letting it out lengthens it, and the scenes
  * after it follow. Its cues keep to their moments; those trimmed out are kept hidden. Its sound is there as far
- * as it's let out (`reachSoundIn`).
+ * as it's let out (`reachSoundIn`). One in a row above keeps its end where it is on the timeline too, so its start moves.
  */
 export function setHead(io: CompositionFolders, source: VoiceSource, name: string, slot: string, head: number): Promise<CompositionDetail> {
   return io.one(name, async () => {
     if (!Number.isFinite(head) || head < 0) throw new CompositionError(400, "A scene's head is 0 or more seconds into its footage.");
     const beforeRecord = await io.writable(name);
-    const found = sceneIn(beforeRecord, slot, name);
+    const found = clipPlaceIn(beforeRecord, slot, name);
     const leafSlot = isHolding(found.scene) ? leafUnder(found.scene, 0).leaf.slot : found.scene.slot;
     const before = recordSpans(beforeRecord);
     const beforePlay = await openScene(io, name, leafSlot);
+    const up = beforePlay.video ? aboveOf(beforeRecord, slot) : null;
+    if (up) {
+      const { rate, head: was } = beforePlay;
+      head = headAbove({ start: up.start, head: was, rate }, head, up.end);
+      const by = (head - was) / rate;
+      const seconds = (Math.min(was + up.clip.seconds * rate, await footageSeconds(io, name, slot)) - head) / rate;
+      if (by < 0) mustFitAbove(beforeRecord, { row: up.clip.row, start: r3(Math.max(0, up.start + by)), seconds: r3(seconds) }, [slot]);
+    }
     const slots = new Set([slot, leafSlot]);
     await soundFirst(io, name, async () => {
       await adoptIfNeeded(io, name);
@@ -151,6 +159,7 @@ export function setHead(io: CompositionFolders, source: VoiceSource, name: strin
     const by = r3((to - beforePlay.head) / (beforePlay.rate || 1));
     const after = recordSpans(await io.record(name));
     await followClipsIn(io, name, before, after, Math.abs(by) > 1e-6 ? { headTrim: { slots, by } } : undefined);
+    if (up) await makeRoomIn(io, name, [slot]);
     await dropOwnWordPins(io, name);
     return io.editRead(name, `Composition: ${name}, ${slot} starts ${to} s into its footage`);
   });
@@ -170,6 +179,8 @@ export async function headIn(io: CompositionFolders, name: string, slot: string,
   const by = (to - s.head) / s.rate;
   s.doc.setAttribute(s.video.id, "data-media-start", String(to));
   retimeCues(s.doc, (t) => t - by, 1);
+  const up = aboveOf(record, slot);
+  if (up) Object.assign(up.clip, overAt(record.shots, r3(Math.max(0, up.start + by)), r3((end - to) / s.rate)));
   await lengthen(io, name, record, shot, s.doc, s.root?.id, (end - to) / s.rate);
   await io.store.writeText(s.rel, s.doc.serialize());
   await syncHosts(io, name, record);
@@ -190,16 +201,20 @@ export function setSpeed(io: CompositionFolders, name: string, slot: string, rat
     if (!s.video) throw new CompositionError(409, `${slot} plays no footage of its own to speed up.`);
     const to = r3(rate);
     const before = recordSpans(record);
-    await adoptIfNeeded(io, name);
-    await soundPerSceneIn(io, name, path);
     const scale = s.rate / to;
     const footage = (await footageSeconds(io, name, slot)) - s.head;
+    const seconds = Math.min(shot.seconds * scale, footage / to);
+    const up = aboveOf(record, slot);
+    if (up) mustFitAbove(record, { row: up.clip.row, start: up.start, seconds: r3(seconds) }, [slot]);
+    await adoptIfNeeded(io, name);
+    await soundPerSceneIn(io, name, path);
     s.doc.setAttribute(s.video.id, "data-playback-rate", to === 1 ? null : String(to));
     retimeCues(s.doc, (t) => t * scale, scale);
-    await lengthen(io, name, record, shot, s.doc, s.root?.id, Math.min(shot.seconds * scale, footage / to));
+    await lengthen(io, name, record, shot, s.doc, s.root?.id, seconds);
     await io.store.writeText(s.rel, s.doc.serialize());
     await syncHosts(io, name, record);
     await followClipsIn(io, name, before, recordSpans(record), { speed: { slot, from: s.rate, to } });
+    if (up) await makeRoomIn(io, name, [slot]);
     await dropOwnWordPins(io, name);
     return io.editRead(name, `Composition: ${name}, ${slot} at ${to}×`);
   });
@@ -246,11 +261,13 @@ export type SplitNames = Omit<SceneSplit, "at">;
 export function splitScene(io: CompositionFolders, name: string, slot: string, at: number, names: SplitNames = {}): Promise<CompositionDetail> {
   return io.one(name, async () => {
     const record = await io.writable(name);
-    const found = sceneIn(record, slot, name);
+    const found = clipPlaceIn(record, slot, name);
     const under = isHolding(found.scene) ? leafUnder(found.scene, at) : null;
     const first = under?.leaf.slot ?? slot;
     const { shot, path } = await sceneOf(io, name, first);
     const { cut } = await splittable(io, name, shot, under?.at ?? at);
+    const up = aboveOf(record, first);
+    if (up && !splitsAbove(up.start + cut, up.end)) throw new CompositionError(400, `The video ends before that moment of ${first}: nothing of the second half would play.`);
     const taken = takenSlots(record, await io.around(name));
     let next = names.next === undefined ? "" : newSlot(name, names.next, taken);
 
@@ -319,7 +336,8 @@ export async function splitApart(io: CompositionFolders, name: string, slot: str
   const host = await hostIn(io, name, slot);
   const says = Object.fromEntries(Object.entries(host?.attributes ?? {}).filter(([k]) => SAID.test(k)));
   if (host && overlaysAfter(host.doc, slot, cut, next)) await io.store.writeText(host.rel, host.doc.serialize());
-  siblings.splice(siblings.indexOf(shot) + 1, 0, { ...shot, slot: next, seconds: r3(shot.seconds - cut) });
+  const up = aboveOf(record, slot);
+  siblings.splice(siblings.indexOf(shot) + 1, 0, { ...shot, slot: next, seconds: r3(shot.seconds - cut), ...(up ? overAt(record.shots, r3(up.start + cut), r3(shot.seconds - cut)) : {}) });
   await lengthen(io, name, record, shot, s.doc, s.root?.id, cut);
   await io.store.writeText(s.rel, s.doc.serialize());
   await syncHosts(io, name, record, { [next]: says });

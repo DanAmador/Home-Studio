@@ -282,6 +282,19 @@ export function liftedStarts(clips: readonly SceneSpan[], end: number, at?: numb
   return moved.some((s) => s > end - FRAME + 1e-6) ? null : moved;
 }
 
+/**
+ * Where a clip above trimmed to start `head` seconds into its footage starts there, `end` being the main row's. Its end stays
+ * where it is on the timeline, so its start moves: no earlier than 0, no later than the main row's last frame.
+ */
+export function headAbove(clip: { start: number; head: number; rate: number }, head: number, end: number): number {
+  const first = clip.head - clip.start * clip.rate;
+  const last = clip.head + Math.max(0, end - FRAME - 0.001 - clip.start) * clip.rate;
+  return Math.max(0, Math.min(Math.max(r3(head), r3(first)), Math.floor(last * 1000 + 1e-6) / 1000));
+}
+
+/** Whether a clip above can be cut in two at a moment of the timeline: the second half starts there, before the main row ends. */
+export const splitsAbove = (at: number, end: number): boolean => at <= end - FRAME + 1e-6;
+
 /** Whether a clip would lie on another of its row. */
 export const rowTaken = (row: number, start: number, seconds: number, others: Iterable<SceneSpan & { row?: number }>): boolean => [...others].some((o) => o.row === row && start < o.start + o.seconds - 0.001 && o.start < start + seconds - 0.001);
 

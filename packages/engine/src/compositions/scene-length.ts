@@ -6,11 +6,11 @@ import { openComposition } from "@hyperframes/sdk";
 import { footageTag } from "../refs";
 import { columnsOf, shotFile } from "../shots";
 import { dropOwnWordPins } from "./anchors";
-import { adoptIfNeeded, followClipsIn, recordSpans, sceneSpansOf, soundFirst, soundPerSceneIn } from "./audio";
+import { adoptIfNeeded, followClipsIn, makeRoomIn, recordSpans, sceneSpansOf, soundFirst, soundPerSceneIn } from "./audio";
 import { endingWith, reachSoundIn, type VoiceSource } from "./recordings";
 import { CompositionError, type CompositionFolders, r3 } from "./record";
 import { isSceneHost, sceneRel, startsOf, syncHosts } from "./root";
-import { leafUnder, resum, sceneIn } from "./tree";
+import { aboveOf, clipIn, clipPlaceIn, leafUnder, mustFitAbove, resum } from "./tree";
 
 /**
  * How long a scene plays against its footage: what the footage recorded and where in its clip the
@@ -62,7 +62,7 @@ const rowsOf = (p: Parsed | null): Record<string, unknown>[] => {
 async function readScene(io: CompositionFolders, name: string, slot: string) {
   const record = await io.record(name);
   // Its scene as the record lists it; a brought-in project's are read off its files, as its detail lists them.
-  const scene = record.source ? (await io.read(name)).shotsInOrder.find((s) => s.slot === slot) : findScene(record.shots, slot)?.scene;
+  const scene = record.source ? (await io.read(name)).shotsInOrder.find((s) => s.slot === slot) : clipIn(record, slot);
   if (!scene) throw new CompositionError(404, `"${name}" has no scene "${slot}".`);
   let manifest: Record<string, unknown> | null = null;
   let track: Parsed | null = null;
@@ -89,7 +89,7 @@ async function readScene(io: CompositionFolders, name: string, slot: string) {
   const attr = (n: string) => Number(new RegExp(`\\s${n}="([^"]*)"`).exec(footage)?.[1] ?? 0) || 0;
   const trim = Number(/\sdata-trim="(\d+)"/.exec(html)?.[1] ?? 0) || 0;
   const rate = attr("data-playback-rate");
-  const recording = record.source ? undefined : findScene(record.shots, slot)?.scene.footage;
+  const recording = record.source ? undefined : clipIn(record, slot)?.footage;
   const columns = (): DataColumn[] => {
     if (!track) return [];
     return (track.columns ??= columnsOf(rowsOf(track)));
@@ -194,6 +194,8 @@ export function setSceneLength(io: CompositionFolders, source: VoiceSource, name
     if (!Number.isFinite(seconds) || seconds <= 0) throw new CompositionError(400, "A scene lasts longer than 0 s.");
     const beforeRecord = await io.record(name);
     const before = beforeRecord.source ? sceneSpansOf((await io.read(name)).shotsInOrder) : recordSpans(beforeRecord);
+    const up = aboveOf(beforeRecord, slot);
+    if (up) mustFitAbove(beforeRecord, { row: up.clip.row, start: up.start, seconds: heldTo(await sceneData(io, name, slot), seconds) }, [slot]);
     if (before.has(slot)) {
       await soundFirst(io, name, async () => {
         await adoptIfNeeded(io, name);
@@ -208,6 +210,7 @@ export function setSceneLength(io: CompositionFolders, source: VoiceSource, name
     const afterRecord = await io.record(name);
     const after = afterRecord.source ? sceneSpansOf((await io.read(name)).shotsInOrder) : recordSpans(afterRecord);
     await followClipsIn(io, name, before, after);
+    if (up) await makeRoomIn(io, name, [slot]);
     await dropOwnWordPins(io, name);
     return io.editRead(name, `Composition: ${name}, ${slot} lasts ${length} s`);
   });
@@ -245,7 +248,7 @@ export async function lengthIn(io: CompositionFolders, name: string, slot: strin
     if (root) index.setAttribute(root.id, "data-duration", String(r3(end)));
     await io.store.writeText(io.rel(name, "index.html"), index.serialize());
   } else {
-    const s = sceneIn(record, slot, name).scene;
+    const s = clipPlaceIn(record, slot, name).scene;
     s.seconds = length;
     resum(record);
     const rel = await sceneRel(io, name, slot);

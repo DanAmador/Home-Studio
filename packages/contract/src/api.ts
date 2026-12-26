@@ -2343,6 +2343,18 @@ export interface LiftClips {
   at?: number;
 }
 
+/**
+ * `POST /api/compositions/:name/above/move` and the MCP tool `move_clips_above`: clips of the rows above moved together, to
+ * another moment, another row or both, each with its linked sound, as one change. Refused (409) where another clip lies.
+ */
+export interface MoveAbove {
+  slots: string[];
+  /** Where the first of them starts, in seconds of the composition; where it is when left out. The others keep their distance from it. */
+  at?: number;
+  /** 1 to 3: the row of the lowest of them, the others as many rows above it as they were; their own rows when left out. */
+  row?: number;
+}
+
 /** `POST /api/compositions/:name/lower` and the MCP tool `lower_clips`: clips of the rows above put in the main row, end to end in the order they start, as one change. */
 export interface LowerClips {
   slots: string[];
@@ -2362,8 +2374,12 @@ export interface PasteItems {
   /** The clip of the main row the clips go before, or after; at the end when neither is said. */
   before?: string;
   after?: string;
-  /** In the order they will play. `names` calls what comes with one, by the name it has: its linked sounds, and the clips a block holds. */
-  clips?: { slot: string; as?: string; names?: Record<string, string> }[];
+  /**
+   * In the order they will play. `names` calls what comes with one, by the name it has: its linked sounds, and the clips a block holds.
+   * One with a `start` goes in a row above, at that second of the composition with the clips in: in `row`, 1 to 3, or the
+   * lowest with room. Only a clip that plays a recording alone can; refused (409) where another clip lies.
+   */
+  clips?: { slot: string; as?: string; names?: Record<string, string>; start?: number; row?: number }[];
   /** Each by itself, at `start` seconds of the composition with the clips in, on its own track or `track`. */
   sounds?: { id: string; as?: string; start: number; track?: number }[];
   /** Each at `start` seconds of the composition with the clips in, on the clip that plays then. */

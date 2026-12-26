@@ -170,6 +170,42 @@ describe("a clip above the main row", () => {
     for (const edit of [{ do: "lift", slots: ["c"], at: 2, row: 1 }, { do: "lift", slots: ["b", "c", "d"] }, { do: "lift", slots: ["a"] }, { do: "lower", slots: ["b"] }] satisfies HandEdit[]) expect(applyEdit(one, edit), JSON.stringify(edit)).toBe(one);
   });
 
+  it("is moved with others, as far apart in time and in rows, and never onto another", () => {
+    const up = made(made(four(), { do: "lift", slots: ["a", "c"], at: 1 }), { do: "moveAbove", slots: ["c"], row: 2 });
+    expect(aboveOf(up)).toEqual([["a", 1, 1, 3, "b"], ["c", 2, 8, 2, "d"]]);
+    const on = made(up, { do: "moveAbove", slots: ["a", "c"], at: 0, row: 2 });
+    expect(aboveOf(on)).toEqual([["a", 2, 0, 3, "b"], ["c", 3, 7, 2, "d"]]);
+    expectSounds(on);
+    for (const edit of [{ slots: ["a", "c"], row: 3 }, { slots: ["b"], at: 1 }, { slots: [] }, { slots: ["a"], row: 0 }]) expect(applyEdit(up, { do: "moveAbove", ...edit })).toBe(up);
+    const both = made(up, { do: "moveAbove", slots: ["c"], row: 1 });
+    expect(applyEdit(both, { do: "moveAbove", slots: ["c"], at: 3 })).toBe(both);
+  });
+
+  it("keeps its end when its start is trimmed, plays on in two halves, and changes speed from its start", () => {
+    const up = made(four(), { do: "lift", slots: ["a", "c"], at: 1 });
+    const trimmed = made(up, { do: "trimStart", slot: "a", head: 2 });
+    expect(aboveOf(trimmed)).toEqual([["a", 1, 2, 2, "b"], ["c", 1, 8, 2, "d"]]);
+    expectSounds(trimmed);
+    expect(aboveOf(made(trimmed, { do: "trimStart", slot: "a", head: 1 }))).toEqual(aboveOf(up));
+    const halves = made(trimmed, { do: "split", slot: "a", at: 0.5, next: "a-later" });
+    expect(aboveOf(halves)).toEqual([["a", 1, 2, 0.5, "b"], ["a-later", 1, 2.5, 1.5, "b"], ["c", 1, 8, 2, "d"]]);
+    expectSounds(halves);
+    const fast = made(halves, { do: "speed", slot: "a-later", rate: 3 });
+    expect(aboveOf(fast)?.[1]).toEqual(["a-later", 1, 2.5, 0.5, "b"]);
+    expectSounds(fast);
+    // Its second half is in the way of the first, let out or slower.
+    for (const edit of [{ do: "trimEnd", slot: "a", seconds: 1 }, { do: "speed", slot: "a", rate: 0.5 }, { do: "trimStart", slot: "a-later", head: 1 }] satisfies HandEdit[]) expect(applyEdit(halves, edit), JSON.stringify(edit)).toBe(halves);
+  });
+
+  it("is pasted where asked, in the lowest row with room, or in the main row", () => {
+    const up = made(four(), { do: "lift", slots: ["c"], at: 1 });
+    const t = made(up, { do: "paste", after: "a", clips: [{ slot: "c", as: "x", start: 2 }, { slot: "a", as: "y", start: 7 }, { slot: "c", as: "z" }] });
+    expect(clipsOf(t)).toEqual([["a", 0, 3], ["z", 3, 2], ["b", 5, 4], ["d", 9, 6]]);
+    expect(aboveOf(t)).toEqual([["c", 1, 1, 2, "a"], ["y", 1, 7, 3, "b"], ["x", 2, 2, 2, "a"]]);
+    expectSounds(t);
+    for (const clip of [{ slot: "a", start: 2, row: 1 }, { slot: "a", row: 1 }, { slot: "a", start: -1 }, { slot: "a", start: 0, row: 4 }]) expect(applyEdit(up, { do: "paste", clips: [clip] })).toBe(up);
+  });
+
   it("stays when the clip under it goes, and goes alone when deleted", () => {
     const up = made(four(), { do: "lift", slots: ["c"], at: 1 });
     const left = made(up, { do: "delete", slots: ["a"] });

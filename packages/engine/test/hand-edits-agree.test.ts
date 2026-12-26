@@ -105,6 +105,10 @@ function ask(edit: HandEdit): Parameters<typeof send> {
       const { do: _, ...clips } = edit;
       return ["POST", `${EDIT}/${edit.do}`, clips];
     }
+    case "moveAbove": {
+      const { do: _, ...clips } = edit;
+      return ["POST", `${EDIT}/above/move`, clips];
+    }
     case "split": {
       const { do: _, slot, ...how } = edit;
       return ["POST", `${EDIT}/scenes/${slot}/split`, how];
@@ -278,6 +282,36 @@ describe("the page's timeline after an edit by hand is the engine's", () => {
     await agree({ do: "delete", slots: [fast, long] });
   }, LIMIT);
 
+  it("for every edit of clips above: moved, trimmed, split, sped up and pasted", async () => {
+    const [a, block, long, fast] = slots(await now()) as [string, string, string, string];
+    // The long one plays 9 s from the middle of its recording: let out, its sound is cut again.
+    await agree({ do: "lift", slots: [long], at: 3 });
+    await agree({ do: "lift", slots: [fast], at: 0 });
+    await agree({ do: "moveAbove", slots: [long, fast], at: 1 });
+    await agree({ do: "moveAbove", slots: [long, fast], row: 2 });
+    await agree({ do: "moveAbove", slots: [fast], row: 3, at: 900 });
+    await agree({ do: "moveAbove", slots: [long, fast], row: 3 });
+    await agree({ do: "moveAbove", slots: [long, a] });
+    await agree({ do: "moveAbove", slots: [fast], row: 2, at: 4.5 });
+    for (const head of [3, 0, 1.234, 60]) await agree({ do: "trimStart", slot: long, head });
+    for (const head of [0.8, 0.2, 60, 0]) await agree({ do: "trimStart", slot: fast, head });
+    for (const seconds of [0.9, 60, 1.7]) for (const slot of [long, fast]) await agree({ do: "trimEnd", slot, seconds });
+    await agree({ do: "moveAbove", slots: [fast], row: 1, at: 2 });
+    await agree({ do: "moveAbove", slots: [long], row: 2, at: 0.7 });
+    for (const rate of [2, 0.5, 1]) for (const slot of [long, fast]) await agree({ do: "speed", slot, rate });
+    await agree({ do: "split", slot: long, at: 0.6, next: "above-later", nextSounds: { [own(await now(), long).id]: "above-later-voice" } });
+    await agree({ do: "split", slot: long, at: 0.6 });
+    await agree({ do: "split", slot: fast, at: 0.5 });
+    await agree({ do: "trimEnd", slot: long, seconds: 3 });
+    await agree({ do: "trimStart", slot: "above-later", head: 0 });
+    await agree({ do: "paste", clips: [{ slot: long, start: 5 }, { slot: a, as: "over", start: 5 }, { slot: "above-later", start: 5, row: 1 }] });
+    await agree({ do: "paste", clips: [{ slot: a, as: "first-over", start: 0, row: 3 }, { slot: long, as: "in-main" }, { slot: "above-later", start: 900 }], after: a, sounds: [{ id: own(await now(), fast).id, start: 40 }] });
+    await agree({ do: "paste", clips: [{ slot: a, start: 0, row: 3 }] });
+    await agree({ do: "paste", clips: [{ slot: block, start: 0 }] });
+    await agree({ do: "paste", clips: [{ slot: a, row: 3 }] });
+    await agree({ do: "lower", slots: ["above-later", "first-over"], before: block });
+  }, LIMIT);
+
   it("for a split of a clip, under names given and without, in a block and at 2x", async () => {
     const t = await now();
     const [a, block, long, fast] = slots(t) as [string, string, string, string];
@@ -435,7 +469,7 @@ describe("200 edits in a row", () => {
       const above = t.above ?? [];
       const texts = all.flatMap((x) => x.texts.map((y) => ({ slot: x.slot, id: y.id, at: y.start, long: y.duration })));
       const few = all.length < 5;
-      const kinds: (HandEdit["do"] | "deleteAbove")[] = ["move", "move", "trimStart", "trimStart", "trimEnd", "trimEnd", "trimEnd", "split", "speed", "textTimes", ...(all.length < 9 ? (["paste"] as const) : []), "lift", ...(above.length ? (["lower", "deleteAbove"] as const) : []), ...(few ? (["split", "split", "trimEnd"] as const) : (["delete", "delete", "cutRange"] as const)), ...(s ? (["splitSound", "moveSound", "trimSound", "unlink", "link"] as const) : [])];
+      const kinds: (HandEdit["do"] | "deleteAbove" | "editAbove")[] = ["move", "move", "trimStart", "trimStart", "trimEnd", "trimEnd", "trimEnd", "split", "speed", "textTimes", ...(all.length < 9 ? (["paste"] as const) : []), "lift", ...(above.length ? (["lower", "deleteAbove", "moveAbove", "moveAbove", "editAbove", "editAbove", "editAbove"] as const) : []), ...(few ? (["split", "split", "trimEnd"] as const) : (["delete", "delete", "cutRange"] as const)), ...(s ? (["splitSound", "moveSound", "trimSound", "unlink", "link"] as const) : [])];
       const kind = one(kinds);
       switch (kind) {
         case "move": {
@@ -457,6 +491,16 @@ describe("200 edits in a row", () => {
           return { do: "lift", slots: [c.slot, ...(next() < 0.3 ? [one(all).slot] : [])], ...(next() < 0.4 ? { row: 1 + Math.floor(next() * 3) } : {}), ...(next() < 0.4 ? { at: upTo(12) } : {}) };
         case "lower":
           return { do: "lower", slots: [one(above).slot, ...(next() < 0.3 ? [one(above).slot] : [])], ...(next() < 0.5 ? { before: one(t.clips).slot } : {}) };
+        case "moveAbove":
+          return { do: "moveAbove", slots: [one(above).slot, ...(next() < 0.4 ? [one(above).slot] : [])], ...(next() < 0.8 ? { at: upTo(12) } : {}), ...(next() < 0.5 ? { row: 1 + Math.floor(next() * 3) } : {}) };
+        case "editAbove": {
+          const x = one(above);
+          const how = one(["trimStart", "trimStart", "trimEnd", "trimEnd", "split", "speed"] as const);
+          if (how === "trimStart") return { do: how, slot: x.slot, head: Math.max(0, Math.round((x.head + (next() - 0.6) * 3) * 1000) / 1000) };
+          if (how === "trimEnd") return { do: how, slot: x.slot, seconds: Math.max(0.02, Math.round((x.seconds + (next() - 0.4) * 4) * 1000) / 1000) };
+          if (how === "speed") return { do: how, slot: x.slot, rate: one([0.5, 1, 1.5, 2]) };
+          return { do: how, slot: x.slot, at: upTo(x.seconds), ...(next() < 0.7 ? { next: `cut-${made}` } : {}) };
+        }
         case "deleteAbove":
           return { do: "delete", slots: [one(above).slot, ...(next() < 0.3 && !few ? [c.slot] : [])] };
         case "splitSound":
@@ -481,7 +525,7 @@ describe("200 edits in a row", () => {
           return {
             do: "paste",
             ...(next() < 0.5 ? { before: beside } : { after: beside }),
-            clips: [{ slot: one([...all, ...t.clips]).slot, ...(next() < 0.7 ? { as: `pasted-${made}` } : {}) }],
+            clips: [{ slot: one([...all, ...t.clips, ...above]).slot, ...(next() < 0.7 ? { as: `pasted-${made}` } : {}), ...(next() < 0.4 ? { start: upTo(12), ...(next() < 0.4 ? { row: 1 + Math.floor(next() * 3) } : {}) } : {}) }],
             ...(s && next() < 0.3 ? { sounds: [{ id: s.id, start: 50 + upTo(100), track: 6 }] } : {}),
             ...(x ? { texts: [{ slot: x.slot, id: x.id, start: upTo(5) }] } : {}),
           };
@@ -495,13 +539,18 @@ describe("200 edits in a row", () => {
     }
     let mine = await now();
     const done = new Map<string, number>();
+    const above = new Map<string, number>();
     for (; made < 200; made++) {
       const edit = some(mine);
       const was = mine;
       ({ mine } = await agree(edit, was));
-      if (mine !== was) done.set(edit.do, (done.get(edit.do) ?? 0) + 1);
+      if (mine === was) continue;
+      done.set(edit.do, (done.get(edit.do) ?? 0) + 1);
+      const up = "slot" in edit ? was.above?.some((c) => c.slot === edit.slot) : edit.do === "paste" && edit.clips?.some((c) => c.start !== undefined);
+      if (up) above.set(edit.do, (above.get(edit.do) ?? 0) + 1);
     }
     // Every kind was really made, not refused each time.
-    expect([...done.keys()].sort()).toEqual(["cutRange", "delete", "lift", "link", "lower", "move", "moveSound", "paste", "speed", "split", "splitSound", "textTimes", "trimEnd", "trimSound", "trimStart", "unlink"]);
+    expect([...done.keys()].sort()).toEqual(["cutRange", "delete", "lift", "link", "lower", "move", "moveAbove", "moveSound", "paste", "speed", "split", "splitSound", "textTimes", "trimEnd", "trimSound", "trimStart", "unlink"]);
+    expect([...above.keys()].sort(), "of clips above").toEqual(["paste", "speed", "split", "trimEnd", "trimStart"]);
   }, LIMIT);
 });

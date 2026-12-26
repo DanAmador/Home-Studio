@@ -725,15 +725,15 @@ export async function anchoredWords(io: CompositionFolders, name: string): Promi
 export async function withAnchors(io: CompositionFolders, name: string, detail: CompositionDetail, record: CompositionRecord, doc: Doc): Promise<CompositionDetail> {
   const host = captionHostOf(doc);
   const hosts = new Map(scenesOf(doc).map((s) => [s.slot, s.el.attributes]));
-  // The scenes that play footage, at any depth, where they start in the composition: what holds cues, and what a moment is found in.
-  const leaves = placedLeaves(detail.shotsInOrder);
+  // The scenes that play footage, at any depth and in the rows above, where they start in the composition: what holds cues, and what a moment is found in.
+  const leaves = [...placedLeaves(detail.shotsInOrder), ...(detail.above ?? [])];
   const anchors = [...hosts.values()].some((a) => a["data-anchor"]) || leaves.some((s) => s.elements.some((e) => e.anchor || e.anchorEnd));
   if (!host && !anchors) return { ...detail, captions: null };
   const voices = await Voices.load(io, name, detail.audio);
   const moments = [...hosts.values()].some((a) => parseAnchor(a["data-anchor"])?.moment) || leaves.some((s) => s.elements.some((e) => e.anchor?.moment || e.anchorEnd?.moment)) ? await Moments.load(io, name, { shotsInOrder: leaves, source: detail.source }) : null;
   const land = lander(voices, moments, leaves);
   /** A scene's anchored elements' states, by where it starts in the composition; a holder's scenes, each by its own. */
-  const placed = (s: CompositionShot, start: number): CompositionShot => {
+  const placed = <T extends CompositionShot>(s: T, start: number): T => {
     if (s.scenes) return { ...s, scenes: s.scenes.map((k) => placed(k, start + k.start)) };
     if (!s.elements.some((e) => e.anchor || e.anchorEnd)) return s;
     return {
@@ -769,7 +769,7 @@ export async function withAnchors(io: CompositionFolders, name: string, detail: 
       return out;
     }),
   );
-  return { ...detail, shotsInOrder: shots, captions: host ? captionTrack(host.attributes, voices.heard(), voices.standup) : null };
+  return { ...detail, shotsInOrder: shots, ...(detail.above ? { above: detail.above.map((a) => placed(a, a.start)) } : {}), captions: host ? captionTrack(host.attributes, voices.heard(), voices.standup) : null };
 }
 
 /**

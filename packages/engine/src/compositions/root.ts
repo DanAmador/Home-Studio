@@ -299,17 +299,21 @@ function syncOverlays(doc: Doc, placed: SlotPlan[], timing: Record<string, { sta
  * The clips above made the record's, in `index.html` whatever holds the scenes under them: each starts `at` seconds into
  * the clip it is over and plays its own length out, up to the end of the main row, which is the video's.
  */
-function syncAbove(doc: Doc, above: readonly AboveRecord[], placed: SlotPlan[], before: Map<string, Readonly<Record<string, string>>>, timing: Record<string, { start: number; duration: number }>): void {
+function syncAbove(doc: Doc, above: readonly AboveRecord[], placed: SlotPlan[], before: Map<string, Readonly<Record<string, string>>>, timing: Record<string, { start: number; duration: number }>, says: HostSays): void {
   const total = r3(placed.reduce((end, p) => Math.max(end, p.start + p.seconds), 0));
-  const have = new Map(doc.getElements().filter((e) => isAboveHost(e.attributes)).map((e) => [e.attributes["data-composition-id"], e.id]));
+  const have = new Map(doc.getElements().filter((e) => isAboveHost(e.attributes)).map((e) => [e.attributes["data-composition-id"], e]));
   for (const a of above) {
     const start = r3((placed.find((p) => p.slot === a.over)?.start ?? 0) + a.at);
     const where = { [ROW]: String(a.row), [OVER]: a.over, [OVER_AT]: String(a.at), [OVER_SECONDS]: String(a.seconds) };
     const was = before.get(a.slot);
-    const said = Object.fromEntries(Object.entries(was ?? {}).filter(([k]) => SAID.test(k)));
+    const said = { ...Object.fromEntries(Object.entries(was ?? {}).filter(([k]) => SAID.test(k))), ...says[a.slot] };
     const tag = { id: a.slot, "data-composition-id": a.slot, "data-composition-src": sceneFile(a.slot, was), "data-track-kind": OVERLAY_KIND, "data-start": String(start), "data-duration": String(a.seconds), "data-track-index": String(a.row), ...said, ...where };
-    const id = have.get(a.slot) ?? doc.addElement(doc.getRootElements()[0]?.id ?? null, 999, divOf(tag));
-    for (const [k, v] of Object.entries(where)) if (have.has(a.slot)) doc.setAttribute(id, k, v);
+    const host = have.get(a.slot);
+    // HyperFrames takes a host's track only as it is made: one that changes rows is written anew, as it was.
+    const stays = host && host.attributes["data-track-index"] === String(a.row);
+    if (host && !stays) doc.removeElement(host.id);
+    const id = stays ? host.id : doc.addElement(doc.getRootElements()[0]?.id ?? null, 999, divOf(host ? { ...host.attributes, "data-track-index": String(a.row), ...where } : tag));
+    if (stays) for (const [k, v] of Object.entries(where)) doc.setAttribute(id, k, v);
     timing[id] = { start, duration: r3(Math.min(a.seconds, total - start)) };
   }
 }
@@ -368,7 +372,7 @@ function syncLevel(doc: Doc, scenes: ShotRecord[], before: Map<string, Readonly<
   }
   // The overlays after the scenes, so each reads the start and length its scene has just been given.
   syncOverlays(doc, placed, timing);
-  if (above.length) syncAbove(doc, above, placed, before, timing);
+  if (above.length) syncAbove(doc, above, placed, before, timing, says);
   doc.setElementTiming(timing);
   paintInOrder(doc);
   const total = placed.reduce((end, p) => Math.max(end, p.start + p.seconds), 0);

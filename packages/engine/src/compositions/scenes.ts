@@ -2,8 +2,8 @@ import { existsSync } from "node:fs";
 import { copyFile, cp, mkdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { createRequire } from "node:module";
-import type { CaseRef, ClipCopyEdit, CompositionDetail, LiftClips, LowerClips, Mark, NewComposition, RemoveItems, SceneVariables } from "@homestudio/contract/api";
-import { freeSlot } from "@homestudio/contract/hand-edits";
+import type { CaseRef, ClipCopyEdit, CompositionDetail, LiftClips, LowerClips, Mark, MoveAbove, NewComposition, RemoveItems, SceneVariables } from "@homestudio/contract/api";
+import { freeSlot, movedAbove } from "@homestudio/contract/hand-edits";
 import { canLift, findScene, isHolding, keepAbove, liftedStarts, overAt, ROWS, rowTaken, slotsOf } from "@homestudio/contract/scenes";
 import { openComposition } from "@hyperframes/sdk";
 import { runtimeScript, threeScript } from "@homestudio/runtime/bundle";
@@ -20,7 +20,7 @@ import { dataRef, dataScript, HYPER, indexHtml, slotHtml, STYLESHEET } from "./p
 import { CompositionError, type CompositionFolders, type CompositionRecord, hashOf, r3, type ShotRecord } from "./record";
 import { holderFile, hostIn, overlaysIn, plan, sceneFile, sceneRel, syncHosts } from "./root";
 import { cueHtmlOf, declareOn, SCENE_FILE, type SceneRoot, sceneRootOf, sceneSlotHtml, sceneVariables } from "./scene-shots";
-import { clipIn, everySlot, levelIn, prune, resum, takenSlots } from "./tree";
+import { aboveOf, clipIn, everySlot, levelIn, mustFitAbove, prune, resum, takenSlots } from "./tree";
 import { LOG } from "./edits";
 import { writeVariables } from "./variables";
 import { moveFile } from "../replace-file";
@@ -262,6 +262,25 @@ export function lowerClips(io: CompositionFolders, name: string, { slots, before
     const moved = clips.map((c) => c.slot);
     await rerow(io, name, record, before, moved);
     return io.editRead(name, `Composition: ${name}, ${moved.length === 1 ? moved[0] : `${moved.length} clips`} brought down to the main row`);
+  });
+}
+
+/** Clips of the rows above put at another moment or in other rows, together, as far apart as they were in both; refused where another clip lies. */
+export function moveAbove(io: CompositionFolders, name: string, { slots, at, row }: MoveAbove): Promise<CompositionDetail> {
+  return io.one(name, async () => {
+    const record = await io.writable(name);
+    if (!slots?.length) throw new CompositionError(400, "Say which clips to move.");
+    if (at !== undefined && !(Number.isFinite(at) && at >= 0)) throw new CompositionError(400, "A clip starts at 0 or later.");
+    for (const slot of slots) if (!aboveOf(record, slot)) throw new CompositionError(404, `"${name}" has no clip "${slot}" in a row above.`);
+    const before = recordSpans(record);
+    const clips = record.above!.filter((a) => slots.includes(a.slot));
+    const moved = clips.map((c) => c.slot);
+    const to = movedAbove(clips.map((c) => ({ ...before.get(c.slot)!, row: c.row })), aboveOf(record, moved[0]!)!.end, { at, row });
+    if (typeof to === "string") throw new CompositionError(409, `Those clips can't go there: ${to}.`);
+    clips.forEach((c, i) => mustFitAbove(record, { ...to[i]!, seconds: c.seconds }, moved));
+    clips.forEach((c, i) => Object.assign(c, { row: to[i]!.row }, overAt(record.shots, to[i]!.start, c.seconds)));
+    await rerow(io, name, record, before, moved);
+    return io.editRead(name, `Composition: ${name}, ${moved.length === 1 ? moved[0] : `${moved.length} clips`} moved above`);
   });
 }
 

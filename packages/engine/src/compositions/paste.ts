@@ -1,17 +1,17 @@
 import type { AudioClip, CompositionDetail, PasteItems } from "@homestudio/contract/api";
 import { copiesOf, freeSlot, pasteAsked, pasteNames, pastedPin, pastedText, pastedWords, pasteTrack, playingAt } from "@homestudio/contract/hand-edits";
-import { keepAbove, leavesOf, placedLeaves, slotsOf, sumUp } from "@homestudio/contract/scenes";
+import { canLift, keepAbove, leavesOf, overAt, placedLeaves, ROWS, rowTaken, slotsOf, sumUp } from "@homestudio/contract/scenes";
 import { openComposition } from "@hyperframes/sdk";
 import { anchorRef, parseAnchor } from "./anchor-ref";
 import { dropOwnWordPins } from "./anchors";
-import { adoptIfNeeded, audioOf, bringSound, followClipsIn, freeSounds, type PastedSound, pasteSoundsIn, recordSpans, rootIds, soundFirst, stepOf } from "./audio";
+import { adoptIfNeeded, audioOf, bringSound, followClipsIn, freeSounds, makeRoomIn, type PastedSound, pasteSoundsIn, recordSpans, rootIds, soundFirst, stepOf } from "./audio";
 import { elementHtml, PIECE_OF } from "./cues";
 import { cueElement } from "./elements";
-import { CompositionError, type CompositionFolders, r3, type ShotRecord } from "./record";
+import { type AboveRecord, CompositionError, type CompositionFolders, r3, type ShotRecord } from "./record";
 import { copyFootageData, renamedScene, TRIMMED } from "./retime";
 import { hostIn, mountOverlay, overlaysIn, SAID, sceneRel, syncHosts } from "./root";
 import { newSlot } from "./scenes";
-import { sceneIn, takenSlots } from "./tree";
+import { clipPlaceIn, takenSlots } from "./tree";
 
 /**
  * Copies put into a composition (editor-by-hand 825): clips, sounds and cue elements together, as one change, from this
@@ -29,6 +29,7 @@ type Attributes = Readonly<Record<string, string>>;
 interface Copied {
   name: string;
   shots: ShotRecord[];
+  above: AboveRecord[];
   /** Each clip asked for, in the order asked. */
   clips: ShotRecord[];
   /** Of every clip under those, by slot. */
@@ -45,6 +46,11 @@ export async function pasteItems(io: CompositionFolders, name: string, items: Pa
   if (clips.length + sounds.length + texts.length === 0) throw new CompositionError(400, "Say what to paste: clips, sounds or cue elements.");
   if (before !== undefined && after !== undefined) throw new CompositionError(400, "Clips go before one clip or after one: say `before` or `after`, not both.");
   if ([...sounds, ...texts].some(({ start }) => !(Number.isFinite(start) && start >= 0))) throw new CompositionError(400, "A sound or a cue is pasted at 0 s or later.");
+  for (const { start, row } of clips) {
+    if (start === undefined && row !== undefined) throw new CompositionError(400, "A clip pasted in a row above needs its `start`.");
+    if (start !== undefined && !(Number.isFinite(start) && start >= 0)) throw new CompositionError(400, "A clip is pasted at 0 s or later.");
+    if (row !== undefined && !(Number.isInteger(row) && row >= 1 && row <= ROWS)) throw new CompositionError(400, `The rows above the main one are 1 to ${ROWS}.`);
+  }
   const from = items.from ?? name;
   if (from === name) return io.one(name, async () => pasteIn(io, name, items, await copiedFrom(io, name, items, false)));
   // Read in its own queue, so none of its edits lands halfway through, and before this one's starts.
@@ -60,7 +66,8 @@ async function copiedFrom(io: CompositionFolders, name: string, { clips = [], so
   const copied: Copied = {
     name,
     shots: record.shots,
-    clips: clips.map(({ slot }) => sceneIn(record, slot, name).scene),
+    above: record.above ?? [],
+    clips: clips.map(({ slot }) => clipPlaceIn(record, slot, name).scene),
     files: new Map(),
     says: new Map(),
     over: new Map(),
@@ -79,7 +86,7 @@ async function copiedFrom(io: CompositionFolders, name: string, { clips = [], so
     for (const o of host ? overlaysIn(host.doc) : []) if (o.over === slot) over.push({ ...o, html: (await io.store.readText(io.rel(name, `compositions/${o.id}.html`))) ?? "" });
     copied.over.set(slot, over);
     if (!leafSlots.has(slot)) continue;
-    const scene = sceneIn(record, slot, name).scene;
+    const { scene } = clipPlaceIn(record, slot, name);
     const copies = copiesOf(scene, over.length > 0);
     if (copies === "nowhere") throw new CompositionError(409, `${slot} plays ${scene.composition ? `the composition ${scene.composition}` : "a scene"} that HyperFrames can play only once in a composition, so it can't be pasted.`);
     if (away && copies !== "anywhere") throw new CompositionError(409, `${slot} plays more than a recording, so it stays in "${name}": only a clip of a recording can be pasted into another composition.`);
@@ -88,6 +95,7 @@ async function copiedFrom(io: CompositionFolders, name: string, { clips = [], so
     copied.files.set(slot, html);
   }
   if (away && [...copied.over.values()].some((o) => o.length)) throw new CompositionError(409, `A block with something over it stays in "${name}": only clips of recordings can be pasted into another composition.`);
+  for (const [i, { slot, start }] of clips.entries()) if (start !== undefined && !canLift(copied.clips[i]!, copied.over.get(slot)!.length > 0)) throw new CompositionError(409, `${slot} goes on the main row: only a clip of a recording, with no block over it, goes in a row above.`);
   for (const { slot, id } of texts) copied.texts.push((await cueElement(io, name, slot, id)).el);
   return copied;
 }
@@ -113,7 +121,7 @@ async function pasteIn(io: CompositionFolders, name: string, items: PasteItems, 
   const soundNames = pasteAsked({ clips, sounds });
   for (const slot of slotNames) soundNames.splice(soundNames.indexOf(slot), 1);
   await freeSounds(io, name, [...slotNames, ...soundNames], taken);
-  const names = pasteNames({ clips, sounds }, { clips: copied.shots, sounds: copied.sounds }, [...taken, ...here.clips.map((c) => c.wordsOf)]);
+  const names = pasteNames({ clips, sounds }, { clips: [...copied.shots, ...copied.above], sounds: copied.sounds }, [...taken, ...here.clips.map((c) => c.wordsOf)]);
   if (!names) throw new CompositionError(400, "`names` calls what comes with a clip: the sounds linked to it, and the clips it holds.");
 
   // The new clips, in the record and as the files they'll be.
@@ -128,13 +136,25 @@ async function pasteIn(io: CompositionFolders, name: string, items: PasteItems, 
     if (file !== undefined) docs.set(slot, await sceneCopy(file, scene, slot, names.clips[i]!, names.linked[i]!, copied, name, size));
     const inside: ShotRecord[] = [];
     for (const s of scene.scenes ?? []) inside.push(await copyOf(s, i));
-    return { ...structuredClone(scene), slot, ...(scene.scenes ? { scenes: inside } : {}) };
+    const { row: _, over: __, at: ___, ...clip } = structuredClone(scene) as ShotRecord & Partial<AboveRecord>;
+    return { ...clip, slot, ...(scene.scenes ? { scenes: inside } : {}) };
   };
   const came: ShotRecord[] = [];
   for (const [i, scene] of copied.clips.entries()) came.push(await copyOf(scene, i));
-  record.shots.splice(index, 0, ...came);
+  record.shots.splice(index, 0, ...came.filter((_, i) => clips[i]!.start === undefined));
   sumUp(record.shots);
   keepAbove(spans, record.shots, record.above ?? []);
+  const raised: string[] = [];
+  for (const [i, { start, row }] of clips.entries()) {
+    if (start === undefined) continue;
+    const clip: AboveRecord = { ...came[i]!, row: 0, ...overAt(record.shots, r3(start), came[i]!.seconds) };
+    const others = [...recordSpans(record).values()];
+    const at = recordSpans({ shots: record.shots, above: [clip] }).get(clip.slot)!.start;
+    const free = Array.from({ length: ROWS }, (_, n) => n + 1).find((n) => (row === undefined || n === row) && !rowTaken(n, at, clip.seconds, others));
+    if (free === undefined) throw new CompositionError(409, row === undefined ? "Every row above has a clip there." : `Row ${row} has a clip there.`);
+    record.above = [...(record.above ?? []), { ...clip, row: free }];
+    raised.push(clip.slot);
+  }
   const now = recordSpans(record);
 
   // The sounds that come with the clips, as far from their starts as they were, then those put down by themselves.
@@ -147,7 +167,8 @@ async function pasteIn(io: CompositionFolders, name: string, items: PasteItems, 
     return { track: n, voice };
   };
   const were = recordSpans(copied);
-  const down: (PastedSound & { file: string })[] = names.linked.flatMap((linked, i) =>
+  type Down = PastedSound & { file: string };
+  const down: Down[] = names.linked.flatMap((linked, i) =>
     copied.sounds.flatMap((s) => {
       const id = linked.get(s.id);
       if (id === undefined) return [];
@@ -156,11 +177,12 @@ async function pasteIn(io: CompositionFolders, name: string, items: PasteItems, 
       return [{ id, start, clip, wordsOf: pastedWords(copied.sounds, linked, s), file: s.file, attributes: s.attributes, ...onTrack(s) }];
     }),
   );
-  for (const [i, { id, start, track }] of sounds.entries()) {
-    const s = copied.sounds.find((x) => x.id === id)!;
-    const as = names.sounds[i]!;
-    down.push({ id: as, start: r3(start), clip: null, wordsOf: as, file: s.file, attributes: s.attributes, ...onTrack(s, track) });
-  }
+  const alone = (): Down[] =>
+    sounds.map(({ id, start, track }, i) => {
+      const s = copied.sounds.find((x) => x.id === id)!;
+      const as = names.sounds[i]!;
+      return { id: as, start: r3(start), clip: null, wordsOf: as, file: s.file, attributes: s.attributes, ...onTrack(s, track) };
+    });
 
   // The cue elements, each on the clip that plays at its moment, a new one or one that was there.
   const files = new Map<string, Doc>();
@@ -184,8 +206,16 @@ async function pasteIn(io: CompositionFolders, name: string, items: PasteItems, 
     await adoptIfNeeded(io, name);
     if (clips.length) await followClipsIn(io, name, spans, now);
     const at = new Map<string, string>();
-    if (away) for (const file of new Set(down.map((s) => s.file))) at.set(file, await bringSound(io, copied.name, name, file));
-    await pasteSoundsIn(io, name, down.map((s) => ({ ...s, file: at.get(s.file) ?? null })));
+    const put = async (some: Down[]) => {
+      if (away) for (const { file } of some) if (!at.has(file)) at.set(file, await bringSound(io, copied.name, name, file));
+      await pasteSoundsIn(io, name, some.map((s) => ({ ...s, file: at.get(s.file) ?? null })));
+    };
+    await put(down);
+    if (raised.length) {
+      await makeRoomIn(io, name, raised);
+      tracks.splice(0, tracks.length, ...audioOf((await io.openIndex(name)).getElements(), []).tracks.map(({ n, voice }) => ({ n, voice })));
+    }
+    await put(alone());
   });
   for (const [slot, doc] of docs) await io.store.writeText(io.rel(name, `compositions/${slot}.html`), doc.serialize());
   for (const [rel, doc] of files) await io.store.writeText(rel, doc.serialize());

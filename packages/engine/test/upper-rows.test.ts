@@ -138,6 +138,83 @@ describe("two clips at once", () => {
   }, LIMIT);
 });
 
+describe("clips above edited there", () => {
+  const { main } = lifted;
+  const post = async (what: string, body: unknown) => where(await ok("POST", `${EDIT}/${what}`, body)).above;
+  const put = async (slot: string, what: string, body: unknown) => where(await ok("PUT", `${EDIT}/scenes/${slot}/${what}`, body)).above;
+
+  it("are moved together, trimmed, split, sped up and pasted, their sound with them, each as one change", async () => {
+    await ok("POST", `${EDIT}/lift`, { slots: ["blue", "white"] });
+    const moved = [["blue", 2, 1, 2, "red"], ["white", 2, 4, 1.5, "lime"]];
+    expect(await post("above/move", { slots: ["white", "blue"], at: 1, row: 2 })).toEqual(moved);
+    expect(await step("undo")).toEqual(lifted);
+    expect(await step("redo")).toEqual({ main, above: moved });
+
+    // A trim of its start leaves its end where it is on the timeline; back out again too.
+    expect(await put("white", "head", { head: 0.5 })).toEqual([moved[0], ["white", 2, 4.5, 1, "lime"]]);
+    expect(await put("white", "length", { seconds: 0.8 })).toEqual([moved[0], ["white", 2, 4.5, 0.8, "lime"]]);
+    expect(await put("white", "head", { head: 0 })).toEqual([moved[0], ["white", 2, 4, 1.3, "lime"]]);
+    expect((await step("undo")).above).toEqual([moved[0], ["white", 2, 4.5, 0.8, "lime"]]);
+    expect((await step("redo")).above).toEqual([moved[0], ["white", 2, 4, 1.3, "lime"]]);
+
+    const halves = [["white", 2, 4, 0.6, "lime"], ["white-later", 2, 4.6, 0.7, "lime"]];
+    expect(await post("scenes/white/split", { at: 0.6, next: "white-later" })).toEqual([moved[0], ...halves]);
+    expect((await step("undo")).above).toEqual([moved[0], ["white", 2, 4, 1.3, "lime"]]);
+    await step("redo");
+    expect(await put("blue", "speed", { rate: 2 })).toEqual([["blue", 2, 1, 1, "red"], ...halves]);
+    // The copy keeps the speed; no row is said, so it lies in the lowest with room.
+    expect(await post("paste", { clips: [{ slot: "blue", as: "again", start: 8 }] })).toEqual([["again", 1, 8, 1, "yellow"], ["blue", 2, 1, 1, "red"], ...halves]);
+    // As many rows apart as they were, and as long.
+    expect(await post("above/move", { slots: ["again", "blue"], row: 2 })).toEqual([...halves, ["again", 2, 8, 1, "yellow"], ["blue", 3, 1, 1, "red"]]);
+    // HyperFrames is told the row each is in.
+    for (const [slot, row] of [["again", 2], ["white-later", 2], ["blue", 3]]) expect(await root()).toMatch(new RegExp(`<div(?=[^>]*data-composition-id="${slot}")(?=[^>]*data-track-index="${row}")`));
+    expect(where(await ok("GET", EDIT)).main).toEqual(main);
+  }, LIMIT);
+
+  it("stop at the start and the end of the video", async () => {
+    await ok("POST", `${EDIT}/lift`, { slots: ["blue"], at: 0.5 });
+    await put("blue", "head", { head: 1 });
+    // From 1.5 s, let out no further than its own first frame, or than the video's.
+    expect(await post("above/move", { slots: ["blue"], at: 0.4 })).toEqual([["blue", 1, 0.4, 1, "red"]]);
+    expect(await put("blue", "head", { head: 0 })).toEqual([["blue", 1, 0, 1.4, "red"]]);
+    expect(await post("above/move", { slots: ["blue"], at: 500 })).toEqual([["blue", 1, 11.1, 1.4, "yellow"]]);
+  }, LIMIT);
+
+  it("are left as they were where another clip lies in the row, and when what is asked can't be", async () => {
+    await ok("POST", `${EDIT}/lift`, { slots: ["blue", "white"], at: 0 });
+    // Blue from 0 to 2, white from 3 to 4.5, with its first second trimmed off.
+    await put("white", "head", { head: 1 });
+    await ok("POST", `${EDIT}/above/move`, { slots: ["white"], at: 2.1 });
+    const was = await root();
+    for (const [method, url, body, code] of [
+      ["POST", "above/move", { slots: ["blue"], at: 1 }, 409],
+      ["PUT", "scenes/white/head", { head: 0 }, 409],
+      ["PUT", "scenes/blue/speed", { rate: 0.5 }, 409],
+      ["POST", "paste", { clips: [{ slot: "red", start: 1, row: 1 }] }, 409],
+      ["POST", "paste", { clips: [{ slot: "red", row: 1 }] }, 400],
+      ["POST", "above/move", { slots: ["blue"], row: 4 }, 400],
+      ["POST", "above/move", { slots: ["blue", "red"], at: 1 }, 404],
+      ["POST", "scenes/blue/split", { at: 2 }, 400],
+    ] as const) expect((await send(method, `${EDIT}/${url}`, body)).statusCode, `${url} ${JSON.stringify(body)}`).toBe(code);
+    expect(await root()).toBe(was);
+    await ok("PUT", `${EDIT}/scenes/blue/length`, { seconds: 1 });
+    await ok("POST", `${EDIT}/above/move`, { slots: ["white"], at: 1.2 });
+    const now = await root();
+    expect((await send("PUT", `${EDIT}/scenes/blue/length`, { seconds: 2 })).statusCode).toBe(409);
+    expect(await root()).toBe(now);
+  }, LIMIT);
+
+  it("are pasted in the main row too, and lie above in another composition", async () => {
+    await ok("POST", `${EDIT}/lift`, { slots: ["blue"], row: 2, at: 1 });
+    const copied = where(await ok("POST", `${EDIT}/paste`, { after: "red", clips: [{ slot: "blue", as: "down" }, { slot: "lime", as: "up", start: 3 }] }));
+    expect(copied.main.slice(0, 3)).toEqual([["red", 0, 4], ["down", 4, 2], ["lime", 6, 1]]);
+    expect(copied.above).toEqual([["up", 1, 3, 1, "red"], ["blue", 2, 1, 2, "red"]]);
+    await ok("POST", "/api/compositions", { name: "other", shots: [], width: 360, height: 640 });
+    await ok("POST", "/api/compositions/other/recordings", { recording: "clips/red.mp4" });
+    expect(where(await ok("POST", "/api/compositions/other/paste", { from: "edit", clips: [{ slot: "blue", start: 0.5, row: 3 }] }))).toEqual({ main: [["red", 0, 4]], above: [["blue", 3, 0.5, 2, "red"]] });
+  }, LIMIT);
+});
+
 describe("a clip above", () => {
   it("neither ends nor goes with the clip under it, and keeps its place from the one it starts over", async () => {
     await ok("POST", `${EDIT}/lift`, { slots: ["blue"] });

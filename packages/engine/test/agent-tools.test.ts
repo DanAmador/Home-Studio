@@ -121,7 +121,7 @@ async function mix(): Promise<CompositionDetail> {
 /** What the ticket exposes for editing a video, and some of what it keeps to the owner (HomeStudio#107). */
 const EXPOSED = [
   "timeline", "studio_state", "composition", "narration_brief", "shot_brief", "snapshot", "check",
-  "add_shots", "remove_shot", "delete_items", "lift_clips", "lower_clips", "paste_items", "add_recipe_scene", "trim_scene_head", "set_scene_speed", "split_scene", "set_scene_order", "set_scene_length",
+  "add_shots", "remove_shot", "delete_items", "lift_clips", "lower_clips", "move_clips_above", "paste_items", "add_recipe_scene", "trim_scene_head", "set_scene_speed", "split_scene", "set_scene_order", "set_scene_length",
   "set_cue", "caption_actions", "edit_cue_element", "remove_cue_element", "remove_overlay", "set_scene_variables", "set_clip_copy", "set_camera", "set_anchor",
   "add_audio_file", "add_audio_clip", "edit_audio_clip", "remove_audio_clip", "split_sound", "link_sound", "unlink_sound", "edit_audio_track",
   "edit_word", "cut_words", "edit_captions", "add_format", "set_framing", "film", "refilm", "render", "undo",
