@@ -2,7 +2,7 @@ import { readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import * as z from "zod/v4";
-import type { RemoveItems, AudioClipEdit, AudioTrackEdit, CaptionEdit, CutRecut, ClipCopyEdit, SetAnchor, WordCut, WordEdit, ElementTimes, GroupScenes, NewAudioClip, SceneOrder, Within, RangeCut, SceneSplit, CompositionAboutEdit, CompositionDeliveryEdit, CompositionHistory, LineEdit, CueElementCopy, CueElementEdit, FramingEdit, ImportComposition, NewComposition, SceneVariables, SetCamera, SetCue, SetSceneJoint } from "@homestudio/contract/api";
+import type { RemoveItems, AudioClipEdit, AudioTrackEdit, CaptionEdit, CutRecut, ClipCopyEdit, SetAnchor, WordCut, WordEdit, ElementTimes, GroupScenes, NewAudioClip, SceneOrder, Within, RangeCut, SceneSplit, SoundSplit, CompositionAboutEdit, CompositionDeliveryEdit, CompositionHistory, LineEdit, CueElementCopy, CueElementEdit, FramingEdit, ImportComposition, NewComposition, SceneVariables, SetCamera, SetCue, SetSceneJoint } from "@homestudio/contract/api";
 import { MetaError, scriptForMeta, writeMeta, type MetaTurn } from "../agent/delivery-meta";
 import type { AgentSessions } from "../agent/session";
 import { sendFile } from "../files";
@@ -460,9 +460,14 @@ export function registerCompositions(app: FastifyInstance, compositions: Composi
   app.put<Slotted & { Body: { rate: number } }>("/api/compositions/:name/scenes/:slot/speed", { schema: { body: speedBody }, config: { tool: TOOLS.speed } }, async (req, reply) =>
     run(reply, () => compositions.setSpeed(req.params.name, req.params.slot, req.body.rate)),
   );
-  const splitBody = { type: "object", required: ["at"], additionalProperties: false, properties: { at: { type: "number" } } } as const;
+  const splitBody = {
+    type: "object",
+    required: ["at"],
+    additionalProperties: false,
+    properties: { at: { type: "number" }, next: { type: "string" }, nextSounds: { type: "object", additionalProperties: { type: "string" } } },
+  } as const;
   app.post<Slotted & { Body: SceneSplit }>("/api/compositions/:name/scenes/:slot/split", { schema: { body: splitBody }, config: { tool: TOOLS.split } }, async (req, reply) =>
-    run(reply, () => compositions.splitScene(req.params.name, req.params.slot, req.body.at)),
+    run(reply, () => compositions.splitScene(req.params.name, req.params.slot, req.body)),
   );
   const rangeBody = { type: "object", required: ["start", "end"], additionalProperties: false, properties: { start: { type: "number" }, end: { type: "number" } } } as const;
   app.post<Named & { Body: RangeCut }>("/api/compositions/:name/range/cut", { schema: { body: rangeBody }, config: { tool: TOOLS.cutRange } }, async (req, reply) =>
@@ -552,6 +557,10 @@ export function registerCompositions(app: FastifyInstance, compositions: Composi
     run(reply, () => compositions.linkAudioClip(req.params.name, req.params.id, req.body.clip)),
   );
   app.delete<Clipped>("/api/compositions/:name/audio/clips/:id/link", { config: { tool: TOOLS.unlinkSound } }, async (req, reply) => run(reply, () => compositions.linkAudioClip(req.params.name, req.params.id, null)));
+  const splitSoundBody = { type: "object", required: ["at"], additionalProperties: false, properties: { at: { type: "number" }, next: { type: "string" } } } as const;
+  app.post<Clipped & { Body: SoundSplit }>("/api/compositions/:name/audio/clips/:id/split", { schema: { body: splitSoundBody }, config: { tool: TOOLS.splitSound } }, async (req, reply) =>
+    run(reply, () => compositions.splitAudioClip(req.params.name, req.params.id, req.body)),
+  );
   // A voice's words (HomeStudio#106): cut out of its clip.
   const wordId = { type: "string", pattern: "^([A-Za-z][\\w-]*:)?w\\d+$" } as const;
   const cutBody = {
@@ -1101,8 +1110,8 @@ const TOOLS = {
   split: {
     name: "split_scene", set: "scenes",
     title: "Split a scene",
-    description: `Splits a scene at \`at\` seconds of it, both halves playing the same shot, its cues going with the half they fall in, and keeps one block: a top-level scene becomes a scene holding its halves (<slot>-a and <slot>-b), a scene inside another gets its second half beside it there, and a scene that holds scenes splits the one under the cut. To get two top-level scenes, split and then \`ungroup_scene\`. ${UNDO}`,
-    args: { at: "Seconds of the scene, a frame or more from the ends of the scene it cuts." },
+    description: `Splits a scene at \`at\` seconds of it into two neighbouring scenes playing the same shot, which move, trim and go each by itself. The first keeps its slot, title, anchor and comments; each cue goes with the half it falls in, and the sounds linked to the scene are cut there too, each half's linked to it. A scene that holds scenes splits the one under the cut. ${UNDO}`,
+    args: { at: "Seconds of the scene, a frame or more from the ends of the scene it cuts.", next: "The second half's slot, one not in use; a free one when left out.", nextSounds: "Ids for the second pieces of the sounds it cuts, by the sound's id; free ones when left out." },
   },
   group: {
     name: "group_scenes", set: "scenes",
@@ -1157,6 +1166,12 @@ const TOOLS = {
     args: { id: "The clip's id, from `timeline`.", clip: "The scene's slot." },
   },
   unlinkSound: { name: "unlink_sound", set: "sound", title: "Unlink a sound", description: `Unlinks an audio clip from its scene: it stays where it is when the scene moves or goes, until \`link_sound\`. ${UNDO}`, effect: "write", args: { id: "The clip's id, from `timeline`." } },
+  splitSound: {
+    name: "split_sound", set: "sound",
+    title: "Split a sound",
+    description: `Splits an audio clip in two at a moment, the picture staying whole: the pieces play on without a gap, both linked to the scene it was linked to, if any. To cut a scene and its sound together, \`split_scene\`. ${UNDO}`,
+    args: { id: "The clip's id, from `timeline`.", at: "Seconds of the composition, a frame or more inside the clip.", next: "The second piece's id, one not in use; a free one when left out." },
+  },
   editAudioTrack: {
     name: "edit_audio_track", set: "sound",
     title: "Edit an audio track",

@@ -405,6 +405,13 @@ export function remove(io: CompositionFolders, name: string, keepRenders = false
   }, { outside: false });
 }
 
+/** `slot`, asked for as a new scene's, refused when it can't name one or is taken. */
+export function newSlot(name: string, slot: string, taken: string[]): string {
+  if (!SHOT_SEGMENT.test(slot)) throw new CompositionError(400, `"${slot}" can't name a scene: lowercase letters, digits and single dashes.`);
+  if ([...taken, "captions"].includes(slot)) throw new CompositionError(409, `"${name}" has a scene "${slot}" already, or plays one so named.`);
+  return slot;
+}
+
 export function freeSlot(base: string, taken: string[]): string {
   const name = base || "shot";
   // The caption track's id (HomeStudio#106) is never a scene's.

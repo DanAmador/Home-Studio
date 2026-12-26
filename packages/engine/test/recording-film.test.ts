@@ -191,17 +191,17 @@ describe("a scene that plays a library recording", () => {
     await landRegions("devlog/ntsc.mp4", people());
     await call("POST", "/api/compositions/devlog/recordings", { recording: "devlog/ntsc.mp4" });
     const split = (await call("POST", "/api/compositions/devlog/scenes/ntsc/split", { at: 0.5 })).json() as CompositionDetail;
-    expect(split.shotsInOrder[0]!.scenes?.map((s) => s.slot)).toEqual(["ntsc-a", "ntsc-b"]);
+    expect(split.shotsInOrder.map((s) => s.slot)).toEqual(["ntsc", "ntsc-2"]);
     await call("GET", "/api/compositions/devlog/files/index.html");
     const filmText = await readFile(meta("ntsc.mp4.film.js"), "utf8");
-    for (const slot of ["ntsc-a", "ntsc-b"]) {
+    for (const slot of ["ntsc", "ntsc-2"]) {
       expect(await scene(slot)).toContain(filmSrc("devlog/ntsc.mp4"));
       const page = loaded(filmText, await data(slot));
       expect(page.__homestudioData![slot]).toBe(page.__homestudioFilms!["devlog/ntsc.mp4"]);
     }
     // Both pieces share the one parsed film.
-    const both = loaded(filmText, await data("ntsc-a"), await data("ntsc-b"));
-    expect(both.__homestudioData!["ntsc-a"]).toBe(both.__homestudioData!["ntsc-b"]);
+    const both = loaded(filmText, await data("ntsc"), await data("ntsc-2"));
+    expect(both.__homestudioData!["ntsc"]).toBe(both.__homestudioData!["ntsc-2"]);
   });
 });
 

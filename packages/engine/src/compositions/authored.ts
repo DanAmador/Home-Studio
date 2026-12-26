@@ -9,6 +9,7 @@ import { findScene } from "@homestudio/contract/scenes";
 import { SHOT_SEGMENT } from "../experiments";
 import { CompositionError, type CompositionFolders, hashOf, r3 } from "./record";
 import { levelFrom } from "./level";
+import { newSlot } from "./scenes";
 import type { Fit } from "./project";
 import { freshOldRuntime } from "./continuous";
 import { sceneFile, sceneRel, syncHosts } from "./root";
@@ -112,8 +113,7 @@ export async function placeAuthored(io: CompositionFolders, name: string, scene:
   const record = await io.writable(name);
   const level = levelIn(record, within, name);
   const { slot } = scene;
-  if (!SHOT_SEGMENT.test(slot)) throw new CompositionError(400, `"${slot}" can't name a scene: lowercase letters, digits and single dashes.`);
-  if ([...takenSlots(record, await io.around(name)), "captions"].includes(slot)) throw new CompositionError(409, `"${name}" has a scene "${slot}" already, or plays one so named.`);
+  newSlot(name, slot, takenSlots(record, await io.around(name)));
   if (!(scene.seconds > 0)) throw new CompositionError(400, "An authored scene lasts longer than 0 s.");
   const html = await authoredHtml(slot, scene.html, scene.seconds, await io.ownSize(name));
   await linted(io, name, slot, html);

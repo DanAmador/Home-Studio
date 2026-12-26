@@ -376,6 +376,17 @@ export function overlaysIn(doc: Doc): { id: string; block: string; over: string;
     .map((e) => ({ id: e.attributes.id!, block: e.attributes[BLOCK] ?? "", over: e.attributes[OVER]!, at: Number(e.attributes[OVER_AT]) || 0, seconds: Number(e.attributes["data-duration"]) || 0 }));
 }
 
+/** The overlays over `slot` that begin at `cut` seconds of it or later put over `next`, the scene a split makes of the rest of it; whether any was. One the cut runs through stays with the first. */
+export function overlaysAfter(doc: Doc, slot: string, cut: number, next: string): boolean {
+  const after = overlaysIn(doc).filter((o) => o.over === slot && o.at >= cut - 1e-6);
+  for (const o of after) {
+    const host = doc.getElements().find((e) => e.attributes.id === o.id && isOverlayHost(e.attributes))!;
+    doc.setAttribute(host.id, OVER, next);
+    doc.setAttribute(host.id, OVER_AT, String(r3(Math.max(0, o.at - cut))));
+  }
+  return after.length > 0;
+}
+
 /**
  * An overlay taken off its scene (HomeStudio#144), by its host's id (`composition`'s `overlays`): the host from
  * the file it sits in, `index.html` or a holding scene's, and the overlay's own file with it, since nothing

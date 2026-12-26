@@ -6,7 +6,7 @@ import { Remembered } from "../remembered";
 import { type VoiceWordsAnswer, voiceWordsIn } from "./voice-words";
 import type { CameraAction, RecipeSpec } from "@homestudio/contract";
 import type { AddAlternative, ChooseAlternative, FootageCandidates, GroupScenes, LinkedChoice, LinkedFootage, ProjectTake, SceneChoices, SwapAnswer, SwapFootage, CompositionDelivery, CompositionDeliveryEdit, SentVideo } from "@homestudio/contract/api";
-import type { CommentEdit, CommentWho, RemoveItems, NewComment, AudioClipEdit, AudioPeaks, AudioTrackEdit, CaptionEdit, CaseRef, SetAnchor, WordCut, WordEdit, ClipCopyEdit, ElementTimes, NewAudioClip, NarrationBrief, Transcript, TranscriptState, CompositionAboutEdit, CompositionDetail, CompositionFormat, CutRecut, CutRange, CompositionSource, CompositionSummary, Cue, CueElementCopy, CueElementEdit, FramingEdit, FramingScene, NewComposition, RangeCut, RecordingSpan, SceneData, SceneVariables, SetSceneJoint } from "@homestudio/contract/api";
+import type { CommentEdit, CommentWho, RemoveItems, NewComment, AudioClipEdit, AudioPeaks, AudioTrackEdit, CaptionEdit, CaseRef, SetAnchor, WordCut, WordEdit, ClipCopyEdit, ElementTimes, NewAudioClip, NarrationBrief, Transcript, TranscriptState, CompositionAboutEdit, CompositionDetail, CompositionFormat, CutRecut, CutRange, CompositionSource, CompositionSummary, Cue, CueElementCopy, CueElementEdit, FramingEdit, FramingScene, NewComposition, RangeCut, RecordingSpan, SceneData, SceneSplit, SceneVariables, SoundSplit, SetSceneJoint } from "@homestudio/contract/api";
 import type { CompositionLines, LineEdit, Script, StudioState } from "@homestudio/contract/api";
 import type { ResolvedProducer } from "../config";
 import type { Where } from "./timeline";
@@ -568,8 +568,8 @@ export class Compositions {
     return retime.setSpeed(this.io, name, slot, rate);
   }
 
-  splitScene(name: string, slot: string, at: number): Promise<CompositionDetail> {
-    return retime.splitScene(this.io, name, slot, at);
+  splitScene(name: string, slot: string, { at, ...names }: SceneSplit): Promise<CompositionDetail> {
+    return retime.splitScene(this.io, name, slot, at, names);
   }
 
   /** A cut cut again from its source, its span or an edge moved (`recut.ts`, gig-stress-test 332): one change. */
@@ -642,6 +642,10 @@ export class Compositions {
 
   removeAudioClip(name: string, id: string): Promise<CompositionDetail> {
     return scenes.removeItems(this.io, name, { sounds: [id] });
+  }
+
+  splitAudioClip(name: string, id: string, split: SoundSplit): Promise<CompositionDetail> {
+    return audio.splitSound(this.io, name, id, split);
   }
 
   /** A sound linked to a scene, or with null unlinked. */

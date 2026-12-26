@@ -2274,9 +2274,21 @@ export interface ElementTimes {
   edits: { slot: string; id: string; start?: number; duration?: number }[];
 }
 
-/** `POST /api/compositions/:name/scenes/:slot/split`: the scene split at `at`, seconds of it, into two playing the same shot. */
+/**
+ * `POST /api/compositions/:name/scenes/:slot/split`: the scene split at `at`, seconds of it, into two neighbours playing
+ * the same shot, the sounds linked to it cut there too. `next` is the second one's slot and `nextSounds` the ids of the
+ * sounds' second pieces, by the sound's id: used as asked, refused (409) when taken, a free one when left out.
+ */
 export interface SceneSplit {
   at: number;
+  next?: string;
+  nextSounds?: Record<string, string>;
+}
+
+/** `POST /api/compositions/:name/audio/clips/:id/split`: a sound cut in two at `at`, seconds of the composition, by itself. `next` is the second piece's id, as `SceneSplit`'s. */
+export interface SoundSplit {
+  at: number;
+  next?: string;
 }
 
 /**

@@ -1,19 +1,18 @@
-import { cp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, readdir, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import type { CompositionDetail, ElementTimes } from "@homestudio/contract/api";
-import { isHolding, sceneOf as sceneOfDetail, slotsOf } from "@homestudio/contract/scenes";
+import type { CompositionDetail, ElementTimes, SceneSplit } from "@homestudio/contract/api";
+import { isHolding } from "@homestudio/contract/scenes";
 import { openComposition } from "@hyperframes/sdk";
 import { footageTag, isFootageSrc } from "../refs";
 import { dropOwnWordPins } from "./anchors";
-import { adoptIfNeeded, followClipsIn, recordSpans, soundFirst, soundPerSceneIn } from "./audio";
+import { adoptIfNeeded, followClipsIn, freeSounds, recordSpans, rootIds, soundFirst, soundPerSceneIn, splitLinkedIn } from "./audio";
 import { reachSoundIn, type VoiceSource } from "./recordings";
 import { footageEnd, sceneData } from "./scene-length";
-import { repin } from "./comments";
 import { CompositionError, type CompositionFolders, type CompositionRecord, r3, type ShotRecord } from "./record";
-import { holderFile, holderHtml, hostIn, hostOf, sceneFile, sceneRel, syncHosts } from "./root";
-import { holderRecord, leafUnder, levelIn, resum, sceneIn, takenSlots } from "./tree";
+import { hostIn, hostOf, overlaysAfter, sceneFile, sceneRel, syncHosts } from "./root";
+import { leafUnder, levelIn, resum, sceneIn, takenSlots } from "./tree";
 import { unanchorMoved } from "./elements";
-import { freeSlot } from "./scenes";
+import { freeSlot, newSlot } from "./scenes";
 import { PIECE_OF } from "./cues";
 
 /**
@@ -23,7 +22,7 @@ import { PIECE_OF } from "./cues";
  * - A scene's **head** is how far into its footage it starts: its footage's `data-media-start`
  *   (HyperFrames' own trim). Trimming it keeps the scene's end where it was in the footage.
  * - Its **speed** is its footage's `data-playback-rate`: a scene second plays `rate` seconds of footage.
- * - A **split** makes two scenes of one, playing the same shot either side of a moment.
+ * - A **split** makes two neighbouring scenes of one, playing the same shot either side of a moment.
  * - The scenes' **order**, set whole, and several cues' **times** at once.
  *
  * A scene's cues, camera keyframes and captions ride with it: they're in its own file, timed in its
@@ -237,32 +236,42 @@ async function copyFootageData(io: CompositionFolders, name: string, slot: strin
   }
 }
 
-/** What a scene's host says of it beyond where it is: what a half of it says too. */
-const SAID = ["data-clip-title", "data-clip-about", "data-variable-values"] as const;
+/** What a scene's host says of it beyond where it is that a half of it says too: its title, its variables, how it fits each format. Its anchor and its joint with the scene before are its start's, so the first half's alone. */
+const SAID = /^data-(clip-title|clip-about|variable-values|fit(-.+)?)$/;
+
+/** What an edit that makes something is told to call it: `next` the second half of a clip or a sound, `nextSounds` the second piece of each sound cut with a clip, by the sound's id. */
+export type SplitNames = Omit<SceneSplit, "at">;
 
 /**
- * Splits a scene at `at` (seconds of it), keeping one block (scenes made of scenes): a top-level scene
- * becomes a scene of its two halves, in its place with its title and anchor; a scene inside another gets
- * its second half beside it there; and a scene that holds scenes splits the one under the cut. Each half
- * plays the same shot, with its own copy of every cue (those before the cut kept hidden in the second).
+ * Splits a scene at `at` (seconds of it) into two neighbours on its own level, which are two scenes from then on: the
+ * first keeps its slot, and with it its title, its anchor and its comments; the second is `next`, else a free slot. A
+ * scene that holds scenes splits the one under the cut. Each half plays the same shot, with its own copy of every cue
+ * (those before the cut kept hidden in the second), and the sounds linked to it are cut there too, each half's its own.
  */
-export function splitScene(io: CompositionFolders, name: string, slot: string, at: number): Promise<CompositionDetail> {
+export function splitScene(io: CompositionFolders, name: string, slot: string, at: number, names: SplitNames = {}): Promise<CompositionDetail> {
   return io.one(name, async () => {
-    const { cut, first, next } = await splitIn(io, name, slot, at);
-    return io.editRead(name, `Composition: ${name}, ${slot} split at ${cut} s into ${first} and ${next}`);
-  });
-}
+    const record = await io.writable(name);
+    const found = sceneIn(record, slot, name);
+    const under = isHolding(found.scene) ? leafUnder(found.scene, at) : null;
+    const first = under?.leaf.slot ?? slot;
+    const { shot, path } = await sceneOf(io, name, first);
+    const { cut } = await splittable(io, name, shot, under?.at ?? at);
+    const taken = takenSlots(record, await io.around(name));
+    let next = names.next === undefined ? "" : newSlot(name, names.next, taken);
 
-/** `splitScene`'s change made, inside a change already queued and left for it to commit: where the scene that was cut was cut, it (`first`), and the new one after it. */
-export async function splitIn(io: CompositionFolders, name: string, slot: string, at: number): Promise<{ cut: number; first: string; next: string }> {
-  const record = await io.writable(name);
-  const found = sceneIn(record, slot, name);
-  if (isHolding(found.scene)) {
-    const under = leafUnder(found.scene, at);
-    return { ...(await splitApart(io, name, under.leaf.slot, under.at)), first: under.leaf.slot };
-  }
-  if (found.path.length > 0) return { ...(await splitApart(io, name, slot, at)), first: slot };
-  return splitToHolder(io, name, slot, at);
+    await soundFirst(io, name, async () => {
+      await adoptIfNeeded(io, name);
+      await soundPerSceneIn(io, name, path);
+      // Checked once the sounds have the ids they'll have: refused here, the sound is put back.
+      const used = [...taken, ...(await rootIds(io, name))];
+      next = next ? newSlot(name, next, used) : freeSlot(first, used);
+      await freeSounds(io, name, Object.values(names.nextSounds ?? {}), [...used, next]);
+      await splitLinkedIn(io, name, first, next, recordSpans(record.shots).get(first)!.start + cut, names.nextSounds);
+    });
+    await splitApart(io, name, first, cut, next);
+    await dropOwnWordPins(io, name);
+    return io.editRead(name, `Composition: ${name}, ${first} split at ${cut} s into ${first} and ${next}`);
+  });
 }
 
 /** Refused unless `at` is a frame or more inside the scene and the scene plays footage of its own. */
@@ -276,66 +285,9 @@ async function splittable(io: CompositionFolders, name: string, shot: ShotRecord
 }
 
 /**
- * A top-level scene `s` split: it becomes a scene that holds its halves, keeping its slot, its title, its
- * anchor and its place. Its footage plays on in `s-a` (its file renamed, its data copied, never moved, since
- * `shots/` is git-ignored and Undo must find it), with what its host said of it; what was pinned to it (a
- * comment on one of its elements, an anchor on one of its moments) follows to `s-a`. Then `s-a` splits beside itself.
- */
-async function splitToHolder(io: CompositionFolders, name: string, slot: string, at: number): Promise<{ cut: number; first: string; next: string }> {
-  const record = await io.writable(name);
-  const found = sceneIn(record, slot, name);
-  const shot = found.scene;
-  const { s } = await splittable(io, name, shot, at);
-  const taken = takenSlots(record, await io.around(name));
-  const first = freeSlot(`${slot}-a`, taken);
-  const next = freeSlot(`${slot}-b`, [...taken, first]);
-  const host = await hostIn(io, name, slot);
-  // It keeps its title: the one its shot gave it, written on its host, when its host said none.
-  const title = host?.attributes["data-clip-title"] ? null : (sceneOfDetail((await io.read(name)).shotsInOrder, slot)?.copy.title ?? null);
-
-  await copyFootageData(io, name, slot, first);
-  await io.store.writeText(io.rel(name, holderFile(first)), renamedScene(s.doc.serialize(), slot, first));
-  if (s.rel !== io.rel(name, holderFile(slot))) await rm(io.store.path(s.rel), { force: true });
-  const size = await io.ownSize(name);
-  await io.store.writeText(io.rel(name, holderFile(slot)), holderHtml(slot, size.width, size.height, []));
-  found.siblings[found.index] = holderRecord(slot, [{ ...shot, slot: first }], size);
-  await io.writeRecord(name, record);
-  await syncHosts(io, name, record);
-
-  // What its host said of its clip goes with the footage to its first half; its own host keeps its title.
-  const own = await hostIn(io, name, slot);
-  if (own && title) {
-    own.doc.setAttribute(own.id, "data-clip-title", title);
-    await io.store.writeText(own.rel, own.doc.serialize());
-  }
-  const made = await hostIn(io, name, first);
-  if (made && host) {
-    for (const k of SAID) if (host.attributes[k] !== undefined) made.doc.setAttribute(made.id, k, host.attributes[k]!);
-    await io.store.writeText(made.rel, made.doc.serialize());
-  }
-  await repin(io, name, slot, first, (id) => renamedId(id, slot, first));
-  await reanchorMoments(io, name, slot, first);
-  const { cut } = await splitApart(io, name, first, at, next);
-  return { cut, first, next };
-}
-
-/** Every anchor held to a moment of `from`'s footage (`moment:<from>/…`, on a host or a cue) held to `to`'s instead: the scene its footage plays in now. */
-async function reanchorMoments(io: CompositionFolders, name: string, from: string, to: string): Promise<void> {
-  const record = await io.writable(name);
-  const held = new RegExp(`(\\sdata-anchor(?:-end)?=")moment:${escapeRe(from)}/`, "g");
-  const rels = [io.rel(name, "index.html"), ...(await Promise.all(slotsOf(record.shots).map((slot) => sceneRel(io, name, slot))))];
-  for (const rel of new Set(rels)) {
-    const text = await io.store.readText(rel);
-    if (!text?.includes(`moment:${from}/`)) continue;
-    const next = text.replace(held, `$1moment:${to}/`);
-    if (next !== text) await io.store.writeText(rel, next);
-  }
-}
-
-/**
  * A scene split at `at` beside itself, at its own level: it ends there, and a new scene after it (`next`,
  * else a free slot) starts there in the footage, at its speed, with its own copy of the footage's data and
- * of every cue. What a range cut through a scene does; inside a holder, what a split does.
+ * of every cue. What a split does, and a range cut through a scene; the sound is theirs to cut.
  */
 export async function splitApart(io: CompositionFolders, name: string, slot: string, at: number, named?: string): Promise<{ cut: number; next: string }> {
   const { record, shot, siblings } = await sceneOf(io, name, slot);
@@ -368,17 +320,14 @@ export async function splitApart(io: CompositionFolders, name: string, slot: str
     s.doc.setTiming(el.id, { duration: r3(cut - Number(el.attributes["data-start"])) });
     s.doc.setAttribute(el.id, "data-anchor-end", null);
   }
-  const host = await hostOf(io, name, slot);
+  // The new scene says what the old one says of its clip, and what lay over the old one from the cut on lies over it.
+  const host = await hostIn(io, name, slot);
+  const says = Object.fromEntries(Object.entries(host?.attributes ?? {}).filter(([k]) => SAID.test(k)));
+  if (host && overlaysAfter(host.doc, slot, cut, next)) await io.store.writeText(host.rel, host.doc.serialize());
   siblings.splice(siblings.indexOf(shot) + 1, 0, { ...shot, slot: next, seconds: r3(shot.seconds - cut) });
   await lengthen(io, name, record, shot, s.doc, s.root?.id, cut);
   await io.store.writeText(s.rel, s.doc.serialize());
-  await syncHosts(io, name, record);
-  // The new scene says what the old one said of its clip, and takes its variables' values.
-  const made = await hostIn(io, name, next);
-  if (made && host) {
-    for (const k of SAID) if (host[k] !== undefined) made.doc.setAttribute(made.id, k, host[k]!);
-    await io.store.writeText(made.rel, made.doc.serialize());
-  }
+  await syncHosts(io, name, record, { [next]: says });
   return { cut, next };
 }
 

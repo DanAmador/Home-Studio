@@ -229,19 +229,3 @@ export function removeWaiting(io: CompositionFolders, name: string): Promise<Com
     return { id: gone[0]!.id, message: "taken away", label: `${gone.length} ${gone.length === 1 ? "comment" : "comments"} Claude answered taken away` };
   });
 }
-
-/**
- * Every comment pinned to an element of scene `from` pinned to the same element in `to`, its id as `rename`
- * makes it (a split that made `from` a holder moves its footage and cues to its first half). Written, not
- * recorded on its own: it is part of the change that moved them.
- */
-export async function repin(io: CompositionFolders, name: string, from: string, to: string, rename: (id: string) => string): Promise<void> {
-  const file = await keptOf(io, name);
-  let moved = false;
-  for (const c of file.comments) {
-    if (c.element?.slot !== from) continue;
-    c.element = { slot: to, id: rename(c.element.id) };
-    moved = true;
-  }
-  if (moved) await io.store.writeJson(io.rel(name, FILE), file);
-}

@@ -483,9 +483,8 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   );
 
   /**
-   * The scene of the level at `at` (seconds of the composition) split there into two playing the same shot: a top-level
-   * scene becomes one holding its halves, one inside a holder splits beside itself, and one that holds scenes splits the
-   * scene under the cut. The cut has to be a frame or more from the ends of the scene playing footage there.
+   * The scene of the level at `at` (seconds of the composition) split there into two neighbours playing the same shot,
+   * its sound with it; one that holds scenes splits the scene under the cut. The cut has to be a frame or more from the ends of the scene playing footage there.
    */
   const splitAt = useCallback(
     (at: number, missed: string) => {
@@ -493,7 +492,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
       const s = sceneAtTime(level, at);
       const leaf = placedLeaves(detail.shotsInOrder).find((x) => at > x.start + 1 / FPS - 1e-6 && at < x.start + x.seconds - 1 / FPS + 1e-6);
       if (!s || !leaf) return setSaid(missed);
-      void run(() => api.splitScene(name, s.slot, r3(at - s.start)));
+      void run(() => api.splitScene(name, s.slot, { at: r3(at - s.start) }));
     },
     [detail, level, run, name, setSaid],
   );

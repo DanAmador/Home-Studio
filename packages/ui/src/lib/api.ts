@@ -38,7 +38,7 @@ import type {
   AudioTrackEdit,
   NewAudioClip,
   SceneVariables,
-  SceneData,
+  SceneSplit, SoundSplit, SceneData,
   NewComposition,
   ExperimentAnswer,
   ExperimentCheck,
@@ -694,7 +694,7 @@ export const api = {
   /** Retiming on the timeline (HomeStudio#102): where a scene starts in its footage, its speed, a split, the scenes' order, cues moved together. */
   setHead: (name: string, slot: string, head: number) => send<CompositionDetail>("PUT", `compositions/${encodeURIComponent(name)}/scenes/${encodeURIComponent(slot)}/head`, { head }),
   setSpeed: (name: string, slot: string, rate: number) => send<CompositionDetail>("PUT", `compositions/${encodeURIComponent(name)}/scenes/${encodeURIComponent(slot)}/speed`, { rate }),
-  splitScene: (name: string, slot: string, at: number) => post<CompositionDetail>(`compositions/${encodeURIComponent(name)}/scenes/${encodeURIComponent(slot)}/split`, { at }),
+  splitScene: (name: string, slot: string, split: SceneSplit) => post<CompositionDetail>(`compositions/${encodeURIComponent(name)}/scenes/${encodeURIComponent(slot)}/split`, split),
   setOrder: (name: string, slots: string[], within?: string) => send<CompositionDetail>("PUT", `compositions/${encodeURIComponent(name)}/order`, { slots, ...inside(within) }),
   /** Scenes made of scenes: neighbouring scenes of one level made one scene that holds them, and a holding scene's scenes lifted back into its place. */
   groupScenes: (name: string, slots: string[], title?: string) => post<CompositionDetail>(`compositions/${encodeURIComponent(name)}/scenes/group`, title ? { slots, title } : { slots }),
@@ -728,6 +728,8 @@ export const api = {
   /** A sound linked to a scene, so it moves and goes with it; and let go again, staying where it is. */
   linkAudioClip: (name: string, id: string, clip: string) => send<CompositionDetail>("PUT", `compositions/${encodeURIComponent(name)}/audio/clips/${encodeURIComponent(id)}/link`, { clip }),
   unlinkAudioClip: (name: string, id: string) => request<CompositionDetail>(`compositions/${encodeURIComponent(name)}/audio/clips/${encodeURIComponent(id)}/link`, { method: "DELETE" }),
+  /** A sound cut in two by itself, at a moment of the composition. */
+  splitAudioClip: (name: string, id: string, split: SoundSplit) => post<CompositionDetail>(`compositions/${encodeURIComponent(name)}/audio/clips/${encodeURIComponent(id)}/split`, split),
   editAudioTrack: (name: string, n: number, edit: AudioTrackEdit) => send<CompositionDetail>("PATCH", `compositions/${encodeURIComponent(name)}/audio/tracks/${n}`, edit),
   /** What is held to a voice's words (HomeStudio#106): a scene's start, a cue's start or end, a camera keyframe; a null word lets go. */
   setAnchor: (name: string, anchor: SetAnchor) => send<CompositionDetail>("PUT", `compositions/${encodeURIComponent(name)}/anchors`, anchor),

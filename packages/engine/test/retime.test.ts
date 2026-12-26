@@ -216,36 +216,36 @@ describe("a scene's speed", () => {
 });
 
 describe("a split", () => {
-  it("keeps one block: a top-level scene becomes a scene of its two halves, each playing the same shot with the cues on its side", async () => {
+  it("makes two neighbours of a top-level scene, the first keeping its slot, each playing the same shot with the cues on its side", async () => {
     await cut();
     const split = await json("POST", "/api/compositions/cut/scenes/long/split", { at: 1 });
-    expect(top(split)).toEqual(["long", "other"]);
-    expect(kids(split, "long")).toEqual([["long-a", 0, 1], ["long-b", 1, 2]]);
-    expect(sceneOf(split.shotsInOrder, "long-b")).toMatchObject({ head: 1, shot: "long", path: ["long"] });
+    expect(split.shotsInOrder.map((s) => [s.slot, s.start, s.seconds])).toEqual([["long", 0, 1], ["long-2", 1, 2], ["other", 3, 3]]);
+    expect(scene(split, "long-2")).toMatchObject({ head: 1, shot: "long" });
     expect(scene(split, "other").start).toBe(3);
-    expect(await sceneFile("long")).not.toContain("<video");
-    expect(await sceneFile("long-a")).toContain('src="refs/shots/t/long/clip.mp4"');
+    expect(await sceneFile("long")).toContain('src="refs/shots/t/long/clip.mp4"');
     const dir = path.join(store, "compositions", "cut");
     // Both play the producer's clip where it is kept: nothing is copied, each half has only its own data track.
-    expect(existsSync(path.join(dir, "shots", "long-b", "clip.mp4"))).toBe(false);
-    expect(await readFile(path.join(dir, "shots", "long-a", "data.js"), "utf8")).toContain('window.__homestudioData["long-a"]');
-    expect(await readFile(path.join(dir, "shots", "long-b", "data.js"), "utf8")).toContain('window.__homestudioData["long-b"]');
-    const second = await sceneFile("long-b");
-    expect(second).toContain('data-composition-id="long-b"');
-    expect(second).toContain('window.__timelines["long-b"]');
+    expect(existsSync(path.join(dir, "shots", "long-2", "clip.mp4"))).toBe(false);
+    expect(await readFile(path.join(dir, "shots", "long", "data.js"), "utf8")).toContain('window.__homestudioData["long"]');
+    expect(await readFile(path.join(dir, "shots", "long-2", "data.js"), "utf8")).toContain('window.__homestudioData["long-2"]');
+    const second = await sceneFile("long-2");
+    expect(second).toContain('data-composition-id="long-2"');
+    expect(second).toContain('window.__timelines["long-2"]');
     // The late caption plays in the second half on its moment; the early one is kept hidden there; in the first half the late one is past its end, kept.
-    expect(el(split, "long-b", "long-b-late")).toMatchObject({ start: 0.5, duration: 0.5 });
-    expect(el(split, "long-b", "long-b-early").props.hidden).toBe("trimmed");
-    expect(el(split, "long-a", "long-a-late")).toMatchObject({ start: 1.5 });
-    // A scene inside a scene splits beside itself; a holder splits the scene under the cut.
-    const inner = await json("POST", "/api/compositions/cut/scenes/long-b/split", { at: 1 });
-    expect(kids(inner, "long").map((k) => k[0])).toEqual(["long-a", "long-b", "long-b-2"]);
-    const onHolder = await json("POST", "/api/compositions/cut/scenes/long/split", { at: 0.5 });
-    expect(kids(onHolder, "long").map((k) => k[0])).toEqual(["long-a", "long-a-2", "long-b", "long-b-2"]);
-    expect(top(onHolder)).toEqual(["long", "other"]);
-    // Each one change: Undo three times makes it one scene again.
-    await call("POST", "/api/compositions/cut/undo");
-    await call("POST", "/api/compositions/cut/undo");
+    expect(el(split, "long-2", "long-2-late")).toMatchObject({ start: 0.5, duration: 0.5 });
+    expect(el(split, "long-2", "long-2-early").props.hidden).toBe("trimmed");
+    expect(el(split, "long", "late")).toMatchObject({ start: 1.5 });
+    // A half splits like any scene; a scene inside a scene splits beside itself; a holder splits the scene under the cut.
+    const again = await json("POST", "/api/compositions/cut/scenes/long-2/split", { at: 1 });
+    expect(top(again)).toEqual(["long", "long-2", "long-2-2", "other"]);
+    await json("POST", "/api/compositions/cut/scenes/group", { slots: ["long", "long-2"] });
+    const inner = await json("POST", "/api/compositions/cut/scenes/long-2/split", { at: 0.5 });
+    expect(kids(inner, "group").map((k) => k[0])).toEqual(["long", "long-2", "long-2-3"]);
+    const onHolder = await json("POST", "/api/compositions/cut/scenes/group/split", { at: 0.5 });
+    expect(kids(onHolder, "group").map((k) => k[0])).toEqual(["long", "long-3", "long-2", "long-2-3"]);
+    expect(top(onHolder)).toEqual(["group", "long-2-2", "other"]);
+    // Each one change: Undo five times makes it one scene again.
+    for (let i = 0; i < 4; i++) await call("POST", "/api/compositions/cut/undo");
     const undone = (await call("POST", "/api/compositions/cut/undo")).json() as { composition: CompositionDetail };
     expect(undone.composition.shotsInOrder.map((s) => [s.slot, s.seconds, s.scenes])).toEqual([
       ["long", 3, undefined],
@@ -261,30 +261,30 @@ describe("a cue a split runs through", () => {
     await cut();
     const split = await json("POST", "/api/compositions/cut/scenes/long/split", { at: 1 });
     // across ran 0.5 to 1.5: 0.5 s before the cut, 0.5 s after it.
-    expect(el(split, "long-a", "long-a-across")).toMatchObject({ start: 0.5, duration: 0.5 });
-    expect(el(split, "long-b", "long-b-across")).toMatchObject({ start: 0, duration: 0.5 });
-    expect(el(split, "long-a", "long-a-across").props["piece-of"]).toBeUndefined();
-    expect(await sceneFile("long-a")).toContain('data-piece-of="long-a-across"');
-    expect(await sceneFile("long-b")).toContain('data-piece-of="long-a-across"');
+    expect(el(split, "long", "across")).toMatchObject({ start: 0.5, duration: 0.5 });
+    expect(el(split, "long-2", "long-2-across")).toMatchObject({ start: 0, duration: 0.5 });
+    expect(el(split, "long", "across").props["piece-of"]).toBeUndefined();
+    expect(await sceneFile("long")).toContain('data-piece-of="across"');
+    expect(await sceneFile("long-2")).toContain('data-piece-of="across"');
     // A cue on one side only is no piece.
-    expect(await sceneFile("long-a")).not.toMatch(/id="long-a-early"[^>]*data-piece-of/);
-    const edited = await json("PATCH", "/api/compositions/cut/elements", { slot: "long-b", id: "long-b-across", words: [{ part: null, text: "One line" }], props: { "text-at": "top" } });
-    for (const [slot, id] of [["long-a", "long-a-across"], ["long-b", "long-b-across"]] as const) {
+    expect(await sceneFile("long")).not.toMatch(/id="early"[^>]*data-piece-of/);
+    const edited = await json("PATCH", "/api/compositions/cut/elements", { slot: "long-2", id: "long-2-across", words: [{ part: null, text: "One line" }], props: { "text-at": "top" } });
+    for (const [slot, id] of [["long", "across"], ["long-2", "long-2-across"]] as const) {
       expect(el(edited, slot, id).words[0]?.text).toBe("One line");
       expect(el(edited, slot, id).props["text-at"]).toBe("top");
     }
     // Timing stays each piece's own.
-    const moved = await json("PATCH", "/api/compositions/cut/elements", { slot: "long-b", id: "long-b-across", duration: 0.4 });
-    expect(el(moved, "long-a", "long-a-across").duration).toBe(0.5);
-    expect(el(moved, "long-b", "long-b-across").duration).toBe(0.4);
+    const moved = await json("PATCH", "/api/compositions/cut/elements", { slot: "long-2", id: "long-2-across", duration: 0.4 });
+    expect(el(moved, "long", "across").duration).toBe(0.5);
+    expect(el(moved, "long-2", "long-2-across").duration).toBe(0.4);
     // One change each: Undo takes the duration back, then the words of both pieces.
     await call("POST", "/api/compositions/cut/undo");
     const undone = ((await call("POST", "/api/compositions/cut/undo")).json() as { composition: CompositionDetail }).composition;
-    expect(el(undone, "long-a", "long-a-across").words[0]?.text).not.toBe("One line");
-    expect(el(undone, "long-b", "long-b-across").words[0]?.text).not.toBe("One line");
+    expect(el(undone, "long", "across").words[0]?.text).not.toBe("One line");
+    expect(el(undone, "long-2", "long-2-across").words[0]?.text).not.toBe("One line");
     // A duplicate is a cue of its own.
-    await json("POST", "/api/compositions/cut/elements/copy", { slot: "long-b", id: "long-b-across", start: 0.6 });
-    expect((await sceneFile("long-b")).match(/data-piece-of="long-a-across"/g)?.length).toBe(1);
+    await json("POST", "/api/compositions/cut/elements/copy", { slot: "long-2", id: "long-2-across", start: 0.6 });
+    expect((await sceneFile("long-2")).match(/data-piece-of="across"/g)?.length).toBe(1);
   });
 });
 

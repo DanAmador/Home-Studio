@@ -175,8 +175,8 @@ describe("ungroup", () => {
   });
 });
 
-describe("a split that makes a holder (review focus 1)", () => {
-  it("moves the comments and moment anchors on the scene to its first half, and Undo brings them back", async () => {
+describe("a split of a top-level scene", () => {
+  it("keeps the comments and moment anchors on the scene with its first half, and Undo makes it one again", async () => {
     await json("POST", "/api/compositions", { name: "cut", shots: ["long", "other"].map((shot) => ({ producer: "t", shot })) });
     await json("PUT", "/api/compositions/cut/cues", { slot: "long", cue: { id: "late", kind: "caption", start: 1.5, duration: 0.5, text: "late", target: null, crop: { x: 0, y: 0, w: 1, h: 1 }, pad: 0.25, textAt: "bottom", mark: null } });
     const pinned = await call("POST", "/api/compositions/cut/comments", { words: "Tighter", start: 0.5, element: { slot: "long", id: "late" } });
@@ -190,11 +190,11 @@ describe("a split that makes a holder (review focus 1)", () => {
     await json("PUT", "/api/compositions/cut/scenes/other/copy", { title: "Other" });
 
     const split = await json("POST", "/api/compositions/cut/scenes/long/split", { at: 1 });
-    expect(kids(split, "long")).toEqual([["long-a", 0, 1], ["long-b", 1, 2]]);
+    expect(split.shotsInOrder.map((s) => [s.slot, s.seconds, s.scenes])).toEqual([["long", 1, undefined], ["long-2", 2, undefined], ["other", 3, undefined]]);
     const comments = (await call("GET", "/api/compositions/cut/comments")).json() as { comments: { element?: unknown }[] };
-    expect(comments.comments[0]!.element).toEqual({ slot: "long-a", id: "long-a-late" });
-    expect(await readFile(index, "utf8")).toContain('data-anchor="moment:long-a/beat-1/start+0"');
-    expect(await readFile(otherFile, "utf8")).toContain('data-anchor-end="moment:long-a/beat-1/end+0"');
+    expect(comments.comments[0]!.element).toEqual({ slot: "long", id: "late" });
+    expect(await readFile(index, "utf8")).toContain('data-anchor="moment:long/beat-1/start+0"');
+    expect(await readFile(otherFile, "utf8")).toContain('data-anchor-end="moment:long/beat-1/end+0"');
     expect(existsSync(path.join(store, "compositions/cut/shots/long/data.js"))).toBe(true);
 
     const back = await undo();
@@ -215,40 +215,41 @@ describe("retiming at any depth", () => {
   it("trims a holder's head on its first scene and its end on its last, refuses its speed, orders a level, moves a subtree and prunes an emptied holder, each one change", async () => {
     await json("POST", "/api/compositions", { name: "cut", shots: ["long", "other"].map((shot) => ({ producer: "t", shot })) });
     await json("POST", "/api/compositions/cut/scenes/long/split", { at: 1 });
-    const head = await json("PUT", "/api/compositions/cut/scenes/long/head", { head: 0.5 });
-    expect(kids(head, "long")).toEqual([["long-a", 0, 0.5], ["long-b", 0.5, 2]]);
+    await json("POST", "/api/compositions/cut/scenes/group", { slots: ["long", "long-2"] });
+    const head = await json("PUT", "/api/compositions/cut/scenes/group/head", { head: 0.5 });
+    expect(kids(head, "group")).toEqual([["long", 0, 0.5], ["long-2", 0.5, 2]]);
     expect(sceneOf(head.shotsInOrder, "other")!.start).toBe(2.5);
-    const length = await json("PUT", "/api/compositions/cut/scenes/long/length", { seconds: 2 });
-    expect(sceneOf(length.shotsInOrder, "long-b")!.seconds).toBe(1.5);
-    expect(sceneOf(length.shotsInOrder, "long")!.seconds).toBe(2);
-    expect((await call("PUT", "/api/compositions/cut/scenes/long/speed", { rate: 2 })).statusCode).toBe(409);
+    const length = await json("PUT", "/api/compositions/cut/scenes/group/length", { seconds: 2 });
+    expect(sceneOf(length.shotsInOrder, "long-2")!.seconds).toBe(1.5);
+    expect(sceneOf(length.shotsInOrder, "group")!.seconds).toBe(2);
+    expect((await call("PUT", "/api/compositions/cut/scenes/group/speed", { rate: 2 })).statusCode).toBe(409);
     // A scene at depth takes its own speed.
-    const fast = await json("PUT", "/api/compositions/cut/scenes/long-b/speed", { rate: 2 });
-    expect(kids(fast, "long")).toEqual([["long-a", 0, 0.5], ["long-b", 0.5, 0.75]]);
-    const inner = await json("PUT", "/api/compositions/cut/order", { slots: ["long-b", "long-a"], in: "long" });
-    expect(kids(inner, "long").map((k) => k[0])).toEqual(["long-b", "long-a"]);
-    expect((await call("PUT", "/api/compositions/cut/order", { slots: ["long-b"], in: "long" })).statusCode).toBe(400);
-    expect((await call("PUT", "/api/compositions/cut/order", { slots: ["long-b", "long-a"], in: "other" })).statusCode).toBe(404);
-    const outer = await json("PUT", "/api/compositions/cut/order", { slots: ["other", "long"] });
-    expect(sceneOf(outer.shotsInOrder, "long")).toMatchObject({ start: 3, seconds: 1.25 });
-    expect(kids(outer, "long")).toEqual([["long-b", 0, 0.75], ["long-a", 0.75, 0.5]]);
-    const moved = await json("POST", "/api/compositions/cut/shots/long-a/move", { to: 0 });
-    expect(kids(moved, "long").map((k) => k[0])).toEqual(["long-a", "long-b"]);
-    await json("DELETE", "/api/compositions/cut/shots/long-a");
-    const gone = await json("DELETE", "/api/compositions/cut/shots/long-b");
+    const fast = await json("PUT", "/api/compositions/cut/scenes/long-2/speed", { rate: 2 });
+    expect(kids(fast, "group")).toEqual([["long", 0, 0.5], ["long-2", 0.5, 0.75]]);
+    const inner = await json("PUT", "/api/compositions/cut/order", { slots: ["long-2", "long"], in: "group" });
+    expect(kids(inner, "group").map((k) => k[0])).toEqual(["long-2", "long"]);
+    expect((await call("PUT", "/api/compositions/cut/order", { slots: ["long-2"], in: "group" })).statusCode).toBe(400);
+    expect((await call("PUT", "/api/compositions/cut/order", { slots: ["long-2", "long"], in: "other" })).statusCode).toBe(404);
+    const outer = await json("PUT", "/api/compositions/cut/order", { slots: ["other", "group"] });
+    expect(sceneOf(outer.shotsInOrder, "group")).toMatchObject({ start: 3, seconds: 1.25 });
+    expect(kids(outer, "group")).toEqual([["long-2", 0, 0.75], ["long", 0.75, 0.5]]);
+    const moved = await json("POST", "/api/compositions/cut/shots/long/move", { to: 0 });
+    expect(kids(moved, "group").map((k) => k[0])).toEqual(["long", "long-2"]);
+    await json("DELETE", "/api/compositions/cut/shots/long");
+    const gone = await json("DELETE", "/api/compositions/cut/shots/long-2");
     expect(top(gone)).toEqual(["other"]);
-    expect(existsSync(path.join(store, "compositions/cut/compositions/long.html"))).toBe(false);
-    expect(existsSync(path.join(store, "compositions/cut/compositions/long-b.html"))).toBe(false);
+    expect(existsSync(path.join(store, "compositions/cut/compositions/group.html"))).toBe(false);
+    expect(existsSync(path.join(store, "compositions/cut/compositions/long-2.html"))).toBe(false);
     expect((await call("DELETE", "/api/compositions/cut/shots/other")).statusCode).toBe(409);
     // Undo steps back one change at a time.
-    expect(kids(await undo(), "long").map((k) => k[0])).toEqual(["long-b"]);
-    expect(kids(await undo(), "long").map((k) => k[0])).toEqual(["long-a", "long-b"]);
-    expect(kids(await undo(), "long").map((k) => k[0])).toEqual(["long-b", "long-a"]);
-    expect(top(await undo())).toEqual(["long", "other"]);
-    expect(kids(await undo(), "long").map((k) => k[0])).toEqual(["long-a", "long-b"]);
-    expect(kids(await undo(), "long")).toEqual([["long-a", 0, 0.5], ["long-b", 0.5, 1.5]]);
-    expect(kids(await undo(), "long")).toEqual([["long-a", 0, 0.5], ["long-b", 0.5, 2]]);
-    expect(kids(await undo(), "long")).toEqual([["long-a", 0, 1], ["long-b", 1, 2]]);
+    expect(kids(await undo(), "group").map((k) => k[0])).toEqual(["long-2"]);
+    expect(kids(await undo(), "group").map((k) => k[0])).toEqual(["long", "long-2"]);
+    expect(kids(await undo(), "group").map((k) => k[0])).toEqual(["long-2", "long"]);
+    expect(top(await undo())).toEqual(["group", "other"]);
+    expect(kids(await undo(), "group").map((k) => k[0])).toEqual(["long", "long-2"]);
+    expect(kids(await undo(), "group")).toEqual([["long", 0, 0.5], ["long-2", 0.5, 1.5]]);
+    expect(kids(await undo(), "group")).toEqual([["long", 0, 0.5], ["long-2", 0.5, 2]]);
+    expect(kids(await undo(), "group")).toEqual([["long", 0, 1], ["long-2", 1, 2]]);
   });
 
   it("removes a whole holder with its scenes' files", async () => {

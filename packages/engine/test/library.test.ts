@@ -595,9 +595,9 @@ describe("a recording put on a composition", () => {
     expect(twice[1]!.start).toBeCloseTo(twice[0]!.seconds, 3);
 
     // It trims, speeds up, splits and sets its length like any scene, held within the recording.
-    // A split keeps one block: the scene holds its two halves.
+    // A split makes two neighbours of it.
     const split = ((await call("POST", "/api/compositions/devlog/scenes/again/split", { at: 0.5 })).json() as CompositionDetail).shotsInOrder;
-    expect(split.map((s) => [s.slot, s.scenes?.map((k) => k.slot)])).toEqual([["screen-capture-1", undefined], ["again", ["again-a", "again-b"]]]);
+    expect(split.map((s) => [s.slot, s.scenes])).toEqual([["screen-capture-1", undefined], ["again", undefined], ["again-2", undefined]]);
     const long = (await call("PUT", "/api/compositions/devlog/scenes/screen-capture-1/length", { seconds: 60 })).json() as CompositionDetail;
     expect(long.shotsInOrder[0]!.seconds).toBeCloseTo(2, 1);
     const sped = (await call("PUT", "/api/compositions/devlog/scenes/screen-capture-1/speed", { rate: 2 })).json() as CompositionDetail;

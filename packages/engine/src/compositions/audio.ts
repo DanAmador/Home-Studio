@@ -2,13 +2,13 @@ import { existsSync } from "node:fs";
 import { writeAtomic } from "./atomic";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { AudioClip, AudioClipEdit, AudioFile, AudioPeaks, AudioTrack, AudioTrackEdit, CompositionAudio, CompositionDetail, CompositionShot, NewAudioClip, Transcript } from "@homestudio/contract/api";
+import type { AudioClip, AudioClipEdit, AudioFile, AudioPeaks, AudioTrack, AudioTrackEdit, CompositionAudio, CompositionDetail, CompositionShot, NewAudioClip, SoundSplit, Transcript } from "@homestudio/contract/api";
 import { findScene, isHolding, placedLeaves, placedScenes } from "@homestudio/contract/scenes";
 import { soundPlay } from "@homestudio/contract/sound";
 import { analyseCarveBands, analyseCarveDuck, analyseCarveDynamics, carveBandsToChain, carveProfile, mixCarveSources } from "@hyperframes/core/audio-carve";
 import { defaultAudioFxParams, mintAudioFxNodeId, parseAudioFxChain, serializeAudioFxChain, type HfAudioFxChain, type HfAudioFxNode } from "@hyperframes/core/audio-fx";
 import { openComposition } from "@hyperframes/sdk";
-import { slug } from "../experiments";
+import { SHOT_SEGMENT, slug } from "../experiments";
 import { MediaError, sound } from "../media";
 import { dropOwnWordPins } from "./anchors";
 import { CompositionError, type CompositionFolders, r3, type ShotRecord } from "./record";
@@ -547,17 +547,18 @@ export async function voiceCutIn(io: CompositionFolders, name: string, id: strin
  * (starting later in its file when cut at its head), one it cuts through is split around it as words
  * are (the second piece named for the first's words, the two meeting with a 10 ms fade), and every clip
  * after it moves up by its length. Made inside a change already queued, left for it to commit; how many
- * clips it touched. `own` keeps it to the sounds of recordings, or to those it says; a range of no length
- * only cuts them there.
+ * clips it touched. `own` keeps it to the sounds of recordings, or to those it says. A range of no length
+ * only cuts them there: the two pieces play on as the one did, so neither fades at the join. `names` is what
+ * the second pieces are called, by the sound's id, and `reserved` ids a free one is none of.
  */
-export async function cutRangeIn(io: CompositionFolders, name: string, start: number, end: number, own: boolean | ((a: Readonly<Record<string, string>>) => boolean) = false): Promise<number> {
+export async function cutRangeIn(io: CompositionFolders, name: string, start: number, end: number, own: boolean | ((a: Readonly<Record<string, string>>) => boolean) = false, names: Readonly<Record<string, string>> = {}, reserved: readonly string[] = []): Promise<number> {
   const only = typeof own === "function" ? own : (a: Readonly<Record<string, string>>) => !own || a["data-hs-recording"] !== undefined;
   const index = await io.openIndex(name);
   if (!index.getElements().some((e) => e.tag === "audio" && only(e.attributes) && num(e.attributes["data-start"], 0) + num(e.attributes["data-duration"], 0) > start + 1e-6)) return 0;
   let touched = 0;
   await editIn(io, name, (root) => {
     const length = end - start;
-    const taken = new Set(root.doc.getElements().map((e) => e.attributes.id).filter(Boolean));
+    const taken = new Set([...root.doc.getElements().map((e) => e.attributes.id).filter(Boolean), ...Object.values(names), ...reserved]);
     for (const c of root.doc.getElements()) {
       if (c.tag !== "audio" || c.attributes["data-start"] === undefined) continue;
       if (!only(c.attributes)) continue;
@@ -578,19 +579,81 @@ export async function cutRangeIn(io: CompositionFolders, name: string, start: nu
       } else if (until <= end + 1e-6) set("data-duration", String(r3(start - p.start)));
       else {
         // Cut through: the piece before the range, and a new one for the piece after it.
-        set("data-duration", String(r3(start - p.start)));
-        set("data-fade-out", "0.01");
+        const [head, tail] = [r3(start - p.start), r3(until - end)];
+        const join = length > 1e-6;
+        const fadeOut = num(a["data-fade-out"], 0);
+        set("data-duration", String(head));
+        set("data-fade-out", join ? "0.01" : null);
+        if (num(a["data-fade-in"], 0) > head) set("data-fade-in", String(head));
         const family = a["data-hs-words-of"] || a.id || "clip";
-        let next = `${family}-2`;
-        for (let n = 3; taken.has(next); n++) next = `${family}-${n}`;
+        let next = names[a.id ?? ""];
+        for (let n = 2; next === undefined; n++) if (!taken.has(`${family}-${n}`)) next = `${family}-${n}`;
         taken.add(next);
         const kept = Object.entries(a).filter(([k]) => !["id", "data-hf-id", "data-start", "data-duration", "data-media-start", "data-fade-in", "data-fade-out", "data-hs-words-of"].includes(k));
-        const attrs: [string, string][] = [["id", next], ...kept, ["data-start", String(r3(start))], ["data-duration", String(r3(until - end))], ["data-media-start", String(r3(playOf(a).second(end)))], ["data-fade-in", "0.01"], ...(has(a, "data-fade-out") ? [["data-fade-out", a["data-fade-out"]!] as [string, string]] : []), ["data-hs-words-of", family]];
+        const attrs: [string, string][] = [["id", next], ...kept, ["data-start", String(r3(start))], ["data-duration", String(tail)], ["data-media-start", String(r3(playOf(a).second(end)))], ...(join ? [["data-fade-in", "0.01"] as [string, string]] : []), ...(fadeOut > 0 ? [["data-fade-out", String(Math.min(fadeOut, tail))] as [string, string]] : []), ["data-hs-words-of", family]];
         root.doc.addElement(root.rootId, 999, `<audio ${attrs.map(([k, v]) => `${k}="${escapeAttr(v)}"`).join(" ")}></audio>`);
       }
     }
   });
   return touched;
+}
+
+/** Every id in the composition's root: what a new clip's or sound's is none of. */
+export async function rootIds(io: CompositionFolders, name: string): Promise<string[]> {
+  return (await io.openIndex(name)).getElements().flatMap((e) => (e.attributes.id ? [e.attributes.id] : []));
+}
+
+/** Refuses ids asked for as new sounds': one that can't name a sound, one said twice, one in `taken`, or one a sound's words are named by. */
+export async function freeSounds(io: CompositionFolders, name: string, ids: readonly string[], taken: readonly string[]): Promise<void> {
+  const used = new Set([...taken, ...(await io.openIndex(name)).getElements().flatMap((e) => e.attributes["data-hs-words-of"] || [])]);
+  for (const id of ids) {
+    if (!SHOT_SEGMENT.test(id)) throw new CompositionError(400, `"${id}" can't name a sound: lowercase letters, digits and single dashes.`);
+    if (used.has(id)) throw new CompositionError(409, `"${name}" has something named "${id}" already.`);
+    used.add(id);
+  }
+}
+
+/** The shortest piece of a sound a cut leaves; one nearer than this to a sound's end is at its end. */
+const SLIVER = 0.01;
+
+/**
+ * The sounds linked to `slot` cut at `at` (seconds of the composition), where a split makes `next` of the rest of it:
+ * what plays from there on is linked to `next`. Inside a change already queued, before the scene itself is split.
+ */
+export async function splitLinkedIn(io: CompositionFolders, name: string, slot: string, next: string, at: number, names: Readonly<Record<string, string>> = {}): Promise<void> {
+  const linked = (a: Readonly<Record<string, string>>) => a["data-hs-clip"] === slot;
+  await cutRangeIn(io, name, at, at, (a) => linked(a) && runsThrough(a, at), names, [next]);
+  const after = (e: Element) => e.tag === "audio" && linked(e.attributes) && has(e.attributes, "data-start") && span(e.attributes).start >= at - SLIVER;
+  if (!(await io.openIndex(name)).getElements().some(after)) return;
+  await editIn(io, name, (root) => {
+    for (const c of root.doc.getElements()) if (after(c)) root.doc.setAttribute(c.id, "data-hs-clip", next);
+  });
+}
+
+const runsThrough = (a: Readonly<Record<string, string>>, at: number) => {
+  const s = span(a);
+  return s.start < at - SLIVER && s.start + s.duration > at + SLIVER;
+};
+
+/**
+ * A sound cut in two at `at` (seconds of the composition), by itself: the picture stays whole. The second piece is
+ * `next`, else a free id; it plays on where the first ends, at its speed, and is linked to the clip the first is.
+ */
+export function splitSound(io: CompositionFolders, name: string, id: string, { at, next }: SoundSplit): Promise<CompositionDetail> {
+  return io.one(name, async () => {
+    await io.extendable(name);
+    await soundsIn(io, name, [id]);
+    const s = span(clipOf(await io.openIndex(name), id)!.attributes);
+    const cut = r3(at);
+    if (!Number.isFinite(at) || cut < s.start + 1 / 30 - 1e-3 || cut > s.start + s.duration - 1 / 30 + 1e-3) {
+      throw new CompositionError(400, `A split is a moment inside ${id}, a frame or more from either end (${r3(s.start)} to ${r3(s.start + s.duration)} s of the composition).`);
+    }
+    if (next !== undefined) await freeSounds(io, name, [next], [...(await rootIds(io, name)), ...(await io.around(name))]);
+    await adoptIfNeeded(io, name);
+    await cutRangeIn(io, name, cut, cut, (a) => a.id === id, next === undefined ? {} : { [id]: next });
+    await dropOwnWordPins(io, name);
+    return io.editRead(name, `Composition: ${name}, audio ${id} split at ${cut} s`);
+  });
 }
 
 /**
@@ -686,7 +749,9 @@ export async function adoptIfNeeded(io: CompositionFolders, name: string, leaves
  * Moves, trims or removes every `<audio>` linked to a clip (`data-hs-clip` non-empty) to follow the
  * scene change from `before` to `after`. Unlinked sounds (`data-hs-clip=""`) are untouched. `speed` is a clip
  * now playing at `to` that played at `from`: its sound plays at `to` too, from the same second of its file, as far
- * from the clip's start as that moment now is, and no longer than the clip where it ended with it.
+ * from the clip's start as that moment now is, and no longer than the clip where it ended with it. The pieces of a
+ * sound split by itself (`splitSound`) are trimmed as the one sound they were: the first alone at the head, the last
+ * alone at the end, the others moving with them, and a piece trimmed out whole goes.
  */
 export async function followClipsIn(
   io: CompositionFolders,
@@ -729,6 +794,8 @@ export async function followClipsIn(
   }
 
   await editIn(io, name, (root) => {
+    const familyOf = (a: Readonly<Record<string, string>>) => `${a["data-hs-clip"]} ${a["data-hs-words-of"] || a.id}`;
+    const pieces = audioEls.map((e) => ({ family: familyOf(e.attributes), start: span(e.attributes).start }));
     for (const c of root.doc.getElements()) {
       if (c.tag !== "audio" || c.attributes["data-start"] === undefined) continue;
       const clip = c.attributes["data-hs-clip"];
@@ -742,6 +809,8 @@ export async function followClipsIn(
       }
       const a = c.attributes;
       const p = span(a);
+      const kin = pieces.filter((q) => q.family === familyOf(a));
+      const [follows, leads] = [kin.some((q) => q.start < p.start - 1e-6), kin.some((q) => q.start > p.start + 1e-6)];
       const deltaStart = r3(now.start - was.start);
       if (opts?.speed?.slot === clip) {
         const { from, to } = opts.speed;
@@ -755,14 +824,24 @@ export async function followClipsIn(
         continue;
       }
       if (headTrim && headTrim.slots.has(clip)) {
-        const by = headTrim.by;
+        // A piece after another one first moves up into what was trimmed before it, or back by what was let out there.
+        const moved = follows ? Math.max(-lagOf(p, was), -headTrim.by) : 0;
+        const by = follows ? Math.max(0, headTrim.by + moved) : headTrim.by;
+        if (leads && by > p.duration - SLIVER) {
+          root.doc.removeElement(c.id);
+          continue;
+        }
+        if (moved !== 0 && by <= 1e-6) {
+          root.doc.setTiming(c.id, { start: r3(Math.max(0, p.start + deltaStart + moved)) });
+          continue;
+        }
         const fileSec = fileSeconds.get(a.id!) ?? Infinity;
         if (by > 0) {
           const newFrom = r3(Math.min(p.from + by * p.rate, Math.max(0, fileSec - 0.01)));
           const newDur = r3(Math.max(0.01, Math.min(p.duration - by, (fileSec - newFrom) / p.rate)));
           root.doc.setAttribute(c.id, "data-media-start", newFrom > 0 ? String(newFrom) : null);
           root.doc.setAttribute(c.id, "data-duration", String(newDur));
-          if (Math.abs(deltaStart) > 1e-6) root.doc.setTiming(c.id, { start: r3(Math.max(0, p.start + deltaStart)) });
+          if (Math.abs(deltaStart + moved) > 1e-6) root.doc.setTiming(c.id, { start: r3(Math.max(0, p.start + deltaStart + moved)) });
         } else {
           const add = -by;
           const letOut = Math.min(add, p.from / p.rate);
@@ -782,7 +861,12 @@ export async function followClipsIn(
       if (Math.abs(deltaLen) > 1e-6) {
         const fileSec = fileSeconds.get(a.id!) ?? Infinity;
         // A sound that starts later than its clip still ends with it.
-        const newDur = r3(Math.max(0.01, Math.min(now.seconds - lagOf(p, was), (fileSec - p.from) / p.rate)));
+        const room = now.seconds - lagOf(p, was);
+        if (follows && room < SLIVER) {
+          root.doc.removeElement(c.id);
+          continue;
+        }
+        const newDur = r3(Math.max(0.01, Math.min(room, leads ? p.duration : (fileSec - p.from) / p.rate)));
         root.doc.setAttribute(c.id, "data-duration", String(newDur));
         if (num(a["data-fade-out"], 0) > newDur) root.doc.setAttribute(c.id, "data-fade-out", String(newDur));
       }
@@ -830,7 +914,7 @@ export async function relinkUnderIn(
 }
 
 /**
- * A sound linked to a block of scenes (a clip split in two keeps one sound, linked to the block) cut where they meet, each
+ * A sound linked to a block of scenes (a clip split in two before editor-by-hand 823 kept one sound, linked to the block) cut where they meet, each
  * piece linked to the scene it lies under: before one of them alone changes its speed or its ends, since one sound plays one
  * stretch at one speed. `holders` are the blocks the scene is in, none for a scene on the timeline itself.
  */

@@ -87,26 +87,29 @@ it("a deleted clip takes its sound, and the other sounds follow their clips", as
   await expectRows(hand, ["green 0-5", "blue 5-11"], ["green 0-5", "blue 5-11"]);
 });
 
-it("fault: deleting one half of a split clip deletes both", async () => {
+/** Green was split at 6 s: its two halves meet there, `green` being its block before the split. */
+async function expectSplitAt6(hand: Hand, green: Block): Promise<void> {
+  const next = (await hand.rows()).clips[2]!;
+  expect(Math.abs(next.left - (green.left + (green.right + 2 - green.left) * (2 / 5)))).toBeLessThan(4);
+}
+
+it("the two halves of a split clip are two clips: deleting one leaves the other", async () => {
   const hand = await open("split");
-  // The playhead goes inside green.
   const green = (await hand.rows()).clips[1]!;
-  const row = (await hand.page.locator('button[data-clip="green"]').boundingBox())!;
+  // The playhead goes inside green.
   await hand.goTo(6);
   await hand.press("s");
   await hand.saved();
-  // The split is there, a seam at 6 s in one block.
-  const seam = (await hand.page.locator('button[data-clip="green"] [data-seam]').boundingBox())!;
-  expect(Math.abs(seam.x + seam.width / 2 - (green.left + (green.right + 2 - green.left) * (2 / 5)))).toBeLessThan(4);
-  await expectRows(hand, AS_SEEDED, AS_SEEDED);
-  // Its right half clicked, then Delete.
-  await hand.page.mouse.click(green.right - 60, row.y + row.height / 2);
-  expect((await hand.rows()).clips.filter((c) => c.picked).map((c) => c.key)).toEqual(["green"]);
+  await expectSplitAt6(hand, green);
+  // The second half's name is the first one free (`green-2` is green's sound). A sound is said by its file, and both halves play green's.
+  await expectRows(hand, ["red 0-4", "green 4-6", "green-3 6-9", "blue 9-15"], ["red 0-4", "green 4-6", "green 6-9", "blue 9-15"]);
+  // The second half clicked, then Delete: green keeps 4-6, blue follows.
+  await hand.pick(2);
+  expect((await hand.rows()).clips.filter((c) => c.picked).map((c) => c.key)).toEqual(["green-3"]);
   await deleteButton(hand).click();
   await hand.saved();
-  // Right: green keeps 4-6, blue follows at 6-12.
-  await expectRows(hand, ["red 0-4", "blue 4-10"], ["red 0-4", "blue 4-10"]);
-  expect(hand.sent).toEqual(["POST scenes/green/split", "DELETE shots/green"]);
+  await expectRows(hand, ["red 0-4", "green 4-6", "blue 6-12"], ["red 0-4", "green 4-6", "blue 6-12"]);
+  expect(hand.sent).toEqual(["POST scenes/green/split", "DELETE shots/green-3"]);
 });
 
 it("fault: Escape in the middle of a trim saves it (in the middle of a move it cancels)", async () => {
@@ -217,8 +220,7 @@ it("clicking the ruler before the player is ready and pressing S splits at the c
     await hand.press("s");
     await hand.saved();
 
-    const seam = (await hand.page.locator('button[data-clip="green"] [data-seam]').boundingBox())!;
-    expect(Math.abs(seam.x + seam.width / 2 - (green.left + (green.right + 2 - green.left) * (2 / 5)))).toBeLessThan(4);
+    await expectSplitAt6(hand, green);
     expect(hand.sent).toEqual(["POST scenes/green/split"]);
   }
 }, limit(180_000));
