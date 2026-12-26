@@ -91,7 +91,7 @@ export const KEYS = [
   {
     id: "moment-step",
     keys: "[ ]",
-    words: "Go to the previous or the next highlight",
+    words: "Go to the previous or the next line",
     group: "Playhead",
     // A German Mac types [ and ] with ⌥5 and ⌥6.
     press: [
@@ -99,8 +99,8 @@ export const KEYS = [
       { key: "]", alt: "any" },
     ],
     variants: [
-      { keys: "]", words: "Go to the next highlight", event: { key: "]", code: "BracketRight" } },
-      { keys: "[", words: "Go to the previous highlight", event: { key: "[", code: "BracketLeft" } },
+      { keys: "]", words: "Go to the next line", event: { key: "]", code: "BracketRight" } },
+      { keys: "[", words: "Go to the previous line", event: { key: "[", code: "BracketLeft" } },
     ],
   },
 

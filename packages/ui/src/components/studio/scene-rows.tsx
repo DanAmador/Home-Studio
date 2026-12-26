@@ -106,7 +106,7 @@ function MomentsRow({ c, title, sceneStart, sceneSeconds, offset, rate, fps, see
     <MomentLane
       rowId={`scene:${title}`}
       title={`Highlights · ${title}`}
-      hint="The highlights its recipe's settings set, and each action of its schedule. Drag to move (⌥ to copy), ⇧ click or drag across to pick several, ⌘C ⌘V to repeat them at the playhead, ⌫ to take out. The footage changes once the case is saved and filmed again"
+      hint="The highlights its recipe's settings set, and each action of its schedule. Drag to move (⌥ to copy), ⇧ click or drag across to pick several, ⌘C ⌘V to repeat them at the playhead, ⌫ to take out. The footage changes once the case is saved and recorded again"
       moments={moments}
       values={c.values}
       target={targetOf(c.specs, c.valueTypes, c.values, c.entries)}

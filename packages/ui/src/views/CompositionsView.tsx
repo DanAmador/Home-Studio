@@ -493,7 +493,7 @@ function FromRecipe({ producer, project, name, title, about, onDone }: { produce
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <ShapePicker shape={shape} setShape={setShape} />
-        <span className="text-xs text-muted-foreground">{recipe ? `Films ${recipe} from its defaults now; set it up in the studio and film it again.` : recipes.isPending ? `Asking ${producer.name} for its recipes…` : recipes.data?.recipes.length ? "Pick the recipe its first scene is made from." : ""}</span>
+        <span className="text-xs text-muted-foreground">{recipe ? `Films ${recipe} from its defaults now; set it up in the studio and record it again.` : recipes.isPending ? `Asking ${producer.name} for its recipes…` : recipes.data?.recipes.length ? "Pick the recipe its first scene is made from." : ""}</span>
         <Button size="sm" className="ml-auto" disabled={!name || !recipe || make.isPending} onClick={() => make.mutate()}>
           {make.isPending ? "Making…" : "Make it"}
         </Button>

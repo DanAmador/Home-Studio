@@ -58,7 +58,7 @@ export function AnchorPanel({
                   {anchorWords(item.state)}
                   {trouble && <span className="ml-1 text-[12px]">· {trouble}</span>}
                 </span>
-                <Button size="xs" variant="ghost" disabled={busy} onClick={item.letGo} title={`Let go of the ${item.state.moment ? "moment" : "word"}`}>
+                <Button size="xs" variant="ghost" disabled={busy} onClick={item.letGo} title={`Let go of the ${item.state.moment ? "line" : "word"}`}>
                   <Link2Off className="size-3" /> Let go
                 </Button>
               </>

@@ -463,7 +463,7 @@ function SceneInspector({
                   {filming ? (progress !== null ? `recording ${progress}%` : job!.state) : failed ? (f.present ? `recording again failed · its ${f.media} is here` : "film failed") : f.present ? `its ${f.media} is here` : `its ${f.media} is missing`}
                 </span>
                 {f.case && (
-                  <Button size="xs" variant="outline" className="ml-auto" disabled={filming} onClick={() => void refilm([f.shot], f.present)} title={f.present ? `Film case ${f.case.case} again and use the new shot` : `Film case ${f.case.case}`}>
+                  <Button size="xs" variant="outline" className="ml-auto" disabled={filming} onClick={() => void refilm([f.shot], f.present)} title={f.present ? `Record case ${f.case.case} again and use the new shot` : `Record case ${f.case.case}`}>
                     <RotateCcw className="size-3" /> {f.present ? "Record again" : "Film it"}
                   </Button>
                 )}

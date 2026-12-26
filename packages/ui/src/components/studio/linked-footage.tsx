@@ -104,7 +104,7 @@ export function LinkedFootageCase({ detail, scene, link, run, sceneSecond, now =
           <span className={cn("size-1.5 shrink-0 rounded-full", filming ? "animate-pulse motion-reduce:animate-none bg-primary" : mine?.state === "failed" ? "bg-destructive" : "bg-ok")} />
           <span className="truncate">{filming ? (progress !== null ? `filming ${progress}%` : describeJob(mine!).label) : mine?.state === "failed" ? describeJob(mine).label : link.playing ? `plays ${link.playing}` : "plays a copy"}</span>
         </span>
-        <Button size="xs" variant="outline" className="ml-auto" disabled={filming || !link.values} onClick={() => void refilm()} title={`Film case ${link.case.case} again`}>
+        <Button size="xs" variant="outline" className="ml-auto" disabled={filming || !link.values} onClick={() => void refilm()} title={`Record case ${link.case.case} again`}>
           {filming ? <Loader2 className="size-3 animate-spin motion-reduce:animate-none" /> : <Film className="size-3" />} Record again
         </Button>
       </div>

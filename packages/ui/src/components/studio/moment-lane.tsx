@@ -129,13 +129,13 @@ export function MomentLane({
   const paste = (phrase: Phrase, at: number, verb: string) => {
     const out = pastePhrase(values, phrase, Math.max(minSec, at), target, fps);
     apply(out);
-    say(`${verb} ${plural(out.pasted, "moment")} at ${fmtSec(Math.max(minSec, at))}${out.left.length ? ` · left ${out.left.join(", ")}` : ""}`);
+    say(`${verb} ${plural(out.pasted, "highlight")} at ${fmtSec(Math.max(minSec, at))}${out.left.length ? ` · left ${out.left.join(", ")}` : ""}`);
   };
   const copy = (ms: Moment[]) => {
     const { phrase, left } = copyPhrase(ms);
     if (!phrase) return say(left ? "A lone highlight is a setting: it moves, but doesn't copy" : "Nothing picked");
     setClip(phrase);
-    say(`Copied ${plural(phrase.items.length, "moment")}${left ? ` (${left} lone, left)` : ""}: ⌘V puts them in at the playhead`);
+    say(`Copied ${plural(phrase.items.length, "highlight")}${left ? ` (${left} lone, left)` : ""}: ⌘V puts them in at the playhead`);
     return phrase;
   };
   const remove = (ms: Moment[]) => {
@@ -143,7 +143,7 @@ export function MomentLane({
     if (removed === 0) return say("A lone highlight is a setting the recipe needs: move it instead");
     write(patch);
     setSel(new Set());
-    say(`Took ${plural(removed, "moment")} out`);
+    say(`Took ${plural(removed, "highlight")} out`);
   };
 
   // ---- keys, ahead of the page's own while this row has something to act on
@@ -344,7 +344,7 @@ export function MomentLane({
           </span>
         )}
         {clipboard && sel.size === 0 && !said && !offered && (
-          <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[12px] text-muted-foreground">⌘V pastes {plural(clipboard.items.length, "moment")} at the playhead</span>
+          <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[12px] text-muted-foreground">⌘V pastes {plural(clipboard.items.length, "highlight")} at the playhead</span>
         )}
       </div>
     </Row>

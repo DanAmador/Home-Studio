@@ -794,7 +794,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
           takes: () => !!moments?.length,
           run: (e) => {
             const at = stepMoment(moments ?? [], playhead.get(), e.key === "]" ? 1 : -1, FPS);
-            if (at === null) return setSaid(e.key === "]" ? "No highlight after the playhead" : "No highlight before the playhead");
+            if (at === null) return setSaid(e.key === "]" ? "No line after the playhead" : "No line before the playhead");
             seek(Math.round(at * FPS));
           },
         },

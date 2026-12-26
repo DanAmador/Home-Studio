@@ -802,7 +802,7 @@ export function FootagePanel({
                 className="h-5 px-1.5 text-[12px] text-muted-foreground hover:text-foreground"
                 disabled={busy !== null || !!job || !c.recipe}
                 onClick={() => void runFilmCase(c)}
-                title={c.recipe ? `Film ${c.case.case} again and put it in` : `${c.ref} has no case saved to film`}
+                title={c.recipe ? `Record ${c.case.case} again and put it in` : `${c.ref} has no case saved to record`}
               >
                 <RotateCcw className="mr-1 size-2.5" />
                 Record again

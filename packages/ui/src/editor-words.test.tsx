@@ -2,10 +2,17 @@
 // The editor on the real engine's recorded answers, as a plain user's and as the owner's: its screen, its menus, its
 // panels, ⌘K and the ? sheet say none of the old words (850).
 import { act } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { createRoot } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ParameterSpec } from "@homestudio/contract";
 import { openStudio, ownerAnswers, type Answers, type OpenStudio } from "@/test-studio";
 import answers from "@/lib/fixtures/show-studio-api.json";
 import { clipMenu, MENU_LINES } from "@/components/studio/toolbar";
+import type { Lane } from "@/components/recipe-editor/layout";
+import { Timeline } from "@/components/recipe-editor/timeline";
+import { MomentLane } from "@/components/studio/moment-lane";
+import { momentsOf, targetOf } from "@/components/studio/moments";
+import { StudioDnd } from "@/components/studio/timeline-dnd";
 
 /** Go inside, Cue, Moments, Film again, Prep, Tracks, and "cut" as a thing rather than the act. */
 const OLD = /\bgo(es|ing)? inside\b|\bcues?\b|\bmoments?\b|\bprep(s|ped|ping)?\b|\bfilm(s|ed|ing)?( \w+){0,3} again\b|\bre-?film\w*|\btracks?\b|\b(a|an|the|this|that|these|every|each|new|whole|previous|next|kept|proposed|picked) cuts?\b|(^|· )cuts\b/i;
@@ -130,6 +137,8 @@ describe("the editor's words", () => {
     const sheet = await walk({});
     expect(sheet).toContain("Play and move");
     expect(sheet).toContain("Edit clips");
+    // [ and ] step through the Script's lines, for anyone.
+    expect(sheet).toContain("Go to the previous or the next line");
     expect(sheet).not.toMatch(/highlight picked|highlights picked|Footage and cases|recipe/i);
   });
 
@@ -138,6 +147,49 @@ describe("the editor's words", () => {
     expect([...seen].join("\n")).toContain("Show what HomeStudio found");
     expect(sheet).toContain("highlights picked");
     expect(sheet).toContain("Footage and cases");
+  });
+
+  it("are plain on a highlights row (the camera's rows are the same one), copied, pasted and taken out", async () => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    const jumps: ParameterSpec = { name: "jumps", type: { kind: "times" } };
+    const lane = { id: "l", title: "Jump", color: "#0f0", keys: [jumps], moments: [], length: null } as unknown as Lane;
+    const values = { jumps: [1, 3] };
+    const moments = momentsOf({ lanes: [lane], lane: () => lane, laneOf: () => "l" }, [jumps], [], values, [], (s) => s.name);
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    const row = (id: string) =>
+      act(async () =>
+        root.render(
+          <StudioDnd>
+            <Timeline frames={300} fps={30} playhead={0} seek={() => {}} zoom={1} gutter={148}>
+              <MomentLane key={id} rowId={id} title="Highlights" hint="" moments={moments} values={values} target={targetOf([jumps], [])} write={() => {}} frameOf={(sec) => sec * 30} secOf={(frame) => frame / 30} seek={() => {}} />
+            </Timeline>
+          </StudioDnd>,
+        ),
+      );
+    // One at a time: the row is drawn again between two picks, as between two clicks.
+    const pickBoth = async () => {
+      for (const d of host.querySelectorAll("button[aria-pressed]")) await act(async () => void d.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true })));
+    };
+    const press = async (init: KeyboardEventInit, message: string) => {
+      await key(window, init);
+      expect(host.textContent).toContain(message);
+      plain(message);
+    };
+    await row("first");
+    await pickBoth();
+    await press({ key: "c", code: "KeyC", metaKey: true }, "Copied 2 highlights");
+    await press({ key: "v", code: "KeyV", metaKey: true }, "Pasted 2 highlights at");
+    await row("second");
+    await pickBoth();
+    await press({ key: "Backspace", code: "Backspace" }, "Took 2 highlights out");
+    // Another row, with that still copied, says what ⌘V would do.
+    await row("third");
+    expect(host.textContent).toContain("⌘V pastes 2 highlights");
+    plain("a row with something copied");
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
   });
 
   it("keeps a clip's right-click menu at ten lines when it has everything", () => {

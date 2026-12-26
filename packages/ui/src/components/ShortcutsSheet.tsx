@@ -6,7 +6,7 @@ import { GROUP_NAMES, GROUPS } from "./studio/palette-entries";
 import { useOwnerTools } from "@/lib/owner-tools";
 
 /** A key of the highlights of a recipe's scene, which only the owner's tools show. */
-const ownerKey = (id: string) => id.startsWith("moment");
+const ownerKey = (id: string) => id.startsWith("moments-");
 
 /** What a button's tooltip used to spell out: a button keeps a few words, the how-to lives here, opened with ?. */
 export const TIPS: { area: string; owner?: true; tips: { name: string; text: string; owner?: true }[] }[] = [
