@@ -33,7 +33,7 @@ const runBody = {
     input: {
       type: "object",
       description:
-        'The values the run starts from, by name, each `{ kind, id }` (or a list of them): the workflow\'s `inputs` as it is run whole (`{ "recording": { "kind": "recording", "id": "devlog/set.mp4" } }`), or, with `startFrom`, the inputs of that step by its node\'s port names (`{ "approved": { "kind": "approved", "id": "my-short" } }` for the carousel node). A list fans out: one branch per element, as one run (three recordings make three branches). A recording is `<folder>/<file>`, a composition or approved composition its name, a bit its segment id; a recording sent to a composition input is wrapped in a new composition playing it, named after the recording.',
+        'The values the run starts from, by name, each `{ kind, id }` (or a list of them): the workflow\'s `inputs` as it is run whole (`{ "recording": { "kind": "recording", "id": "devlog/set.mp4" } }`), or, with `startFrom`, the inputs of that step by its node\'s port names (`{ "composition": { "kind": "composition", "id": "my-short" } }` for the review node; an `approved` input is only for a person\'s run, an assistant\'s is refused). A list fans out: one branch per element, as one run (three recordings make three branches). A recording is `<folder>/<file>`, a composition or approved composition its name, a bit its segment id; a recording sent to a composition input is wrapped in a new composition playing it, named after the recording.',
     },
     overrides: { type: "object", additionalProperties: { type: "object" }, description: "Params for this run only, by step id, over the file's: `{ \"pick\": { \"count\": 5 } }`. The file is not changed." },
     project: { type: ["string", "null"], description: "The project this run is for, a name `projects` lists; null for none (Loose). Left out, the first input that has a project gives it (a recording its folder's, a composition its own, a cut its source's). The run says which, as `project` and `projectFrom`." },
@@ -55,9 +55,9 @@ const workflowProperties = {
 /** The file's shape, concise so tool descriptions stay under 480 chars. */
 const FILE_SHAPE =
   'Workflow `{ name, inputs?, nodes }`: `nodes` lists `{ id, node, from?, params? }`. Edges are implied by `from` (`"<step>.<port>"` or run input name; omitted defaults to input name). A `"workflow"` node embeds another workflow.';
-/** What `run_workflow` and `plan_run` say of where a run starts. */
-const RUN_WORDS =
-  'Pass `input` (`{ "<name>": { kind, id } }`). With `startFrom`, binds that step\'s inputs directly (e.g. `{"id":"carousel-set","startFrom":"carousel","input":{"approved":{"kind":"approved","id":"my-short"}}}`; `approved` is only for what a person approved already). `overrides` override step params.';
+/** What `run_workflow` and `plan_run` say of where a run starts; a client's tool list keeps the first sentence of a description only (`compactDescription`). */
+export const RUN_WORDS =
+  'Pass `input` (`{ "<name>": { kind, id } }`). With `startFrom`, binds that step\'s inputs directly (e.g. `{"id":"carousel-set","startFrom":"review","input":{"composition":{"kind":"composition","id":"my-short"}}}`). Only a person passes Review: your run can\'t take an `approved` input. `overrides` override step params.';
 
 /** A run's input in a few words for the Runs list: each recording's file, composition's or cut's source's name, three at most. */
 function inputLabel(run: WorkflowRun): string {
@@ -207,7 +207,7 @@ export function registerWorkflows(app: FastifyInstance, store: Store, conductor:
   );
   app.post<{ Params: { id: string }; Body: WorkflowRunRequest }>(
     "/api/workflows/:id/run",
-    { schema: { params: idParams, body: runBody }, config: { tool: { name: "run_workflow", set: "runs", title: "Run a workflow", description: `Starts a workflow run (\`"startFrom": "carousel"\` skips upstream steps); watch via \`run_status\`. ${RUN_WORDS}`, openWorld: true, args: { id: "Saved workflow id." } } } },
+    { schema: { params: idParams, body: runBody }, config: { tool: { name: "run_workflow", set: "runs", title: "Run a workflow", description: `Starts a workflow run (\`"startFrom": "review"\` skips upstream steps; only a person passes Review); watch via \`run_status\`. ${RUN_WORDS}`, openWorld: true, args: { id: "Saved workflow id." } } } },
     withWorkflow((w, body): Promise<WorkflowRun> => conductor.run(w, body), 202),
   );
 

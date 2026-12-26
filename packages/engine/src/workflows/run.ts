@@ -68,7 +68,7 @@ const fromOf = (step: WorkflowStep, port: string): string[] => {
  * name; but a step that wires nothing reads each take by its name where `inputs` has one of that name (349: Review, Look, Format and
  * Start at the hook take a composition or a cut, each optional, and a step written `{ node: "format" }` still reads `composition`).
  */
-const wired = (step: WorkflowStep, takes: Port[], inputs?: object): Port[] => {
+export const wired = (step: WorkflowStep, takes: Port[], inputs?: object): Port[] => {
   const bare = Object.keys(step.from ?? {}).length === 0;
   return takes.filter((t) => !t.optional || step.from?.[t.name] !== undefined || (bare && !!inputs && t.name in inputs));
 };

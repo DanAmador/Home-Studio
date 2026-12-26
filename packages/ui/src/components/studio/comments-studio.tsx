@@ -403,7 +403,7 @@ function CommentsMenu({ name, open, toRead, mode, busy, readOnly, noComposition,
             <Bot className={cn("size-3.5", pass.running && "animate-pulse motion-reduce:animate-none")} /> {pass.running ? "Working… (read what it does)" : pass.todo > 0 ? `Work ${pass.todo} open ${pass.todo === 1 ? "comment" : "comments"}…` : "Read the last comment pass…"}
           </DropdownMenuItem>
           {toRead > 0 && !readOnly && (
-            <DropdownMenuItem variant="destructive" className="text-xs" disabled={busy} onSelect={onClearAnswered} title="The ones Claude answered last (Undo brings them back)">
+            <DropdownMenuItem variant="destructive" className="text-xs" disabled={busy} onSelect={onClearAnswered} title={`The ones ${who} answered last (Undo brings them back)`}>
               <Trash2 className="size-3.5" /> Take away {toRead === 1 ? "the red comment" : `${toRead} red comments`}
             </DropdownMenuItem>
           )}

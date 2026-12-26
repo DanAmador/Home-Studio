@@ -20,7 +20,7 @@ import type { Store } from "../store";
 import { shippedWorkflows, workflowOf } from "./builtins";
 import { findNode, type Ask, type CallTool, type Inputs, type NodeEntry, type Ref } from "./nodes";
 import { tryCall } from "./try";
-import { askedProblems, asksAgent, calls, check, claudes, CLAUDE_CAP, claudeSteps, fanProblems, flatten, grow, inputsAsked, inputsOf, inputsRead, next, paramsOf, plan, type Named, sha256, startsAt, stateOf, stepsOf, summary, wrapped, type Item, type Run, type Workflow, WORKFLOW } from "./run";
+import { askedProblems, asksAgent, calls, check, claudes, CLAUDE_CAP, claudeSteps, fanProblems, flatten, grow, inputsAsked, inputsOf, inputsRead, next, paramsOf, plan, type Named, sha256, startsAt, stateOf, stepsOf, summary, wrapped, type Item, type Run, type Workflow, wired, WORKFLOW } from "./run";
 
 /** Claude sessions the engine runs at once, across every run. */
 export const MAX_SESSIONS = 3;
@@ -379,7 +379,7 @@ export class Conductor {
   run(workflow: Workflow, plain: WorkflowRunRequest, madeBy: MadeBy = madeByNow()): Promise<Run> {
     return this.serial(async () => {
       if (madeBy.by === "claude" && Object.values(plain.input ?? {}).flat().some((ref) => ref?.kind === "approved")) {
-        throw new WorkflowError(400, "Only you can pass a run’s review. Start at the review step and approve it yourself.");
+        throw new WorkflowError(400, "Only a person can pass a run’s review, so an assistant’s run takes no `approved` input. Start at the review step with the composition or cut, and ask them to approve it.");
       }
       const request = await this.approvals(plain);
       const stamp = now().replace(/\D/g, "").slice(0, 14);
@@ -785,7 +785,11 @@ export class Conductor {
       ? (findNode(nodes, start.node)?.takes ?? []).map((t) => [t.name, t.kind])
       : Object.entries(workflow.inputs ?? {});
     // An open input no step reads (its steps were wired elsewhere) needs no value; one sent is still checked.
-    const read = start || problems.length > 0 ? null : inputsRead(flat, nodes);
+    // At a step the run starts at, what the step is wired to read is needed, an optional one only while no other of them is sent:
+    // Review takes a composition or a cut, not both (876).
+    const reads = start ? wired(start, findNode(nodes, start.node)?.takes ?? [], workflow.inputs) : [];
+    const sent = reads.some((t) => ([] as Ref[]).concat(input[t.name] ?? []).length > 0);
+    const read = start ? new Set(reads.filter((t) => !t.optional || !sent).map((t) => t.name)) : problems.length > 0 ? null : inputsRead(flat, nodes);
     const asked = start || problems.length > 0 ? new Set<string>() : inputsAsked(flat, nodes);
     for (const [name, kind] of wanted) {
       const refs = ([] as Ref[]).concat(input[name] ?? []);

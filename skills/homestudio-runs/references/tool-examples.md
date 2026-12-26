@@ -28,11 +28,13 @@ Run a workflow whole:
 { "id": "find-moments", "preset": "talk", "input": { "recording": { "kind": "recording", "id": "devlog/set.mp4" } } }
 ```
 
-Start mid-workflow at a step (`startFrom` binds that step's input ports directly; `approved` skips Review):
+Start mid-workflow at a step (`startFrom` binds that step's input ports directly):
 
 ```json
-{ "id": "carousel-set", "startFrom": "carousel", "input": { "approved": { "kind": "approved", "id": "my-short" } } }
+{ "id": "carousel-set", "startFrom": "review", "input": { "composition": { "kind": "composition", "id": "my-short" } } }
 ```
+
+The run waits at Review until a person approves it. You can't start at a step that takes an `approved` input: only a run a person starts may have one, and yours is refused.
 
 ## `cut_bits`
 

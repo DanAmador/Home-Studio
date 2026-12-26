@@ -13,6 +13,7 @@ import type { Pose, PoseReader } from "../src/carousel/frames";
 import type { SlideSnapper } from "../src/carousel/index";
 import { resolveConfig } from "../src/config";
 import { createEngine, type Engine } from "../src/server";
+import { RUN_WORDS } from "../src/workflows/routes";
 import { FakeProducer } from "./fake-producer";
 import { makeProducer, makeStore } from "./fixtures";
 import { bytesOf } from "./tracks-fixtures";
@@ -119,7 +120,29 @@ describe("the workflow tools", () => {
     const save = all.find((t) => t.name === "save_workflow")!;
     expect(Object.keys(save.inputSchema.properties!).sort()).toEqual(["about", "copiedFrom", "defaultPreset", "form", "id", "inputs", "name", "nodes", "presets", "summary", "tag"]);
     expect(save.description).toMatch(/Edges are implied by `from`/);
-    expect(all.find((t) => t.name === "run_workflow")!.description).toContain('"startFrom": "carousel"');
+    expect(all.find((t) => t.name === "run_workflow")!.description).toMatch(/"startFrom": "review".*only a person passes Review/);
+  });
+
+  it("the examples an assistant is given work as written: the run starts and waits at Review for a person (876)", async () => {
+    const skill = await readFile(path.join(import.meta.dirname, "../../../skills/homestudio-runs/references/tool-examples.md"), "utf8");
+    const examples = [...skill.matchAll(/```json\n([\s\S]*?)```/g)].map((m) => JSON.parse(m[1]!) as Record<string, unknown>);
+    expect((await tool(compose, "save_workflow", examples.find((e) => e.id === "carousel-set" && e.nodes)!)).isError).toBe(false);
+    const said = JSON.parse(RUN_WORDS.match(/e\.g\. `(\{.*?\})`\)/)![1]!) as Record<string, unknown>;
+    const nothing = await tool(reads, "plan_run", { id: "carousel-set", startFrom: "review" });
+    expect(nothing.json.message).toBe("input.composition: the run needs a composition.");
+    // A shipped step wired to read either kind takes one of them.
+    const either = await tool(reads, "plan_run", { id: "publish-approved-cuts", startFrom: "review", input: { composition: { kind: "composition", id: "short" } } });
+    expect(either.json.message ?? "").not.toContain("the run needs a cut");
+    for (const example of [examples.find((e) => e.id === "carousel-set" && e.startFrom)!, said]) {
+      const args = JSON.parse(JSON.stringify(example).replace("my-short", "short")) as Record<string, unknown>;
+      const planned = await tool(reads, "plan_run", args);
+      expect(planned.isError, JSON.stringify(planned.json)).toBe(false);
+      const started = await tool(compose, "run_workflow", args);
+      expect(started.isError, JSON.stringify(started.json)).toBe(false);
+      const id = started.json.id as string;
+      await expect.poll(async () => (await ok<WorkflowRun>("GET", `/api/workflow-runs/${id}`)).items.map((i) => [i.node, i.state])).toEqual([["review", "parked"], ["carousel", "planned"]]);
+      expect((await tool(compose, "cancel_run", { run: id })).isError).toBe(false);
+    }
   });
 
   it("writes a two-node workflow, which is read back as the page reads it", async () => {
@@ -193,7 +216,7 @@ describe("the workflow tools", () => {
     const args = { startFrom: "carousel", input: { approved: { kind: "approved", id: "short" } } };
     const started = await tool(compose, "run_workflow", { id: "carousel-two", ...args });
     expect(started.isError).toBe(true);
-    expect(started.json.message).toContain("Only you can pass");
+    expect(started.json.message).toContain("Only a person can pass");
     let run = await ok<WorkflowRun>("POST", "/api/workflows/carousel-two/run", args);
     const id = run.id;
     for (let i = 0; run.state === "running"; i++) {
