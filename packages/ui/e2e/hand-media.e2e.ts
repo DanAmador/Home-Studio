@@ -8,7 +8,7 @@ import path from "node:path";
 import { afterAll, beforeAll, expect, inject, it } from "vitest";
 import type { Browser } from "playwright-core";
 import type { CompositionDetail } from "@homestudio/contract/api";
-import { type Block, Hand, limit, machineLoad, recordingOf, say, seedEdit, SMOOTH } from "./hand";
+import { type Block, dragFiles, Hand, limit, machineLoad, near, recordingOf, say, seedEdit, SMOOTH, spot } from "./hand";
 import { launch } from "./screen";
 import { call, ffmpeg, run, writeTranscript } from "./studio";
 
@@ -71,13 +71,6 @@ async function nameOf(hand: Hand, recording: string): Promise<{ x: number; y: nu
   const r = (await name.boundingBox())!;
   return { x: r.x + 5, y: r.y + r.height / 2 };
 }
-/** A moment of the timeline on screen, in the middle of the main row. */
-async function spot(hand: Hand, seconds: number): Promise<{ x: number; y: number }> {
-  const { clips } = await hand.rows();
-  const scale = (clips.at(-1)!.right + 2 - clips[0]!.left) / clips.at(-1)!.to;
-  const box = (await hand.page.locator("[data-main-row]").boundingBox())!;
-  return { x: clips[0]!.left + seconds * scale, y: box.y + box.height / 2 };
-}
 const soundRow = async (hand: Hand, n: number) => {
   const row = hand.page.locator(`[data-sound-row="${n}"]`);
   await row.scrollIntoViewIfNeeded();
@@ -91,26 +84,6 @@ async function shoot(hand: Hand, name: string): Promise<void> {
   await hand.page.screenshot({ path: path.join(to, `media-${name}.png`) });
 }
 
-/** Files of the computer held over the page, as the browser says it: their events, one every few dozen ms, until they're let go. */
-async function dragFiles(hand: Hand, files: string[], to: { x: number; y: number }, held?: () => Promise<unknown>, end: "drop" | "leave" = "drop"): Promise<void> {
-  const data = files.map((f) => ({ name: path.basename(f), type: f.endsWith(".jpg") ? "image/jpeg" : f.endsWith(".mp3") ? "audio/mpeg" : f.endsWith(".txt") ? "text/plain" : "video/mp4", bytes: existsSync(f) ? readFileSync(f).toString("base64") : "" }));
-  await hand.page.evaluate(
-    ({ data, to }) => {
-      const carried = new DataTransfer();
-      for (const f of data) carried.items.add(new File([Uint8Array.from(atob(f.bytes), (c) => c.charCodeAt(0))], f.name, { type: f.type }));
-      const tell = (type: string) => document.elementFromPoint(to.x, to.y)!.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, clientX: to.x, clientY: to.y, dataTransfer: carried }));
-      const over = setInterval(() => tell("dragover"), 40);
-      (window as unknown as { __let: (type: string) => void }).__let = (type) => {
-        clearInterval(over);
-        tell(type);
-      };
-    },
-    { data, to },
-  );
-  await hand.page.waitForTimeout(250);
-  await held?.();
-  await hand.page.evaluate((type) => (window as unknown as { __let: (type: string) => void }).__let(type), end === "drop" ? "drop" : "dragleave");
-}
 const fileOf = (name: string) => path.join(studio.root, "store", "library", recordingOf(name as "red"));
 
 it("a recording dragged between two clips lands at the line with its sound, one step back with Undo", async () => {
@@ -321,7 +294,6 @@ async function pictured(hand: Hand, x = 0.5, y = 1 / 3): Promise<number[]> {
   const r = spawnSync(ffmpeg(), ["-loglevel", "error", "-i", "-", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], { input: shot });
   return [...r.stdout.subarray(0, 3)];
 }
-const near = (rgb: number[], hex: string) => rgb.every((v, i) => Math.abs(v - parseInt(hex.slice(2 + 2 * i, 4 + 2 * i), 16)) < 60);
 
 it("a recording looked at plays with Space and J K L, and I and O mark a part that Enter puts in at the playhead: that picture and that sound", async () => {
   const hand = await open("look");

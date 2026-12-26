@@ -72,12 +72,14 @@ jobs:
         if: always()
         run: pnpm check:ui-build
       # The engine on a throwaway store, the built screens opened in Chromium: the six main pages and the four core paths.
+      # The hand tests have jobs of their own, below.
       - name: Open the screens (end to end)
         if: always()
         env:
           HOMESTUDIO_E2E_DIST: packages/ui/dist
           HOMESTUDIO_E2E_SHOTS: ${{ runner.temp }}/screens
-          # The hand tests' time limits, four times as long on these shared machines (e2e/hand.ts, limit).
+          HOMESTUDIO_E2E_PART: screens
+          # The time limits, four times as long on these shared machines (e2e/hand.ts, limit).
           HOMESTUDIO_HAND_SLOW: "4"
         run: pnpm test:e2e
       - name: Keep the screens it saw
@@ -85,6 +87,57 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: screens-${{ matrix.os }}
+          path: ${{ runner.temp }}/screens
+          if-no-files-found: ignore
+
+  hand:
+    # Editing by hand, with a real pointer and real keys, up to a whole edit exported and held to its timeline: in parts side by side,
+    # so each is done within 15 minutes. Which test is in which part: packages/ui/vitest.e2e.config.ts.
+    name: hand edits (${{ matrix.os }}, ${{ matrix.part }})
+    if: github.event_name != 'schedule'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+        part: [hand-1, hand-2, hand-3, hand-rest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install ffmpeg
+        run: |
+          case "$RUNNER_OS" in
+            Linux) sudo apt-get update && sudo apt-get install -y ffmpeg ;;
+            macOS) brew install ffmpeg ;;
+            Windows) choco install ffmpeg -y ;;
+          esac
+      - run: pnpm install --frozen-lockfile
+      - name: Chromium's system libraries
+        if: runner.os == 'Linux'
+        run: pnpm --filter @homestudio/ui exec playwright-core install-deps chromium
+      - name: Build the screens
+        run: pnpm build
+      - name: Edit by hand
+        env:
+          HOMESTUDIO_E2E_DIST: packages/ui/dist
+          HOMESTUDIO_E2E_SHOTS: ${{ runner.temp }}/screens
+          HOMESTUDIO_E2E_PART: ${{ matrix.part }}
+          # The time limits, four times as long on these shared machines (e2e/hand.ts, limit).
+          HOMESTUDIO_HAND_SLOW: "4"
+        run: pnpm test:e2e
+      - name: Keep the screens it saw
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-${{ matrix.os }}-${{ matrix.part }}
           path: ${{ runner.temp }}/screens
           if-no-files-found: ignore
 

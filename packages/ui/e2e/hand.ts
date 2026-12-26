@@ -38,6 +38,14 @@ export const machineLoad = () => `load ${loadavg()[0]!.toFixed(1)} on ${cpus().l
 /** Prints a line whatever becomes of the test: vitest keeps a passing test's console to itself when an agent runs it. */
 export const say = (line: string) => void process.stdout.write(`${line}\n`);
 
+/** A video of one colour and one tone on the studio's own computer, in no library yet: where it is. */
+export function makeVideo(studio: Studio, v: { name: string; color: string; hz: number; seconds: number }): string {
+  const made = path.join(studio.root, `${v.name}.mp4`);
+  const picture = `color=c=${v.color}:size=320x180:rate=30:duration=${v.seconds}`;
+  run(ffmpeg(), ["-loglevel", "error", "-y", "-f", "lavfi", "-i", picture, "-f", "lavfi", "-i", `sine=frequency=${v.hz}:duration=${v.seconds}`, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", made], studio.root, `Making ${v.name}.mp4`);
+  return made;
+}
+
 /**
  * An edit named `name` of `clips` clips, the three videos over and over (red, green, blue, red…). A studio's videos are
  * brought in once and its first edit of each size made clip by clip, close to a second each; every edit asked for is a copy of that one.
@@ -46,9 +54,7 @@ export async function seedEdit(studio: Studio, name: string, clips: number): Pro
   for (const v of VIDEOS) {
     const file = `${v.name}.mp4`;
     if (existsSync(path.join(studio.root, "store", "library", FOLDER, file))) continue;
-    const made = path.join(studio.root, file);
-    const picture = `color=c=${v.color}:size=320x180:rate=30:duration=${v.seconds}`;
-    run(ffmpeg(), ["-loglevel", "error", "-y", "-f", "lavfi", "-i", picture, "-f", "lavfi", "-i", `sine=frequency=${v.hz}:duration=${v.seconds}`, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", made], studio.root, `Making ${file}`);
+    const made = makeVideo(studio, v);
     await call(studio.url, "POST", `library/recordings?${new URLSearchParams({ folder: FOLDER, name: file })}`, new Blob([new Uint8Array(readFileSync(made))]), "video/mp4");
     // Heard already, with no words: a speech model at work would be in every time measured.
     writeTranscript(studio.root, recordingOf(v.name), v.seconds, []);
@@ -253,18 +259,19 @@ export class Hand {
     page.on("requestfailed", (r) => this.open.delete(r));
   }
 
-  /** Opens the edit `name` on a page of its own, and waits until its timeline is drawn (and, unless `ready` is false, its player is ready and all of it stands still). */
+  /** Opens the edit `name` on a page of its own, and waits until its timeline is drawn (and, unless `ready` is false, its player is ready and all of it stands still). `empty`: it has no clip yet, and is ready for its first. */
   static async on(
     browser: Browser,
     studio: Studio,
     name: string,
-    { ready = true, beforeOpen }: { ready?: boolean; beforeOpen?: (page: Page) => Promise<void> } = {},
+    { ready = true, empty = false, beforeOpen }: { ready?: boolean; empty?: boolean; beforeOpen?: (page: Page) => Promise<void> } = {},
   ): Promise<Hand> {
     const screen = await newScreen(browser);
     if (beforeOpen) await beforeOpen(screen.page);
     const hand = new Hand(screen.page, screen.thrown, studio.url, name);
     await openScreen(screen, studio.url, compositionHref(name), "Export");
-    await hand.drawn(ready);
+    if (empty) await hand.page.evaluate(install);
+    else await hand.drawn(ready);
     return hand;
   }
 
@@ -491,3 +498,35 @@ export class Hand {
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   }
 }
+
+/** A moment of the timeline on screen, in the middle of the main row. */
+export async function spot(hand: Hand, seconds: number): Promise<{ x: number; y: number }> {
+  const { clips } = await hand.rows();
+  const scale = (clips.at(-1)!.right + 2 - clips[0]!.left) / clips.at(-1)!.to;
+  const box = (await hand.page.locator("[data-main-row]").boundingBox())!;
+  return { x: clips[0]!.left + seconds * scale, y: box.y + box.height / 2 };
+}
+
+/** Files of the computer held over the page, as the browser says it: their events, one every few dozen ms, until they're let go. */
+export async function dragFiles(hand: Hand, files: string[], to: { x: number; y: number }, held?: () => Promise<unknown>, end: "drop" | "leave" = "drop"): Promise<void> {
+  const data = files.map((f) => ({ name: path.basename(f), type: f.endsWith(".jpg") ? "image/jpeg" : f.endsWith(".mp3") ? "audio/mpeg" : f.endsWith(".txt") ? "text/plain" : "video/mp4", bytes: existsSync(f) ? readFileSync(f).toString("base64") : "" }));
+  await hand.page.evaluate(
+    ({ data, to }) => {
+      const carried = new DataTransfer();
+      for (const f of data) carried.items.add(new File([Uint8Array.from(atob(f.bytes), (c) => c.charCodeAt(0))], f.name, { type: f.type }));
+      const tell = (type: string) => document.elementFromPoint(to.x, to.y)!.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, clientX: to.x, clientY: to.y, dataTransfer: carried }));
+      const over = setInterval(() => tell("dragover"), 40);
+      (window as unknown as { __let: (type: string) => void }).__let = (type) => {
+        clearInterval(over);
+        tell(type);
+      };
+    },
+    { data, to },
+  );
+  await hand.page.waitForTimeout(250);
+  await held?.();
+  await hand.page.evaluate((type) => (window as unknown as { __let: (type: string) => void }).__let(type), end === "drop" ? "drop" : "dragleave");
+}
+
+/** `rgb` is this colour ("0xd03030"), as near as a film keeps one. */
+export const near = (rgb: number[], hex: string) => rgb.every((v, i) => Math.abs(v - parseInt(hex.slice(2 + 2 * i, 4 + 2 * i), 16)) < 60);

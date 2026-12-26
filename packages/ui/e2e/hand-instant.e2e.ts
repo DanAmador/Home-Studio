@@ -137,6 +137,8 @@ it("a clip split and its new half deleted 60 ms later, with saving a second slow
   expect(hand.sent).toEqual(["POST scenes/green/split"]);
   await expectKept(hand, ["POST scenes/green/split", "POST delete"]);
   expect(times((await hand.rows()).clips)).toEqual(left);
+  // Both halves play green's file: the half left keeps its part of it, and blue's sound came along. A file runs a few ms past its picture.
+  expect((await hand.kept()).sounds.map((s) => `${s.key.replace(".m4a", "")} ${s.from.toFixed(1)}-${s.to.toFixed(1)}`)).toEqual(["red 0.0-4.0", "green 4.0-6.0", "blue 6.0-12.0"]);
 });
 
 it("saving is said only after a second, and closing the tab before it is saved asks first", async () => {
