@@ -1,8 +1,9 @@
-import { readFile } from "node:fs/promises";
 import type { AnchorState, AudioClip, CaptionEdit, CompositionAudio, CompositionDetail, CompositionShot, SetAnchor, Transcript } from "@homestudio/contract/api";
 import { GONE_WORD, isHolding, placedLeaves, slotsOf, spansWithAbove } from "@homestudio/contract/scenes";
 import { openComposition } from "@hyperframes/sdk";
+import { keptText } from "../kept-files";
 import { type AnchorRef, anchorRef, parseAnchor } from "./anchor-ref";
+import type { Look } from "./look";
 import { audioOf, filesOf, followClipsIn, recordSpans } from "./audio";
 import type { PrepRecord } from "@homestudio/contract/prep";
 import { soundPlay } from "@homestudio/contract/sound";
@@ -240,7 +241,7 @@ type Doc = Awaited<ReturnType<typeof openComposition>>;
 type DocElement = ReturnType<Doc["getElements"]>[number];
 
 /** The scene hosts in the order they play, with where each starts and how long it runs. */
-function scenesOf(doc: Doc): { el: DocElement; slot: string; start: number; seconds: number }[] {
+function scenesOf(doc: Look): { el: DocElement; slot: string; start: number; seconds: number }[] {
   const startOf = startsOf(doc.getElements().map((e) => e.attributes));
   return doc
     .getElements()
@@ -314,7 +315,7 @@ async function filesReached(io: CompositionFolders, name: string, html: string, 
 async function footageSeconds(io: CompositionFolders, name: string, record: CompositionRecord, slot: string, html: string): Promise<number> {
   const shot = record.shots.find((s) => s.slot === slot)?.shot ?? /\.hyper\/shots\/([a-z0-9-]+)\.js/.exec(html)?.[1] ?? slot;
   const file = io.store.path(io.rel(name, record.source ? `.hyper/shots/${shot}.js` : `shots/${slot}/data.js`));
-  const text = await readFile(file, "utf8").catch(() => null);
+  const text = await keptText(file).catch(() => null);
   if (!text) return Infinity;
   try {
     const data = JSON.parse(text.slice(text.lastIndexOf("] = ") + 4).trim().replace(/;$/, "")) as { rows?: unknown[]; fps?: number; manifest?: { fps?: number } };
@@ -472,7 +473,7 @@ export async function settle(io: CompositionFolders, name: string): Promise<bool
       const rows = new Map([...before].filter(([slot, s]) => s.row !== undefined && !held.has(slot)));
       if (rows.size) {
         await followClipsIn(io, name, rows, recordSpans(record));
-        voices = await Voices.load(io, name, audioOf((await io.openIndex(name)).getElements(), await filesOf(io, name)));
+        voices = await Voices.load(io, name, audioOf((await io.lookIndex(name)).getElements(), await filesOf(io, name)));
       }
     }
     doc = await io.openIndex(name);
@@ -598,11 +599,11 @@ export async function remapWords(io: CompositionFolders, name: string, file: str
   }
 }
 
-const voicesOf = async (io: CompositionFolders, name: string): Promise<Voices> => Voices.load(io, name, audioOf((await io.openIndex(name)).getElements(), await filesOf(io, name)));
+const voicesOf = async (io: CompositionFolders, name: string): Promise<Voices> => Voices.load(io, name, audioOf((await io.lookIndex(name)).getElements(), await filesOf(io, name)));
 
 /** Every word a caption override names, as its recording hears it (see `Voices.heardAs`): read before a recut takes the cut's voices off, for `carryOverrides`. */
 export async function overriddenWords(io: CompositionFolders, name: string): Promise<Map<string, { recording: string; at: number; text: string }>> {
-  const host = captionHostOf(await io.openIndex(name));
+  const host = captionHostOf(await io.lookIndex(name));
   const was = new Map<string, { recording: string; at: number; text: string }>();
   if (!host) return was;
   const o = overridesOf(host.attributes);
@@ -646,7 +647,7 @@ export async function carryOverrides(io: CompositionFolders, name: string, was: 
 }
 
 /** The root's caption host, if it has one. */
-export function captionHostOf(doc: Doc): DocElement | undefined {
+export function captionHostOf(doc: Look): DocElement | undefined {
   return doc.getElements().find((e) => e.attributes["data-track-kind"] === "captions" && e.attributes["data-composition-src"]);
 }
 
@@ -738,7 +739,7 @@ export async function anchoredWords(io: CompositionFolders, name: string): Promi
 }
 
 /** The detail with each anchor's state, each scene's hold, and the captions: what the page shows of anchors. */
-export async function withAnchors(io: CompositionFolders, name: string, detail: CompositionDetail, record: CompositionRecord, doc: Doc): Promise<CompositionDetail> {
+export async function withAnchors(io: CompositionFolders, name: string, detail: CompositionDetail, record: CompositionRecord, doc: Look): Promise<CompositionDetail> {
   const host = captionHostOf(doc);
   const hosts = new Map(scenesOf(doc).map((s) => [s.slot, s.el.attributes]));
   // The scenes that play footage, at any depth and in the rows above, where they start in the composition: what holds cues, and what a moment is found in.

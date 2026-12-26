@@ -1,3 +1,4 @@
+import { type Stats, statSync } from "node:fs";
 import { stat } from "node:fs/promises";
 
 /**
@@ -7,7 +8,18 @@ import { stat } from "node:fs/promises";
  */
 
 /** A file or folder as it is now, without opening it: its inode, size and times; `none` when it isn't there. */
-export const stampOf = (file: string): Promise<string> => stat(file).then((s) => `${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`, () => "none");
+export const stampOf = (file: string): Promise<string> => stat(file).then(stampIn, () => "none");
+
+const stampIn = (s: Stats) => `${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`;
+
+/** `stampOf` answered at once: one look takes microseconds, and an edit takes hundreds, which queue behind each other when each is waited for. */
+export function stampNow(file: string): string {
+  try {
+    return stampIn(statSync(file));
+  } catch {
+    return "none";
+  }
+}
 
 /** What an entry notes while it is made. */
 export interface Notes {

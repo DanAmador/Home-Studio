@@ -1,10 +1,10 @@
 /// <reference lib="dom.iterable" />
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { buildVariablesByCompScript, inlineSubCompositions, parseHostVariableValues, parseHTMLContent, prepareFlattenedInnerRoot, readDeclaredDefaults } from "@hyperframes/core/compiler";
 import { isHolding } from "@homestudio/contract/scenes";
+import { keptText } from "../kept-files";
 import { REFS, type RefRoots, resolveRef } from "../refs";
 import type { PlayerDocument, PlayerTimes } from "@homestudio/contract/api";
 import type { CompositionFolders } from "./record";
@@ -52,7 +52,7 @@ async function readSub(io: CompositionFolders, folder: string, src: string): Pro
     const wanted = path.resolve(folder, clean);
     file = wanted.startsWith(folder + path.sep) ? wanted : null;
   }
-  return file ? readFile(file, "utf8").catch(() => null) : null;
+  return file ? keptText(file).catch(() => null) : null;
 }
 
 /** Whether a file a scene names is there, from the composition's folder or through `refs/` (no link or `..` followed). */

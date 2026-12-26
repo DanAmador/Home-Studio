@@ -297,6 +297,7 @@ export class StudioBridge {
           name,
           async () => {
             await this.io.settle(name);
+            await this.io.mix(name);
             const kept = await this.io.edits.outside(name, (files) => editedMessage(name, files).replace(/^Composition: [^,]+, /, ""), "studio");
             if (!kept) return false;
             await this.io.afterEdit(name);

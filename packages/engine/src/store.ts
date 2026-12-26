@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
-import { appendFile, cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, cp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { keepWritten, keptText } from "./kept-files";
+import { stampNow } from "./remembered";
 import { replaceFile } from "./replace-file";
 
 /** Whether `dir` goes through a file below `root`: Windows answers ENOENT where Mac and Linux say ENOTDIR (764), and that is an error, not an empty folder. */
@@ -95,7 +97,7 @@ export class Store {
 
   async readText(rel: string): Promise<string | null> {
     try {
-      return await readFile(this.path(rel), "utf8");
+      return await keptText(this.path(rel));
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
       throw error;
@@ -141,7 +143,9 @@ export class Store {
     await mkdir(path.dirname(file), { recursive: true });
     const staged = `${file}.${randomUUID()}.tmp`;
     await writeFile(staged, text);
+    const stamp = stampNow(staged);
     await replaceFile(staged, file, this.platform, this.move);
+    keepWritten(file, text, stamp);
   }
 
   async appendLine(rel: string, line: string): Promise<void> {

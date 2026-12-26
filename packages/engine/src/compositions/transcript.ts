@@ -18,6 +18,7 @@ import { PARAKEET_DIR, PARAKEET_FILES, parakeetUrl } from "./parakeet";
 import { CompositionError, type CompositionFolders, r3 } from "./record";
 import { activeConfiguration, offersStep, type Configuration } from "../configuration";
 import { EARLY, heardAgain, twoModels, vote } from "./two-models";
+import { keptText } from "../kept-files";
 import { replaceFile } from "../replace-file";
 
 /**
@@ -154,7 +155,7 @@ function withEdits(t: Transcript, edits: WordEdits | null): Transcript {
 /** What Parakeet made of a file, as it came; the short quiets found once for one made before they were kept. */
 export async function readMade(io: CompositionFolders, name: string, file: string): Promise<Transcript | null> {
   const at = transcriptPath(io, name, file);
-  const t = await readFile(at, "utf8").then((x) => JSON.parse(x) as Transcript, () => null);
+  const t = await keptText(at).then((x) => JSON.parse(x) as Transcript, () => null);
   if (!t || t.quiets) return t;
   t.quiets = silencesIn(await decode(io.ffmpeg, fileIn(io, name, file), RATE), RATE, GAP);
   await writeFile(`${at}.part`, JSON.stringify(t, null, 1));

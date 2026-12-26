@@ -52,6 +52,14 @@ jobs:
       - name: Tests (logic and components)
         if: always()
         run: pnpm test
+      # Alone, after the tests: beside other test files every time is false.
+      - name: Saving an edit is quick
+        if: always()
+        env:
+          HOMESTUDIO_TIMED: "1"
+          # The time limits, four times as long on these shared machines.
+          HOMESTUDIO_HAND_SLOW: "4"
+        run: pnpm --filter @homestudio/engine test edit-latency
       - name: Build the screens
         if: always()
         run: pnpm build

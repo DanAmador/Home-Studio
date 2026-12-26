@@ -1,10 +1,12 @@
-import { readFile, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { findScene, isHolding } from "@homestudio/contract/scenes";
 import { openComposition } from "@hyperframes/sdk";
 import { fitOf, fitTransform, formatId, type SlotPlan } from "./project";
 import { DEFAULT_BLEND, TRANSITIONS } from "./cues";
 import { type AboveRecord, CompositionError, type CompositionFolders, type CompositionRecord, r3, type ShotRecord } from "./record";
+import { type Look, lookAt } from "./look";
 import { sceneRootOf } from "./scene-shots";
+import { keptText } from "../kept-files";
 import { resolveRef } from "../refs";
 
 type Doc = Awaited<ReturnType<typeof openComposition>>;
@@ -119,22 +121,31 @@ export function sceneFile(slot: string, host: Readonly<Record<string, string>> |
 /** A holding scene's file: always `compositions/<slot>.html`, written from its record (`syncHosts`). */
 export const holderFile = (slot: string) => `compositions/${slot}.html`;
 
+/** The file whose hosts a scene's is among: `index.html`, or its holding scene's. */
+async function hostPage(io: CompositionFolders, name: string, slot: string): Promise<string> {
+  const record = await io.record(name).catch(() => null);
+  const holder = record && !record.source ? findScene(record.shots, slot)?.path.at(-1) : undefined;
+  return io.rel(name, holder ? holderFile(holder) : "index.html");
+}
+
+/** The host on a page that plays a scene. */
+const hostOn = (page: Look, slot: string) => page.getElements().find((e) => e.attributes["data-composition-id"] === slot && isClipHost(e.attributes));
+
 /**
  * The host that plays a scene, by its slot, at any depth: in `index.html` for the top level, else in the
  * file of the holding scene it's inside. The file, opened, and the host's id in it; null when none plays it.
  */
 export async function hostIn(io: CompositionFolders, name: string, slot: string): Promise<{ rel: string; doc: Doc; id: string; attributes: Readonly<Record<string, string>> } | null> {
-  const record = await io.record(name).catch(() => null);
-  const holder = record && !record.source ? findScene(record.shots, slot)?.path.at(-1) : undefined;
-  const rel = io.rel(name, holder ? holderFile(holder) : "index.html");
+  const rel = await hostPage(io, name, slot);
   const doc = await openComposition((await io.store.readText(rel)) ?? "");
-  const host = doc.getElements().find((e) => e.attributes["data-composition-id"] === slot && isClipHost(e.attributes));
+  const host = hostOn(doc, slot);
   return host ? { rel, doc, id: host.id, attributes: host.attributes } : null;
 }
 
 /** The host that plays a scene, by its slot, at any depth (`hostIn`): undefined when none does. */
 export async function hostOf(io: CompositionFolders, name: string, slot: string): Promise<Readonly<Record<string, string>> | undefined> {
-  return (await hostIn(io, name, slot))?.attributes;
+  const at = await hostPage(io, name, slot);
+  return hostOn(await lookAt((await io.store.readText(at)) ?? ""), slot)?.attributes;
 }
 
 /** A scene's file in the store: the one its host loads (`sceneFile`). Every read and write of a scene goes through it. */
@@ -248,7 +259,7 @@ async function hostsNow(io: CompositionFolders, name: string, record: Compositio
     read.add(file);
     const text = await io.store.readText(io.rel(name, file));
     if (!text?.includes("data-composition-src")) return;
-    for (const e of (await openComposition(text)).getElements()) {
+    for (const e of (await lookAt(text)).getElements()) {
       const slot = e.attributes["data-composition-id"];
       if (!slot || !(ownHost(e.attributes) || isAboveHost(e.attributes)) || out.has(slot)) continue;
       out.set(slot, e.attributes);
@@ -437,7 +448,7 @@ export async function mountOverlay(io: CompositionFolders, name: string, slot: s
 }
 
 /** Every block mounted over a scene, by the scene's slot: what a formula reads and what the timeline shows (HomeStudio#144). */
-export function overlaysIn(doc: Doc): { id: string; block: string; over: string; at: number; seconds: number }[] {
+export function overlaysIn(doc: Look): { id: string; block: string; over: string; at: number; seconds: number }[] {
   return doc
     .getElements()
     .filter((e) => isOverlayHost(e.attributes))
@@ -481,7 +492,7 @@ export async function removeOverlay(io: CompositionFolders, name: string, id: st
 async function sceneSize(io: CompositionFolders, name: string, src: string): Promise<{ width: number; height: number } | null> {
   if (/^[a-z][a-z0-9+.-]*:|^\/|\.\./i.test(src)) return null;
   const file = src.startsWith("refs/") ? await resolveRef(io.refRoots, src) : null;
-  const html = file ? await readFile(file, "utf8").catch(() => null) : await io.store.readText(io.rel(name, src));
+  const html = file ? await keptText(file).catch(() => null) : await io.store.readText(io.rel(name, src));
   const root = html === null ? null : sceneRootOf(html);
   return root && { width: root.width, height: root.height };
 }

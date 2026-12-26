@@ -1,8 +1,11 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { writeAtomic } from "./atomic";
-import { appendFile, mkdir, open, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, open, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { CompositionError } from "./record";
+import { keptBytes } from "../kept-files";
+import { mapLimit } from "../map-limit";
+import { stampNow } from "../remembered";
 import { MADE } from "../store";
 
 /**
@@ -84,9 +87,9 @@ const skippedFile = (rel: string) => rel === LOG || rel === DELIVERY || /^index\
 
 /** A composition's files as its history holds them, by their path in its folder. */
 export async function filesOf(folder: string): Promise<Map<string, Buffer>> {
-  const files = new Map<string, Buffer>();
-  for (const rel of await pathsOf(folder)) files.set(rel, await readFile(path.join(folder, rel)));
-  return files;
+  const paths = await pathsOf(folder);
+  const read = await mapLimit(paths, 16, (rel) => keptBytes(path.join(folder, rel)));
+  return new Map(paths.map((rel, i) => [rel, read[i]!]));
 }
 
 async function pathsOf(folder: string, dir = ""): Promise<string[]> {
@@ -106,14 +109,9 @@ async function pathsOf(folder: string, dir = ""): Promise<string[]> {
   return out;
 }
 
-/** Each file's size and time: what tells cheaply that the files moved since. */
+/** Each file's stamp: what tells cheaply that the files moved since. */
 async function signatureOf(folder: string): Promise<string> {
-  const parts: string[] = [];
-  for (const rel of (await pathsOf(folder)).sort()) {
-    const s = await stat(path.join(folder, rel)).catch(() => null);
-    if (s) parts.push(`${rel}:${s.size}:${s.mtimeMs}`);
-  }
-  return parts.join("\n");
+  return (await pathsOf(folder)).sort().map((rel) => `${rel}:${stampNow(path.join(folder, rel))}`).join("\n");
 }
 
 interface Command {

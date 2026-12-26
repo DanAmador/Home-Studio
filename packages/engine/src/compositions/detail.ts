@@ -3,7 +3,6 @@ import { readFile } from "node:fs/promises";
 import { madeByOfEdit } from "../made-by";
 import type { AboveShot, ClipCopy, CompositionAudio, CompositionDetail, CompositionShot, CompositionSummary, CompositionVariable, Cue, CueElement, LinkedFootage, Mark, ProjectTake } from "@homestudio/contract/api";
 import { isHolding, leavesOf } from "@homestudio/contract/scenes";
-import { openComposition } from "@hyperframes/sdk";
 import { cameraTrackOf } from "@homestudio/runtime/camera-track";
 import { clipCopyOf } from "../brief";
 import { mapLimit } from "../map-limit";
@@ -18,6 +17,7 @@ import { isStillShot, manifestOf, playedIn, projectScenes } from "./brought-in";
 import { cueElementOf, cueOfElement, jointOf } from "./cues";
 import { footageOf } from "./footage";
 import { caseReads, linksIn, namedRefs, withCases } from "./linked-footage";
+import { type Look, lookAt } from "./look";
 import { playerDocumentOf } from "./player";
 import { type CompositionFolders, type CompositionRecord, formatsOf, hashOf, playingOfRecord, r3, type ShotRecord, undoable } from "./record";
 import { playOfHtml } from "./retime";
@@ -28,7 +28,7 @@ import { isClipHost, isSceneHost, madeOf, overlaysIn, sceneFile, sceneSecondsOf,
 import { withAnchors } from "./anchors";
 import { valuesOf } from "./variables";
 
-type Doc = Awaited<ReturnType<typeof openComposition>>;
+type Doc = Look;
 
 /** Compositions as the page shows them: the list, and one composition's detail read from its files. */
 
@@ -140,11 +140,11 @@ async function leavesIn(name: string, record: CompositionRecord, html: string, i
       return { scene, start: host ? startOf(host.id ?? scene.slot) : 0, file: sceneFile(scene.slot, host) };
     });
     for (const { scene, file } of placed.sort((a, b) => a.start - b.start)) {
-      if (isHolding(scene)) await level(await openComposition((await text(file)) ?? ""), async () => scene.scenes);
+      if (isHolding(scene)) await level(await lookAt((await text(file)) ?? ""), async () => scene.scenes);
       else out.push({ scene, file });
     }
   };
-  await level(await openComposition(html), async (hosts) => {
+  await level(await lookAt(html), async (hosts) => {
     if (!record.source) return record.shots;
     // A scene hosted since it was brought in names its shot in its own file.
     await playedIn(html, text);
@@ -272,7 +272,7 @@ export function producersOf(record: CompositionRecord, meta: Record<string, stri
 export async function read(io: CompositionFolders, name: string): Promise<CompositionDetail> {
   const record = await io.record(name);
   const html = (await io.store.readText(io.rel(name, "index.html"))) ?? "";
-  const index = await openComposition(html);
+  const index = await lookAt(html);
   const root = index.getRootElements()[0];
   const width = Number(root?.attributes["data-width"] ?? 1920);
   const height = Number(root?.attributes["data-height"] ?? 1080);
@@ -302,7 +302,7 @@ export async function read(io: CompositionFolders, name: string): Promise<Compos
         const file = sceneFile(s.slot, host?.attributes);
         const sceneHtml = (await io.store.readText(io.rel(name, file))) ?? "";
         if (host?.attributes["data-composition-src"] === file) sceneTexts.set(file, sceneHtml);
-        const slot = await openComposition(sceneHtml);
+        const slot = await lookAt(sceneHtml);
         const start = host ? startOf(host.attributes.id ?? s.slot) : 0;
         const seconds = sceneSecondsOf(host?.attributes, s.seconds);
         const sceneCopy = sceneCopyOf(host?.attributes);

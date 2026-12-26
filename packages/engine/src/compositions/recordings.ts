@@ -317,7 +317,7 @@ export async function addRecordings(io: CompositionFolders, library: Library, na
     for (const { recording, span } of recordings) came.push(await bring(io, library, name, recording, span, inRow).catch((error: unknown) => naming(recording, error)));
 
     // The names: those asked for checked, then a free one for the rest.
-    const root = await io.openIndex(name);
+    const root = await io.lookIndex(name);
     const here = audioOf(root.getElements(), []);
     const taken = [...takenSlots(record, await io.around(name)), ...(await rootIds(io, name)), ...here.clips.map((c) => c.wordsOf)];
     const slots: string[] = [];

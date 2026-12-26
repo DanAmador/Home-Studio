@@ -60,7 +60,7 @@ export async function pasteItems(io: CompositionFolders, name: string, items: Pa
 
 async function copiedFrom(io: CompositionFolders, name: string, { clips = [], sounds = [], texts = [] }: PasteItems, away: boolean): Promise<Copied> {
   const record = clips.length ? await io.writable(name) : await io.record(name);
-  const elements = (await io.openIndex(name)).getElements();
+  const elements = (await io.lookIndex(name)).getElements();
   const audio = audioOf(elements, []);
   const leaves = audio.clips.some((c) => c.unmatched) ? placedLeaves((await io.read(name)).shotsInOrder) : [];
   const copied: Copied = {
@@ -111,7 +111,7 @@ async function pasteIn(io: CompositionFolders, name: string, items: PasteItems, 
   if (beside !== undefined && !record.shots.some((s) => s.slot === beside)) throw new CompositionError(404, `"${name}" has no scene "${beside}" on its main row.`);
 
   // The names: those asked for checked, then a free one for the rest.
-  const here = audioOf((await io.openIndex(name)).getElements(), []);
+  const here = audioOf((await io.lookIndex(name)).getElements(), []);
   const taken = [...takenSlots(record, await io.around(name)), ...(await rootIds(io, name))];
   const slotNames = clips.flatMap(({ slot, as, names = {} }, i) => {
     const held = new Set(slotsOf([copied.clips[i]!]).filter((s) => s !== slot));
@@ -213,7 +213,7 @@ async function pasteIn(io: CompositionFolders, name: string, items: PasteItems, 
     await put(down);
     if (raised.length) {
       await makeRoomIn(io, name, raised);
-      tracks.splice(0, tracks.length, ...audioOf((await io.openIndex(name)).getElements(), []).tracks.map(({ n, voice }) => ({ n, voice })));
+      tracks.splice(0, tracks.length, ...audioOf((await io.lookIndex(name)).getElements(), []).tracks.map(({ n, voice }) => ({ n, voice })));
     }
     await put(alone());
   });

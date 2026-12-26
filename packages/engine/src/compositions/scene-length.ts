@@ -1,8 +1,8 @@
-import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { CompositionDetail, DataColumn, SceneData } from "@homestudio/contract/api";
 import { findScene, isHolding } from "@homestudio/contract/scenes";
 import { openComposition } from "@hyperframes/sdk";
+import { keptText } from "../kept-files";
 import { footageTag } from "../refs";
 import { columnsOf, shotFile } from "../shots";
 import { dropOwnWordPins } from "./anchors";
@@ -77,12 +77,12 @@ async function readScene(io: CompositionFolders, name: string, slot: string) {
   } else {
     const rel = io.rel(name, `shots/${slot}/data.js`);
     // A library recording's scene points its data at the recording's film (`recording-film.ts`): the film's own script is read, which is the same text after `] = `.
-    const film = scene.recording ? await readFile(path.join(io.refRoots.library(), scene.recording.split("/")[0]!, ".meta", `${scene.recording.split("/")[1]}.film.js`), "utf8").catch(() => null) : null;
+    const film = scene.recording ? await keptText(path.join(io.refRoots.library(), scene.recording.split("/")[0]!, ".meta", `${scene.recording.split("/")[1]}.film.js`)).catch(() => null) : null;
     track = film ? parsedOf(`library:${scene.recording}`, film) : parsedOf(rel, await io.store.readText(rel));
     fps = Number(track?.payload?.fps) || 30;
     const producer = io.producerOf(scene.producer);
     const file = producer && scene.shot ? await shotFile(producer, scene.shot, "manifest") : null;
-    manifest = file ? (JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>) : null;
+    manifest = file ? (JSON.parse(await keptText(file)) as Record<string, unknown>) : null;
   }
   const html = (await io.store.readText(await sceneRel(io, name, slot))) ?? "";
   const footage = footageTag(html, own ? scene.shot : slot) ?? "";

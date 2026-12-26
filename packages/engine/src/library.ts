@@ -9,6 +9,7 @@ import type { AudioPeaks, FolderBrought, LibraryFolder, MadeBy, LibraryListing, 
 import type { PrepRecord, PrepRecipe } from "@homestudio/contract/prep";
 import { decode, peaksFrom } from "./compositions/audio";
 import { slug } from "./experiments";
+import { keptText } from "./kept-files";
 import { linkOrCopy } from "./links";
 import { PrepError } from "./prep/errors";
 import type { PrepLane } from "./prep/lane";
@@ -349,7 +350,7 @@ export class Library {
   }
 
   private async infoFile(rec: string): Promise<Info | null> {
-    return readFile(this.metaOf(rec, "info"), "utf8").then((t) => JSON.parse(t) as Info, () => null);
+    return keptText(this.metaOf(rec, "info")).then((t) => JSON.parse(t) as Info, () => null);
   }
 
   /** The linked recordings whose original can't be reached now, in `folder` or all of them, each with what it was linked to. */
@@ -580,7 +581,7 @@ export class Library {
 
   /** A sidecar's JSON, or null when there is none, or it is empty or isn't JSON (told: a damaged record is no record, and no read of a recording may fail on it). */
   private async readSidecar<T>(file: string): Promise<T | null> {
-    const text = await readFile(file, "utf8").catch(() => null);
+    const text = await keptText(file).catch(() => null);
     if (text === null) return null;
     try {
       return JSON.parse(text) as T;

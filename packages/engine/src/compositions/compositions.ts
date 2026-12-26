@@ -94,6 +94,7 @@ export class Compositions {
     ffmpeg = hostMedia().ffmpeg,
   ) {
     this.io = new CompositionFolders(store, producerOf, files, ffmpeg, (name) => detail.read(this.io, name));
+    this.io.mix = (name) => audio.mixIn(this.io, name);
     this.io.settle = async (name, byHand = false) => {
       await anchors.settle(this.io, name);
       await scenes.seatAbove(this.io, name, byHand);
@@ -286,6 +287,7 @@ export class Compositions {
       name,
       async () => {
         await this.io.settle(name);
+        await this.io.mix(name);
         const kept = await this.io.edits.outside(name, label, by);
         if (kept) await this.io.afterEdit(name);
         return kept;

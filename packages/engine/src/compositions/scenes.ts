@@ -491,6 +491,7 @@ export async function copy(io: CompositionFolders, name: string, to: string, wid
       }
       await io.writeRecord(to, { ...record, name: to, createdAt: new Date().toISOString() });
       await io.settle(to);
+      await io.mix(to);
       await io.edits.created(to, `a ${width}×${height} copy of ${name}`);
       await io.afterEdit(to);
       return io.read(to);

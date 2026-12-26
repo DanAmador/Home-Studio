@@ -12,6 +12,7 @@ import type { ProducerFiles } from "../producer-files";
 import type { RefRoots } from "../refs";
 import { MADE, type Store } from "../store";
 import { type EditBy, editing, Edits } from "./edits";
+import { type Look, lookAt } from "./look";
 import { formatId } from "./project";
 import type { Transcriber } from "./transcript";
 
@@ -165,6 +166,10 @@ export class CompositionFolders {
   followComments: (name: string) => Promise<unknown> = async () => undefined;
   /** Run once a change is made, or undone: what holds the composition follows it (HomeStudio#115). */
   afterEdit: (name: string) => Promise<unknown> = async () => undefined;
+  /** The compositions whose sound an edit changed and hasn't mixed again yet (`audio.mixIn`). */
+  readonly unmixed = new Set<string>();
+  /** Mixes the sound of one in `unmixed` again, for what plays: before a change is kept, once it is whole. */
+  mix: (name: string) => Promise<unknown> = async () => undefined;
   /** The number of Claude's turn running on a composition, if one is: what an MCP tool's edit is told it belongs to. */
   turnOf: (name: string) => number | null = () => null;
   /** The scene ids taken in every tree the composition plays in (HomeStudio#115): a new scene's slot is none of them. */
@@ -220,7 +225,13 @@ export class CompositionFolders {
   one<T>(name: string, run: () => Promise<T>, options: { outside?: boolean } = {}): Promise<T> {
     const next = (this.queues.get(name) ?? Promise.resolve()).then(async () => {
       if (options.outside !== false && (await this.edits.stale(name).catch(() => false))) await this.edits.outside(name);
-      return run();
+      try {
+        return await run();
+      } catch (error) {
+        // What a refused edit left written plays as it is mixed.
+        if (this.unmixed.has(name)) await this.mix(name).catch(() => undefined);
+        throw error;
+      }
     });
     this.queues.set(name, next.catch(() => undefined));
     return next;
@@ -289,6 +300,7 @@ export class CompositionFolders {
   async edit(name: string, message: string, options: { by?: EditBy; follow?: boolean } = {}): Promise<void> {
     // What the engine does on its own has nobody to refuse it to.
     await this.settle(name, !options.follow && options.by !== "engine" && !FOLLOWS.test(message));
+    await this.mixed(name);
     await this.keep(name, message, options.by, options.follow);
     await this.afterEdit(name);
   }
@@ -301,6 +313,7 @@ export class CompositionFolders {
    */
   async editRead(name: string, message: string): Promise<CompositionDetail> {
     await this.settle(name, true);
+    await this.mixed(name);
     if ((editing.getStore()?.by ?? "studio") === "studio") await this.followComments(name);
     await this.keep(name, message);
     const reading = this.read(name);
@@ -309,6 +322,17 @@ export class CompositionFolders {
     await Promise.allSettled([landing, reading]);
     await landing;
     return reading;
+  }
+
+  /** What an edit did to the sound mixed. A sound that can't be read refuses the edit, which is then taken back whole. */
+  private async mixed(name: string): Promise<void> {
+    try {
+      await this.mix(name);
+    } catch (error) {
+      await this.edits.takeBack(name);
+      this.unmixed.delete(name);
+      throw error;
+    }
   }
 
   /** Keeps a change: its words without the composition's name (the log is the composition's), a follow as one. */
@@ -333,6 +357,11 @@ export class CompositionFolders {
 
   async openIndex(name: string) {
     return openComposition((await this.store.readText(this.rel(name, "index.html"))) ?? "");
+  }
+
+  /** The index opened only to be looked at (`look.ts`): what an edit that changes nothing in it reads it by. */
+  async lookIndex(name: string): Promise<Look> {
+    return lookAt((await this.store.readText(this.rel(name, "index.html"))) ?? "");
   }
 
   /**
