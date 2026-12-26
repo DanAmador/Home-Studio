@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Joints, type OnJoint } from "./joints";
 import { arrowFocus } from "./arrow-focus";
 import { useDndMonitor, useDraggable } from "@dnd-kit/core";
 import { Link2, type LucideIcon } from "lucide-react";
@@ -10,7 +11,7 @@ import { ItemMenu, type MenuItem } from "./studio-toolbar";
 import { EdgeLabel, edgeZones, useEdgeDrag, type EdgeSays } from "./edge-drag";
 import { type Carry, GLIDE, useCarried, useCarryNow, useDraggingId, useSnapPoints, useStudioDnd, type DragData } from "./timeline-dnd";
 import { usePoster } from "@/lib/poster";
-import type { SceneTransition, SetSceneJoint } from "@homestudio/contract/api";
+import type { SceneTransition } from "@homestudio/contract/api";
 import { BlendSlope } from "./blend-slope";
 import type { RowName } from "@homestudio/contract/rows";
 import { RowSwitches } from "./row-switches";
@@ -530,8 +531,8 @@ export const ClipRow = memo(function ClipRow({
   locked?: boolean;
   hidden?: boolean;
   clips: TrackClip[];
-  /** Its joint with the clip before it changed: right-click the seam for the transition, drag the slope's edge for its blend. Unsaid, the joints are only shown. */
-  onJoint?: (clip: TrackClip, change: SetSceneJoint) => void | Promise<unknown>;
+  /** The joints of clips with the ones before them changed (joints.tsx). Unsaid, the joints are only shown. */
+  onJoint?: OnJoint;
   selected: string | null;
   /** More picked besides `selected`, which move with it. */
   picked?: ReadonlySet<string>;
@@ -592,62 +593,11 @@ export const ClipRow = memo(function ClipRow({
           />
         ))}
       {carry && carry.line !== null && !above && <div data-landing aria-hidden className="pointer-events-none absolute inset-y-0 z-[19] w-[3px] rounded-full bg-foreground shadow-[0_0_0_1px_var(--background)]" style={{ left: a.x(carry.line) - 2.5 }} />}
-      <div className="pointer-events-none absolute inset-0 z-20">
-        {shown.map(({ c, i }) => (i > 0 && !moving && !above ? <JointMark key={c.key} clip={c} onJoint={onJoint} /> : null))}
-      </div>
+      {!moving && !above && <Joints clips={clips} shown={new Set(shown.map(({ c }) => c.key))} selected={selected} picked={picked} onJoint={onJoint} />}
       </RowBody>
     </Row>
   );
 });
-
-const TRANSITIONS: [SceneTransition, string][] = [
-  ["cut", "Cut"],
-  ["crossfade", "Crossfade"],
-  ["slide-left", "Slide left"],
-  ["slide-right", "Slide right"],
-  ["push", "Push"],
-];
-
-/** Where a scene meets the one before it: a slope as wide as its blend when it has a transition, and a seam to right-click for the five choices. */
-function JointMark({ clip, onJoint }: { clip: TrackClip; onJoint?: (clip: TrackClip, change: SetSceneJoint) => void | Promise<unknown> }) {
-  const a = useAxis();
-  const t = clip.joint?.transition ?? "cut";
-  const blend = clip.joint?.blend ?? 0.4;
-  const x = a.x(clip.from);
-  const items: MenuItem[] = TRANSITIONS.map(([id, label]) => ({
-    id,
-    label: id === t ? `${label} (now)` : label,
-    // A non-cut with no blend said gets 0.4.
-    run: () => void onJoint?.(clip, id !== "cut" && clip.joint?.blend === undefined ? { transition: id, blend: 0.4 } : { transition: id }),
-  }));
-  return (
-    <>
-      {t !== "cut" && (
-        <BlendSlope
-          seconds={blend}
-          max={Math.max(0.1, (clip.to - clip.from) / a.fps)}
-          pxPerSecond={a.pxPerFrame * a.fps}
-          left={x}
-          top={4}
-          height={16}
-          color="var(--primary)"
-          title={`${TRANSITIONS.find(([id]) => id === t)?.[1]} over ${blend}s${onJoint ? "; drag its edge to change it" : ""}`}
-          onCommit={onJoint && ((v) => onJoint(clip, { blend: v }))}
-        />
-      )}
-      {onJoint && (
-        <ItemMenu items={items}>
-          <span
-            data-joint={clip.key}
-            title={`How it joins the scene before: ${TRANSITIONS.find(([id]) => id === t)?.[1]}. Right-click to change it`}
-            className="pointer-events-auto absolute top-1 h-4 w-3 -translate-x-1/2 cursor-context-menu rounded-sm bg-foreground/0 hover:bg-foreground/40"
-            style={{ left: x }}
-          />
-        </ItemMenu>
-      )}
-    </>
-  );
-}
 
 const ClipBlock = memo(function ClipBlock({
   clip: c,

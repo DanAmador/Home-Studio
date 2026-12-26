@@ -218,7 +218,7 @@ export function registerCompositions(app: FastifyInstance, compositions: Composi
   const jointBody = {
     type: "object",
     additionalProperties: false,
-    properties: { blend: { type: ["number", "null"] }, ease: { type: ["string", "null"] }, carry: { type: ["boolean", "null"] }, transition: { type: ["string", "null"] } },
+    properties: { blend: { type: ["number", "null"] }, ease: { type: ["string", "null"] }, carry: { type: ["boolean", "null"] }, transition: { type: ["string", "null"] }, also: { type: "array", maxItems: 500, items: { type: "string" } } },
   } as const;
   app.put<Slotted & { Body: SetSceneJoint }>("/api/compositions/:name/scenes/:slot/joint", { schema: { body: jointBody }, config: { tool: TOOLS.setSceneJoint } }, async (req, reply) =>
     run(reply, () => compositions.setSceneJoint(req.params.name, req.params.slot, req.body)),

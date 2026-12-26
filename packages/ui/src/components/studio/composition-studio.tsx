@@ -41,6 +41,7 @@ import { useSceneClips } from "./scene-clips";
 import { everyClip, sceneAtTime, sceneLevel, subtreeLeaves, wholeCue } from "./scene-level";
 import { MissingFootageCard, MissingFootageStrip } from "./missing-footage";
 import { missingFootage } from "./scene-status";
+import { askForTransition } from "./joints";
 import { allPicks, cueKey, isLocked, itemOf, type MorePicks, moreOf, NO_MORE, type Pick, pickAlso, readPick, slotOf, writePick } from "./selection";
 import { StudioShell, useFit } from "./shell";
 import { isSimpleShow, StudioProvider, type Studio, useStudio } from "./studio-context";
@@ -804,6 +805,10 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
         split: { can: () => !detail.source, run: split },
         "trim-start": { can: () => !detail.source, run: () => trimHere("start") },
         "trim-end": { can: () => !detail.source, run: () => trimHere("end") },
+        transition: {
+          can: () => !detail.source && clips.length > 1,
+          run: () => (locked ? locked() : detail.rows?.locked?.includes("main") ? refuse(lockedWords("main")) : askForTransition(here())),
+        },
         "pick-all": {
           run: () => {
             const all = [...clips, ...(path.length ? [] : upper)].map((c) => ({ kind: "scene", slot: c.key }) as const);

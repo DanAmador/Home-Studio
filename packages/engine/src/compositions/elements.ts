@@ -79,27 +79,38 @@ export function setCue(io: CompositionFolders, name: string, slot: string, cue: 
 
 /**
  * A scene's joint with the one before it, on its host: `blend`, `ease`, `carry` (false starts it wide) and `transition`.
- * A field given sets it, null takes it away, one left out stays. A host isn't a cue element, so `edit_cue_element` can't reach these.
+ * A field given sets it, null takes it away, one left out stays. The scenes in `also` get the same, all in one change.
+ * A host isn't a cue element, so `edit_cue_element` can't reach these.
  */
 export function setSceneJoint(io: CompositionFolders, name: string, slot: string, joint: SetSceneJoint): Promise<CompositionDetail> {
   return io.one(name, async () => {
     const problem = jointProblem(joint);
     if (problem) throw new CompositionError(400, problem);
-    const host = await hostIn(io, name, slot);
-    if (!host) throw new CompositionError(404, `"${name}" has no scene "${slot}".`);
-    const set = (attr: string, v: string | null | undefined) => {
-      if (v !== undefined) host.doc.setAttribute(host.id, attr, v);
+    const slots = [...new Set([slot, ...(joint.also ?? [])])];
+    const find = async (one: string) => {
+      const host = await hostIn(io, name, one);
+      if (!host) throw new CompositionError(404, `"${name}" has no scene "${one}".`);
+      return host;
     };
-    set("data-blend", joint.blend === null ? null : joint.blend === undefined ? undefined : String(r3(joint.blend)));
-    set("data-ease", joint.ease);
-    set("data-carry", joint.carry === null || joint.carry === true ? null : joint.carry === false ? "false" : undefined);
-    set("data-transition", joint.transition);
-    await io.store.writeText(host.rel, host.doc.serialize());
+    // All of them are there before any is written.
+    for (const one of slots) await find(one);
+    for (const one of slots) {
+      // Read again each time: the hosts may share a file.
+      const host = await find(one);
+      const set = (attr: string, v: string | null | undefined) => {
+        if (v !== undefined) host.doc.setAttribute(host.id, attr, v);
+      };
+      set("data-blend", joint.blend === null ? null : joint.blend === undefined ? undefined : String(r3(joint.blend)));
+      set("data-ease", joint.ease);
+      set("data-carry", joint.carry === null || joint.carry === true ? null : joint.carry === false ? "false" : undefined);
+      set("data-transition", joint.transition);
+      await io.store.writeText(host.rel, host.doc.serialize());
+    }
     // A transition overlaps the scene before by its blend: the hosts written again lay the tail out (scenes-blend 395).
     const record = await io.record(name);
     if (!record.source) await syncHosts(io, name, record);
     await freshRuntime(io, name);
-    return io.editRead(name, `Composition: ${name}, ${slot}'s joint`);
+    return io.editRead(name, `Composition: ${name}, ${slots.length > 1 ? `${slots.length} joints` : `${slot}'s joint`}`);
   });
 }
 

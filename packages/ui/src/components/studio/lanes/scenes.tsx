@@ -245,7 +245,7 @@ export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
     return !!move && tryTrim(frame === c.from ? null : move.edit, { slot: move.slot, end: "tail" });
   });
 
-  const setJoint = useStable((c: TrackClip, change: SetSceneJoint) => run(() => api.setSceneJoint(name, c.key, change)));
+  const setJoint = useStable(([c, ...also]: TrackClip[], change: SetSceneJoint) => run(() => api.setSceneJoint(name, c!.key, also.length ? { ...change, also: also.map((o) => o.key) } : change)));
   const enterClip = useStable((c: TrackClip) => enterScene?.(c.key));
 
   return (

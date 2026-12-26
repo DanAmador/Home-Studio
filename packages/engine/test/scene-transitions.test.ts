@@ -124,3 +124,24 @@ describe("a scene's transition", () => {
     expect(cut.replace(/ data-blend="0.5"| data-ease="power2.inOut"/g, "")).toBe(before);
   });
 });
+
+describe("several joints at once (homestudio/editor-by-hand/843)", () => {
+  it("sets the scenes in `also` in the same change, which one Undo takes back", async () => {
+    const [a, b, c] = await make("many", 3);
+    const detail = await joint("many", b!, { transition: "push", blend: 0.5, also: [c!] });
+    const push = { transition: "push", blend: 0.5 };
+    expect(detail.shotsInOrder.map((s) => s.joint)).toEqual([undefined, push, push]);
+    expect((await hosts("many")).of(a!).tail).toBe("0.5");
+    const undone = await call("POST", "/api/compositions/many/undo");
+    expect(undone.statusCode, undone.body).toBe(200);
+    expect((await call("GET", "/api/compositions/many")).json().shotsInOrder.map((s: { joint?: unknown }) => s.joint)).toEqual([undefined, undefined, undefined]);
+  });
+
+  it("changes none when one of them isn't there", async () => {
+    const [, b] = await make("gone", 2);
+    const before = await index("gone");
+    const res = await call("PUT", `/api/compositions/gone/scenes/${b}/joint`, { transition: "push", also: ["nobody"] });
+    expect(res.statusCode, res.body).toBe(404);
+    expect(await index("gone")).toBe(before);
+  });
+});

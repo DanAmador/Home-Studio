@@ -15,6 +15,8 @@ export function BlendSlope({
   top = 0,
   color = "currentColor",
   title,
+  minWidth = 4,
+  grip = false,
   onCommit,
 }: {
   seconds: number;
@@ -26,13 +28,17 @@ export function BlendSlope({
   top?: number;
   color?: string;
   title: string;
+  /** The narrowest it is drawn, however short the blend. */
+  minWidth?: number;
+  /** The handle shows without being pointed at, and the length shows while it's dragged. */
+  grip?: boolean;
   /** Told the blend let go at; an answer that is a promise keeps the slope there until it settles. */
   onCommit?: (seconds: number) => void | Promise<unknown>;
 }) {
   const start = useRef<{ x: number; at: number } | null>(null);
   const [live, setLive] = useState<number | null>(null);
   const shown = live ?? seconds;
-  const width = Math.max(4, shown * pxPerSecond);
+  const width = Math.max(minWidth, shown * pxPerSecond);
   const clamp = (v: number) => Math.round(Math.max(0, Math.min(max, v)) * 1000) / 1000;
   return (
     <div data-blend-slope title={title} className="pointer-events-none absolute z-[2]" style={{ left, top, width, height, color }}>
@@ -40,6 +46,11 @@ export function BlendSlope({
         <polygon points="0,1 1,0 1,1" fill="currentColor" fillOpacity={0.4} />
         <line x1="0" y1="1" x2="1" y2="0" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />
       </svg>
+      {grip && live !== null && (
+        <span data-blend-length className="absolute left-full top-0 z-[4] ml-2 whitespace-nowrap rounded-sm bg-background px-1 font-mono type-small text-foreground shadow-sm">
+          {live.toFixed(1)} s
+        </span>
+      )}
       {onCommit && (
         <span
           role="separator"
@@ -67,7 +78,7 @@ export function BlendSlope({
               () => setLive(null),
             );
           }}
-          className={cn("pointer-events-auto absolute inset-y-0 -right-1 w-2 cursor-ew-resize rounded-sm bg-foreground/0 transition-colors hover:bg-foreground/60")}
+          className={cn("pointer-events-auto absolute inset-y-0 -right-1 w-2 cursor-ew-resize rounded-sm transition-colors hover:bg-foreground/60", grip ? "bg-foreground/35" : "bg-foreground/0")}
         />
       )}
     </div>

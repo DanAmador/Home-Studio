@@ -112,6 +112,7 @@ export const KEYS = [
   { id: "split", keys: "S / ⌘B", words: "Split at the playhead: what's picked there, or the main clip", group: "Edit", press: [{ key: "s" }, { key: "b", command: true }] },
   { id: "trim-start", keys: "Q", words: "Trim the clip's start to the playhead", group: "Edit", press: [{ key: "q", shift: false }] },
   { id: "trim-end", keys: "W", words: "Trim the clip's end to the playhead", group: "Edit", press: [{ key: "w", shift: false }] },
+  { id: "transition", keys: "X", words: "Transition on the picked cuts, or the cut nearest the playhead", group: "Edit", press: [{ key: "x", shift: false }] },
   { id: "pick-all", keys: "⌘A", words: "Pick all the clips", group: "Edit", press: [{ key: "a", command: true, shift: false }] },
   { id: "escape", keys: "Esc", words: "Let go of the range or what's picked, or go back out", group: "Edit", press: [{ key: "Escape" }], when: (h) => !h.moments, keepDefault: true },
   { id: "snapping", keys: "N", words: "Turn snapping on or off", group: "Edit", press: [{ key: "n" }], by: "snapping" },

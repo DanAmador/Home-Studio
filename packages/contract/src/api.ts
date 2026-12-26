@@ -1708,6 +1708,8 @@ export interface SetSceneJoint {
   ease?: string | null;
   carry?: boolean | null;
   transition?: SceneTransition | null;
+  /** More scenes set the same way in the same change: one Undo takes them all back. */
+  also?: string[];
 }
 
 /** One shot in a composition, in its order. The shot's files are copied into the project, so it never changes under it. */
