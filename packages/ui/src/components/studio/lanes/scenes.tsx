@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { droppedSecond, HYPERFRAMES_BLOCK_DRAG } from "@/lib/hyperframes";
 import { useAxis } from "../../recipe-editor/timeline";
 import { COMPOSITION_DRAG } from "../library";
-import { clipsInOrder, orderAfterMove } from "../scene-order";
+import { clipsInOrder, orderAfterMove } from "@homestudio/contract/hand-edits";
 import { ClipRow, type TrackClip, useLanded, useStable } from "../tracks";
 import { r3 } from "../composition-helpers";
 import { slotOf, toggleMore, writePick } from "../selection";

@@ -241,12 +241,12 @@ describe("a moment as an anchor finds it (T3.3)", () => {
   ];
 
   it("lands in the piece of its footage that plays it, after a split", () => {
-    expect(held.land("a/action:click:testid:detailsBtn#2", "start", 0, scenes)).toEqual({ slot: "a-2", offset: 1, text: "Click the Details button again", flag: null });
-    expect(held.land("a/action:click:testid:detailsBtn#1", "start", 15, scenes)).toEqual({ slot: "a", offset: 2.5, text: "Click the Details button", flag: null });
+    expect(held.land("a/action:click:testid:detailsBtn#2", "start", 0, scenes)).toEqual({ slot: "a-2", offset: 1, text: "Click the Details button again", flag: null, heard: { start: 6, end: 6 } });
+    expect(held.land("a/action:click:testid:detailsBtn#1", "start", 15, scenes)).toEqual({ slot: "a", offset: 2.5, text: "Click the Details button", flag: null, heard: { start: 2, end: 2 } });
   });
 
   it("is cut when a cut took it from between two pieces, holding at the join, and missing when there's no such moment", () => {
-    expect(held.land("a/beat:graph appears#1", "start", 0, scenes)).toEqual({ slot: "a", offset: 3, text: "graph appears", flag: "cut" });
+    expect(held.land("a/beat:graph appears#1", "start", 0, scenes)).toEqual({ slot: "a", offset: 3, text: "graph appears", flag: "cut", heard: { start: 4, end: 4 } });
     expect(held.land("a/beat:nothing#1", "start", 0, scenes).flag).toBe("missing");
     expect(held.land("gone/beat:graph appears#1", "start", 0, scenes).flag).toBe("missing");
   });

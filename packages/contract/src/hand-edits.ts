@@ -1,0 +1,912 @@
+import type { AnchorState, AudioClip, CompositionDetail, CompositionShot, CueElement, CueElementRef, ElementTimes, RangeCut, RemoveItems, SceneSplit, SoundSplit } from "./api";
+import { findScene, isHolding, leafUnder, leavesOf, type SceneSpan, slotsOf, spansOf, sumUp, withoutEmpty } from "./scenes";
+import { soundPlay } from "./sound";
+
+/**
+ * The rules of editing by hand, once (editor-by-hand 819): what a move, a trim, a cut and the rest do to a timeline. The
+ * studio shows an edit by them the moment it is made; the engine makes it in the files and answers. Where the two differ
+ * the engine is right, and the rule here is the one to mend: `packages/engine/test/hand-edits-agree.test.ts` makes every
+ * edit both ways. Pure: no files, no page.
+ *
+ * - `timelineOf` reads a timeline from the engine's answer, `applyEdit` gives the one an edit leaves.
+ * - Clips play end to end, so the main row closes its gaps. Texts are timed in their clip's seconds, so they go with it.
+ * - An edit the engine refuses gives back the very timeline it was given.
+ * - Times are the timeline's seconds, except a clip's `head`, `footageSeconds` and a sound's `from`, `holds` and
+ *   `footageSeconds`: those are seconds of the recording (or the file) it plays. One second at `rate` plays `rate` of them.
+ */
+
+// ---- a timeline ---------------------------------------------------------------------------------------------------
+
+export interface Timeline {
+  /** The main row, in order. A clip that holds clips (`scenes`) is a block, as a split made one before ticket 823. */
+  clips: TimelineClip[];
+  sounds: TimelineSound[];
+  /** The sound tracks: a `voice` one is what a clip pinned to a word is as long as. */
+  tracks: { n: number; voice: boolean }[];
+  /** True for a brought-in project: its clips keep their order, and only their ends, texts and sounds are edited here. */
+  broughtIn?: boolean;
+}
+
+export interface TimelineClip {
+  slot: string;
+  /** Seconds of the timeline, inside a block too. */
+  start: number;
+  seconds: number;
+  /** Where it begins in its footage. */
+  head: number;
+  rate: number;
+  /** How long its footage is; absent when unknown. */
+  footageSeconds?: number;
+  /** Its footage's frames a second, when not 30. */
+  fps?: number;
+  /** The library recording it plays. */
+  recording?: string;
+  /** The footage it plays, whatever it is: two clips of the same are pieces of one, where a moment is looked for. */
+  plays?: string;
+  /** It plays no footage of its own: nothing to split, speed up or trim the start of. */
+  noFootage?: boolean;
+  /** What its start is held to; dropped by an edit of it when that is a word of its own sound. */
+  pin?: Pin;
+  /** Its texts and the marks drawn as cues. */
+  texts: TimelineText[];
+  scenes?: TimelineClip[];
+}
+
+/** A text (any cue element) on a clip, in the clip's seconds. */
+export interface TimelineText {
+  id: string;
+  start: number;
+  duration: number;
+  /** Where it would start, before its clip does: a trim of the clip's start cut into it. */
+  trimmedFrom?: number;
+  /** Not shown: `trimmed` when a trim of its clip did it, else by hand. */
+  hidden?: string;
+  /** A camera move, which lasts until the next one. */
+  camera?: boolean;
+  pin?: Pin;
+  pinEnd?: Pin;
+}
+
+/** What a start or an end is held to: a word of a sound (`clip` names the sound), or a moment of a clip's footage (`<slot>/…`). */
+export interface Pin {
+  ref: string;
+  clip?: string;
+  moment?: string;
+  edge: "start" | "end";
+  frames: number;
+  /** When the word is said or the moment happens, in seconds of the recording; absent when it can't be found, and then it holds nothing. */
+  heard?: { start: number; end: number };
+}
+
+export interface TimelineSound {
+  id: string;
+  track: number;
+  start: number;
+  duration: number;
+  /** Where it begins in what it plays. */
+  from: number;
+  rate: number;
+  /** The clip it goes with; null for none; undefined for an edit made before sounds were linked, until an edit of a clip looks for it. */
+  clip: string | null | undefined;
+  recording: string | null;
+  file: string;
+  /** The sound its words are named by: its own id, or the one it was cut from. */
+  wordsOf: string;
+  /** The stretch of what it plays that its file holds. */
+  holds: { from: number; to: number };
+  /** How long what it plays is: the whole recording, or as far as its file goes. Absent when unknown. */
+  footageSeconds?: number;
+  recordingGone?: boolean;
+}
+
+// ---- an edit ------------------------------------------------------------------------------------------------------
+
+/** One edit by hand: one call to the engine, and one Undo. */
+export type HandEdit =
+  /** The clips of a level in a new order, every one named once: the main row's, or a block's (`within`). */
+  | { do: "move"; order: string[]; within?: string }
+  /** Where a clip starts in its footage; its end stays on the frame it was on. */
+  | { do: "trimStart"; slot: string; head: number }
+  /** How long a clip plays. */
+  | { do: "trimEnd"; slot: string; seconds: number }
+  | ({ do: "delete" } & RemoveItems)
+  /** A clip in two at `at`, seconds of it. */
+  | ({ do: "split"; slot: string } & SceneSplit)
+  /** A sound in two at `at`, seconds of the timeline. */
+  | ({ do: "splitSound"; id: string } & SoundSplit)
+  | { do: "speed"; slot: string; rate: number }
+  | { do: "moveSound"; id: string; start: number; track?: number }
+  /** `mediaStart` is in seconds of the sound's file, as the engine takes it (`from - holds.from`). */
+  | { do: "trimSound"; id: string; start?: number; duration?: number; mediaStart?: number }
+  | { do: "link"; id: string; clip: string }
+  | { do: "unlink"; id: string }
+  | { do: "textTimes"; edits: ElementTimes["edits"] }
+  | ({ do: "cutRange" } & RangeCut);
+
+/** Seconds rounded as the engine writes them. */
+const r3 = (n: number) => Math.round(n * 1000) / 1000;
+/** The frames a second the timeline is cut in. */
+const FPS = 30;
+const FRAME = 1 / FPS;
+/** The shortest piece of a sound a cut leaves. */
+const SLIVER = 0.01;
+/** The longest a clip's sound may stop before its picture, and what a voice cut again keeps either side of what plays (the engine's `recordings.ts`). */
+const END_SLACK = 0.5;
+const VOICE_MARGIN = 2;
+const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+/** What an edit throws when the engine would refuse it. */
+class Refused extends Error {}
+function refuse(why: string): never {
+  throw new Refused(why);
+}
+
+// ---- the engine's answer as a timeline ----------------------------------------------------------------------------
+
+export function timelineOf(detail: Pick<CompositionDetail, "shotsInOrder" | "audio" | "source">): Timeline {
+  const sounds = detail.audio.clips.map(soundFrom);
+  const clipFrom = (s: CompositionShot, from: number): TimelineClip => {
+    const start = from + s.start;
+    const plays = s.shot ? `${s.producer}/${s.shot}` : s.recording;
+    return {
+      slot: s.slot,
+      start,
+      seconds: s.seconds,
+      head: s.head,
+      rate: s.rate || 1,
+      ...(s.footageSeconds !== undefined ? { footageSeconds: s.footageSeconds } : {}),
+      ...(s.fps !== undefined ? { fps: s.fps } : {}),
+      ...(s.recording ? { recording: s.recording } : {}),
+      ...(plays ? { plays } : {}),
+      ...(s.noFootage ? { noFootage: true } : {}),
+      ...(s.anchor ? { pin: pinFrom(s.anchor, sounds) } : {}),
+      texts: s.elements.map((e) => textFrom(e, sounds)),
+      ...(s.scenes ? { scenes: s.scenes.map((k) => clipFrom(k, start)) } : {}),
+    };
+  };
+  return {
+    clips: detail.shotsInOrder.map((s) => clipFrom(s, 0)),
+    sounds,
+    tracks: detail.audio.tracks.map((t) => ({ n: t.n, voice: t.voice })),
+    ...(detail.source ? { broughtIn: true } : {}),
+  };
+}
+
+function soundFrom(c: AudioClip): TimelineSound {
+  const base = c.fileFrom ?? 0;
+  return {
+    id: c.id,
+    track: c.track,
+    start: c.start,
+    duration: c.duration,
+    from: r3(base + c.mediaStart),
+    rate: c.rate ?? 1,
+    clip: c.unmatched ? undefined : (c.clip ?? null),
+    recording: c.recording ?? null,
+    file: c.file,
+    wordsOf: c.wordsOf,
+    holds: c.holds ?? { from: base, to: Infinity },
+    ...(c.footageSeconds !== undefined ? { footageSeconds: c.footageSeconds } : {}),
+    ...(c.recordingGone ? { recordingGone: true } : {}),
+  };
+}
+
+function textFrom(e: CueElement, sounds: readonly TimelineSound[]): TimelineText {
+  const trimmedFrom = e.props["trimmed-from"];
+  return {
+    id: e.id,
+    start: e.start,
+    duration: e.duration,
+    ...(trimmedFrom !== undefined ? { trimmedFrom: Number(trimmedFrom) } : {}),
+    ...(e.props.hidden !== undefined ? { hidden: e.props.hidden } : {}),
+    ...(e.kind === "zoom" && e.props.camera !== undefined ? { camera: true } : {}),
+    ...(e.anchor ? { pin: pinFrom(e.anchor, sounds) } : {}),
+    ...(e.anchorEnd ? { pinEnd: pinFrom(e.anchorEnd, sounds) } : {}),
+  };
+}
+
+function pinFrom(a: AnchorState, sounds: readonly TimelineSound[]): Pin {
+  const clip = a.moment ? undefined : a.word.slice(0, a.word.lastIndexOf(":"));
+  // A word is timed in its sound's file; here in the recording's own seconds, which a voice cut again keeps.
+  const base = clip === undefined ? 0 : (familyOf(sounds, clip)[0]?.holds.from ?? 0);
+  return {
+    ref: a.ref,
+    ...(clip !== undefined ? { clip } : {}),
+    ...(a.moment ? { moment: a.moment } : {}),
+    edge: a.edge,
+    frames: a.frames,
+    ...(a.heard ? { heard: { start: a.heard.start + base, end: a.heard.end + base } } : {}),
+  };
+}
+
+// ---- edits --------------------------------------------------------------------------------------------------------
+
+/** The timeline an edit leaves, as the engine makes it; the same object when the engine would refuse it. */
+export function applyEdit(timeline: Timeline, edit: HandEdit): Timeline {
+  const next = structuredClone(timeline);
+  try {
+    change(next, edit);
+  } catch (error) {
+    if (error instanceof Refused) return timeline;
+    throw error;
+  }
+  settle(next);
+  inOrder(next.sounds);
+  return next;
+}
+
+function change(t: Timeline, edit: HandEdit): void {
+  if (t.broughtIn && ["move", "trimStart", "split", "speed", "link", "cutRange"].includes(edit.do)) refuse("a brought-in project's clips are its own");
+  switch (edit.do) {
+    case "move":
+      return move(t, edit.order, edit.within);
+    case "trimStart":
+      return trimStart(t, edit.slot, edit.head);
+    case "trimEnd":
+      return trimEnd(t, edit.slot, edit.seconds);
+    case "delete":
+      return remove(t, edit);
+    case "split":
+      return split(t, edit.slot, edit);
+    case "splitSound":
+      return splitSound(t, edit.id, edit);
+    case "speed":
+      return speed(t, edit.slot, edit.rate);
+    case "moveSound":
+      return editSound(t, edit.id, { start: edit.start, track: edit.track });
+    case "trimSound":
+      return editSound(t, edit.id, { start: edit.start, duration: edit.duration, mediaStart: edit.mediaStart });
+    case "link":
+      return link(t, edit.id, edit.clip);
+    case "unlink":
+      return link(t, edit.id, null);
+    case "textTimes":
+      return textTimes(t, edit.edits);
+    case "cutRange":
+      return cutRange(t, edit.start, edit.end);
+  }
+}
+
+function move(t: Timeline, order: readonly string[], within?: string): void {
+  const level = within === undefined ? t.clips : (findScene(t.clips, within)?.scene.scenes ?? refuse(`no block ${within}`));
+  if (order.length !== level.length || new Set(order).size !== order.length || order.some((x) => !level.some((c) => c.slot === x))) refuse("an order names every clip of its level once");
+  const before = spansIn(t);
+  matchSounds(t);
+  level.splice(0, level.length, ...order.map((slot) => level.find((c) => c.slot === slot)!));
+  layOut(t, before);
+  followClips(t, before);
+  dropOwnWordPins(t);
+}
+
+function trimStart(t: Timeline, slot: string, head: number): void {
+  if (!(Number.isFinite(head) && head >= 0)) refuse("a head is 0 or more");
+  const { scene, path } = found(t, slot);
+  const leaf = isHolding(scene) ? leafUnder(scene, 0).leaf : scene;
+  if (leaf.noFootage) refuse("no footage to trim");
+  const before = spansIn(t);
+  const was = leaf.head;
+  const slots = new Set([slot, leaf.slot]);
+  matchSounds(t);
+  soundPerClip(t, path);
+  reachSound(t, before, slots, (was - r3(head)) / leaf.rate, "head");
+  headIn(leaf, head);
+  layOut(t, before);
+  followClips(t, before, { headTrim: { slots, by: r3((leaf.head - was) / leaf.rate) } });
+  dropOwnWordPins(t);
+}
+
+/** A clip starting `head` seconds into its footage, its end on the frame it was on, a frame of it at least left. */
+function headIn(leaf: TimelineClip, head: number): void {
+  const end = Math.min(leaf.head + leaf.seconds * leaf.rate, leaf.footageSeconds ?? Infinity);
+  const to = r3(Math.max(0, Math.min(head, end - leaf.rate * frameOf(leaf))));
+  const by = (to - leaf.head) / leaf.rate;
+  leaf.texts = leaf.texts.map((x) => retimed(x, (s) => s - by, 1));
+  leaf.head = to;
+  leaf.seconds = r3((end - to) / leaf.rate);
+}
+
+function trimEnd(t: Timeline, slot: string, seconds: number): void {
+  if (!(Number.isFinite(seconds) && seconds > 0)) refuse("a clip lasts longer than 0");
+  const { scene, path } = found(t, slot);
+  const before = spansIn(t);
+  matchSounds(t);
+  soundPerClip(t, path);
+  // The clips that end where this one does, going down into a block.
+  const ending = [scene];
+  for (let s = scene; isHolding(s); ) ending.push((s = s.scenes.at(-1)!));
+  const last = ending.at(-1)!;
+  const more = seconds - scene.seconds;
+  if (more > 0) reachSound(t, before, new Set(ending.map((s) => s.slot)), heldTo(last, last.seconds + more) - last.seconds, "end");
+  last.seconds = heldTo(last, last === scene ? seconds : Math.max(frameOf(last), seconds - (scene.seconds - last.seconds)));
+  layOut(t, before);
+  followClips(t, before);
+  dropOwnWordPins(t);
+}
+
+/** How long a clip asked to last `seconds` does: held within its footage, a frame at least. */
+const heldTo = (c: TimelineClip, seconds: number): number => r3(Math.max(frameOf(c), Math.min(seconds, ((c.footageSeconds ?? Infinity) - c.head) / c.rate)));
+
+function speed(t: Timeline, slot: string, rate: number): void {
+  if (!(rate >= 0.1 && rate <= 10)) refuse("a speed is 0.1 to 10");
+  const { scene, path } = found(t, slot);
+  if (isHolding(scene) || scene.noFootage) refuse("no footage to speed up");
+  const [from, to] = [scene.rate, r3(rate)];
+  const before = spansIn(t);
+  matchSounds(t);
+  soundPerClip(t, path);
+  const scale = from / to;
+  scene.texts = scene.texts.map((x) => retimed(x, (s) => s * scale, scale));
+  scene.seconds = r3(Math.min(scene.seconds * scale, ((scene.footageSeconds ?? Infinity) - scene.head) / to));
+  // Held longer than its footage lasts and cut there, a clip starts past the end of it.
+  if (scene.seconds <= 0) refuse("no footage left to play at another speed");
+  scene.rate = to;
+  layOut(t, before);
+  followClips(t, before, { speed: { slot, from, to } });
+  dropOwnWordPins(t);
+}
+
+function split(t: Timeline, slot: string, { at, next, nextSounds = {} }: SceneSplit): void {
+  const asked = found(t, slot).scene;
+  const under = isHolding(asked) ? leafUnder(asked, at) : { leaf: asked, at };
+  const first = under.leaf;
+  const cut = splitAt(first, under.at);
+  const { path } = found(t, first.slot);
+  const before = spansIn(t);
+  matchSounds(t);
+  soundPerClip(t, path);
+  const taken = namesIn(t);
+  const named = next === undefined ? freeSlot(first.slot, taken) : freeName(next, taken);
+  const used = new Set([...taken, named, ...t.sounds.map((s) => s.wordsOf)]);
+  for (const id of Object.values(nextSounds)) used.add(freeName(id, [...used]));
+
+  // The sounds linked to it: cut there, and what plays from there on goes with the second half.
+  const join = before.get(first.slot)!.start + cut;
+  cutSounds(t, join, join, (s) => s.clip === first.slot && s.start < join - SLIVER && s.start + s.duration > join + SLIVER, nextSounds, [named]);
+  for (const s of t.sounds) if (s.clip === first.slot && s.start >= join - SLIVER) s.clip = named;
+
+  splitApart(t, first, cut, named);
+  layOut(t, before);
+  dropOwnWordPins(t);
+}
+
+/** `at` as a cut of this clip: a frame or more from either end of one that plays footage. */
+function splitAt(c: TimelineClip, at: number): number {
+  const cut = r3(at);
+  if (!(cut >= frameOf(c) - 1e-6 && cut <= c.seconds - frameOf(c) + 1e-6)) refuse("a split is a moment inside its clip");
+  if (c.noFootage) refuse("no footage to split");
+  return cut;
+}
+
+/** The picture of a clip in two: it ends at `cut`, and `next` plays on from there beside it, each with its own copy of the texts. */
+function splitApart(t: Timeline, first: TimelineClip, at: number, next: string): void {
+  const cut = splitAt(first, at);
+  const { siblings, index } = findScene(t.clips, first.slot)!;
+  const { pin: _, ...same } = first;
+  siblings.splice(index + 1, 0, {
+    ...same,
+    slot: next,
+    head: r3(first.head + cut * first.rate),
+    seconds: r3(first.seconds - cut),
+    texts: first.texts.map((x) => retimed({ ...x, id: renamedId(x.id, first.slot, next) }, (s) => s - cut, 1)),
+  });
+  first.seconds = cut;
+  first.texts = first.texts.map((x) => {
+    if (x.hidden !== undefined || !(x.start < cut - 1e-6 && x.start + x.duration > cut + 1e-6)) return x;
+    const { pinEnd: __, ...kept } = x;
+    return { ...kept, duration: r3(cut - x.start) };
+  });
+}
+
+function splitSound(t: Timeline, id: string, { at, next }: SoundSplit): void {
+  const s = soundIn(t, id);
+  const cut = r3(at);
+  if (!(cut >= s.start + FRAME - 1e-3 && cut <= s.start + s.duration - FRAME + 1e-3)) refuse("a split is a moment inside its sound");
+  if (next !== undefined) freeName(next, [...namesIn(t), ...t.sounds.map((x) => x.wordsOf)]);
+  matchSounds(t);
+  cutSounds(t, cut, cut, (x) => x.id === id, next === undefined ? {} : { [id]: next });
+  dropOwnWordPins(t);
+}
+
+function remove(t: Timeline, { slots = [], sounds = [], texts = [] }: RemoveItems): void {
+  if (slots.length + sounds.length + texts.length === 0) refuse("nothing to delete");
+  if (slots.length && t.broughtIn) refuse("a brought-in project's clips are its own");
+  const gone = new Set(slotsOf(slots.map((slot) => found(t, slot).scene)));
+  for (const id of sounds) soundIn(t, id);
+  for (const x of texts) if (!gone.has(x.slot)) textIn(t, x);
+  for (const x of texts) {
+    const clip = findScene(t.clips, x.slot)?.scene;
+    if (clip && !gone.has(x.slot)) clip.texts = clip.texts.filter((y) => y.id !== x.id);
+  }
+  if (slots.length + sounds.length === 0) return;
+  matchSounds(t);
+  dropOwnWordPins(t);
+  t.sounds = t.sounds.filter((s) => !sounds.includes(s.id));
+  if (slots.length === 0) return;
+  const before = spansIn(t);
+  takeOut(t, slots);
+  layOut(t, before);
+  followClips(t, before);
+}
+
+/** Clips taken out, and the blocks left with none; the main row keeps one at least. */
+function takeOut(t: Timeline, slots: readonly string[]): void {
+  for (const slot of slots) {
+    const at = findScene(t.clips, slot);
+    if (at) at.siblings.splice(at.index, 1);
+  }
+  t.clips = withoutEmpty(t.clips).kept;
+  if (t.clips.length === 0) refuse("a composition keeps a clip");
+}
+
+function editSound(t: Timeline, id: string, to: { start?: number; duration?: number; mediaStart?: number; track?: number }): void {
+  const s = soundIn(t, id);
+  for (const v of Object.values(to)) if (v !== undefined && !(Number.isFinite(v) && v >= 0)) refuse("a sound's times are 0 or more");
+  const file = s.holds.to - s.holds.from;
+  const from = Math.min(to.mediaStart ?? s.from - s.holds.from, Math.max(0, file - 0.01));
+  const duration = r3(Math.max(0.01, Math.min(to.duration ?? s.duration, (file - from) / s.rate)));
+  const start = r3(to.start ?? s.start);
+  const track = to.track ?? s.track;
+  if (!(Number.isInteger(track) && track >= 1 && track <= 99)) refuse("a track is 1 to 99");
+  if (t.sounds.some((x) => x !== s && x.track === track && start < x.start + x.duration - 0.001 && x.start < start + duration - 0.001)) refuse("another sound is there");
+  if (!t.tracks.some((x) => x.n === track)) t.tracks = [...t.tracks, { n: track, voice: false }].sort((a, b) => a.n - b.n);
+  Object.assign(s, { track, start, duration, from: r3(s.holds.from + from) });
+}
+
+function link(t: Timeline, id: string, clip: string | null): void {
+  if (clip !== null && isHolding(found(t, clip).scene)) refuse("a sound is linked to one clip, not to a block");
+  const s = soundIn(t, id);
+  matchSounds(t);
+  // A clip held to a word of its own sound lets go: while the sound is still its own, or once it is.
+  if (clip === null) dropOwnWordPins(t);
+  s.clip = clip;
+  if (clip !== null) dropOwnWordPins(t);
+}
+
+function textTimes(t: Timeline, edits: ElementTimes["edits"]): void {
+  for (const e of edits) {
+    const x = textIn(t, e);
+    if ((e.start !== undefined && !(e.start >= 0)) || (e.duration !== undefined && !(e.duration > 0))) refuse("a text starts at 0 or later and lasts longer than 0");
+    const start = e.start ?? x.start;
+    const duration = e.duration ?? x.duration;
+    // Moved by hand, an edge isn't held to anything any more.
+    if (Math.abs(start - x.start) >= 1 / 60) delete x.pin;
+    if (Math.abs(start + duration - (x.start + x.duration)) >= 1 / 60) delete x.pinEnd;
+    x.start = r3(start);
+    x.duration = r3(duration);
+  }
+}
+
+function cutRange(t: Timeline, startAt: number, endAt: number): void {
+  if (!(Number.isFinite(startAt) && Number.isFinite(endAt) && startAt >= 0 && endAt > startAt)) refuse("a range runs from a moment to a later one");
+  const toFrame = (s: number) => r3(Math.round(s * FPS) / FPS);
+  const leaves = leavesOf(t.clips).map((l) => l.scene);
+  const start = toFrame(startAt);
+  const end = Math.min(toFrame(endAt), r3(t.clips.reduce((m, c) => Math.max(m, c.start + c.seconds), 0)));
+  if (end - start < FRAME - 1e-6) refuse("a range is a frame or more");
+  const cuts = planCut(leaves, start, end);
+  const bySlot = new Map(leaves.map((l) => [l.slot, l]));
+  const before = spansIn(t);
+  if (cuts.some((c) => c.do !== "remove" && bySlot.get(c.slot)!.noFootage)) refuse("no footage to cut into");
+  matchSounds(t);
+  for (const c of [...cuts].reverse()) {
+    const leaf = bySlot.get(c.slot)!;
+    if (c.do === "remove") takeOut(t, [c.slot]);
+    else if (c.do === "head") headIn(leaf, r3(leaf.head + c.by * leaf.rate));
+    else {
+      if (c.do === "through") splitApart(t, leaf, c.from, freeSlot(leaf.slot, slotsOf(t.clips)));
+      leaf.seconds = heldTo(leaf, c.keep);
+    }
+  }
+  layOut(t, before);
+  cutSounds(t, start, end, () => true);
+  relink(t, leavesOf(t.clips).map((l) => l.scene), () => true);
+  dropOwnWordPins(t);
+}
+
+// ---- finding things -----------------------------------------------------------------------------------------------
+
+const frameOf = (c: TimelineClip) => 1 / (c.fps || FPS);
+const found = (t: Timeline, slot: string) => findScene(t.clips, slot) ?? refuse(`no clip ${slot}`);
+const soundIn = (t: Timeline, id: string) => t.sounds.find((s) => s.id === id) ?? refuse(`no sound ${id}`);
+const textIn = (t: Timeline, { slot, id }: CueElementRef) => found(t, slot).scene.texts.find((x) => x.id === id) ?? refuse(`no text ${id} on ${slot}`);
+/** Every name a clip or a sound has: what a new one's is none of. */
+const namesIn = (t: Timeline) => [...slotsOf(t.clips), ...t.sounds.map((s) => s.id)];
+const freeName = (name: string, taken: readonly string[]): string => (NAME.test(name) && name !== "captions" && !taken.includes(name) ? name : refuse(`${name} is taken`));
+
+/** Sounds in the order the engine lists them, and names their pieces: by track, then by start. */
+const inOrder = (sounds: TimelineSound[]) => sounds.sort((a, b) => a.track - b.track || a.start - b.start);
+
+/** The sound named and the pieces cut from it, playing one file: what a word is looked for in. */
+function familyOf(sounds: readonly TimelineSound[], id: string): TimelineSound[] {
+  const named = sounds.find((s) => s.id === id) ?? sounds.find((s) => s.wordsOf === id);
+  if (!named) return [];
+  return sounds.filter((s) => s.file === named.file && (s.id === id || s.wordsOf === id || s.wordsOf === named.wordsOf)).sort((a, b) => a.from - b.from);
+}
+
+/** A sound's file and timeline, both ways, in seconds of the recording. */
+const playOf = (s: TimelineSound) => soundPlay({ start: s.start, duration: s.duration, mediaStart: s.from, rate: s.rate });
+
+// ---- clips --------------------------------------------------------------------------------------------------------
+
+/** Where every clip is: end to end, or where a brought-in project puts its own. */
+const spansIn = (t: Timeline): Map<string, SceneSpan> => (t.broughtIn ? new Map(t.clips.map((c) => [c.slot, { start: c.start, seconds: c.seconds }])) : spansOf(t.clips));
+
+/** Every clip's start from the lengths before it, a block as long as its clips. A brought-in project's move by what the clips before them grew since `before`. */
+function layOut(t: Timeline, before: ReadonlyMap<string, SceneSpan>): void {
+  if (t.broughtIn) {
+    let by = 0;
+    for (const c of t.clips) {
+      const was = before.get(c.slot)!;
+      c.start = r3(was.start + by);
+      by += c.seconds - was.seconds;
+    }
+    return;
+  }
+  sumUp(t.clips);
+  const spans = spansOf(t.clips);
+  const place = (level: TimelineClip[]) => {
+    for (const c of level) {
+      c.start = spans.get(c.slot)!.start;
+      if (isHolding(c)) place(c.scenes);
+    }
+  };
+  place(t.clips);
+}
+
+/** A text retimed by `map` (its clip's second before, to one after) and its length by `scale`: hidden when it ends before its clip starts, shown from the clip's start when it runs into it. */
+function retimed(x: TimelineText, map: (t: number) => number, scale: number): TimelineText {
+  const byTrim = x.hidden === "trimmed";
+  const whole = x.trimmedFrom === undefined || byTrim ? x.duration : x.duration - x.trimmedFrom;
+  const at = r3(map(x.trimmedFrom ?? x.start));
+  const length = r3(whole * scale);
+  const { trimmedFrom: _, hidden, ...kept } = x;
+  const byHand = byTrim ? {} : hidden !== undefined ? { hidden } : {};
+  if (at >= -1e-6) return { ...kept, ...byHand, start: Math.max(0, at), duration: length };
+  if (at + length <= 1e-6) return { ...kept, hidden: hidden ?? "trimmed", start: 0, duration: length, trimmedFrom: at };
+  return { ...kept, ...byHand, start: 0, duration: r3(at + length), trimmedFrom: at };
+}
+
+// ---- sounds and the clips they go with ----------------------------------------------------------------------------
+
+/** The sounds of an edit made before they were linked, each to the clip it is in step with, or to none for good. */
+function matchSounds(t: Timeline): void {
+  const leaves = leavesOf(t.clips).map((l) => l.scene);
+  for (const s of t.sounds) {
+    if (s.clip !== undefined) continue;
+    const inStep = leaves.filter((l) => s.recording && l.recording === s.recording && Math.abs(l.rate - 1) <= 1e-6 && Math.abs(l.start - l.head - (s.start - s.from)) < FRAME);
+    s.clip = under(s, inStep)?.slot ?? null;
+  }
+}
+
+/** The clip a sound plays the longest over. */
+function under(s: TimelineSound, clips: readonly TimelineClip[]): TimelineClip | null {
+  let best: { clip: TimelineClip; overlap: number } | null = null;
+  for (const clip of clips) {
+    const overlap = Math.min(s.start + s.duration, clip.start + clip.seconds) - Math.max(s.start, clip.start);
+    if (overlap > 1e-6 && (!best || overlap > best.overlap)) best = { clip, overlap };
+  }
+  return best?.clip ?? null;
+}
+
+/** Linked sounds linked to the clip they now lie under, one of their own recording first. */
+function relink(t: Timeline, leaves: readonly TimelineClip[], only: (s: TimelineSound) => boolean): void {
+  for (const s of t.sounds) {
+    if (!s.clip || !only(s)) continue;
+    const own = s.recording ? leaves.filter((l) => l.recording === s.recording) : [];
+    s.clip = (under(s, own) ?? under(s, leaves))?.slot ?? s.clip;
+  }
+}
+
+/** One sound linked to a whole block cut where its clips meet, before one of them alone changes. */
+function soundPerClip(t: Timeline, blocks: readonly string[]): void {
+  if (blocks.length === 0) return;
+  const leaves = leavesOf(t.clips).filter((l) => l.path.some((p) => blocks.includes(p))).map((l) => l.scene);
+  const held = (s: TimelineSound) => !!s.clip && blocks.includes(s.clip);
+  for (const leaf of leaves.slice(1)) cutSounds(t, leaf.start, leaf.start, held);
+  relink(t, leaves, held);
+}
+
+/** How long after its clip's start a sound starts. */
+const lagOf = (s: TimelineSound, clip: SceneSpan) => Math.max(0, s.start - clip.start);
+
+/**
+ * `start` to `end` taken out of these sounds, those after it moved up; with no length between them, a cut. The second
+ * piece of one cut through is `names`' (by the sound's id), else a free name.
+ */
+function cutSounds(t: Timeline, start: number, end: number, only: (s: TimelineSound) => boolean, names: Readonly<Record<string, string>> = {}, reserved: readonly string[] = []): void {
+  const taken = new Set([...namesIn(t), ...Object.values(names), ...reserved]);
+  const out: TimelineSound[] = [];
+  const pieces: TimelineSound[] = [];
+  for (const s of inOrder(t.sounds)) {
+    const until = s.start + s.duration;
+    out.push(s);
+    if (!only(s) || until <= start + 1e-6) continue;
+    const later = r3(playOf(s).second(end));
+    if (s.start >= end - 1e-6) s.start = r3(s.start - (end - start));
+    else if (s.start >= start - 1e-6 && until <= end + 1e-6) out.pop();
+    else if (s.start >= start - 1e-6) Object.assign(s, { start: r3(start), from: later, duration: r3(until - end) });
+    else if (until <= end + 1e-6) s.duration = r3(start - s.start);
+    else {
+      let id = names[s.id];
+      for (let n = 2; id === undefined; n++) if (!taken.has(`${s.wordsOf}-${n}`)) id = `${s.wordsOf}-${n}`;
+      taken.add(id);
+      pieces.push({ ...s, id, start: r3(start), from: later, duration: r3(until - end) });
+      s.duration = r3(start - s.start);
+    }
+  }
+  t.sounds = [...out, ...pieces];
+}
+
+/**
+ * A voice's file holds only part of its recording: before a clip is let out by `by`, the engine cuts its sound's file
+ * again to hold what it will play, a little past it. Refused when the recording is gone.
+ */
+function reachSound(t: Timeline, spans: ReadonlyMap<string, SceneSpan>, slots: ReadonlySet<string>, by: number, at: "head" | "end"): void {
+  if (!(by > 1e-6)) return;
+  const linked = t.sounds.filter((s) => s.clip && slots.has(s.clip) && s.recording);
+  for (const { file, recording } of new Map(linked.map((s) => [`${s.file} ${s.recording}`, s])).values()) {
+    const voices = linked.filter((s) => s.file === file && s.recording === recording);
+    const { holds, recordingGone, footageSeconds } = voices[0]!;
+    const needs = voices.map((s) => {
+      const clip = spans.get(s.clip!)!;
+      return at === "head" ? { from: s.from - by * s.rate, to: s.from + s.duration * s.rate } : { from: s.from, to: s.from + (clip.seconds - lagOf(s, clip) + by) * s.rate };
+    });
+    const length = (recordingGone ? leavesOf(t.clips).find((l) => l.scene.recording === recording)?.scene.footageSeconds : footageSeconds) ?? Infinity;
+    const from = Math.max(0, Math.min(...needs.map((n) => n.from)));
+    const to = Math.min(length, Math.max(...needs.map((n) => n.to)));
+    const early = from < holds.from - 0.001;
+    const late = to > holds.to + (to > length - 0.05 ? END_SLACK : 0.05);
+    if (!early && !late) continue;
+    if (recordingGone) refuse("its recording is gone, and so is the sound past what was kept");
+    const wider = { from: early ? r3(Math.max(0, from - VOICE_MARGIN)) : holds.from, to: late ? r3(Math.min(length, to + VOICE_MARGIN)) : holds.to };
+    for (const s of t.sounds) if (s.file === file && s.recording === recording) s.holds = wider;
+  }
+}
+
+/**
+ * Every linked sound after its clip, from where the clips were (`before`) to where they are: moved with it, trimmed with
+ * it, played at its speed, gone with it. The pieces of a sound cut by itself are trimmed as the one they were.
+ */
+function followClips(t: Timeline, before: ReadonlyMap<string, SceneSpan>, how: { headTrim?: { slots: ReadonlySet<string>; by: number }; speed?: { slot: string; from: number; to: number } } = {}): void {
+  const after = spansIn(t);
+  const kinOf = (s: TimelineSound) => `${s.clip} ${s.wordsOf}`;
+  const were = t.sounds.filter((s) => s.clip).map((s) => ({ kin: kinOf(s), start: s.start }));
+  const headTrim = how.headTrim && Math.abs(how.headTrim.by) > 1e-6 ? how.headTrim : null;
+  /** The sound changed, or false when it goes. */
+  const follow = (s: TimelineSound): boolean => {
+    const was = s.clip ? before.get(s.clip) : undefined;
+    if (!was) return true;
+    const now = after.get(s.clip!);
+    if (!now) return false;
+    const p = { ...s };
+    const kin = were.filter((q) => q.kin === kinOf(s));
+    const follows = kin.some((q) => q.start < p.start - 1e-6);
+    const leads = kin.some((q) => q.start > p.start + 1e-6);
+    const shift = r3(now.start - was.start);
+    const startAt = (at: number) => (s.start = r3(Math.max(0, at)));
+
+    if (how.speed && how.speed.slot === s.clip) {
+      const { from, to } = how.speed;
+      startAt(now.start + (p.start - was.start) * (from / to));
+      const room = p.start + p.duration <= was.start + was.seconds + FRAME ? now.start + now.seconds - s.start : Infinity;
+      s.duration = r3(Math.max(0.01, Math.min((p.duration * p.rate) / to, room)));
+      s.rate = to;
+      return true;
+    }
+
+    if (headTrim?.slots.has(s.clip!)) {
+      // A piece after another one first moves up into what was trimmed before it, or back by what was let out there.
+      const moved = follows ? Math.max(-lagOf(p, was), -headTrim.by) : 0;
+      const by = follows ? Math.max(0, headTrim.by + moved) : headTrim.by;
+      if (leads && by > p.duration - SLIVER) return false;
+      if (moved !== 0 && by <= 1e-6) startAt(p.start + shift + moved);
+      else if (by > 0) {
+        s.from = r3(Math.min(p.from + by * p.rate, Math.max(p.holds.from, p.holds.to - 0.01)));
+        s.duration = r3(Math.max(0.01, Math.min(p.duration - by, (p.holds.to - s.from) / p.rate)));
+        startAt(p.start + shift + moved);
+      } else {
+        const letOut = Math.min(-by, (p.from - p.holds.from) / p.rate);
+        s.from = r3(p.from - letOut * p.rate);
+        s.duration = r3(Math.min(p.duration + letOut, (p.holds.to - s.from) / p.rate));
+        startAt(p.start + r3(shift - by - letOut));
+      }
+      return true;
+    }
+
+    if (Math.abs(shift) > 1e-6) startAt(p.start + shift);
+    if (Math.abs(r3(now.seconds - was.seconds)) > 1e-6) {
+      const room = now.seconds - lagOf(p, was);
+      if (follows && room < SLIVER) return false;
+      s.duration = r3(Math.max(0.01, Math.min(room, leads ? p.duration : (p.holds.to - p.from) / p.rate)));
+    }
+    return true;
+  };
+  t.sounds = t.sounds.filter(follow);
+}
+
+// ---- pins ---------------------------------------------------------------------------------------------------------
+
+/** A clip held to a word of its own sound lets go, so an edit by hand isn't undone by where its sound says the word. */
+function dropOwnWordPins(t: Timeline): void {
+  for (const c of t.clips) {
+    if (c.pin?.clip === undefined) continue;
+    const own = slotsOf([c]);
+    if (familyOf(t.sounds, c.pin.clip).some((s) => s.clip && own.includes(s.clip))) delete c.pin;
+  }
+}
+
+/** Where a pin lands, and in which clip for a moment; null when what it holds to can't be found. */
+function landing(pin: Pin, sounds: readonly TimelineSound[], leaves: readonly TimelineClip[]): { at: number; leaf?: TimelineClip } | null {
+  if (!pin.heard) return null;
+  const second = pin.edge === "start" ? pin.heard.start : pin.heard.end;
+  const offset = pin.frames / FPS;
+  if (pin.clip !== undefined) {
+    const family = familyOf(sounds, pin.clip);
+    if (family.length === 0) return null;
+    const mid = (pin.heard.start + pin.heard.end) / 2;
+    const plays = family.find((s) => mid >= s.from - 1e-9 && mid < playOf(s).to);
+    if (plays) return { at: r3(playOf(plays).at(second) + offset) };
+    // Cut or trimmed off: where the piece before it ends.
+    const last = family.filter((s) => playOf(s).to <= mid).sort((a, b) => playOf(b).to - playOf(a).to)[0];
+    return { at: r3((last ? last.start + last.duration : Math.min(...family.map((s) => s.start))) + offset) };
+  }
+  // A moment: in the clip it names, or in another piece of that footage, one that doesn't play the same stretch again.
+  const home = leaves.find((l) => l.slot === pin.moment!.split("/")[0]);
+  if (!home) return null;
+  const EDGE = 1 / 60;
+  const until = (l: TimelineClip) => l.head + l.seconds * l.rate;
+  const pieces = [home, ...leaves.filter((l) => l !== home && home.plays && l.plays === home.plays && (until(l) <= home.head + EDGE || l.head >= until(home) - EDGE))];
+  const into = (l: TimelineClip) => (second - l.head) / l.rate;
+  const plays = pieces.find((l) => into(l) >= -EDGE && into(l) <= l.seconds + EDGE);
+  const leaf = plays ?? home;
+  const at = plays ? Math.max(0, Math.min(plays.seconds, into(plays))) : into(home) < 0 ? 0 : pieces.some((l) => l !== home && l.head > second) ? home.seconds : into(home);
+  return { at: r3(leaf.start + r3(at + offset)), leaf };
+}
+
+/** What is held to a word or a moment put back on it, as the engine does after every edit. */
+function settle(t: Timeline): void {
+  const before = spansIn(t);
+  const lengths = pinnedLengths(t);
+  t.clips.forEach((c, i) => {
+    if (Math.abs(lengths[i]! - c.seconds) <= 0.0005) return;
+    const by = lengths[i]! - c.seconds;
+    const last = isHolding(c) ? leafUnder(c, c.seconds).leaf : c;
+    last.seconds = r3(Math.max(FRAME, last.seconds + by));
+  });
+  layOut(t, before);
+  const leaves = leavesOf(t.clips).map((l) => l.scene);
+  for (const c of leaves) settleTexts(c, t.sounds, leaves);
+}
+
+/** How long each clip of the main row is with every pinned start on its word or moment: the ones before it take up the change, and the last ends with the voice. */
+function pinnedLengths(t: Timeline): number[] {
+  const lengths = t.clips.map((c) => c.seconds);
+  const sum = (from: number, to: number) => lengths.slice(from, to).reduce((a, b) => a + b, 0);
+  let from = 0;
+  let voiced = false;
+  for (let i = 1; i < t.clips.length; i++) {
+    const { pin } = t.clips[i]!;
+    if (!pin) continue;
+    // The leaves as the lengths so far have them, a block's last one taking up its change.
+    const tops = new Map<TimelineClip, number>();
+    const leaves = t.clips.flatMap((c, top) =>
+      leavesOf([c]).map(({ scene }, k, all) => {
+        const into = scene.start - c.start;
+        const leaf = { ...scene, start: sum(0, top) + into, seconds: k === all.length - 1 ? lengths[top]! - into : scene.seconds };
+        tops.set(leaf, top);
+        return leaf;
+      }),
+    );
+    const lands = landing(pin, t.sounds, leaves);
+    // Only a moment of a clip before this one says where it starts.
+    if (!lands || (lands.leaf && tops.get(lands.leaf)! >= i)) continue;
+    if (!pin.moment) voiced = true;
+    const need = lands.at - sum(0, from);
+    if (need < (i - from) * FRAME - 1e-6) continue;
+    lengths[i - 1]! += need - sum(from, i);
+    for (let k = i - 1; k > from && lengths[k]! < FRAME; k--) {
+      lengths[k - 1]! -= FRAME - lengths[k]!;
+      lengths[k] = FRAME;
+    }
+    from = i;
+  }
+  const voices = t.sounds.filter((s) => t.tracks.some((x) => x.voice && x.n === s.track));
+  if (from > 0 && voiced && voices.length) {
+    const last = lengths.length - 1;
+    const left = Math.max(...voices.map((s) => s.start + s.duration)) - sum(0, last);
+    if (left >= FRAME - 1e-6) lengths[last] = left;
+  }
+  return lengths.map(r3);
+}
+
+/** A clip's pinned texts on their words and moments, inside the clip, and its camera moves each up to the next. */
+function settleTexts(c: TimelineClip, sounds: readonly TimelineSound[], leaves: readonly TimelineClip[]): void {
+  for (const x of c.texts) {
+    if (!x.pin && !x.pinEnd) continue;
+    const head = x.pin && landing(x.pin, sounds, leaves);
+    const tail = x.pinEnd && landing(x.pinEnd, sounds, leaves);
+    const start = head ? r3(Math.min(Math.max(0, c.seconds - FRAME), Math.max(0, head.at - c.start))) : x.start;
+    const duration = tail ? r3(Math.max(FRAME, Math.min(c.seconds, tail.at - c.start) - start)) : x.duration;
+    Object.assign(x, { start, duration });
+    if (!head || x.trimmedFrom === undefined) continue;
+    // Held to its word it plays where that is, whatever a trim of the clip's start hid.
+    delete x.trimmedFrom;
+    if (x.hidden === "trimmed") delete x.hidden;
+  }
+  if (!c.texts.some((x) => x.camera && x.pin)) return;
+  const moves = c.texts.filter((x) => x.camera && x.hidden === undefined).sort((a, b) => a.start - b.start);
+  moves.forEach((x, i) => (x.duration = r3(Math.max(FRAME, (moves[i + 1]?.start ?? Math.max(c.seconds, x.start)) - x.start))));
+}
+
+// ---- rules the engine and the page call by themselves ----------------------------------------------------------------
+
+/** What a range does to one scene, in its own seconds. */
+export type SceneCut =
+  | { slot: string; do: "remove" }
+  | { slot: string; do: "head"; by: number }
+  | { slot: string; do: "tail"; keep: number }
+  | { slot: string; do: "through"; keep: number; from: number };
+
+/**
+ * The cut planned on the scenes as they lie end to end, `start` to `end` snapped to frames; a piece of
+ * a scene left shorter than a frame goes with the range. Pure.
+ */
+export function planCut(scenes: readonly { slot: string; start: number; seconds: number }[], start: number, end: number, fps = FPS): SceneCut[] {
+  const frame = 1 / fps;
+  const cuts: SceneCut[] = [];
+  for (const s of scenes) {
+    const s0 = s.start;
+    const s1 = s.start + s.seconds;
+    if (s1 <= start + 1e-6 || s0 >= end - 1e-6) continue;
+    const before = start - s0;
+    const after = s1 - end;
+    const keepsHead = before >= frame - 1e-6;
+    const keepsTail = after >= frame - 1e-6;
+    if (!keepsHead && !keepsTail) cuts.push({ slot: s.slot, do: "remove" });
+    else if (!keepsHead) cuts.push({ slot: s.slot, do: "head", by: r3(end - s0) });
+    else if (!keepsTail) cuts.push({ slot: s.slot, do: "tail", keep: r3(before) });
+    else cuts.push({ slot: s.slot, do: "through", keep: r3(before), from: r3(end - s0) });
+  }
+  return cuts;
+}
+
+/** An id of a scene's file as it is once the file is another slot's. */
+export const renamedId = (id: string, from: string, to: string): string => (id === from ? to : id.startsWith(`${from}-`) ? `${to}${id.slice(from.length)}` : `${to}-${id}`);
+
+/** A slot none of `taken` is: `base`, else `base-2` and up. */
+export function freeSlot(base: string, taken: readonly string[]): string {
+  const name = base || "shot";
+  // The caption track's id (HomeStudio#106) is never a scene's.
+  const used = [...taken, "captions"];
+  if (!used.includes(name)) return name;
+  for (let n = 2; ; n++) if (!used.includes(`${name}-${n}`)) return `${name}-${n}`;
+}
+
+/** The order of `order` after `slot` is dragged to index `to`, the picked scenes with it (what the page's reorder asks of the engine); null when nothing moves. */
+export function orderAfterMove(order: string[], slot: string, to: number, picked: ReadonlySet<string>): string[] | null {
+  const block = picked.has(slot) && picked.size > 1 ? order.filter((x) => picked.has(x)) : [slot];
+  if (block.length === 1) {
+    const i = order.indexOf(slot);
+    if (i < 0 || i === to || to < 0 || to >= order.length) return null;
+    const next = order.filter((x) => x !== slot);
+    next.splice(to, 0, slot);
+    return next;
+  }
+  const target = order[to];
+  if (!target || block.includes(target)) return null;
+  const rest = order.filter((x) => !block.includes(x));
+  rest.splice(rest.indexOf(target) + (to > order.indexOf(slot) ? 1 : 0), 0, ...block);
+  return rest;
+}
+
+/** `clips` in `order`, packed from where the first one starts, each as long as it was: where the engine will put them, until it says. */
+export function clipsInOrder<T extends { key: string; from: number; to: number }>(clips: T[], order: string[]): T[] {
+  const by = new Map(clips.map((c) => [c.key, c]));
+  if (order.length !== clips.length || !order.every((k) => by.has(k))) return clips;
+  let at = Math.min(...clips.map((c) => c.from));
+  return order.map((k) => {
+    const c = by.get(k)!;
+    const moved = { ...c, from: at, to: at + (c.to - c.from) };
+    at = moved.to;
+    return moved;
+  });
+}

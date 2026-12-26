@@ -3,7 +3,7 @@ import { writeAtomic } from "./atomic";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { AudioClip, AudioClipEdit, AudioFile, AudioPeaks, AudioTrack, AudioTrackEdit, CompositionAudio, CompositionDetail, CompositionShot, NewAudioClip, SoundSplit, Transcript } from "@homestudio/contract/api";
-import { findScene, isHolding, placedLeaves, placedScenes } from "@homestudio/contract/scenes";
+import { findScene, isHolding, placedLeaves, placedScenes, type SceneSpan } from "@homestudio/contract/scenes";
 import { soundPlay } from "@homestudio/contract/sound";
 import { analyseCarveBands, analyseCarveDuck, analyseCarveDynamics, carveBandsToChain, carveProfile, mixCarveSources } from "@hyperframes/core/audio-carve";
 import { defaultAudioFxParams, mintAudioFxNodeId, parseAudioFxChain, serializeAudioFxChain, type HfAudioFxChain, type HfAudioFxNode } from "@hyperframes/core/audio-fx";
@@ -48,6 +48,8 @@ const trackOf = (id: string | undefined) => {
   return m ? Number(m[1]) : null;
 };
 const num = (v: string | undefined, d: number) => (v !== undefined && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : d);
+/** The track a sound is on: its bus's, else the one its row in the root says. */
+const trackIn = (a: Readonly<Record<string, string>>) => trackOf(a["data-audio-group"]) ?? Math.max(1, num(a["data-track-index"], 10) - 9);
 const has = (a: Readonly<Record<string, string>>, k: string) => a[k] !== undefined;
 /** How many seconds of its file a sound plays in one of the timeline. */
 const rateOf = (a: Readonly<Record<string, string>>) => {
@@ -70,7 +72,7 @@ export function audioOf(elements: readonly Element[], files: AudioFile[]): Compo
   for (const e of elements) {
     const a = e.attributes;
     if (e.tag !== "audio" || !a.id || a["data-start"] === undefined) continue;
-    const n = trackOf(a["data-audio-group"]) ?? Math.max(1, num(a["data-track-index"], 10) - 9);
+    const n = trackIn(a);
     if (!tracks.has(n)) tracks.set(n, { n, id: trackId(n), label: `A${n}`, volume: 1, muted: false, solo: false, hidden: false, voice: false, duck: false });
     const src = a.src ?? "";
     clips.push({
@@ -89,6 +91,7 @@ export function audioOf(elements: readonly Element[], files: AudioFile[]): Compo
       wordsOf: a["data-hs-words-of"] || a.id,
       recording: a["data-hs-recording"] || null,
       clip: a["data-hs-clip"] || null,
+      ...(a["data-hs-clip"] === undefined ? { unmatched: true } : {}),
       ...(num(a["data-hs-file-from"], 0) > 0 ? { fileFrom: num(a["data-hs-file-from"], 0) } : {}),
     });
   }
@@ -559,9 +562,9 @@ export async function cutRangeIn(io: CompositionFolders, name: string, start: nu
   await editIn(io, name, (root) => {
     const length = end - start;
     const taken = new Set([...root.doc.getElements().map((e) => e.attributes.id).filter(Boolean), ...Object.values(names), ...reserved]);
-    for (const c of root.doc.getElements()) {
-      if (c.tag !== "audio" || c.attributes["data-start"] === undefined) continue;
-      if (!only(c.attributes)) continue;
+    // In the order `audioOf` lists them, so the page gives the pieces the same free names (`applyEdit`).
+    const sounds = root.doc.getElements().filter((e) => e.tag === "audio" && e.attributes["data-start"] !== undefined && only(e.attributes));
+    for (const c of sounds.sort((x, y) => trackIn(x.attributes) - trackIn(y.attributes) || span(x.attributes).start - span(y.attributes).start)) {
       // As it was, before any of this change is set on it.
       const a = { ...c.attributes };
       const p = span(a);
@@ -686,21 +689,8 @@ export async function extendHeadIn(io: CompositionFolders, name: string, at: num
   return touched;
 }
 
-export interface SceneSpan {
-  start: number;
-  seconds: number;
-}
-
 /** Every scene's absolute start and duration from a composition's record, holders and leaves alike. */
-export function recordSpans(shots: readonly ShotRecord[], from = 0, out = new Map<string, SceneSpan>()): Map<string, SceneSpan> {
-  let at = from;
-  for (const s of shots) {
-    out.set(s.slot, { start: r3(at), seconds: s.seconds });
-    if (isHolding(s)) recordSpans(s.scenes, at, out);
-    at += s.seconds;
-  }
-  return out;
-}
+export { type SceneSpan, spansOf as recordSpans } from "@homestudio/contract/scenes";
 
 /** Every scene's absolute start and duration from a read detail, holders and leaves alike. */
 export function sceneSpansOf(shots: readonly CompositionShot[]): Map<string, SceneSpan> {

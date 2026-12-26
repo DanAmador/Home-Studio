@@ -20,6 +20,7 @@
     "./cam-keys": "./src/cam-keys.ts",
     "./styled": "./src/styled.ts",
     "./prep": "./src/prep.ts",
+    "./hand-edits": "./src/hand-edits.ts",
     "./tracks": "./src/tracks.ts",
     "./carousel": "./src/carousel.ts"
   },

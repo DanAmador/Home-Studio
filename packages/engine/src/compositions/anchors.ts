@@ -55,6 +55,8 @@ export interface Landing {
   at: number | null;
   text: string | null;
   flag: "cut" | "missing" | null;
+  /** When its word is said, in seconds of its file, or its moment happens, in seconds of its footage. */
+  heard?: { start: number; end: number };
 }
 
 /** The voice clips' words, read once for a change or a reading: what anchors land on and captions show. */
@@ -123,13 +125,14 @@ export class Voices {
     if (!w || family.length === 0) return { at: null, text: w?.text ?? null, flag: "missing" };
     const edge = anchor.edge === "start" ? w.start : w.end;
     const mid = (w.start + w.end) / 2;
+    const heard = { start: w.start, end: w.end };
     const plays = family.find((c) => mid >= c.mediaStart - 1e-9 && mid < soundPlay(c).to);
     const offset = anchor.frames / FPS;
-    if (plays) return { at: r3(soundPlay(plays).at(edge) + offset), text: w.text, flag: null };
+    if (plays) return { at: r3(soundPlay(plays).at(edge) + offset), text: w.text, flag: null, heard };
     // Cut, or trimmed off: where the piece before it in the file ends, the join.
     const before = family.filter((c) => soundPlay(c).to <= mid).sort((a, b) => soundPlay(b).to - soundPlay(a).to)[0];
     const at = before ? before.start + before.duration : Math.min(...family.map((c) => c.start));
-    return { at: r3(at + offset), text: w.text, flag: "cut" };
+    return { at: r3(at + offset), text: w.text, flag: "cut", heard };
   }
 
   /** Where the last voice clip ends, in seconds of the composition; null with none. */
@@ -217,7 +220,7 @@ async function revealsWords(io: CompositionFolders, recipe: string): Promise<boo
 export function stateOf(anchor: AnchorRef, landing: Landing, actual: number | null, off: "conflict" | "outside"): AnchorState {
   let flag: AnchorState["flag"] = landing.flag;
   if (!flag && landing.at !== null && actual !== null && Math.abs(actual - landing.at) > SAME) flag = off;
-  return { ref: anchor.ref, word: anchor.word, ...(anchor.moment ? { moment: anchor.moment } : {}), edge: anchor.edge, frames: anchor.frames, text: landing.text, at: landing.at, flag };
+  return { ref: anchor.ref, word: anchor.word, ...(anchor.moment ? { moment: anchor.moment } : {}), edge: anchor.edge, frames: anchor.frames, text: landing.text, at: landing.at, ...(landing.heard ? { heard: landing.heard } : {}), flag };
 }
 
 /** Where anchors land: a word where the voice plays it, a moment where its scene, timed as `scenes` say, plays it. */
@@ -227,7 +230,7 @@ function lander(voices: Voices, moments: Moments | null, scenes: SceneTime[]): (
     const l = moments?.land(anchor.moment, anchor.edge, anchor.frames, scenes);
     if (!l) return { at: null, text: null, flag: "missing" };
     const scene = scenes.find((s) => s.slot === l.slot);
-    return { at: scene && l.offset !== null ? r3(scene.start + l.offset) : null, text: l.text, flag: l.flag };
+    return { at: scene && l.offset !== null ? r3(scene.start + l.offset) : null, text: l.text, flag: l.flag, ...(l.heard ? { heard: l.heard } : {}) };
   };
 }
 

@@ -1,4 +1,5 @@
 import type { CompositionDetail, RangeCut } from "@homestudio/contract/api";
+import { planCut } from "@homestudio/contract/hand-edits";
 import { isHolding, placedLeaves } from "@homestudio/contract/scenes";
 import { dropOwnWordPins } from "./anchors";
 import { adoptIfNeeded, cutRangeIn, relinkUnderIn } from "./audio";
@@ -27,35 +28,7 @@ import { TIMELINE_FPS } from "./timeline";
  * it from there). Everything is checked before anything is written.
  */
 
-/** What a range does to one scene, in its own seconds. */
-export type SceneCut =
-  | { slot: string; do: "remove" }
-  | { slot: string; do: "head"; by: number }
-  | { slot: string; do: "tail"; keep: number }
-  | { slot: string; do: "through"; keep: number; from: number };
-
-/**
- * The cut planned on the scenes as they lie end to end, `start` to `end` snapped to frames; a piece of
- * a scene left shorter than a frame goes with the range. Pure.
- */
-export function planCut(scenes: readonly { slot: string; start: number; seconds: number }[], start: number, end: number, fps = TIMELINE_FPS): SceneCut[] {
-  const frame = 1 / fps;
-  const cuts: SceneCut[] = [];
-  for (const s of scenes) {
-    const s0 = s.start;
-    const s1 = s.start + s.seconds;
-    if (s1 <= start + 1e-6 || s0 >= end - 1e-6) continue;
-    const before = start - s0;
-    const after = s1 - end;
-    const keepsHead = before >= frame - 1e-6;
-    const keepsTail = after >= frame - 1e-6;
-    if (!keepsHead && !keepsTail) cuts.push({ slot: s.slot, do: "remove" });
-    else if (!keepsHead) cuts.push({ slot: s.slot, do: "head", by: r3(end - s0) });
-    else if (!keepsTail) cuts.push({ slot: s.slot, do: "tail", keep: r3(before) });
-    else cuts.push({ slot: s.slot, do: "through", keep: r3(before), from: r3(end - s0) });
-  }
-  return cuts;
-}
+export { planCut };
 
 /** A time snapped to the nearest frame. */
 const toFrame = (t: number, fps = TIMELINE_FPS) => r3(Math.round(t * fps) / fps);

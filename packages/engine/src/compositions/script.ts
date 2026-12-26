@@ -426,6 +426,8 @@ export interface MomentLanding {
   offset: number | null;
   text: string | null;
   flag: "cut" | "missing" | null;
+  /** When it happens, in seconds of the footage. */
+  heard?: { start: number; end: number };
 }
 
 /**
@@ -462,12 +464,13 @@ export class Moments {
     if (!m) return { slot: null, offset: null, text: null, flag: "missing" };
     const second = edge === "end" ? (m.end ?? m.at) : m.at;
     const shift = frames / 30;
+    const heard = { start: m.at, end: m.end ?? m.at };
     const into = (s: SceneTime) => (second - s.head) / (s.rate || 1);
     const plays = pieces.find((s) => into(s) >= -EDGE && into(s) <= s.seconds + EDGE);
-    if (plays) return { slot: plays.slot, offset: r3(Math.max(0, Math.min(plays.seconds, into(plays))) + shift), text: m.text, flag: null };
+    if (plays) return { slot: plays.slot, offset: r3(Math.max(0, Math.min(plays.seconds, into(plays))) + shift), text: m.text, flag: null, heard };
     if (!home) return { slot: null, offset: null, text: m.text, flag: "missing" };
-    if (into(home) < 0) return { slot: home.slot, offset: r3(shift), text: m.text, flag: "cut" };
-    if (pieces.some((s) => s !== home && s.head > second)) return { slot: home.slot, offset: r3(home.seconds + shift), text: m.text, flag: "cut" };
-    return { slot: home.slot, offset: r3(into(home) + shift), text: m.text, flag: null };
+    if (into(home) < 0) return { slot: home.slot, offset: r3(shift), text: m.text, flag: "cut", heard };
+    if (pieces.some((s) => s !== home && s.head > second)) return { slot: home.slot, offset: r3(home.seconds + shift), text: m.text, flag: "cut", heard };
+    return { slot: home.slot, offset: r3(into(home) + shift), text: m.text, flag: null, heard };
   }
 }

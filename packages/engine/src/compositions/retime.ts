@@ -1,6 +1,7 @@
 import { cp, readdir, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import type { CompositionDetail, ElementTimes, SceneSplit } from "@homestudio/contract/api";
+import { freeSlot, renamedId } from "@homestudio/contract/hand-edits";
 import { isHolding } from "@homestudio/contract/scenes";
 import { openComposition } from "@hyperframes/sdk";
 import { footageTag, isFootageSrc } from "../refs";
@@ -12,7 +13,7 @@ import { CompositionError, type CompositionFolders, type CompositionRecord, r3, 
 import { hostIn, hostOf, overlaysAfter, sceneFile, sceneRel, syncHosts } from "./root";
 import { leafUnder, levelIn, resum, sceneIn, takenSlots } from "./tree";
 import { unanchorMoved } from "./elements";
-import { freeSlot, newSlot } from "./scenes";
+import { newSlot } from "./scenes";
 import { PIECE_OF } from "./cues";
 
 /**
@@ -205,9 +206,6 @@ export function setSpeed(io: CompositionFolders, name: string, slot: string, rat
 }
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/** An id of a scene's file as it is once the file is another slot's (`renamedScene`): its own, one it prefixes, or any other prefixed with the new slot. */
-export const renamedId = (id: string, from: string, to: string): string => (id === from ? to : id.startsWith(`${from}-`) ? `${to}${id.slice(from.length)}` : `${to}-${id}`);
 
 /** A scene's file made another slot's: its ids, its timeline's key, its footage's and data's paths. */
 export function renamedScene(html: string, from: string, to: string): string {

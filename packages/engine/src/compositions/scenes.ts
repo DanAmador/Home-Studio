@@ -3,6 +3,7 @@ import { copyFile, cp, mkdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { createRequire } from "node:module";
 import type { CaseRef, ClipCopyEdit, CompositionDetail, Mark, NewComposition, RemoveItems, SceneVariables } from "@homestudio/contract/api";
+import { freeSlot } from "@homestudio/contract/hand-edits";
 import { findScene, isHolding, slotsOf } from "@homestudio/contract/scenes";
 import { openComposition } from "@hyperframes/sdk";
 import { runtimeScript, threeScript } from "@homestudio/runtime/bundle";
@@ -412,10 +413,4 @@ export function newSlot(name: string, slot: string, taken: string[]): string {
   return slot;
 }
 
-export function freeSlot(base: string, taken: string[]): string {
-  const name = base || "shot";
-  // The caption track's id (HomeStudio#106) is never a scene's.
-  const used = [...taken, "captions"];
-  if (!used.includes(name)) return name;
-  for (let n = 2; ; n++) if (!used.includes(`${name}-${n}`)) return `${name}-${n}`;
-}
+export { freeSlot };

@@ -1,13 +1,13 @@
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { madeByOfEdit } from "../made-by";
-import type { ClipCopy, CompositionDetail, CompositionShot, CompositionSummary, CompositionVariable, Cue, CueElement, LinkedFootage, Mark, ProjectTake } from "@homestudio/contract/api";
+import type { ClipCopy, CompositionAudio, CompositionDetail, CompositionShot, CompositionSummary, CompositionVariable, Cue, CueElement, LinkedFootage, Mark, ProjectTake } from "@homestudio/contract/api";
 import { isHolding, leavesOf } from "@homestudio/contract/scenes";
 import { openComposition } from "@hyperframes/sdk";
 import { cameraTrackOf } from "@homestudio/runtime/camera-track";
 import { clipCopyOf } from "../brief";
 import { mapLimit } from "../map-limit";
-import { clipRefOf, resolveRef } from "../refs";
+import { clipRefOf, footageTag, REFS, resolveRef } from "../refs";
 import type { Notes, Remembered } from "../remembered";
 import { shotFile } from "../shots";
 import { aboutOf, cutOf } from "./about";
@@ -21,6 +21,7 @@ import { caseReads, linksIn, namedRefs, withCases } from "./linked-footage";
 import { playerDocumentOf } from "./player";
 import { type CompositionFolders, type CompositionRecord, formatsOf, hashOf, playingOfRecord, r3, redoable, type ShotRecord, undoable } from "./record";
 import { playOfHtml } from "./retime";
+import { footageEnd, sceneData } from "./scene-length";
 import { sceneRefOf } from "./scene-shots";
 import { sceneElementsOf } from "./scene-elements";
 import { isSceneHost, madeOf, overlaysIn, sceneFile, sceneSecondsOf, startsOf } from "./root";
@@ -351,6 +352,10 @@ export async function read(io: CompositionFolders, name: string): Promise<Compos
         const plays = playingOfRecord(s);
         const marks = plays.shot ? await io.files.marks(plays.producer, plays.shot).catch(() => [] as Mark[]) : [];
         const shotCopy = await shotCopyOf(io, name, record.source ? null : s.producer, s.shot);
+        // A brought-in project's scene, or one adopted from it, names its footage by its shot.
+        const footageSlot = record.source || (s.authored && s.shot) ? s.shot : s.slot;
+        // A brought-in project's scenes are found by reading it whole: how long theirs is, the edit that needs it finds.
+        const footageSeconds = record.source ? Infinity : (s.footage ?? footageEnd(await sceneData(io, name, s.slot)));
         return {
           slot: s.slot,
           producer: s.producer,
@@ -362,8 +367,10 @@ export async function read(io: CompositionFolders, name: string): Promise<Compos
           recipe: s.recipe,
           start,
           seconds,
-          // A brought-in project's scene, or one adopted from it, names its footage by its shot.
-          ...playOfHtml(sceneHtml, record.source || (s.authored && s.shot) ? s.shot : s.slot),
+          ...playOfHtml(sceneHtml, footageSlot),
+          ...(Number.isFinite(footageSeconds) ? { footageSeconds } : {}),
+          ...(footageTag(sceneHtml, footageSlot) ? {} : { noFootage: true }),
+          ...(s.fps && s.fps !== 30 ? { fps: s.fps } : {}),
           width: s.width,
           height: s.height,
           filmedAt: s.filmedAt,
@@ -416,7 +423,7 @@ export async function read(io: CompositionFolders, name: string): Promise<Compos
     footage,
     formats,
     ...(record.languages && record.languages.length > 1 ? { languages: record.languages } : {}),
-    audio: audioOf(index.getElements(), await filesOf(io, name)),
+    audio: await withLengths(io, audioOf(index.getElements(), await filesOf(io, name))),
     captions: null,
     player,
     history,
@@ -425,6 +432,41 @@ export async function read(io: CompositionFolders, name: string): Promise<Compos
   };
   // Where each anchor lands, each scene's hold, and the captions (HomeStudio#106).
   return withAnchors(io, name, detail, record, index);
+}
+
+/**
+ * Each sound with the stretch of what it plays that its file holds, and how long what it plays is: its whole recording,
+ * which a trim can bring back past the file (`reachSoundIn`), or the file's own end for any other sound, or once the
+ * recording is gone from the library.
+ */
+async function withLengths(io: CompositionFolders, audio: CompositionAudio): Promise<CompositionAudio> {
+  const recordings = new Map<string, number | null | undefined>();
+  for (const recording of new Set(audio.clips.flatMap((c) => c.recording ?? []))) {
+    const here = await resolveRef(io.refRoots, `${REFS}/library/${recording}`);
+    const [folder, file] = recording.split("/");
+    const info = here && (await io.store.readText(`library/${folder}/.meta/${file}.info.json`).catch(() => null));
+    recordings.set(recording, here ? secondsSaid(info) : null);
+  }
+  const files = new Map(audio.files.map((f) => [f.file, f.seconds]));
+  const clips = audio.clips.map((c) => {
+    const held = files.get(c.file);
+    const from = c.fileFrom ?? 0;
+    const holds = typeof held === "number" ? { from, to: r3(from + held) } : undefined;
+    const recording = c.recording ? recordings.get(c.recording) : undefined;
+    const footageSeconds = recording ?? holds?.to;
+    return { ...c, ...(holds ? { holds } : {}), ...(footageSeconds !== undefined ? { footageSeconds } : {}), ...(recording === null ? { recordingGone: true } : {}) };
+  });
+  return { ...audio, clips };
+}
+
+/** How long a recording's info file says it is; undefined when it says none, or doesn't read. */
+function secondsSaid(info: string | null): number | undefined {
+  try {
+    const { seconds } = JSON.parse(info ?? "{}") as { seconds?: unknown };
+    return typeof seconds === "number" ? seconds : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Where its edits stand, as Undo and Redo read them: the page asks for nothing more after an edit. */

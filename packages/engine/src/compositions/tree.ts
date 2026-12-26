@@ -1,4 +1,4 @@
-import { findScene, isHolding, slotsOf } from "@homestudio/contract/scenes";
+import { findScene, isHolding, slotsOf, sumUp, withoutEmpty } from "@homestudio/contract/scenes";
 import { CompositionError, type CompositionRecord, hashOf, r3, type ShotRecord } from "./record";
 
 /**
@@ -22,51 +22,15 @@ export function levelIn(record: CompositionRecord, within: string | undefined, n
   return found.scene.scenes;
 }
 
-/** The leaf playing `at` seconds into a scene, how far into it, and the holders passed on the way down (the scene's own slot first when it holds). Past its end, the last leaf's end. */
-export function leafUnder(scene: ShotRecord, at: number): { leaf: ShotRecord; at: number; path: string[] } {
-  let s = scene;
-  let t = at;
-  const path: string[] = [];
-  while (isHolding(s) && s.scenes.length > 0) {
-    path.push(s.slot);
-    let next = s.scenes[s.scenes.length - 1]!;
-    let from = s.scenes.slice(0, -1).reduce((n, x) => n + x.seconds, 0);
-    let acc = 0;
-    for (const k of s.scenes) {
-      if (t < acc + k.seconds - 1e-9) {
-        next = k;
-        from = acc;
-        break;
-      }
-      acc += k.seconds;
-    }
-    t = Math.min(next.seconds, t - from);
-    s = next;
-  }
-  return { leaf: s, at: r3(Math.max(0, t)), path };
-}
+export { leafUnder } from "@homestudio/contract/scenes";
 
 /** Every holder's `seconds` made its scenes' sum again, bottom-up. */
-export function resum(record: CompositionRecord): void {
-  const sum = (s: ShotRecord): number => {
-    if (isHolding(s)) s.seconds = r3(s.scenes.reduce((n, k) => n + sum(k), 0));
-    return s.seconds;
-  };
-  for (const s of record.shots) sum(s);
-}
+export const resum = (record: CompositionRecord): void => sumUp(record.shots);
 
 /** Holders with no scenes taken out, bottom-up, so one left empty by that goes too: the slots taken out, innermost first. */
 export function prune(record: CompositionRecord): string[] {
-  const gone: string[] = [];
-  const walk = (level: ShotRecord[]): ShotRecord[] =>
-    level.filter((s) => {
-      if (!isHolding(s)) return true;
-      s.scenes = walk(s.scenes);
-      if (s.scenes.length > 0) return true;
-      gone.push(s.slot);
-      return false;
-    });
-  record.shots = walk(record.shots);
+  const { kept, gone } = withoutEmpty(record.shots);
+  record.shots = kept;
   return gone;
 }
 

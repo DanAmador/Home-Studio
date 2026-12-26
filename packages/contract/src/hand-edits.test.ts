@@ -1,0 +1,177 @@
+import { describe, expect, it } from "vitest";
+import { applyEdit, clipsInOrder, orderAfterMove, type HandEdit, type Timeline, type TimelineClip, type TimelineSound } from "./hand-edits";
+
+/**
+ * The edges of the editing rules, by themselves. That they agree with the engine is `engine/test/hand-edits-agree.test.ts`'s.
+ * Three clips of 3, 4 and 2 s, each a stretch of a recording of 10 s from second 1, each with its own sound.
+ */
+const FRAME = 1 / 30;
+const clip = (slot: string, start: number, seconds: number, more: Partial<TimelineClip> = {}): TimelineClip => ({ slot, start, seconds, head: 1, rate: 1, footageSeconds: 10, recording: `clips/${slot}.mp4`, plays: `clips/${slot}.mp4`, texts: [], ...more });
+const sound = (of: TimelineClip): TimelineSound => ({ id: `${of.slot}-voice`, track: 1, start: of.start, duration: of.seconds, from: of.head, rate: of.rate, clip: of.slot, recording: of.recording!, file: `${of.slot}.m4a`, wordsOf: `${of.slot}-voice`, holds: { from: 0, to: 10 }, footageSeconds: 10 });
+function timeline(clips: TimelineClip[] = [clip("a", 0, 3), clip("b", 3, 4), clip("c", 7, 2)]): Timeline {
+  return { clips, sounds: clips.map(sound), tracks: [{ n: 1, voice: true }] };
+}
+const clipsOf = (t: Timeline) => t.clips.map((c) => [c.slot, c.start, c.seconds]);
+/** Every clip has its sound with it: the same start, length and second of the recording. */
+function expectInStep(t: Timeline): void {
+  for (const c of t.clips) expect(t.sounds.filter((s) => s.clip === c.slot).map((s) => [s.start, s.duration, s.from])).toEqual([[c.start, c.seconds, c.head]]);
+}
+/** The edit made, and the timeline it was given left as it was. */
+function made(t: Timeline, edit: HandEdit): Timeline {
+  const was = structuredClone(t);
+  const next = applyEdit(t, edit);
+  expect(t).toEqual(was);
+  return next;
+}
+
+describe("a clip of one frame", () => {
+  const short = () => timeline([clip("a", 0, 3), clip("b", 3, 0.033), clip("c", 3.033, 2)]);
+
+  it("moves and goes like any other", () => {
+    expect(clipsOf(made(short(), { do: "move", order: ["b", "a", "c"] }))).toEqual([["b", 0, 0.033], ["a", 0.033, 3], ["c", 3.033, 2]]);
+    expect(clipsOf(made(short(), { do: "delete", slots: ["b"] }))).toEqual([["a", 0, 3], ["c", 3, 2]]);
+  });
+
+  it("can't be split, and gets no shorter from either end", () => {
+    const t = short();
+    expect(applyEdit(t, { do: "split", slot: "b", at: 0.016 })).toBe(t);
+    expect(made(t, { do: "trimEnd", slot: "b", seconds: 0.001 }).clips[1]!.seconds).toBeCloseTo(FRAME, 3);
+    expect(made(t, { do: "trimStart", slot: "b", head: 5 }).clips[1]!.seconds).toBeCloseTo(FRAME, 2);
+  });
+
+  it("is what a trim of a longer one leaves at least", () => {
+    const t = made(timeline(), { do: "trimEnd", slot: "b", seconds: 0.0001 });
+    expect(clipsOf(t)).toEqual([["a", 0, 3], ["b", 3, 0.033], ["c", 3.033, 2]]);
+    expectInStep(t);
+  });
+});
+
+describe("the first clip", () => {
+  it("trimmed at its start stays at 0, and the rest close up with their sounds", () => {
+    const t = made(timeline(), { do: "trimStart", slot: "a", head: 2 });
+    expect(clipsOf(t)).toEqual([["a", 0, 2], ["b", 2, 4], ["c", 6, 2]]);
+    expectInStep(t);
+  });
+
+  it("deleted, the next one starts at 0", () => {
+    const t = made(timeline(), { do: "delete", slots: ["a"] });
+    expect(clipsOf(t)).toEqual([["b", 0, 4], ["c", 4, 2]]);
+    expectInStep(t);
+  });
+
+  it("split takes the names it was given", () => {
+    const t = made(timeline(), { do: "split", slot: "a", at: 1, next: "later", nextSounds: { "a-voice": "later-voice" } });
+    expect(clipsOf(t).slice(0, 2)).toEqual([["a", 0, 1], ["later", 1, 2]]);
+    expect(t.sounds.find((s) => s.clip === "later")?.id).toBe("later-voice");
+    expectInStep(t);
+  });
+});
+
+describe("the last clip", () => {
+  it("moved to the front brings its sound, and moves the others up", () => {
+    const t = made(timeline(), { do: "move", order: ["c", "a", "b"] });
+    expect(clipsOf(t)).toEqual([["c", 0, 2], ["a", 2, 3], ["b", 5, 4]]);
+    expectInStep(t);
+  });
+
+  it("deleted, leaves the others alone; the only one left can't go", () => {
+    const t = timeline();
+    expect(made(t, { do: "delete", slots: ["c"] })).toEqual({ ...t, clips: t.clips.slice(0, 2), sounds: t.sounds.slice(0, 2) });
+    expect(applyEdit(t, { do: "delete", slots: ["a", "b", "c"] })).toBe(t);
+  });
+
+  it("is cut short by a range that runs past the end", () => {
+    const t = made(timeline(), { do: "cutRange", start: 8, end: 20 });
+    expect(clipsOf(t)).toEqual([["a", 0, 3], ["b", 3, 4], ["c", 7, 1]]);
+    expectInStep(t);
+  });
+});
+
+describe("a trim past the end of the file", () => {
+  it("lets the end out as far as the recording goes", () => {
+    const t = made(timeline(), { do: "trimEnd", slot: "b", seconds: 60 });
+    expect(clipsOf(t)).toEqual([["a", 0, 3], ["b", 3, 9], ["c", 12, 2]]);
+    expectInStep(t);
+  });
+
+  it("at 2x plays the file out in half the time", () => {
+    const t = made(timeline([clip("a", 0, 3, { rate: 2 })]), { do: "trimEnd", slot: "a", seconds: 60 });
+    expect(clipsOf(t)).toEqual([["a", 0, 4.5]]);
+    expectInStep(t);
+  });
+
+  it("keeps a frame when the start is trimmed past it, and never starts before the file does", () => {
+    expect(made(timeline(), { do: "trimStart", slot: "b", head: 60 }).clips[1]!.seconds).toBeCloseTo(FRAME, 3);
+    const t = timeline();
+    expect(applyEdit(t, { do: "trimStart", slot: "b", head: -1 })).toBe(t);
+    expect(clipsOf(made(t, { do: "trimStart", slot: "b", head: 0 }))[1]).toEqual(["b", 3, 5]);
+  });
+
+  it("holds a sound to its file", () => {
+    const t = made(timeline(), { do: "trimSound", id: "c-voice", duration: 60 });
+    expect(t.sounds.at(-1)).toMatchObject({ id: "c-voice", start: 7, duration: 9 });
+  });
+});
+
+describe("what is held to a moment of the footage", () => {
+  const pin = { ref: "r", moment: "a/event:hit#1", edge: "start" as const, frames: 0, heard: { start: 3, end: 3 } };
+
+  it("stays on it when its clip is trimmed and sped up", () => {
+    const text = { id: "hit", start: 2, duration: 1, pin };
+    const t = made(timeline([clip("a", 0, 3, { texts: [text] }), clip("b", 3, 4)]), { do: "trimStart", slot: "a", head: 2 });
+    expect(t.clips[0]!.texts[0]).toMatchObject({ start: 1, duration: 1 });
+    expect(made(t, { do: "speed", slot: "a", rate: 2 }).clips[0]!.texts[0]!.start).toBe(0.5);
+  });
+
+  it("is a clip's start, the clip before it as long as that takes", () => {
+    const t = timeline([clip("a", 0, 2), clip("b", 2, 4, { pin })]);
+    expect(clipsOf(made(t, { do: "trimStart", slot: "a", head: 0 }))).toEqual([["a", 0, 3], ["b", 3, 4]]);
+  });
+});
+
+describe("an edit that can't be made", () => {
+  it("gives back the very timeline it was given", () => {
+    const t = timeline();
+    const refused: HandEdit[] = [
+      { do: "move", order: ["a", "b"] },
+      { do: "trimEnd", slot: "gone", seconds: 1 },
+      { do: "split", slot: "a", at: 1, next: "b" },
+      { do: "speed", slot: "a", rate: 20 },
+      { do: "moveSound", id: "a-voice", start: 4 },
+      { do: "cutRange", start: 0, end: 9 },
+    ];
+    for (const edit of refused) expect(applyEdit(t, edit), edit.do).toBe(t);
+  });
+});
+
+describe("orderAfterMove", () => {
+  const order = ["a", "b", "c", "d"];
+  const none = new Set<string>();
+
+  it("puts one scene where it was dropped", () => {
+    expect(orderAfterMove(order, "a", 2, none)).toEqual(["b", "c", "a", "d"]);
+    expect(orderAfterMove(order, "d", 0, none)).toEqual(["d", "a", "b", "c"]);
+    expect(orderAfterMove(order, "b", 1, none)).toBeNull();
+  });
+
+  it("moves the picked scenes together", () => {
+    expect(orderAfterMove(order, "a", 3, new Set(["a", "b"]))).toEqual(["c", "d", "a", "b"]);
+    expect(orderAfterMove(order, "d", 0, new Set(["c", "d"]))).toEqual(["c", "d", "a", "b"]);
+    expect(orderAfterMove(order, "a", 1, new Set(["a", "b"]))).toBeNull();
+    expect(orderAfterMove(order, "a", 1, new Set(["a"]))).toEqual(["b", "a", "c", "d"]);
+  });
+});
+
+describe("clipsInOrder", () => {
+  const strip = (key: string, from: number, to: number) => ({ key, label: key, from, to });
+  const clips = [strip("a", 0, 30), strip("b", 30, 90), strip("c", 90, 100)];
+
+  it("packs the clips in their new order", () => {
+    expect(clipsInOrder(clips, ["b", "c", "a"])).toEqual([strip("b", 0, 60), strip("c", 60, 70), strip("a", 70, 100)]);
+  });
+
+  it("leaves them alone when the order isn't theirs", () => {
+    expect(clipsInOrder(clips, ["b", "a"])).toBe(clips);
+    expect(clipsInOrder(clips, ["a", "b", "x"])).toBe(clips);
+  });
+});

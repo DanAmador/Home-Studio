@@ -1749,6 +1749,12 @@ export interface CompositionShot {
    */
   head: number;
   rate: number;
+  /** How long its footage is, in seconds of the footage: as far as its end can be let out. Absent when unknown, and for a scene that plays none. */
+  footageSeconds?: number;
+  /** True for a scene that plays no footage of its own (words, a page, another composition): its head, speed and middle can't be cut. */
+  noFootage?: boolean;
+  /** Its footage's frames a second, when not 30. */
+  fps?: number;
   width: number;
   height: number;
   filmedAt: string | null;
@@ -2072,6 +2078,8 @@ export interface AnchorState {
   text: string | null;
   /** Where it lands, in seconds of the composition; null when its word can't be found. */
   at: number | null;
+  /** When its word is said, in seconds of its sound's file, or its moment happens, in seconds of its footage: where it lands after an edit is worked out from it (`./hand-edits`). Absent when it can't be found. */
+  heard?: { start: number; end: number };
   /**
    * Why it isn't where it says, if it isn't: `cut` its word was cut (or trimmed off its clip), so it sits
    * at the join; `missing` its clip or word is gone, so the element stays where it was; `first` the first
@@ -3254,6 +3262,14 @@ export interface AudioClip {
   clip?: string | null;
   /** The recording's second its file's own 0 is, when the file is a slice of it (`data-hs-file-from`); left out for a whole voice. `mediaStart` is in the file's seconds, so the recording's are `fileFrom + mediaStart`. */
   fileFrom?: number;
+  /** True for a sound of an edit made before sounds were linked, which the next edit of a clip matches to one (no `data-hs-clip` at all); `clip` is null then too. */
+  unmatched?: boolean;
+  /** The stretch its file holds, in seconds of what it plays: the recording's (`fileFrom` on), or the file's own for any other sound. Absent until the file's length is read. */
+  holds?: { from: number; to: number };
+  /** How long what it plays is, in the same seconds: the whole recording, or the end of what its file holds for any other sound or once the recording is gone. */
+  footageSeconds?: number;
+  /** True when its recording isn't in the library any more: only what its file holds can be played. */
+  recordingGone?: boolean;
 }
 
 export interface AudioFile {

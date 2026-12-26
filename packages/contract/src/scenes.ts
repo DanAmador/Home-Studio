@@ -140,3 +140,69 @@ export const GONE_WORD = "w999999";
 
 /** Whether an anchor's word (`<clip>:w<n>`) is that placeholder: a word that is gone. */
 export const isGoneWord = (word: string): boolean => word.endsWith(`:${GONE_WORD}`);
+
+const r3 = (n: number) => Math.round(n * 1000) / 1000;
+type TimedNode<T> = Node<T> & { seconds: number };
+
+/** The leaf playing `at` seconds into a scene, how far into it, and the holders passed on the way down (the scene's own slot first when it holds). Past its end, the last leaf's end. */
+export function leafUnder<T extends TimedNode<T>>(scene: T | (T & { scenes: T[] }), at: number): { leaf: T; at: number; path: string[] } {
+  let s: T = scene;
+  let t = at;
+  const path: string[] = [];
+  while (isHolding(s) && s.scenes.length > 0) {
+    path.push(s.slot);
+    let next = s.scenes[s.scenes.length - 1]!;
+    let from = s.scenes.slice(0, -1).reduce((n, x) => n + x.seconds, 0);
+    let acc = 0;
+    for (const k of s.scenes) {
+      if (t < acc + k.seconds - 1e-9) {
+        next = k;
+        from = acc;
+        break;
+      }
+      acc += k.seconds;
+    }
+    t = Math.min(next.seconds, t - from);
+    s = next;
+  }
+  return { leaf: s, at: r3(Math.max(0, t)), path };
+}
+
+/** Every holder's `seconds` made its scenes' sum again, bottom-up. */
+export function sumUp<T extends TimedNode<T>>(top: readonly T[]): void {
+  const sum = (s: T): number => {
+    if (isHolding(s)) s.seconds = r3(s.scenes.reduce((n, k) => n + sum(k), 0));
+    return s.seconds;
+  };
+  for (const s of top) sum(s);
+}
+
+/** A level without its holders that hold no scenes, bottom-up, so one left empty by that goes too: what's kept, and the slots taken out, innermost first. */
+export function withoutEmpty<T extends Node<T>>(top: T[]): { kept: T[]; gone: string[] } {
+  const gone: string[] = [];
+  const walk = (level: T[]): T[] =>
+    level.filter((s) => {
+      if (!isHolding(s)) return true;
+      s.scenes = walk(s.scenes);
+      if (s.scenes.length > 0) return true;
+      gone.push(s.slot);
+      return false;
+    });
+  return { kept: walk(top), gone };
+}
+
+export interface SceneSpan {
+  start: number;
+  seconds: number;
+}
+
+/** Every scene's absolute start and length when each level plays end to end, holders and leaves alike. */
+export function spansOf<T extends TimedNode<T>>(top: readonly T[], from = 0, out = new Map<string, SceneSpan>()): Map<string, SceneSpan> {
+  let at = from;
+  for (const s of top) {
+    out.set(s.slot, { start: r3(at), seconds: s.seconds });
+    if (isHolding(s)) spansOf(s.scenes, at, out);
+    at += s.seconds;
+  }
+  return out;
+}
