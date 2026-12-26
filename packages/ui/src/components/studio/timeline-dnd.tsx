@@ -17,10 +17,10 @@ import {
   type Modifier,
 } from "@dnd-kit/core";
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
-import type { Mention } from "@homestudio/contract/api";
+import type { Mention, Recording } from "@homestudio/contract/api";
 import type { LiveValue } from "@/lib/live-value";
 import { isTyping } from "../recipe-editor/controls";
-import { useAxis } from "../recipe-editor/timeline";
+import { type Axis, useAxis } from "../recipe-editor/timeline";
 import { pressed } from "./keys";
 import type { NewMoment } from "./moments";
 import { snapShift, type Snapped } from "./snap";
@@ -44,7 +44,7 @@ import { snapShift, type Snapped } from "./snap";
 
 /** What a draggable carries (dnd-kit's `data`). */
 export interface DragData {
-  /** What it is, so only what accepts it is a target: "moment", "new-moment", "clip", "cue", "audio". */
+  /** What it is, so only what accepts it is a target: "moment", "new-moment", "clip", "cue", "audio", "recording". */
   type: string;
   /** Keep to the time axis, in whole frames of this many pixels when given. */
   axis?: "x";
@@ -58,6 +58,9 @@ export interface DragData {
   /** Something a palette drops in, and how it looks while it's carried. */
   newMoment?: NewMoment;
   overlay?: ReactNode;
+  /** Recordings from Media, in the order they go in, and what has to be done first: false when it couldn't be. */
+  recordings?: readonly Recording[];
+  ready?: () => Promise<boolean>;
 }
 
 /** What a drop target carries. */
@@ -171,6 +174,8 @@ export interface Carry {
   at: LiveValue<{ frame: number; y: number; row?: number }>;
   /** The clips held go down to the main row, each by what its own row says it is from there (`--to-main`). */
   toMain?: boolean;
+  /** Nothing on the timeline is held: its clips make room for what comes in from outside it. */
+  room?: boolean;
 }
 
 const Ctx = createContext<DndState>({
@@ -233,6 +238,8 @@ export interface CarryHand {
   free: boolean;
   /** It's over Claude's drawer: let go there, what it holds is mentioned and stays where it was. */
   away: boolean;
+  /** It's over the timeline: a drag from outside it may not be. */
+  inside: boolean;
   pxPerFrame: number;
   /** The timeline it's on. */
   scroller: HTMLElement;
@@ -241,7 +248,7 @@ export interface CarryHand {
 /** What a row does with a drag of its kind (`DragData.type`). */
 export interface CarryGesture {
   /** Taken hold of: false when this one (dnd-kit's id) isn't the row's to carry. */
-  lift: (id: string) => boolean;
+  lift: (id: string, data: DragData) => boolean;
   /** The hand moved, or the timeline scrolled under it. Once a frame at most. */
   move: (hand: CarryHand) => void;
   /** From the keyboard: a place on or back. */
@@ -250,6 +257,69 @@ export interface CarryGesture {
   drop: (hand: CarryHand | null) => void;
   /** Escape, or let go over the drawer: everything is as it was. */
   back: () => void;
+}
+
+/**
+ * Follows the hand along a timeline from where it `pressed`, telling `move` once a frame at most, and scrolls the timeline when
+ * the hand comes near one of its sides. `outside`: it took hold of something elsewhere on the page, or brings files, so it
+ * scrolls only over the timeline and toward either side. `kinds` are the events that say where it is.
+ */
+export function followHand({ scroller, pressed: from, outside, axis, kinds, move }: { scroller: HTMLElement; pressed: { clientX: number; clientY: number; metaKey: boolean }; outside: boolean; axis: () => Axis; kinds: readonly ("pointermove" | "pointerup" | "dragover")[]; move: (hand: CarryHand) => void }): { hand: () => CarryHand; over: (away: boolean) => void; stop: () => void } {
+  // The playhead of a playing composition doesn't take the view away meanwhile (Timeline).
+  scroller.dataset.carrying = "";
+  const still = scroller.getBoundingClientRect();
+  // From outside, rows may open for what comes, and the timeline be higher for it.
+  const boxNow = () => (outside ? scroller.getBoundingClientRect() : still);
+  const at = { x: from.clientX, y: from.clientY, free: from.metaKey, away: false };
+  const frame = () => {
+    const a = axis();
+    return a.origin + (at.x - boxNow().left - a.gutter + scroller.scrollLeft - a.x(a.origin)) / Math.max(0.0001, a.pxPerFrame);
+  };
+  const inside = () => {
+    const b = boxNow();
+    return at.x >= b.left && at.x < b.right && at.y >= b.top && at.y < b.bottom;
+  };
+  const pressed = frame();
+  const hand = (): CarryHand => ({ frame: frame(), by: frame() - pressed, y: at.y, dy: at.y - from.clientY, free: at.free, away: at.away, inside: inside(), pxPerFrame: Math.max(0.0001, axis().pxPerFrame), scroller });
+  const follow = (e: Event) => {
+    const p = e as MouseEvent;
+    [at.x, at.y, at.free] = [p.clientX, p.clientY, p.metaKey || p.ctrlKey];
+  };
+  let shown = "";
+  let last = performance.now();
+  // Kept between frames: near its slow end it goes less than a pixel each.
+  let scrolled = scroller.scrollLeft;
+  let loop = 0;
+  const next = (t: number) => {
+    loop = requestAnimationFrame(next);
+    const seconds = Math.min(0.05, Math.max(0, t - last) / 1000);
+    last = t;
+    const box = boxNow();
+    const side = box.left + axis().gutter;
+    const speed = at.away || (outside && !inside()) ? 0 : edgeSpeed(at.x - side, box.right - side, outside ? (box.right - side) / 2 : from.clientX - side);
+    if (Math.abs(scrolled - scroller.scrollLeft) >= 1) scrolled = scroller.scrollLeft;
+    if (speed) {
+      // To the end of the axis and no further: what is held sticks out past it, and would make it wider for ever.
+      const { gutter, plotW } = axis();
+      scrolled = Math.max(0, Math.min(gutter + plotW - scroller.clientWidth, scrolled + speed * seconds));
+      scroller.scrollLeft = scrolled;
+    }
+    const is = [at.x, at.y, at.free, at.away, scroller.scrollLeft, axis().pxPerFrame].join();
+    if (is === shown) return;
+    shown = is;
+    move(hand());
+  };
+  loop = requestAnimationFrame(next);
+  for (const kind of kinds) window.addEventListener(kind, follow, true);
+  return {
+    hand,
+    over: (is) => (at.away = is),
+    stop: () => {
+      cancelAnimationFrame(loop);
+      for (const kind of kinds) window.removeEventListener(kind, follow, true);
+      delete scroller.dataset.carrying;
+    },
+  };
 }
 
 /** Carries what's dragged of `type` along the timeline this is in, which scrolls when the hand comes near one of its sides. */
@@ -262,56 +332,23 @@ export function useCarry(type: string, on: CarryGesture): void {
   useEffect(() => () => held.current?.stop(), []);
   const away = (over: { data: { current?: unknown } } | null) => (over?.data.current as DropData | undefined)?.accepts === MENTION_DROP;
   const take = (e: DragStartEvent) => {
-    if ((e.active.data.current as DragData | undefined)?.type !== type || !now.current.on.lift(String(e.active.id))) return;
+    const data = e.active.data.current as DragData | undefined;
+    if (data?.type !== type || !now.current.on.lift(String(e.active.id), data)) return;
     const press = e.activatorEvent as PointerEvent;
-    const scroller = (press.target as Element).closest<HTMLElement>("[data-timeline-scroller]");
+    const own = (press.target as Element).closest<HTMLElement>("[data-timeline-scroller]");
+    const scroller = own ?? document.querySelector<HTMLElement>("[data-timeline-scroller]");
     carrying((by) => now.current.on.step?.(by));
-    if (press.clientX === undefined || !scroller) return void (held.current = { hand: null, over: () => {}, stop: () => (carrying(null), (held.current = null)) });
-    // The playhead of a playing composition doesn't take the view away meanwhile (Timeline).
-    scroller.dataset.carrying = "";
-    const box = scroller.getBoundingClientRect();
-    const at = { x: press.clientX, y: press.clientY, free: press.metaKey, away: false };
-    const frame = () => {
-      const { a } = now.current;
-      return a.origin + (at.x - box.left - a.gutter + scroller.scrollLeft - a.x(a.origin)) / Math.max(0.0001, a.pxPerFrame);
+    const done = () => {
+      carrying(null);
+      held.current = null;
     };
-    const pressed = frame();
-    const hand = (): CarryHand => ({ frame: frame(), by: frame() - pressed, y: at.y, dy: at.y - press.clientY, free: at.free, away: at.away, pxPerFrame: Math.max(0.0001, now.current.a.pxPerFrame), scroller });
-    const follow = (p: PointerEvent) => void ([at.x, at.y, at.free] = [p.clientX, p.clientY, p.metaKey || p.ctrlKey]);
-    let shown = "";
-    let last = performance.now();
-    // Kept between frames: near its slow end it goes less than a pixel each.
-    let scrolled = scroller.scrollLeft;
-    let loop = 0;
-    const next = (t: number) => {
-      loop = requestAnimationFrame(next);
-      const seconds = Math.min(0.05, Math.max(0, t - last) / 1000);
-      last = t;
-      const side = box.left + now.current.a.gutter;
-      const speed = at.away ? 0 : edgeSpeed(at.x - side, box.right - side, press.clientX - side);
-      if (Math.abs(scrolled - scroller.scrollLeft) >= 1) scrolled = scroller.scrollLeft;
-      if (speed) {
-        // To the end of the axis and no further: what is held sticks out past it, and would make it wider for ever.
-        const { gutter, plotW } = now.current.a;
-        scrolled = Math.max(0, Math.min(gutter + plotW - scroller.clientWidth, scrolled + speed * seconds));
-        scroller.scrollLeft = scrolled;
-      }
-      const is = [at.x, at.y, at.free, at.away, scroller.scrollLeft, now.current.a.pxPerFrame].join();
-      if (is === shown) return;
-      shown = is;
-      now.current.on.move(hand());
-    };
-    loop = requestAnimationFrame(next);
-    for (const kind of ["pointermove", "pointerup"] as const) window.addEventListener(kind, follow, true);
+    if (press.clientX === undefined || !scroller) return void (held.current = { hand: null, over: () => {}, stop: done });
+    const following = followHand({ scroller, pressed: press, outside: !own, axis: () => now.current.a, kinds: ["pointermove", "pointerup"], move: (hand) => now.current.on.move(hand) });
     held.current = {
-      hand,
-      over: (is) => (at.away = is),
+      ...following,
       stop: () => {
-        cancelAnimationFrame(loop);
-        for (const kind of ["pointermove", "pointerup"] as const) window.removeEventListener(kind, follow, true);
-        delete scroller.dataset.carrying;
-        carrying(null);
-        held.current = null;
+        following.stop();
+        done();
       },
     };
   };

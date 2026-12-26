@@ -1,4 +1,5 @@
-import { useRef, useState, type DragEvent } from "react";
+import { useRef, useState, type DragEvent, type MouseEvent, type PointerEvent } from "react";
+import { useDraggable } from "@dnd-kit/core";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AudioLines, AudioWaveform, FileImage, Link2, ListChecks, Mic, MoreHorizontal, Plus, RotateCw, Scissors, Search, Trash2, Video } from "lucide-react";
 import type { CompositionDetail, Recording, Workflow, WorkflowRun } from "@homestudio/contract/api";
@@ -15,13 +16,17 @@ import { useShows } from "@/components/workflows/shows";
 import { landingHref } from "@/components/workflows/runs";
 import { PrepSheet } from "./prep-sheet";
 import { RecordingPrepSteps } from "./prep-steps";
+import { Button } from "@/components/parts";
 import { useSimpleShow } from "./studio-context";
+import { type DragData, useStudioDnd } from "./timeline-dnd";
 import { hasTracks, RecordingTracksPreview } from "./track-bands";
+import { bringFiles, type PutIn } from "./use-put-in";
 
 /**
  * The library's Library tab (HomeStudio#112): the owner's recordings in folders, searched by name. Files
  * dragged onto it, or picked with Add, are filed in the folder named above (one named after the
- * composition unless another is typed); + puts a recording on the composition as a scene, by reference.
+ * composition unless another is typed). A recording drags to where it is wanted on the timeline, and + puts it in at the
+ * playhead, by reference (editor-by-hand 837); a click picks one, ⌘ and ⇧ more, which go in together in the list's order.
  * A recording its prep made tracks of shows them under its row, the timeline's bands over its whole length
  * (prep-recipes#161), when its waveform button is pressed; its prep's steps, with a re-run for each, when its
  * steps button is. Prep opens the sheet where preps are made and folders bound to them (prep-recipes#163), and each
@@ -30,33 +35,23 @@ import { hasTracks, RecordingTracksPreview } from "./track-bands";
  * and opens the run's Cuts board (Claude's `cut_bits` makes the old sections-only composition).
  */
 
-type Run = (work: () => Promise<CompositionDetail>) => Promise<CompositionDetail | null>;
-
-/** Files brought in under a folder, one after the other; each, with `place`, put on the composition as a scene when it has come in. */
-export function useBringIn(composition: string, run: Run) {
+/** Files brought into the library under a folder, one after the other. */
+function useBringIn(composition: string) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
-  const bring = async (files: File[], folder: string | null, place: boolean) => {
+  const bring = async (files: File[], folder: string | null) => {
     const media = files.filter((f) => isRecordingFile(f.name));
     const refused = files.length - media.length;
     setSaid(refused > 0 && media.length === 0 ? `${files.length === 1 ? files[0]!.name : `${refused} files`} isn't footage, sound or a picture the library takes.` : null);
-    const into = folderFor(composition, folder);
-    try {
-      for (const [i, f] of media.entries()) {
-        setBusy(`Bringing in ${f.name}${media.length > 1 ? ` (${i + 1} of ${media.length})` : ""}…`);
-        const came = await api.uploadRecording(into, f);
-        void queryClient.invalidateQueries({ queryKey: ["library"] });
-        if (place) await run(() => api.addRecording(composition, came.path));
-      }
-      if (refused > 0 && media.length > 0) setSaid(`${refused} of the files weren't footage, sound or a picture, and were left.`);
-    } catch (error) {
-      setSaid(explain(error).detail);
-    } finally {
-      setBusy(null);
-    }
+    if (!media.length) return;
+    const { problems } = await bringFiles(media, folderFor(composition, folder), (nth) => setBusy(`Bringing in ${media[nth]!.name}${media.length > 1 ? ` (${nth + 1} of ${media.length})` : ""}…`));
+    void queryClient.invalidateQueries({ queryKey: ["library"] });
+    setBusy(null);
+    if (problems.length) setSaid(problems.join(" "));
+    else if (refused > 0) setSaid(`${refused} of the files weren't footage, sound or a picture, and were left.`);
   };
-  return { bring, busy, said, setSaid };
+  return { bring, busy, said };
 }
 
 /**
@@ -109,7 +104,7 @@ export const videosOf = <F extends { recordings: Recording[] }>(folders: readonl
 const isVideoFile = (f: File) => f.type.startsWith("video/") || /\.(mkv|mov|mp4|m4v|webm|avi)$/i.test(f.name);
 
 /** With no `detail` it is the library on its own (the Recordings page): nothing to add to, files filed in `inbox` unless another folder is typed. */
-export function RecordingsTab({ detail, run }: { detail: CompositionDetail | null; run?: Run }) {
+export function RecordingsTab({ detail, putIn }: { detail: CompositionDetail | null; putIn?: PutIn }) {
   const library = useQuery({ queryKey: ["library"], queryFn: () => api.library(), retry: retryReach });
   const queryClient = useQueryClient();
   const [q, setQ] = useState("");
@@ -141,7 +136,7 @@ export function RecordingsTab({ detail, run }: { detail: CompositionDetail | nul
     }
   };
   const home = detail?.name ?? "inbox";
-  const { bring, busy, said } = useBringIn(home, run ?? (async () => null));
+  const { bring, busy, said } = useBringIn(home);
   const editable = detail ? !detail.source : false;
   // A composition in a project lists that project's footage (its picks, its folders, what its compositions play); a switch shows the whole library.
   // Its project is the one that lists it: set on it, or put there by its footage's folder or producer (`detail.project` is only the first).
@@ -165,20 +160,33 @@ export function RecordingsTab({ detail, run }: { detail: CompositionDetail | nul
   const folders = searchFolders(listed, q);
   const total = listed.reduce((n, f) => n + f.recordings.length, 0);
   const projectOwn = new Set(inScope.flatMap((f) => f.recordings.map((r) => r.path)));
-  // A recording taken from the whole library that the project doesn't hold yet is picked into it, then put on the composition.
-  const add = async (path: string) => {
-    if (!detail || !run) return;
-    if (summary && summary.name && !projectOwn.has(path)) {
-      try {
-        await api.projectPicks(summary.name, { add: [{ kind: "recording", recording: path }] });
-        void queryClient.invalidateQueries({ queryKey: ["projects"] });
-      } catch (error) {
-        setNote(explain(error).detail);
-        return;
-      }
+  // Recordings taken from the whole library that the project doesn't hold yet are picked into it, then put on the composition.
+  const ready = (recordings: readonly Recording[]) => async () => {
+    const add = recordings.filter((r) => !projectOwn.has(r.path)).map((r) => ({ kind: "recording" as const, recording: r.path }));
+    if (!summary?.name || !add.length) return true;
+    try {
+      await api.projectPicks(summary.name, { add });
+      void queryClient.invalidateQueries({ queryKey: ["projects"] });
+      return true;
+    } catch (error) {
+      setNote(explain(error).detail);
+      return false;
     }
-    await run(() => api.addRecording(detail.name, path));
   };
+  // Picked here: they go in together, in the list's order.
+  const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set());
+  const lastPicked = useRef<string | null>(null);
+  const inOrder = folders.flatMap((f) => f.recordings);
+  const pick = (path: string, e: MouseEvent) => {
+    const paths = inOrder.map((r) => r.path);
+    const [from, to] = [paths.indexOf(lastPicked.current ?? ""), paths.indexOf(path)].sort((a, b) => a - b) as [number, number];
+    if (e.shiftKey && from >= 0) return setPicked(new Set([...(e.metaKey || e.ctrlKey ? picked : []), ...paths.slice(from, to + 1)]));
+    lastPicked.current = path;
+    const next = new Set(e.metaKey || e.ctrlKey ? picked : []);
+    if (!((e.metaKey || e.ctrlKey || picked.size === 1) && picked.has(path) && (next.delete(path), true))) next.add(path);
+    setPicked(next);
+  };
+  const together = (r: Recording) => (picked.has(r.path) ? inOrder.filter((x) => picked.has(x.path) && canGoIn(x)) : [r]);
   const drop = (e: DragEvent) => {
     if (!hasFiles(e)) return;
     e.preventDefault();
@@ -186,7 +194,7 @@ export function RecordingsTab({ detail, run }: { detail: CompositionDetail | nul
     const files = [...e.dataTransfer.files];
     const wanted = simpleShow ? files.filter(isVideoFile) : files;
     if (wanted.length < files.length) setNote("Only videos go here. Sounds go in Audio.");
-    if (wanted.length > 0) void bring(wanted, folder, false);
+    if (wanted.length > 0) void bring(wanted, folder);
   };
   return (
     <div
@@ -224,7 +232,7 @@ export function RecordingsTab({ detail, run }: { detail: CompositionDetail | nul
             ))}
           </datalist>
         </label>}
-        <input ref={input} type="file" accept={simpleShow ? "video/*,.mkv,.mov" : "video/*,audio/*,image/*,.mkv,.mov"} multiple hidden onChange={(e) => e.target.files && void bring([...e.target.files], folder, false).then(() => (e.target.value = ""))} />
+        <input ref={input} type="file" accept={simpleShow ? "video/*,.mkv,.mov" : "video/*,audio/*,image/*,.mkv,.mov"} multiple hidden onChange={(e) => e.target.files && void bring([...e.target.files], folder).then(() => (e.target.value = ""))} />
         <button
           type="button"
           disabled={busy !== null}
@@ -294,7 +302,11 @@ export function RecordingsTab({ detail, run }: { detail: CompositionDetail | nul
                       return next;
                     })
                   }
-                  onAdd={detail && run && editable && r.kind !== "image" && !r.missing ? () => void add(r.path) : undefined}
+                  picked={picked.has(r.path)}
+                  onPick={putIn && ((e) => pick(r.path, e))}
+                  carries={putIn && canGoIn(r) ? together(r) : undefined}
+                  ready={ready(together(r))}
+                  onAdd={putIn && canGoIn(r) && (editable || r.kind === "audio") ? () => putIn.atPlayhead(together(r), ready(together(r))) : undefined}
                   onRemove={async () => {
                     if (!(await ask(`Take ${r.path} out of the library? ${r.linked ? "The original stays where it is." : "Its file is deleted."}`, "Remove"))) return;
                     try {
@@ -314,9 +326,16 @@ export function RecordingsTab({ detail, run }: { detail: CompositionDetail | nul
   );
 }
 
+/** Whether it can go on the timeline at all. */
+const canGoIn = (r: Recording) => r.kind !== "image" && !r.missing;
+
 function RecordingRow({
   recording: r,
   shown,
+  picked,
+  onPick,
+  carries,
+  ready,
   onCut,
   cutting,
   playing,
@@ -329,6 +348,11 @@ function RecordingRow({
 }: {
   recording: Recording;
   shown: string;
+  picked: boolean;
+  onPick?: (e: MouseEvent) => void;
+  /** What a drag of it takes to the timeline: itself, or all that's picked with it. */
+  carries?: readonly Recording[];
+  ready: () => Promise<boolean>;
   onCut?: () => void;
   cutting: boolean;
   playing: boolean;
@@ -343,6 +367,16 @@ function RecordingRow({
   const busy = r.prep?.steps.some((s) => s.state === "queued" || s.state === "running") ?? false;
   const failed = r.prep?.steps.some((s) => s.state === "failed") ?? false;
   const thumb = thumbnailOf(r);
+  const { justDragged } = useStudioDnd();
+  const chip = (
+    <span className="flex w-max max-w-64 items-center gap-1.5 rounded-md border border-primary bg-card px-2 py-1 type-small shadow-lg">
+      <span className="truncate">{shown}</span>
+      {carries && carries.length > 1 && <span className="shrink-0 text-muted-foreground">and {carries.length - 1} more</span>}
+    </span>
+  );
+  const { setNodeRef, listeners } = useDraggable({ id: `recording:${r.path}`, disabled: !carries, data: { type: "recording", recordings: carries, ready, overlay: chip } satisfies DragData });
+  // Its buttons, and the menu they open, are pressed and not dragged.
+  const own = (e: { target: EventTarget; currentTarget: Element }) => e.currentTarget.contains(e.target as Node) && !(e.target as Element).closest("button, a, input");
   const Kind = r.kind === "audio" ? AudioLines : r.kind === "image" ? FileImage : Video;
   const words =
     r.transcript.state === "queued" || r.transcript.state === "running"
@@ -353,16 +387,22 @@ function RecordingRow({
           ? "no words"
           : null;
   return (
-    <li className="rounded-lg border bg-card/60" data-recording={r.path}>
-      <div className="group/rec flex flex-wrap items-start gap-x-2 gap-y-1 p-1.5">
+    <li className={cn("rounded-lg border bg-card/60", picked && "border-primary bg-primary/10")} data-recording={r.path} data-picked={picked || undefined}>
+      <div
+        ref={setNodeRef}
+        onPointerDown={(e: PointerEvent) => own(e) && listeners?.onPointerDown?.(e)}
+        onClick={(e) => own(e) && !justDragged() && onPick?.(e)}
+        className={cn("group/rec flex flex-wrap items-start gap-x-2 gap-y-1 p-1.5", onPick && "select-none", carries && "cursor-grab active:cursor-grabbing")}
+      >
         <span className="grid h-9 w-14 shrink-0 place-items-center self-center overflow-hidden rounded bg-well text-muted-foreground">
-          {thumb ? <img src={thumb} alt="" loading="lazy" className="size-full object-cover" /> : <Kind className="size-4" />}
+          {thumb ? <img src={thumb} alt="" loading="lazy" draggable={false} className="size-full object-cover" /> : <Kind className="size-4" />}
         </span>
         <span className="min-w-32 flex-1 basis-32 self-center">
           <span className="flex items-start gap-1 text-[12px]">
             <span className="line-clamp-2 min-w-0 break-words" title={r.path}>
               {shown}
             </span>
+            {picked && <span className="sr-only">Picked</span>}
             {r.linked && <Link2 className="mt-0.5 size-3 shrink-0 text-muted-foreground" aria-label="Linked" />}
           </span>
           <span className="tc flex flex-wrap items-center gap-x-1.5 whitespace-nowrap text-[12px] text-muted-foreground" title={r.linked ? `Linked to ${r.linked}` : undefined}>
@@ -393,6 +433,11 @@ function RecordingRow({
           )}
         </span>
         <span className="ml-auto flex shrink-0 items-center gap-1 self-center">
+          {onAdd && (
+            <Button look="bare" className="size-6 p-0" onClick={onAdd} title="Add at the playhead" aria-label={`Add ${r.file} at the playhead`}>
+              <Plus className="size-3.5" />
+            </Button>
+          )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button type="button" className={cn("grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:text-foreground", busy && "text-sky-300/90", failed && "text-red-300")} aria-label={`More for ${r.file}`}>

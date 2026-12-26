@@ -21,7 +21,7 @@ export function devlogsOf<C extends Pick<CompositionSummary, "producers">>(list:
   return list.filter((c) => c.producers.length === 0);
 }
 
-const slug = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+export const slug = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
 /** The folder a dropped file goes into: the one picked, else one named after the composition. */
 export function folderFor(composition: string, picked: string | null): string {

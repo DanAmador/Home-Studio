@@ -4,6 +4,7 @@ import { useLiveSelect } from "@/lib/live-value";
 import type { Run } from "./composition-helpers";
 import type { EditByHand } from "./use-hand-edits";
 import type { Playhead } from "./use-playhead";
+import type { PutIn } from "./use-put-in";
 
 /**
  * What nearly every part of the composition studio reads: the composition edited, how to change it, and
@@ -33,6 +34,8 @@ export interface Studio {
   refuse: (why: string) => void;
   /** An imported finished video: says by the timeline that its clips stay as they are, with the way on. Null for one made here. */
   locked: (() => void) | null;
+  /** Recordings and files put on the timeline (use-put-in.ts). Unsaid, none can be. */
+  putIn?: PutIn;
   /** A show with the owner's parts hidden (`isSimpleShow`): the studio has only its words, clips, captions, audio, Export and Claude. Unsaid, everything shows. */
   simpleShow?: boolean;
 }

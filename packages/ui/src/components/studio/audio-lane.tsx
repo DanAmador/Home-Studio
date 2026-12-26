@@ -6,11 +6,13 @@ import type { AudioClip, AudioFile, AudioTrack, CompositionDetail, Transcript } 
 import { applyEdit, timelineOf, type HandEdit } from "@homestudio/contract/hand-edits";
 import { placedLeaves, placedScenes } from "@homestudio/contract/scenes";
 import { api, retryReach } from "@/lib/api";
+import { hasFiles } from "@/lib/library";
 import { cn } from "@/lib/utils";
 import { soundBand, wordBox } from "./bands";
 import { inSpan, Row, useAxis, useViewSpan } from "../recipe-editor/timeline";
 import { r3 } from "./composition-helpers";
 import { EdgeLabel, edgeZones, NARROW_PX, useEdgeDrag, type EdgeSays } from "./edge-drag";
+import { IncomingBlocks } from "./lanes/incoming";
 import type { EditByHand } from "./use-hand-edits";
 import { type Carry, type CarryHand, GLIDE, useCarried, useCarry, useCarryNow, useSnapPoints, useStudioDnd, type DragData, type DropData } from "./timeline-dnd";
 import { liveValue, type SettableValue } from "@/lib/live-value";
@@ -49,18 +51,6 @@ export const dbText = (v: number) => (v <= 0 ? "−∞ dB" : `${dbOf(v) >= 0 ? "
 function usePeaks(composition: string, file: string) {
   return useQuery({ queryKey: ["peaks", composition, file], queryFn: () => api.audioPeaks(composition, file), staleTime: Infinity, retry: retryReach });
 }
-
-/** Sound files from the computer, put on track `n` from the frame under the pointer, one after another. */
-export async function dropFiles(detail: Pick<CompositionDetail, "name">, files: FileList | File[], track: number, start: number, run: (work: () => Promise<CompositionDetail>) => Promise<CompositionDetail | null>): Promise<void> {
-  let at = start;
-  for (const file of [...files].filter((f) => /\.(mp3|wav|m4a|ogg)$/i.test(f.name))) {
-    const d = await run(() => api.uploadAudio(detail.name, file, { track, start: at }));
-    const last = d?.audio.clips.filter((c) => c.track === track).reduce((m, c) => Math.max(m, c.start + c.duration), at);
-    if (last !== undefined) at = last;
-  }
-}
-
-const hasFiles = (e: React.DragEvent) => [...e.dataTransfer.types].includes("Files");
 
 export const AudioLanes = memo(function AudioLanes({
   detail,
@@ -241,7 +231,6 @@ const TrackRow = memo(function TrackRow({
   const simpleShow = useSimpleShow();
   const n = track?.n ?? newN!;
   const plot = useRef<HTMLElement | null>(null);
-  const [native, setNative] = useState(false);
   const frameAt = (clientX: number) => a.frameAt(clientX, plot.current?.getBoundingClientRect().left ?? 0);
   // The part of the plot in view: a waveform draws only that (the page scrolls it, in steps).
   const view = useViewSpan();
@@ -300,25 +289,13 @@ const TrackRow = memo(function TrackRow({
       <div
         ref={setRefs}
         data-sound-row={n}
-        onDragOver={(e) => {
-          if (!editable || !hasFiles(e)) return;
-          e.preventDefault();
-          e.dataTransfer.dropEffect = "copy";
-          setNative(true);
-        }}
-        onDragLeave={() => setNative(false)}
-        onDrop={(e) => {
-          if (!editable || !hasFiles(e)) return;
-          e.preventDefault();
-          setNative(false);
-          void dropFiles({ name: composition }, e.dataTransfer.files, n, frameAt(e.clientX) / fps, run);
-        }}
-        className={cn("absolute inset-0", offered && "bg-primary/[0.03]", (native || (offered && isOver)) && "bg-primary/15 ring-1 ring-inset ring-primary/60")}
+        className={cn("absolute inset-0", offered && "bg-primary/[0.03]", offered && isOver && "bg-primary/15 ring-1 ring-inset ring-primary/60")}
       >
-        {!track && <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[12px] text-muted-foreground">{native || (offered && isOver) ? "Let go to put it on a new track" : "Drop a sound file here, or from the library's Audio tab"}</span>}
+        {!track && <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[12px] text-muted-foreground">{offered && isOver ? "Let go to put it on a new track" : "Drop a sound file here, or from the library's Audio tab"}</span>}
         {clips.filter((c) => view.to === Infinity || c.id === pickedClip || carry?.sounds.has(c.id) || inSpan(a, view, Math.round(c.start * fps), Math.round((c.start + c.duration) * fps))).map((c) => (
-          <AudioClipBlock key={c.id} carry={carry?.sounds.has(c.id) ? carry : null} glide={!!carry && carry.clips.size > 0} composition={composition} clip={c} file={fileOf.get(c.file)} h={h} color={color} voice={voice} on={pickedClip === c.id || picked.has(c.id)} editable={editable} fps={fps} edit={edit} run={run} onPick={onPickClip} anchored={anchored} fits={fits} onPeek={onPeek} menu={menu} viewFrom={view.from} viewTo={view.to} />
+          <AudioClipBlock key={c.id} carry={carry?.sounds.has(c.id) ? carry : null} glide={!!carry && (carry.room || carry.clips.size > 0)} composition={composition} clip={c} file={fileOf.get(c.file)} h={h} color={color} voice={voice} on={pickedClip === c.id || picked.has(c.id)} editable={editable} fps={fps} edit={edit} run={run} onPick={onPickClip} anchored={anchored} fits={fits} onPeek={onPeek} menu={menu} viewFrom={view.from} viewTo={view.to} />
         ))}
+        <IncomingBlocks track={n} />
       </div>
     </Row>
   );

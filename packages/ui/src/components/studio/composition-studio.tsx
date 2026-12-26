@@ -32,7 +32,7 @@ import { useInside } from "./inside-rows";
 import { sceneCues, useStoredFlag } from "./lanes";
 import { Library } from "./library";
 import { PanelStateProvider, type PanelState } from "./panels/state";
-import { useBringIn } from "./recordings-tab";
+import { usePutIn } from "./use-put-in";
 import { momentMention, scopeOf as scriptScopeOf, stepMoment } from "./script-lines";
 import { HfPlayer, patchTimes, type PlayerElement, type RenderSpans, shapeLabel, timingChanges } from "./project-panels";
 import { useSceneClips } from "./scene-clips";
@@ -639,8 +639,6 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   // Held to a cut, the Script tab and the words panel list only the words in its stretch; their edits are the show's (#534).
   const cutWords = useMemo(() => (cropSeconds ? wordsInStretch(words, cropSeconds.from, cropSeconds.to) : words), [words, cropSeconds]);
   const wordEd = useWordEditorState(detail, cutWords, run, setSaid, seek, FPS);
-  // Files dropped on the Scenes row come into the library and go on the end of the cut (HomeStudio#112).
-  const bringIn = useBringIn(name, run);
   const { settle } = elementEditing;
   // The owner's last change may be a track edit (a bit's edges, a speaker's name): Undo takes that back while the composition itself hasn't changed since.
   const tracksUndone = useTrackUndo();
@@ -719,6 +717,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
     [setPick, edit, path, goOut, detail, name],
   );
   const clipActions = useClipboard({ name, detail, edit, remove, pickAll, refuse, playhead });
+  const putIn = usePutIn({ name, detail, edit, pickAll, refuse, locked, playhead });
 
   // ---- keys: what each of keys.ts's does here
   const ownEnter = (e: KeyboardEvent) => {
@@ -915,7 +914,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
 
   // What the panels and lanes read (useStudio), kept as it is while only the playhead moves: none of them is drawn again for it.
   const busy = drawn.slow;
-  const studio = useMemo<Studio | null>(() => (detail ? { name, detail, edit, run, busy, fps: FPS, playhead, seek, say: setSaid, refuse, locked, simpleShow } : null), [name, detail, edit, run, busy, playhead, seek, setSaid, refuse, locked, simpleShow]);
+  const studio = useMemo<Studio | null>(() => (detail ? { name, detail, edit, run, busy, fps: FPS, playhead, seek, say: setSaid, refuse, locked, simpleShow, putIn } : null), [name, detail, edit, run, busy, playhead, seek, setSaid, refuse, locked, simpleShow, putIn]);
 
   // What the side panels read beyond the studio (panels/state.tsx): they render themselves, the page passes no panel content.
   const panelState: PanelState = {
@@ -1162,7 +1161,6 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
             shift={outer?.offset ?? 0}
             peek={peek}
             words={words}
-            bringIn={bringIn}
             commentTool={simpleShow && comments.comments.length === 0 && !comments.mode.on ? null : comments.tool}
             barHost={barHost}
             commentLane={comments.lane}

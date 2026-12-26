@@ -21,8 +21,8 @@ export const mediaPanelDef: PanelDef = {
 registerPanel(mediaPanelDef);
 
 function RecordingsSection() {
-  const { detail, run } = useStudio();
-  return <RecordingsTab detail={detail} run={run} />;
+  const { detail, putIn } = useStudio();
+  return <RecordingsTab detail={detail} putIn={putIn} />;
 }
 
 function HyperframesSection() {

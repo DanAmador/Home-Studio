@@ -11,7 +11,6 @@ import type { MenuItem } from "../studio-toolbar";
 import type { TrackClip } from "../tracks";
 import type { SceneLevel } from "../scene-level";
 import type { Level } from "../inside";
-import type { useBringIn } from "../recordings-tab";
 
 /** The first frame of a clip (`head`) or its last. */
 export interface ClipEnd {
@@ -47,7 +46,6 @@ export interface LaneHost {
   level?: SceneLevel;
   levels?: Level[];
   enterScene?: (slot: string) => void;
-  bringIn?: ReturnType<typeof useBringIn>;
   /** The edit that drops this clip, and the picked ones with it, at place `to` of its row; null when that moves nothing. */
   moveEdit?: (slot: string, to: number) => HandEdit | null;
   copyCue?: (slot: string, e: CueElement, start: number) => void;

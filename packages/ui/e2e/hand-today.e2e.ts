@@ -137,14 +137,15 @@ it("Delete and Backspace delete the clip picked", async () => {
   expect(hand.sent).toEqual(["POST delete", "POST delete"]);
 });
 
-it("fault: a recording dragged from Media to the timeline selects the page's text and adds nothing", async () => {
+it("a recording dragged from Media goes in where it's let go, with its sound, and no text is selected (fault until 837)", async () => {
   const hand = await open("media");
-  await hand.dragFromMedia(recordingOf("green"), 1);
+  await hand.dragFromMedia(recordingOf("green"), 0);
   await hand.saved();
-  // Right: a second green in the row, no text selected.
-  expect(await hand.page.evaluate(() => String(getSelection()))).toContain("red.mp4");
-  await expectRows(hand, AS_SEEDED, AS_SEEDED);
-  expect(hand.sent).toEqual([]);
+  expect(await hand.page.evaluate(() => String(getSelection()))).toBe("");
+  const { clips, sounds } = await hand.kept();
+  expect(clips.map((c) => `${c.key.split("-")[0]} ${c.from}-${c.to}`)).toEqual(["green 0-5", "red 5-9", "green 9-14", "blue 14-20"]);
+  expect(said(sounds).map((s) => s.replace(/-\d+(?= )/, ""))).toEqual(["green 0-5", "red 5-9", "green 9-14", "blue 14-20"]);
+  expect(hand.sent).toEqual(["POST recordings"]);
 });
 
 it("a clip dragged up out of the row lies in the one above, and the main row closes up (fault until 836)", async () => {

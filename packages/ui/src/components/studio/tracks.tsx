@@ -260,7 +260,7 @@ export const CueRows = memo(function CueRows({
               on={isPicked(c.key)}
               group={isPicked(c.key) && moveGroup ? moveGroup : undefined}
               carry={carry?.clips.has(splitCueKey(c.key).slot) ? carry : null}
-              glide={!!carry && carry.clips.size > 0}
+              glide={!!carry && (carry.room || carry.clips.size > 0)}
               follow={live && live.keys.has(c.key) ? live.dx : 0}
               onPick={onPick}
               onRetime={onRetime}
@@ -537,7 +537,7 @@ export const ClipRow = memo(function ClipRow({
   const a = useAxis();
   const span = useViewSpan();
   const carry = useCarryNow();
-  const moving = !!carry && carry.clips.size > 0;
+  const moving = !!carry && (carry.room || carry.clips.size > 0);
   const shown = clips.flatMap((c, i) => (span.to === Infinity || inSpan(a, span, c.from, c.to) || selected === c.key || !!picked?.has(c.key) || !!carry?.clips.has(c.key) ? [{ c, i }] : []));
   return (
     <Row h={h} label={<TrackLabel icon={icon}>{title}</TrackLabel>}>

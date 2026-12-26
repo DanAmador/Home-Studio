@@ -15,11 +15,11 @@ import { useElementPicks } from "./element-editing";
 import { inFocus, type LaneContext, LaneStack, levelBlocks, type OverlayBlock, type OverlaysSummary, overlayBlocks, registeredLanes, useFilesOver, useStoredFlag } from "./lanes";
 import "./lanes/index";
 import { LaneHostProvider, type LaneHost } from "./lanes/host";
+import { useIncoming } from "./lanes/incoming";
 import { lineFrames } from "./lanes/lines";
 import { usePlacedLines } from "./lanes/lines-lane";
 import type { PlayerElement } from "./project-panels";
 import { rangeFrames, rangeWords, snapRange, moveEdge } from "./range";
-import type { useBringIn } from "./recordings-tab";
 import { allPicks, cueKey, itemOf, type Pick, splitCueKey, writePick } from "./selection";
 import { StudioProvider, useStudio } from "./studio-context";
 import { useHeldNode, useSameNode } from "./held-nodes";
@@ -34,6 +34,7 @@ import { keysOf } from "./keys";
 import { everyClip, type SceneLevel } from "./scene-level";
 import { useTrial } from "./use-trial";
 import { type TrackClip, type TrackCue, useStable } from "./tracks";
+import { inSoundRow } from "./use-put-in";
 import { anchorWords, type VoiceWord, wordNear } from "./words";
 
 /**
@@ -76,7 +77,6 @@ export function StudioTimeline({
   shift,
   peek,
   words,
-  bringIn,
   commentTool,
   barHost,
   commentLane,
@@ -144,7 +144,6 @@ export function StudioTimeline({
   /** Shows another frame with the playhead left where it is; null goes back to it. */
   peek: (frame: number | null) => void;
   words: VoiceWord[];
-  bringIn: ReturnType<typeof useBringIn>;
   commentTool: ReactNode;
   /** The strip over the picture the picked thing's bar is drawn into. */
   barHost: HTMLElement | null;
@@ -197,7 +196,9 @@ export function StudioTimeline({
   const elementPicks = useElementPicks();
   const noTracks = detail.audio.tracks.length === 0;
   const filesOver = useFilesOver(noTracks);
-  const soundOffered = draggingSound || filesOver;
+  const draggingRecording = useDraggingType("recording");
+  const soundComing = useIncoming(studio.putIn, inSoundRow).some(Boolean);
+  const soundOffered = draggingSound || draggingRecording || filesOver || soundComing;
   // The scene gone into, by its ends: the same span is the same, whichever object says it.
   const focusFrom = focus?.from;
   const focusTo = focus?.to;
@@ -387,7 +388,6 @@ export function StudioTimeline({
       level,
       levels,
       enterScene,
-      bringIn,
       moveEdit,
       copyCue,
       regionsOf,
@@ -423,7 +423,6 @@ export function StudioTimeline({
       level,
       levels,
       enterScene,
-      bringIn,
       moveEdit,
       copyCue,
       regionsOf,

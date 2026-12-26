@@ -11,6 +11,7 @@ import { type CarryHand, LIFT, useCarry, useStudioDnd } from "../timeline-dnd";
 import { ClipRow, type TrackClip } from "../tracks";
 import { useClipEdges } from "./clip-edges";
 import { useLaneHost } from "./host";
+import { IncomingBlocks, rowsOf, useIncoming } from "./incoming";
 
 /** Where the rows of clips are on screen, as they are when a clip is taken hold of: a row that opens meanwhile moves none from under the hand. */
 export interface RowsAt {
@@ -69,7 +70,8 @@ interface Held extends Place {
  * in a row there and then when that has none yet. Over the main row it takes a place there, the others making room.
  */
 export const UpperRows: FC<{ ctx: LaneContext }> = () => {
-  const { detail, edit, fps } = useStudio();
+  const { detail, edit, fps, putIn } = useStudio();
+  const incoming = useIncoming(putIn, rowsOf).join();
   const { clips: main = [], upper = [], pick, scenePicks, sceneMenu, drawEdit, showTrial, tryTrim } = useLaneHost();
   const { pickClip, retrimClip, retrimClipHead, tryEdge } = useClipEdges();
   // The row a carried clip would make, drawn while it's over it.
@@ -78,8 +80,8 @@ export const UpperRows: FC<{ ctx: LaneContext }> = () => {
   const [homes, setHomes] = useState<ReadonlyMap<string, number> | null>(null);
   const rows = useMemo(() => {
     const rowOf = new Map([...(homes ?? []), ...(detail.above?.map((s) => [s.slot, s.row] as const) ?? [])]);
-    return [...new Set([...rowOf.values(), ...(making ? [making] : [])])].sort((a, b) => b - a).map((n) => ({ n, clips: upper.filter((c) => rowOf.get(c.key) === n) }));
-  }, [detail.above, upper, making, homes]);
+    return [...new Set([...rowOf.values(), ...(making ? [making] : []), ...incoming.split(",").filter(Boolean).map(Number)])].sort((a, b) => b - a).map((n) => ({ n, clips: upper.filter((c) => rowOf.get(c.key) === n) }));
+  }, [detail.above, upper, making, homes, incoming]);
 
   const { setCarry, snapMove, holdPoints } = useStudioDnd();
   const held = useRef<Held | null>(null);
@@ -223,6 +225,7 @@ export const UpperRows: FC<{ ctx: LaneContext }> = () => {
             onRetrimHead={retrimClipHead}
             onTry={tryTrim && tryEdge}
           />
+          <IncomingBlocks row={n} />
           {/* A row that opens for what is held. */}
           {clips.length === 0 && <div data-row-opens aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 z-[17] h-0.5 bg-primary" />}
         </div>

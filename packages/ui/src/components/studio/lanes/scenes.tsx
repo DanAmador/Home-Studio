@@ -18,13 +18,13 @@ import { type CarryHand, landingPlace, LIFT, useCarry, useStudioDnd } from "../t
 import { useClipEdges } from "./clip-edges";
 import { useLaneHost } from "./host";
 import { rowBox, rowsAt, type RowsAt, rowUnder } from "./upper-rows";
+import { IncomingBlocks, MediaCarry } from "./incoming";
 import { registerLane, type LaneContext, type LaneDef } from "../lanes";
 
 function ScenesDrop({
   locked,
   seconds,
   onComposition,
-  onFiles,
   onBlock,
   children,
 }: {
@@ -32,7 +32,6 @@ function ScenesDrop({
   locked: (() => void) | null;
   seconds: number;
   onComposition: (composition: string) => void;
-  onFiles: (files: File[]) => void;
   onBlock: (block: string, second: number) => void;
   children: ReactNode;
 }) {
@@ -42,7 +41,7 @@ function ScenesDrop({
   const secondAt = (clientX: number) => droppedSecond(a.frameAt(clientX, (box.current?.getBoundingClientRect().left ?? 0) + a.gutter), a.fps, seconds);
   const carried = (e: DragEvent) => {
     const types = Array.from(e.dataTransfer?.types ?? []);
-    return types.includes(HYPERFRAMES_BLOCK_DRAG) ? "block" : types.includes(COMPOSITION_DRAG) ? "composition" : types.includes("Files") ? "files" : null;
+    return types.includes(HYPERFRAMES_BLOCK_DRAG) ? "block" : types.includes(COMPOSITION_DRAG) ? "composition" : null;
   };
   return (
     <div
@@ -66,8 +65,7 @@ function ScenesDrop({
         setOver(null);
         if (locked) return locked();
         if (what === "block") return onBlock(e.dataTransfer.getData(HYPERFRAMES_BLOCK_DRAG), secondAt(e.clientX));
-        if (what === "composition") return onComposition(e.dataTransfer.getData(COMPOSITION_DRAG));
-        onFiles([...e.dataTransfer.files]);
+        onComposition(e.dataTransfer.getData(COMPOSITION_DRAG));
       }}
     >
       {children}
@@ -93,7 +91,7 @@ interface Up {
 }
 
 export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
-  const { name, detail, edit, run, fps, locked } = useStudio();
+  const { name, detail, edit, run, fps, locked, putIn } = useStudio();
   const host = useLaneHost();
   const {
     clips = [],
@@ -101,7 +99,6 @@ export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
     pick,
     scenePicks,
     sceneMenu,
-    bringIn,
     moveEdit,
     drawEdit,
     showTrial,
@@ -256,7 +253,6 @@ export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
       locked={locked}
       seconds={detail.seconds}
       onComposition={(inner) => void run(() => api.addComposition(name, inner, level?.holder?.slot))}
-      onFiles={(files) => void bringIn?.bring(files, null, true)}
       onBlock={(block, second) => void run(async () => (await api.installHyperframesItem(name, block, second)).composition)}
     >
       <ClipRow
@@ -275,11 +271,8 @@ export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
         onTry={tryTrim && tryEdge}
         onJoint={detail.source ? undefined : setJoint}
       />
-      {(bringIn?.busy || bringIn?.said) && (
-        <p role="status" className="pointer-events-none absolute inset-x-0 bottom-0 z-20 truncate bg-background/85 px-3 py-0.5 text-[12px] text-muted-foreground">
-          {bringIn.busy ?? bringIn.said}
-        </p>
-      )}
+      {!level.path.length && <IncomingBlocks row={0} />}
+      {putIn && <MediaCarry putIn={putIn} />}
     </ScenesDrop>
   );
 };
