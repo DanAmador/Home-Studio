@@ -199,6 +199,8 @@ export function setSpeed(io: CompositionFolders, name: string, slot: string, rat
     const scale = s.rate / to;
     const footage = (await footageSeconds(io, name, slot)) - s.head;
     const seconds = Math.min(shot.seconds * scale, footage / to);
+    // Held longer than its footage lasts and cut there, a scene starts past the end of it: said before anything is written.
+    if (r3(seconds) <= 0) throw new CompositionError(409, `${slot} has no footage left to play at another speed.`);
     await adoptIfNeeded(io, name);
     await soundPerSceneIn(io, name, path);
     s.doc.setAttribute(s.video.id, "data-playback-rate", to === 1 ? null : String(to));

@@ -180,13 +180,16 @@ describe("a clip let out past the sound it was added with", () => {
     const kept = path.join(store, "library", REC);
     await rename(kept, `${kept}.away`);
     expect(existsSync(kept)).toBe(false);
+    // The answer now says the recording is gone, and that the kept sound ends where the clip can: nothing else of the sound changed.
+    const gone = (await ok("GET", EDIT)).audio.clips;
+    expect(gone).toEqual(added.audio.clips.map((c) => ({ ...c, recordingGone: true, footageSeconds: expect.closeTo(33, 1) })));
     const was = await files();
     for (const [what, body] of [["head", { head: 19 }], ["length", { seconds: 12 }]] as const) {
       const res = await send("PUT", `${EDIT}/scenes/tones/${what}`, body);
       expect(res.statusCode, res.body).toBe(409);
       expect((res.json() as { message: string }).message).toBe(`${REC} isn't in the library any more, and only its sound from 27 s to 33 s was kept: the clip can't be let out past that.`);
       expect(await files()).toEqual(was);
-      expect((await ok("GET", EDIT)).audio.clips).toEqual(added.audio.clips);
+      expect((await ok("GET", EDIT)).audio.clips).toEqual(gone);
     }
     // What the kept sound covers still can be.
     await head(27);

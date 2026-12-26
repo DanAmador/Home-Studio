@@ -495,6 +495,6 @@ describe("the Script's moments of a cut recording", () => {
       { slot: "a-2", start: 2, seconds: 3, head: 3, rate: 1 },
       { slot: "other", start: 5, seconds: 5, head: 0, rate: 1 },
     ];
-    expect(held.land("a/x#1", "start", 0, scenes)).toEqual({ slot: "a-2", offset: 1, text: "he says it", flag: null });
+    expect(held.land("a/x#1", "start", 0, scenes)).toEqual({ slot: "a-2", offset: 1, text: "he says it", flag: null, heard: { start: 4, end: 4 } });
   });
 });

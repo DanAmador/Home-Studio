@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -145,6 +145,12 @@ function ask(edit: HandEdit): Parameters<typeof send> {
 const libraryNow = async () => {
   const of = (await ok<{ folders: { recordings: LibraryFacts[] }[] }>("GET", "/api/library")).folders;
   return of.flatMap((f) => f.recordings);
+};
+/** Every file of the composition with what it holds, but the words and captions, which are written whenever a recording has been heard. */
+const filesNow = async () => {
+  const dir = path.join(store, "compositions/edit");
+  const held = (await readdir(dir, { recursive: true, withFileTypes: true })).filter((f) => f.isFile()).map((f) => path.join(f.parentPath, f.name)).filter((f) => !/captions\.html|\.transcript\.json|\.tmp$/.test(f)).sort();
+  return Promise.all(held.map(async (f) => [path.relative(dir, f), (await readFile(f)).toString("base64")]));
 };
 const now = async () => timelineOf(await ok("GET", EDIT));
 
@@ -388,6 +394,27 @@ describe("the page's timeline after an edit by hand is the engine's", () => {
     await agree({ do: "speed", slot: a, rate: 12 });
     await agree({ do: "speed", slot: block, rate: 2 });
     await agree({ do: "trimEnd", slot: long, seconds: 2 });
+  }, LIMIT);
+
+  it("for a speed of a clip that starts past its film's end: refused before anything is written, in the main row and above", async () => {
+    // The last clip is longer than its film, holding its last frame: cut there, the second half starts past the film's end.
+    const held = (await now()).clips.at(-1)!;
+    expect(held.seconds).toBeGreaterThan(held.footageSeconds! + 0.5);
+    const { after } = await agree({ do: "split", slot: held.slot, at: held.footageSeconds! + 0.4 });
+    const past = after.clips.at(-1)!;
+    expect(past.slot).not.toBe(held.slot);
+    expect(past.head).toBeGreaterThanOrEqual(past.footageSeconds!);
+    const refused = async () => {
+      const [was, before] = [await filesNow(), await now()];
+      const res = await send("PUT", `${EDIT}/scenes/${past.slot}/speed`, { rate: 1.5 });
+      expect(res.statusCode, res.body).toBe(409);
+      expect((res.json() as { message: string }).message).toBe(`${past.slot} has no footage left to play at another speed.`);
+      expect(await filesNow()).toEqual(was);
+      expect((await agree({ do: "speed", slot: past.slot, rate: 1.5 })).after).toEqual(before);
+    };
+    await refused();
+    await agree({ do: "lift", slots: [past.slot] });
+    await refused();
   }, LIMIT);
 
   it("for the times of texts, held to a word and not", async () => {
