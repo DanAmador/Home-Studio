@@ -101,7 +101,7 @@ describe("the six main pages open", () => {
   });
 
   it("Exports: its counts are on it", async () => {
-    await openScreen(await newScreen(browser), url, "#/:exports", /\d+ compositions? · \d+ exported/);
+    await openScreen(await newScreen(browser), url, "#/:exports", /No exports yet|videos? exported/);
   });
 
   it("Settings: opens from the top bar with accounts, producers and the engine", async () => {
@@ -262,7 +262,7 @@ describe("the four core paths", () => {
       "A render of the composition",
     );
     await expectScreen(screen, "Exporting…", "export");
-    await openScreen(screen, url, "#/:exports", /1 compositions? · \d+ exported/, "exports");
+    await openScreen(screen, url, "#/:exports", SEED.title, "exports");
   });
 
   it("review clips: separate cut board redirects to the Clips tab, keeping a clip and clicking Export kept starts one render", async () => {
@@ -425,7 +425,7 @@ describe("the suite itself", () => {
       const real = await route.fetch();
       await route.fulfill({ response: real, body: `throw new Error("thrown on purpose by the e2e suite");\n${await real.text()}` });
     });
-    const failure = await openScreen(screen, url, "#/:exports", /\d+ compositions? · \d+ exported/).then(
+    const failure = await openScreen(screen, url, "#/:exports", /No exports yet|videos? exported/).then(
       () => null,
       (e: Error) => e.message,
     );

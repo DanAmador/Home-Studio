@@ -15,18 +15,7 @@ export const STATE_FILTERS: { id: StateFilter; word: string }[] = [
   { id: "problems", word: "Failed or cancelled" },
 ];
 
-/**
- * What the list shows: one row per composition with its takes under it, the flat job list of every render
- * (what a render farm's log looks like). A film list (a plug-in's page) reads the same filters, its producer the one that filmed.
- */
-export type Kind = "compositions" | "renders";
-
-const KINDS = new Set<string>(["compositions", "renders"]);
-/** The list a page with no `kind` shows. */
-export const KIND_DEFAULT: Kind = "compositions";
-
 export interface ExportFilters {
-  kind: Kind;
   composition: string | null;
   format: string | null;
   /** The producer: for a render the one its composition is made from, for a film the one that filmed it. */
@@ -46,7 +35,6 @@ const STATES = new Set<string>(STATE_FILTERS.map((s) => s.id));
 export function filtersOf(params: URLSearchParams): ExportFilters {
   const state = params.get("state") ?? "all";
   return {
-    kind: KINDS.has(params.get("kind") ?? "") ? (params.get("kind") as Kind) : KIND_DEFAULT,
     composition: params.get("composition") || null,
     format: params.get("format") || null,
     producer: params.get("producer") || null,
@@ -60,7 +48,6 @@ export function filtersOf(params: URLSearchParams): ExportFilters {
 /** The query the filters make; a filter left at "all" says nothing. */
 export function paramsOf(filters: ExportFilters): URLSearchParams {
   const params = new URLSearchParams();
-  if (filters.kind !== KIND_DEFAULT) params.set("kind", filters.kind);
   if (filters.composition) params.set("composition", filters.composition);
   if (filters.format) params.set("format", filters.format);
   if (filters.producer) params.set("producer", filters.producer);
@@ -138,28 +125,6 @@ export function zipHref(shown: readonly Export[], filters: ExportFilters): strin
   return `/api/exports/zip${query ? `?${query}` : ""}`;
 }
 
-/** A workflow run as the history on the Exports page tells it. */
-export interface RunRow {
-  id: string;
-  workflow: string;
-  startedAt: string;
-  state: WorkflowRunListing["state"];
-  /** The run's items, of every state. */
-  items: number;
-  /** The renders it made, of every state. */
-  exports: number;
-}
-
-/** The runs that made renders, newest first, each with how many; a run that made none has nothing to show here. */
-export function runHistoryOf(runs: readonly WorkflowRunListing[], list: readonly Export[]): RunRow[] {
-  const made = new Map<string, number>();
-  for (const e of list) if (e.run) made.set(e.run, (made.get(e.run) ?? 0) + 1);
-  return runs
-    .filter((r) => made.has(r.id))
-    .map((r) => ({ id: r.id, workflow: r.workflow, startedAt: r.startedAt, state: r.state, items: Object.values(r.counts).reduce((n, c) => n + (c ?? 0), 0), exports: made.get(r.id)! }))
-    .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
-}
-
 /**
  * The producers the renders are made from, in name order: what the renders' producer filter offers. Renders of a
  * composition cut from recordings add `RECORDINGS` last.
@@ -185,11 +150,7 @@ export function projectsOf(list: readonly Export[], facts: ReadonlyMap<string, C
   return [...seen].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
 }
 
-/**
- * A row of either table. The picked one carries a bar in the primary colour down its left edge as well as a tint:
- * a tint alone washes out against a hovered neighbour, and in a list of near-identical takes the mark has to read
- * at a glance (the audit's F5).
- */
+/** A row of a films table. The picked one carries a bar in the primary colour down its left edge as well as a tint, so it reads at a glance. */
 export const rowClass = (picked: boolean): string =>
   `cursor-pointer border-b border-l-2 last:border-b-0 transition-colors hover:bg-accent/40 ${picked ? "border-l-primary bg-primary/15" : "border-l-transparent"}`;
 
@@ -229,19 +190,6 @@ export function uploadsOf<E extends Pick<Export, "composition" | "cut" | "range"
 export function exportName(e: Pick<Export, "label" | "range">): string {
   return e.label ?? (e.range ? `${clock(e.range.from)} – ${clock(e.range.to)}` : "Whole cut");
 }
-
-/**
- * A take's row in a group: under a composition its name says which take (`Whole cut`) and its quality; under a workflow run,
- * which holds many compositions (a gig's 16 shorts), the composition it is of, then the take. A cut export leads with its cut's name.
- */
-export function takeWords(e: Pick<Export, "cut" | "label" | "range" | "title" | "composition" | "quality">, ofRun: boolean, names: ReadonlyMap<string, string> = new Map()): { name: string; under: string } {
-  const cut = cutNameOf(e, names);
-  if (cut) return ofRun ? { name: cut, under: `${e.title ?? e.composition} · ${e.quality}` } : { name: cut, under: e.quality };
-  return ofRun ? { name: e.title ?? e.composition, under: `${exportName(e)} · ${e.quality}` } : { name: exportName(e), under: e.quality };
-}
-
-/** A run's id as its group says it: when it started (`20261031-225514`), not only the day. */
-export const runLabel = (run: string): string => run.split("-").slice(0, 2).join("-");
 
 /** `9:16 · 1080×1920`, or what's known of it: a render that hasn't started has no picture yet, and one made before formats no format. */
 /** A render's format key (`16x9`, or `16x9.es` once the composition speaks more than one language, ADR 0008) as its format and language. */
@@ -320,64 +268,47 @@ export function formatsOf(list: readonly Export[]): string[] {
   return [...new Set(list.map((e) => e.format).filter((f): f is string => !!f))].sort();
 }
 
-/** When a render was made: what the list and the groups order by. */
+/** When a render was made: what the list orders by. */
 export const madeAt = (e: Pick<Export, "startedAt" | "enqueuedAt">): string | null => e.startedAt ?? e.enqueuedAt;
-
-/** A composition and the renders it holds: one row of the grouped list. */
-export interface CompositionGroup {
-  /** The composition's name, or `run:<id>` for the renders one workflow run made. */
-  name: string;
-  /** The workflow run it groups, or null for a composition. */
-  run: string | null;
-  title: string;
-  producers: readonly string[];
-  /** What it is part of (`meta:project`), or null. */
-  project: string | null;
-  /** Its renders, in the order the list gave them: the live ones first, then newest first. */
-  renders: Export[];
-  /** The formats it has renders in, in order. */
-  formats: string[];
-  /** When the newest of them was made; null when none of them says. */
-  at: string | null;
-  /** How many are running or waiting. */
-  live: number;
-  /** How many failed or were cancelled. */
-  problems: number;
-}
-
-/** The workflow run a render came from; null for one no run made, which groups by its composition. */
-export const runOf = (e: Export): string | null => e.run;
 
 /** A stills render (a carousel): its slides, not an mp4. */
 export const slidesOf = (e: Export): string[] => e.files ?? [];
 
+/** Which video an export is of: a composition's cut (or stretch of it) at one shape and language, under one label. Exporting it again makes no new video. */
+export const videoKey = (e: Pick<Export, "composition" | "cut" | "range" | "format" | "label">): string => JSON.stringify([e.composition, e.cut ?? e.range ?? null, e.format, e.label]);
+
+/** A finished video: its newest finished export, and how many exports of it the list holds. */
+export interface Video {
+  latest: Export;
+  exports: number;
+}
+
+const newestFirst = (a: Export, b: Export): number => (madeAt(b) ?? "").localeCompare(madeAt(a) ?? "");
+
 /**
- * The renders grouped by the workflow run that made them when they came from one, else by the composition they are of, the composition last rendered first. A flat list of takes
- * says nothing — 45 of 83 renders carry no label, so their rows read alike — while a composition is the thing that
- * ships, and its takes are only worth comparing against each other (the audit's F1). The flat list stays its own
- * view: a render farm's log is a stream of jobs.
+ * The list as the page shows it. `videos`: one for each video with a finished export, newest first. `live`: running or waiting, in the
+ * engine's queue order. `failed` and `cancelled`: a video whose newest export that ended did so badly, with nothing running for it now.
  */
-export function groupByComposition(list: readonly Export[], facts: ReadonlyMap<string, CompositionFacts> = new Map()): CompositionGroup[] {
-  const groups = new Map<string, CompositionGroup>();
+export function videosOf(list: readonly Export[]): { videos: Video[]; live: Export[]; failed: Export[]; cancelled: Export[] } {
+  const by = new Map<string, Export[]>();
   for (const e of list) {
-    const run = runOf(e);
-    const key = run ? `run:${run}` : e.composition;
-    let g = groups.get(key);
-    if (!g) {
-      const of = run ? NO_FACTS : (facts.get(e.composition) ?? NO_FACTS);
-      g = { name: key, run, title: run ?? e.title ?? e.composition, producers: of.producers, project: of.project, renders: [], formats: [], at: null, live: 0, problems: 0 };
-      groups.set(key, g);
-    }
-    g.renders.push(e);
-    if (e.format && !g.formats.includes(e.format)) g.formats.push(e.format);
-    const at = madeAt(e);
-    if (at && (!g.at || at > g.at)) g.at = at;
-    if (e.state === "queued" || e.state === "rendering") g.live += 1;
-    else if (e.state === "failed" || e.state === "cancelled") g.problems += 1;
+    const had = by.get(videoKey(e));
+    if (had) had.push(e);
+    else by.set(videoKey(e), [e]);
   }
-  for (const g of groups.values()) g.formats.sort();
-  // The one rendered most recently first; one that says no time goes last, in the order it came.
-  return [...groups.values()].sort((a, b) => (a.at === b.at ? 0 : !a.at ? 1 : !b.at ? -1 : a.at < b.at ? 1 : -1));
+  const videos: Video[] = [];
+  const failed: Export[] = [];
+  const cancelled: Export[] = [];
+  const live = list.filter((e) => e.state === "queued" || e.state === "rendering");
+  for (const all of by.values()) {
+    const ended = all.filter((e) => e.state !== "queued" && e.state !== "rendering").sort(newestFirst);
+    const done = ended.find((e) => e.state === "done");
+    if (done) videos.push({ latest: done, exports: all.length });
+    if (ended.length < all.length) continue;
+    if (ended[0]?.state === "failed") failed.push(ended[0]);
+    else if (ended[0]?.state === "cancelled") cancelled.push(ended[0]);
+  }
+  return { videos: videos.sort((a, b) => newestFirst(a.latest, b.latest)), live, failed: failed.sort(newestFirst), cancelled: cancelled.sort(newestFirst) };
 }
 
 // ---- films: the takes the producers' Editors film ----------------------------------------------------------------

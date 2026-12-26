@@ -4,7 +4,8 @@ import { createRequire } from "node:module";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import type { Browser, Page } from "playwright-core";
 import type { AxeResults } from "axe-core";
-import { compositionHref, partsHref, projectClipsHref, projectHref, projectsHref } from "../src/lib/route";
+import exported from "../src/lib/fixtures/exported-show-api.json";
+import { compositionHref, exportsHref, partsHref, projectClipsHref, projectHref, projectsHref } from "../src/lib/route";
 import { SETUP_PAGE } from "../../app/src/setup-page";
 import { SEED } from "./studio";
 import { launch, newScreen, openScreen } from "./screen";
@@ -36,12 +37,23 @@ const PAGES: [name: string, href: string, mustShow: string | RegExp][] = [
   ["Clips", projectClipsHref(SEED.project), "To review"],
   ["the studio", compositionHref(SEED.composition, SEED.project), SEED.words[1]],
   ["the shared parts", partsHref, "Who is on stage"],
+  ["Exports", exportsHref(), "1 video exported"],
+  ["an opened export", exportsHref(exported["/api/exports?limit=500"].exports[0]!.id), "Export again"],
 ];
+
+// The seed studio has exported nothing: the two Exports screens are drawn from what a real engine answered after it had,
+// with a failed one beside it.
+const DONE = exported["/api/exports?limit=500"].exports[0]!;
+const FAILED = { ...DONE, id: "job-failed", job: "job-failed", cut: "another", state: "failed", render: null, file: null, error: "boom" };
 
 describe.each(["everything", "comedian"])("no serious or critical axe issue (%s)", (configuration) => {
   async function open(href: string, mustShow: string | RegExp, name: string) {
     const screen = await newScreen(browser);
     if (configuration === "comedian") await screen.page.route("**/api/configuration", (route) => route.fulfill({ json: { id: "comedian", ownerTools: false } }));
+    if (name.includes("xport")) {
+      await screen.page.route(/\/api\/exports\?limit=/, (route) => route.fulfill({ json: { exports: [DONE, FAILED], total: 2 } }));
+      await screen.page.route(`**/api/exports/${DONE.id}`, (route) => route.fulfill({ json: DONE }));
+    }
     await openScreen(screen, url, href, mustShow, `axe-${configuration}-${name.replaceAll(" ", "-")}`);
     return screen.page;
   }

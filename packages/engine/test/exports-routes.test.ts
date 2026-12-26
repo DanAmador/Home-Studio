@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,6 +16,9 @@ describe("the exports routes", () => {
   let release: (() => void) | null = null;
   let hold: Promise<void> | null = null;
   let failWith: string | null = null;
+  let ffmpeg = "homestudio-no-such-ffmpeg";
+  let restart: () => Promise<void>;
+  let rendersFolder = "";
   const opened: string[] = [];
   const renderer: Renderer = {
     version: "0.8.82",
@@ -34,9 +38,14 @@ describe("the exports routes", () => {
     failWith = null;
     const made = await makeProducer();
     const store = await makeStore();
-    const config = resolveConfig({ port: 80, store, producers: [{ id: "t", adapter: "fake", path: made.project, shotsDir: made.shots }] }, made.project, { HOMESTUDIO_FFMPEG: "homestudio-no-such-ffmpeg" });
-    opened.length = 0;
-    engine = await createEngine({ reveal: async (target, kind) => (opened.push(`${kind}:${target}`), true), config, adapters: { fake: { create: () => new FakeProducer({ active: 0, peak: 0, log: [] }, "t") } }, commitOf: async () => "hs-commit", renderer });
+    rendersFolder = path.join(store, "renders");
+    restart = async () => {
+      const config = resolveConfig({ port: 80, store, producers: [{ id: "t", adapter: "fake", path: made.project, shotsDir: made.shots }] }, made.project, { HOMESTUDIO_FFMPEG: ffmpeg });
+      opened.length = 0;
+      engine = await createEngine({ reveal: async (target, kind) => (opened.push(`${kind}:${target}`), true), config, adapters: { fake: { create: () => new FakeProducer({ active: 0, peak: 0, log: [] }, "t") } }, commitOf: async () => "hs-commit", renderer });
+    };
+    ffmpeg = "homestudio-no-such-ffmpeg";
+    await restart();
     expect((await call("POST", "/api/compositions", { name: "first", shots: [{ producer: "t", shot: "alpha" }] })).statusCode).toBe(201);
   });
   afterEach(async () => {
@@ -58,6 +67,27 @@ describe("the exports routes", () => {
     expect(one.shots.map((s) => [s.producer, s.shot])).toEqual([["t", "alpha"]]);
     // The mp4 is where the URL says.
     expect((await call("GET", one.file!)).statusCode).toBe(200);
+  });
+
+  it("cuts an export's picture from its mp4, and says so when it can't", async () => {
+    await call("POST", "/api/renders", { composition: "first" });
+    await done();
+    const [one] = (await exportsList()).exports as [Export];
+    const picture = one.file!.replace(/render\.mp4$/, "thumb.jpg");
+    expect((await call("GET", picture)).statusCode).toBe(501);
+    expect((await call("GET", "/api/renders/first/16x9/20000101-000000/thumb.jpg")).statusCode).toBe(404);
+    // A real mp4 where the render's was, and an engine with ffmpeg.
+    await engine.close();
+    ffmpeg = "ffmpeg";
+    await restart();
+    const [again] = (await exportsList()).exports as [Export];
+    expect(again.id).toBe(one.id);
+    const mp4 = (await call("GET", `/api/exports/${again.id}`)).json() as Export;
+    const found = path.join(rendersFolder, ...mp4.id.split("/"), "render.mp4");
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=red:s=320x180:d=2", "-pix_fmt", "yuv420p", found]);
+    const cut = await call("GET", picture);
+    expect([cut.statusCode, cut.headers["content-type"]]).toEqual([200, "image/jpeg"]);
+    expect(cut.rawPayload.subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8]));
   });
 
   it("lists a render that is still running, and filters by state", async () => {

@@ -128,7 +128,7 @@ describe("comedian screens use plain words", () => {
     await studio.close();
 
     studio = await openStudio(comedianAnswers, "#/:exports");
-    await studio.until(() => visibleText().includes("Exports") && visibleText().includes("exported"), "Exports");
+    await studio.until(() => visibleText().includes("Exports") && visibleText().includes("No exports yet"), "Exports");
     assertPlain("Exports");
     await studio.close();
 

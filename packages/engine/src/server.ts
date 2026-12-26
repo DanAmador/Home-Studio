@@ -1450,6 +1450,17 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
     if (!SHOT_SEGMENT.test(composition) || !FORMAT_DIR.test(format) || !SHOT_SEGMENT.test(id) || !existsSync(file)) return reply.code(404).send(notFound(`No render "${composition}/${format}/${id}".`));
     return sendFile(req, reply, file, "video/mp4");
   });
+  /** A finished render's picture for the Exports page: one frame of its mp4, cut once and kept. */
+  for (const route of ["/api/renders/:composition/:id/thumb.jpg", "/api/renders/:composition/:format/:id/thumb.jpg"]) {
+    app.get<{ Params: { composition: string; format?: string; id: string } }>(route, async (req, reply) => {
+      const { composition, format, id } = req.params;
+      const file = path.join(rendersRoot, composition, format ?? "", id, "render.mp4");
+      if (!SHOT_SEGMENT.test(composition) || (format !== undefined && !FORMAT_DIR.test(format)) || !SHOT_SEGMENT.test(id) || !existsSync(file)) return reply.code(404).send(notFound("No such render."));
+      const jpeg = await thumbs.get("renders", [composition, format, id].filter(Boolean).join("/"), file, 0.5);
+      if (!jpeg) return reply.code(501).send({ error: "no_thumbnail", message: "ffmpeg could not cut a thumbnail." });
+      return sendFile(req, reply, jpeg, "image/jpeg");
+    });
+  }
   /** A stills render's slides and its `stills.json`, served from its folder. */
   app.get<{ Params: { composition: string; format: string; id: string; file: string } }>("/api/renders/:composition/:format/:id/:file", async (req, reply) => {
     const { composition, format, id, file } = req.params;
