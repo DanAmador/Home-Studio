@@ -731,7 +731,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
     [setPick, edit, path, goOut, detail, name],
   );
   const clipActions = useClipboard({ name, detail, edit, remove, pickAll, refuse, playhead });
-  const putIn = usePutIn({ name, detail, edit, pickAll, refuse, locked, playhead });
+  const putIn = usePutIn({ name, detail, edit, pickAll, refuse, locked, playhead, inside: !!level?.path.length });
 
   // ---- keys: what each of keys.ts's does here
   const ownEnter = (e: KeyboardEvent) => {

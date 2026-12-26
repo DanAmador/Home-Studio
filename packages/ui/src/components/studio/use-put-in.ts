@@ -5,7 +5,7 @@ import { type Timeline, timelineOf, voiceTrack } from "@homestudio/contract/hand
 import { api, explain } from "@/lib/api";
 import { folderFor, isRecordingFile } from "@/lib/library";
 import { type LiveValue, liveValue, type SettableValue } from "@/lib/live-value";
-import { BROUGHT_IN, inMainRow, type Plan, planAdd, type Where } from "./bring-in";
+import { BROUGHT_IN, INSIDE, inMainRow, type Plan, planAdd, soundsOnly, type Where } from "./bring-in";
 import type { Pick } from "./selection";
 import { useStable } from "./tracks";
 import { drawOn, type EditByHand } from "./use-hand-edits";
@@ -76,6 +76,7 @@ export function usePutIn({
   refuse,
   locked,
   playhead,
+  inside,
 }: {
   name: string;
   detail: CompositionDetail | undefined;
@@ -85,6 +86,8 @@ export function usePutIn({
   locked: (() => void) | null;
   /** Seconds. */
   playhead: LiveValue<number>;
+  /** Gone into a scene: only sound alone goes in from there, in a sound row. */
+  inside: boolean;
 }): PutIn {
   const queryClient = useQueryClient();
   const [held, coming] = useMemo(() => [liveValue(NONE), liveValue(NONE)] as const, []);
@@ -141,6 +144,8 @@ export function usePutIn({
     void send(recordings, () => where, ready).finally(() => held.get() === shown && settle());
   });
   const atPlayhead = useStable((recordings: readonly Taken[], ready?: () => Promise<boolean>) => {
+    // Refused, what is being looked at stays open with its mark.
+    if (inside && !soundsOnly(recordings)) return refuse(INSIDE);
     looking.set(null);
     const at = playhead.get();
     void send(recordings, (t) => inMainRow(t, at), ready);

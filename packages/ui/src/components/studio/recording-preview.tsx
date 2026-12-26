@@ -3,6 +3,7 @@ import { useDraggable } from "@dnd-kit/core";
 import { useQuery } from "@tanstack/react-query";
 import { AudioLines, Pause, Play, X } from "lucide-react";
 import type { Recording, TimeRange } from "@homestudio/contract/api";
+import { at } from "@/components/cuts/board";
 import { Button } from "@/components/parts";
 import { recordingUrl } from "@/components/workflows/run-view";
 import { api, retryReach } from "@/lib/api";
@@ -56,8 +57,6 @@ export function previewBindings(keys: RefObject<PreviewKeys | null>): KeyBinding
     bind("escape", (on) => on.close()),
   ];
 }
-
-const clock = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
 
 export function RecordingPreview({ composition, fps, putIn, keys }: { composition: string; fps: number; putIn: PutIn; keys: RefObject<PreviewKeys | null> }) {
   const looked = useLiveSelect(putIn.looking, (v) => v);
@@ -127,7 +126,7 @@ function Looking({ composition, fps, putIn, looked, keys }: { composition: strin
   const chip = (
     <span className="flex w-max max-w-64 items-center gap-1.5 rounded-md border border-primary bg-card px-2 py-1 type-small shadow-lg">
       <span className="truncate">{r.file}</span>
-      <span className="tc shrink-0 text-muted-foreground">{clock(long)}</span>
+      <span className="tc shrink-0 text-muted-foreground">{at(long, true)}</span>
     </span>
   );
   const { setNodeRef, listeners } = useDraggable({ id: "looked-at", data: { type: "recording", recordings: [taken], ready, overlay: chip } satisfies DragData });
@@ -205,7 +204,7 @@ function Looking({ composition, fps, putIn, looked, keys }: { composition: strin
           </>
         )}
         <span className="tc shrink-0 type-small text-muted-foreground" data-preview-length>
-          {part ? `${clock(part.from)} – ${clock(part.to)} · ${long.toFixed(1)} s` : clock(seconds)}
+          {part ? `${at(part.from, true)} – ${at(part.to, true)} · ${long.toFixed(1)} s` : at(seconds, true)}
         </span>
         <Button className="ml-auto h-7 shrink-0" onClick={add} title="Put it in at the playhead (Enter)">
           {part ? "Add the part" : "Add"}

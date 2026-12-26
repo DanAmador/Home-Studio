@@ -216,6 +216,8 @@ describe("the board's sources and moves", () => {
     expect(at(716.164)).toBe("11:56");
     expect(at(716.164, true)).toBe("11:56.2");
     expect(at(3725)).toBe("1:02:05");
+    // Rounded before it is split: never 0:60.0.
+    expect(at(59.96, true)).toBe("1:00.0");
   });
 });
 

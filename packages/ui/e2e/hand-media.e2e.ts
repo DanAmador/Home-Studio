@@ -407,6 +407,26 @@ it("Escape leaves the recording with the playhead and the picked clip as they we
   expect(hand.sent).toEqual([]);
 });
 
+it("inside a scene, the plus and Enter refuse as a drag does, and the recording looked at keeps its mark", async () => {
+  await seedEdit(studio, "media-look-inside", 3);
+  await call(studio.url, "POST", "compositions/media-look-inside/scenes/group", { slots: ["red", "green"] });
+  const hand = await Hand.on(browser, studio, "media-look-inside");
+  await hand.page.locator('[data-clip]').first().dblclick();
+  await expect.poll(() => hand.page.url(), { timeout: limit(5000) }).toContain("in=");
+  await hand.saved();
+  const refused = hand.page.getByText("Go out of this scene first");
+
+  await mediaRow(hand, STEPS).getByRole("button", { name: "Add steps.mp4 at the playhead" }).click();
+  await refused.waitFor({ timeout: limit(5000) });
+  await look(hand);
+  await markTwoSeconds(hand);
+  await hand.press("Enter");
+  await refused.waitFor({ timeout: limit(5000) });
+  await shoot(hand, "look-inside");
+  expect(await preview(hand).locator("[data-preview-length]").textContent()).toBe("0:03.0 – 0:05.0 · 2.0 s");
+  expect(hand.sent).toEqual([]);
+});
+
 it("a drag from Media keeps the page smooth, with 30 clips", async () => {
   await seedEdit(studio, "media-smooth", 30);
   const hand = await Hand.on(browser, studio, "media-smooth");
