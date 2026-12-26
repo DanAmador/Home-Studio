@@ -33,7 +33,7 @@ import { useSimpleShow, useStudio } from "./studio-context";
 import { momentNear, type VoiceWord, wordNear } from "./words";
 import { CueInspector, type CueEdit } from "./cue-inspector";
 import type { EditByHand } from "./use-hand-edits";
-import { everyClip } from "./scene-level";
+import { everyClip, wholeCue } from "./scene-level";
 import { type InspectorDef, InspectorList } from "./inspectors";
 
 /** What the studio hands the right column: everything any kind of pick's inspector reads. */
@@ -230,35 +230,42 @@ registerInspector({
   Inspector: ({ ctx: { pickedCue, picked, detail, busy, edit, run, name, words, moments, regionsOf, elements, other, copyCue, removeCue, onFramingChanged } }) => {
     const cue = pickedCue!;
     const scene = picked!;
-    const hold = (end: boolean) => (word: string, edge: "start" | "end") => void run(() => api.setAnchor(name, { slot: scene.slot, id: cue.id, end, word, edge }));
-    const letGo = (end: boolean) => () => void run(() => api.setAnchor(name, { slot: scene.slot, id: cue.id, end, word: null }));
-    const holdMoment = (end: boolean) => (moment: string, edge: "start" | "end") => void run(() => api.setAnchor(name, { slot: scene.slot, id: cue.id, end, moment, edge }));
-    const cueStart = scene.start + cue.start;
+    // A text over cuts is timed whole; what holds its end is its last piece's.
+    const whole = wholeCue(detail, { slot: scene.slot, id: cue.id })!;
+    const [start, end] = [r3(whole.from - scene.start), whole.from + whole.seconds];
+    const last = whole.pieces.at(-1)!;
+    const lastCue = sceneOf(everyClip(detail), last.slot)!.elements.find((e) => e.id === last.id)!;
+    const edgeOf = (end: boolean) => (end ? last : whole.pieces[0]!);
+    const hold = (end: boolean) => (word: string, edge: "start" | "end") => void run(() => api.setAnchor(name, { ...edgeOf(end), end, word, edge }));
+    const letGo = (end: boolean) => () => void run(() => api.setAnchor(name, { ...edgeOf(end), end, word: null }));
+    const holdMoment = (end: boolean) => (moment: string, edge: "start" | "end") => void run(() => api.setAnchor(name, { ...edgeOf(end), end, moment, edge }));
     const anchor = (
       <AnchorPanel
         busy={busy}
         items={[
-          { label: "Start", state: cue.anchor, near: wordNear(words, cueStart), hold: hold(false), letGo: letGo(false), nearMoment: momentNear(moments, cueStart), holdMoment: holdMoment(false) },
+          { label: "Start", state: cue.anchor, near: wordNear(words, whole.from), hold: hold(false), letGo: letGo(false), nearMoment: momentNear(moments, whole.from), holdMoment: holdMoment(false) },
           {
             label: "End",
-            state: cue.anchorEnd,
-            near: wordNear(words, cueStart + cue.duration),
+            state: lastCue.anchorEnd,
+            near: wordNear(words, end),
             hold: hold(true),
             letGo: letGo(true),
-            nearMoment: momentNear(moments, cueStart + cue.duration),
+            nearMoment: momentNear(moments, end),
             holdMoment: holdMoment(true),
           },
         ]}
       />
     );
     return (
-      <AtRest key={`${scene.slot}:${cue.id}`} changes={(t) => r3(Math.max(0, Math.min(scene.seconds, t - scene.start))) <= cue.start}>
+      <AtRest key={`${scene.slot}:${cue.id}`} changes={(t) => r3(t - scene.start) <= start}>
         {(time) => (
           <CueInspector
             element={cue}
             sceneLabel={scene.slot}
             sceneStart={scene.start}
-            sceneSeconds={scene.seconds}
+            start={start}
+            seconds={whole.seconds}
+            earliest={detail.source ? 0 : r3(-scene.start)}
             playhead={time}
             regions={regionsOf(scene.slot)}
             known={elements}

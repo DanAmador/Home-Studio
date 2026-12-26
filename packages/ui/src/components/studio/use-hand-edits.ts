@@ -1,8 +1,8 @@
 import { useCallback, useLayoutEffect, useSyncExternalStore } from "react";
 import { type QueryClient, replaceEqualDeep, useQueryClient } from "@tanstack/react-query";
-import type { AboveShot, AudioClip, AudioTrack, CommentsAnswer, CompositionDetail, CompositionShot, CueElement, Footage } from "@homestudio/contract/api";
-import { applyEdit, commentsAfter, freeSlot, type HandEdit, playedIn, renamedId, type Timeline, type TimelineClip, timelineOf, type TimelineSound, type TimelineText } from "@homestudio/contract/hand-edits";
-import { findScene, isHolding, leafUnder, slotsOf } from "@homestudio/contract/scenes";
+import type { AboveShot, AudioClip, AudioTrack, CommentsAnswer, CompositionDetail, CompositionShot, Cue, CueElement, ElementTimes, Footage } from "@homestudio/contract/api";
+import { applyEdit, commentsAfter, freeSlot, type HandEdit, movedTexts, playedIn, renamedId, type Timeline, type TimelineClip, timelineOf, type TimelineSound, type TimelineText } from "@homestudio/contract/hand-edits";
+import { findScene, isHolding, leafUnder, leavesOf, slotsOf } from "@homestudio/contract/scenes";
 import { cameraTrackOf } from "@homestudio/runtime/camera-track";
 import { api, explain, failedActions } from "@/lib/api";
 import { r3, type Run } from "./composition-helpers";
@@ -18,12 +18,13 @@ import { r3, type Run } from "./composition-helpers";
 
 // ---- an edit drawn --------------------------------------------------------------------------------------------------
 
-/** The composition as the page draws it with its clips, sounds and texts as `to` has them; what `to` leaves alone is the same object. */
-export function drawOn(detail: CompositionDetail, to: Timeline): CompositionDetail {
+/** The composition as the page draws it with its clips, sounds and texts as `to` has them; what `to` leaves alone is the same object. `edit` is what made it, for the texts it puts on other clips. */
+export function drawOn(detail: CompositionDetail, to: Timeline, edit?: HandEdit): CompositionDetail {
   const footage: Footage[] = [...detail.footage];
   const inside = (s: CompositionShot): CompositionShot[] => [s, ...(s.scenes ?? []).flatMap(inside)];
   /** Every clip as it was, a block's too: one lifted or brought down is looked for where it came from. */
   const all: CompositionShot[] = [...detail.shotsInOrder.flatMap(inside), ...(detail.above ?? []).map(({ row: _, over: _o, at: _a, ...shot }) => shot)];
+  const look = edit?.do === "textTimes" ? movedLooks(detail, all, to, edit.edits) : undefined;
   /** The new half of a clip cut in two, which stands after the half it was cut from. */
   const halfOf = <S extends CompositionShot>(first: S, slot: string): S => {
     const plays = detail.source ? undefined : footage.find((f) => f.shot === first.slot);
@@ -35,7 +36,7 @@ export function drawOn(detail: CompositionDetail, to: Timeline): CompositionDeta
     const out: CompositionShot[] = [];
     for (const c of clips) {
       const shot = was.find((s) => s.slot === c.slot) ?? all.find((s) => s.slot === c.slot) ?? halfOf(out.at(-1)!, c.slot);
-      const drawn = shotAt(shot, c, r3(c.start - from), !detail.source);
+      const drawn = shotAt(shot, c, r3(c.start - from), !detail.source, look);
       out.push(isHolding(c) ? changed(drawn, { scenes: level(c.scenes, shot.scenes ?? [], c.start) }) : drawn);
     }
     return alike(out, was);
@@ -47,7 +48,7 @@ export function drawOn(detail: CompositionDetail, to: Timeline): CompositionDeta
     const place = { row: c.row, over: c.over, at: c.at };
     const lifted = all.find((s) => s.slot === c.slot);
     const own = wasAbove.find((s) => s.slot === c.slot) ?? (lifted ? { ...lifted, ...place } : halfOf(nowAbove.at(-1)!, c.slot));
-    nowAbove.push(changed(shotAt(own, c, r3(c.start), !detail.source), place));
+    nowAbove.push(changed(shotAt(own, c, r3(c.start), !detail.source, look), place));
   }
   const above = alike(nowAbove, wasAbove);
   const { clips, tracks } = detail.audio;
@@ -85,11 +86,31 @@ function pieceOf<S extends CompositionShot>(first: S, slot: string): S {
   return { ...same, slot, elements: first.elements.map(named), cues: first.cues.map(named) } as S;
 }
 
-function shotAt<S extends CompositionShot>(shot: S, c: TimelineClip, start: number, ours: boolean): S {
+/** What a text new to a clip looks like: that of the one it was moved from, or is a piece of. */
+type LookOf = (slot: string, x: TimelineText) => { element: CueElement; cue?: Cue } | undefined;
+
+function movedLooks(detail: CompositionDetail, shots: readonly CompositionShot[], to: Timeline, edits: ElementTimes["edits"]): LookOf {
+  const looks = new Map<string, ReturnType<LookOf>>();
+  const clips = new Map(leavesOf<TimelineClip>([...to.clips, ...(to.above ?? [])]).map((l) => [l.scene.slot, l.scene]));
+  movedTexts(timelineOf(detail), edits)?.forEach(({ slot, id }, i) => {
+    // One moved twice is by then where the first move put it.
+    const [from, name] = [edits[i]!.slot, edits[i]!.id];
+    const shot = shots.find((s) => s.slot === from);
+    const element = shot?.elements.find((e) => e.id === name);
+    const look = element ? { element, cue: shot!.cues.find((q) => q.id === name) } : looks.get(`${from}:${name}`);
+    const pieceOf = clips.get(slot)?.texts.find((x) => x.id === id)?.pieceOf;
+    looks.set(`${slot}:${id}`, look);
+    if (pieceOf !== undefined) looks.set(pieceOf, look);
+  });
+  return (slot, x) => looks.get(`${slot}:${x.id}`) ?? (x.pieceOf === undefined ? undefined : looks.get(x.pieceOf));
+}
+
+function shotAt<S extends CompositionShot>(shot: S, c: TimelineClip, start: number, ours: boolean, look?: LookOf): S {
   const texts = new Map(c.texts.map((x) => [x.id, x]));
-  const elements = alike(shot.elements.flatMap((e) => (texts.has(e.id) ? [elementAt(e, texts.get(e.id)!)] : [])), shot.elements);
+  const came = look ? c.texts.flatMap((x) => (shot.elements.some((e) => e.id === x.id) ? [] : [{ id: x.id, look: look(c.slot, x) }])) : [];
+  const elements = alike([...shot.elements, ...came.flatMap(({ id, look }) => (look ? [{ ...look.element, id }] : []))].flatMap((e) => (texts.has(e.id) ? [elementAt(e, texts.get(e.id)!)] : [])), shot.elements);
   const cues = alike(
-    shot.cues.flatMap((q) => {
+    [...shot.cues, ...came.flatMap(({ id, look }) => (look?.cue ? [{ ...look.cue, id }] : []))].flatMap((q) => {
       const x = texts.get(q.id);
       return x ? [changed(q, { start: x.start, duration: x.duration })] : [];
     }),
@@ -112,7 +133,7 @@ function shotAt<S extends CompositionShot>(shot: S, c: TimelineClip, start: numb
 function elementAt(e: CueElement, x: TimelineText): CueElement {
   const trimmed = x.trimmedFrom === undefined ? undefined : String(x.trimmedFrom);
   const props = changed(e.props, { hidden: x.hidden, "trimmed-from": trimmed } as unknown as Record<string, string>);
-  return changed(e, { start: x.start, duration: x.duration, props, ...(x.pin ? {} : { anchor: undefined }), ...(x.pinEnd ? {} : { anchorEnd: undefined }) });
+  return changed(e, { start: x.start, duration: x.duration, props, pieceOf: x.pieceOf, ...(x.pin ? {} : { anchor: undefined }), ...(x.pinEnd ? {} : { anchorEnd: undefined }) });
 }
 
 function soundAt(clips: readonly AudioClip[], s: TimelineSound): AudioClip {
@@ -427,7 +448,7 @@ export class HandQueue {
     // What a paste copies or an add brings isn't on a timeline whole (its film, its look): it is drawn with the engine's answer.
     if (!edit || edit.do === "paste" || edit.do === "add") return at;
     const timeline = applyEdit(at.timeline, edit);
-    return timeline === at.timeline ? at : { detail: drawOn(at.detail, timeline), timeline, comments: follow(at.comments, at.timeline, timeline) };
+    return timeline === at.timeline ? at : { detail: drawOn(at.detail, timeline, edit), timeline, comments: follow(at.comments, at.timeline, timeline) };
   }
 
   /** Its last change taken back, or brought again; the same when the page doesn't know what was there. */

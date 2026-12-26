@@ -35,7 +35,9 @@ export function CueInspector({
   element,
   sceneLabel,
   sceneStart,
-  sceneSeconds,
+  start,
+  seconds,
+  earliest,
   playhead,
   regions,
   known,
@@ -52,7 +54,11 @@ export function CueInspector({
   sceneLabel: string;
   /** Where its scene starts in the composition, in seconds: its timing is the scene's. */
   sceneStart: number;
-  sceneSeconds: number;
+  /** When it starts and how long it lasts, whole: a text over cuts is a piece in each scene, and `element` one of them. */
+  start: number;
+  seconds: number;
+  /** How far before its scene it can start: into the scenes before it, or not at all. */
+  earliest: number;
   /** The playhead, in seconds of the composition. */
   playhead: number;
   /** The regions its shot's data track records: what it can be on. */
@@ -79,7 +85,7 @@ export function CueInspector({
 }) {
   const look = kindLook(element.kind);
   const Icon = look.icon;
-  const local = r3(Math.max(0, Math.min(sceneSeconds, playhead - sceneStart)));
+  const local = r3(Math.max(earliest, playhead - sceneStart));
   const same = useMemo(() => known.filter((k) => k.kind === element.kind), [known, element.kind]);
   const suffix = format ? `-${format.id}` : null;
 
@@ -181,14 +187,14 @@ export function CueInspector({
 
       <Panel title="Timing" action={<span className="tc text-[12px] text-muted-foreground">in {sceneLabel}</span>}>
         <div className="grid grid-cols-2 gap-2">
-          <NumberBox label="Starts" unit="s" value={element.start} step={0.1} min={0} onCommit={(start) => onEdit({ start })} />
-          <NumberBox label="Lasts" unit="s" value={element.duration} step={0.1} min={0.05} onCommit={(duration) => onEdit({ duration })} />
+          <NumberBox label="Starts" unit="s" value={start} step={0.1} min={earliest} onCommit={(start) => onEdit({ start })} />
+          <NumberBox label="Lasts" unit="s" value={seconds} step={0.1} min={0.05} onCommit={(duration) => onEdit({ duration })} />
         </div>
         <div className="flex flex-wrap gap-1.5">
           <Button size="xs" variant="outline" onClick={() => onEdit({ start: local })} title="Start it where the playhead is">
             Start at playhead
           </Button>
-          <Button size="xs" variant="outline" disabled={local <= element.start} onClick={() => onEdit({ duration: r3(local - element.start) })} title="End it where the playhead is">
+          <Button size="xs" variant="outline" disabled={local <= start} onClick={() => onEdit({ duration: r3(local - start) })} title="End it where the playhead is">
             End at playhead
           </Button>
         </div>

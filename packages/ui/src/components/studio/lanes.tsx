@@ -1,6 +1,7 @@
 import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Layers, Plus, Video } from "lucide-react";
 import type { CompositionDetail, CompositionShot, CueElement } from "@homestudio/contract/api";
+import { joined } from "@homestudio/contract/hand-edits";
 import { placedLeaves } from "@homestudio/contract/scenes";
 import { cameraWords } from "@homestudio/runtime/camera-track";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -176,21 +177,28 @@ export function blendOf(e: Pick<CueElement, "props">): number | undefined {
 /**
  * The cues of `scenes` and of the scenes inside them, on the composition's axis in frames: what the Text & effects lane and
  * the Overlays show. A camera track's keyframes are the Camera lane's, and a cue trimmed out of its scene (hidden, or past its
- * end) is kept, not shown. `badge` names the format a cue has its own box in.
+ * end) is kept, not shown. The pieces of a text that runs over cuts are one, by its first piece's name. `badge` names the format a cue has its own box in.
  */
 export function sceneCues(scenes: readonly CompositionShot[], fps: number, badge?: (e: CueElement) => string | undefined): TrackCue[] {
-  return placedLeaves(scenes).flatMap((s) =>
-    s.elements.filter((e) => e.props.camera === undefined && !trimmedOut(e, s)).map((e) => ({
-      key: cueKey(s.slot, e.id),
-      kind: e.kind,
-      label: cueWords(e),
-      from: Math.round((s.start + e.start) * fps),
-      to: Math.round((s.start + Math.min(s.seconds, e.start + e.duration)) * fps),
-      badge: badge?.(e),
-      blend: blendOf(e),
-      anchored: e.anchor || e.anchorEnd ? { words: [e.anchor, e.anchorEnd].filter((x) => !!x).map((x) => anchorWords(x!)).join(" to "), off: [e.anchor, e.anchorEnd].some((x) => x && x.flag) } : undefined,
-    })),
-  );
+  const pieces = placedLeaves(scenes)
+    .flatMap((s) => s.elements.filter((e) => e.props.camera === undefined && !trimmedOut(e, s)).map((e) => ({ s, e, from: s.start + e.start, to: s.start + Math.min(s.seconds, e.start + e.duration), pieceOf: e.pieceOf })))
+    .map((p, i) => ({ ...p, i }));
+  return joined(pieces)
+    .sort(([a], [b]) => a!.i - b!.i)
+    .map((text) => {
+      const [{ s, e, from }, last] = [text[0]!, text.at(-1)!];
+      const held = [e.anchor, last.e.anchorEnd].filter((x) => !!x);
+      return {
+        key: cueKey(s.slot, e.id),
+        kind: e.kind,
+        label: cueWords(e),
+        from: Math.round(from * fps),
+        to: Math.round(last.to * fps),
+        badge: badge?.(e),
+        blend: blendOf(e),
+        anchored: held.length ? { words: held.map((x) => anchorWords(x)).join(" to "), off: held.some((x) => x.flag) } : undefined,
+      };
+    });
 }
 
 /**

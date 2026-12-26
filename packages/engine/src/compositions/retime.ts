@@ -1,7 +1,7 @@
 import { cp, readdir, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import type { CompositionDetail, ElementTimes, SceneSplit } from "@homestudio/contract/api";
-import { freeSlot, renamedId } from "@homestudio/contract/hand-edits";
+import { freeSlot, planText, renamedId, textGroups } from "@homestudio/contract/hand-edits";
 import { headAbove, isHolding, overAt, splitsAbove } from "@homestudio/contract/scenes";
 import { openComposition } from "@hyperframes/sdk";
 import { footageId, footageTag, isFootageSrc } from "../refs";
@@ -10,10 +10,11 @@ import { adoptIfNeeded, followClipsIn, freeSounds, recordSpans, rootIds, soundFi
 import { reachSoundIn, type VoiceSource } from "./recordings";
 import { footageEnd, sceneData } from "./scene-length";
 import { CompositionError, type CompositionFolders, type CompositionRecord, r3, type ShotRecord } from "./record";
-import { hostIn, hostOf, overlaysAfter, SAID, sceneFile, sceneRel, syncHosts } from "./root";
+import { hostIn, overlaysAfter, SAID, sceneFile, sceneRel, syncHosts } from "./root";
 import { aboveOf, clipPlaceIn, leafUnder, levelIn, resum, takenSlots } from "./tree";
 import { unanchorMoved } from "./elements";
 import { newSlot } from "./scenes";
+import { isCameraMove, placesOf, Texts } from "./texts";
 import { PIECE_OF } from "./cues";
 
 /**
@@ -310,13 +311,21 @@ export async function splitApart(io: CompositionFolders, name: string, slot: str
     const start = Number(a["data-start"]);
     return start < cut - EPS && start + Number(a["data-duration"] ?? 0) > cut + EPS;
   });
-  for (const el of through) s.doc.setAttribute(el.id, PIECE_OF, el.attributes[PIECE_OF] ?? el.attributes.id ?? el.id);
+  const groups = through.length ? textGroups((await Texts.on(io, name, placesOf(record))).clips) : [];
+  for (const el of through) {
+    const piece = el.attributes[PIECE_OF] ?? freeSlot(el.attributes.id ?? el.id, groups);
+    groups.push(piece);
+    s.doc.setAttribute(el.id, PIECE_OF, piece);
+  }
 
   // The new scene: the old one's file under its slot, its head at the cut.
   const after = await openComposition(renamedScene(s.doc.serialize(), slot, next));
   const video = footageOf(after, next);
   if (video) after.setAttribute(video.id, "data-media-start", String(r3(s.head + cut * s.rate)));
   retimeCues(after, (t) => t - cut, 1);
+  // A piece after a cut starts at the cut, held to no word.
+  const pieces = through.map((el) => el.attributes.id && renamedId(el.attributes.id, slot, next));
+  for (const el of after.getElements()) if (el.attributes["data-cue"] && pieces.includes(el.attributes.id)) after.setAttribute(el.id, "data-anchor", null);
   const afterRoot = after.getRootElements()[0];
   if (afterRoot) after.setAttribute(afterRoot.id, "data-duration", String(r3(shot.seconds - cut)));
   await io.store.writeText(io.rel(name, sceneFile(next, undefined)), after.serialize());
@@ -359,28 +368,28 @@ export function setOrder(io: CompositionFolders, name: string, slots: string[], 
   });
 }
 
-/** Several cue elements' times at once (a picked few dragged together), as one change. */
+/**
+ * Several cue elements' times at once (a picked few dragged together), as one change. Each goes to the clip that plays when it
+ * starts, and over a cut it is a piece on each side (`planText`). A camera move, and a brought-in project's cue, stays on its scene.
+ */
 export function setTimes(io: CompositionFolders, name: string, edits: ElementTimes["edits"]): Promise<CompositionDetail> {
   return io.one(name, async () => {
-    await io.record(name);
-    const bySlot = new Map<string, ElementTimes["edits"]>();
-    for (const e of edits) bySlot.set(e.slot, [...(bySlot.get(e.slot) ?? []), e]);
-    const docs: { rel: string; doc: Doc }[] = [];
-    for (const [slot, list] of bySlot) {
-      const host = await hostOf(io, name, slot);
-      if (!host) throw new CompositionError(404, `"${name}" has no scene "${slot}".`);
-      const rel = io.rel(name, sceneFile(slot, host));
-      const doc = await openComposition((await io.store.readText(rel)) ?? "");
-      for (const e of list) {
-        const el = doc.getElements().find((x) => x.attributes.id === e.id && x.attributes["data-cue"]);
-        if (!el) throw new CompositionError(404, `${slot} has no cue "${e.id}".`);
-        if ((e.start !== undefined && !(e.start >= 0)) || (e.duration !== undefined && !(e.duration > 0))) throw new CompositionError(400, "A cue starts at 0 or later and lasts longer than 0.");
+    const record = await io.record(name);
+    const texts = await Texts.on(io, name, record.source ? [] : placesOf(record));
+    for (const e of edits) {
+      const { doc, el } = await texts.find(e);
+      if (e.duration !== undefined && !(e.duration > 0)) throw new CompositionError(400, "A cue lasts longer than 0.");
+      if (record.source || isCameraMove(el.attributes)) {
+        if (e.start !== undefined && !(e.start >= 0)) throw new CompositionError(400, "A cue here starts at 0 or later: it stays on its scene.");
         unanchorMoved(doc, el, e.start, e.duration);
         doc.setTiming(el.id, { ...(e.start !== undefined ? { start: r3(e.start) } : {}), ...(e.duration !== undefined ? { duration: r3(e.duration) } : {}) });
+        continue;
       }
-      docs.push({ rel, doc });
+      const plan = planText(texts.clips, e);
+      if (!plan) throw new CompositionError(400, "A cue starts at 0 s of the composition or later.");
+      await texts.put(plan, el);
     }
-    for (const d of docs) await io.store.writeText(d.rel, d.doc.serialize());
+    await texts.write();
     return io.editRead(name, `Composition: ${name}, ${edits.length} ${edits.length === 1 ? "cue" : "cues"} moved`);
   });
 }

@@ -7,7 +7,7 @@ import { r3 } from "../composition-helpers";
 import { splitCueKey } from "../selection";
 import { useStudio } from "../studio-context";
 import { useLaneHost } from "./host";
-import { everyClip } from "../scene-level";
+import { everyClip, wholeCue } from "../scene-level";
 import { registerLane, type LaneContext, type LaneDef } from "../lanes";
 
 export const TextRows: FC<{ ctx: LaneContext }> = ({ ctx }) => {
@@ -15,23 +15,31 @@ export const TextRows: FC<{ ctx: LaneContext }> = ({ ctx }) => {
   const host = useLaneHost();
   const { pick, setPick, cuePicks, pickMore, cueMenu, copyCue } = host;
 
-  const moveCues = useStable((moved: TrackCue[], by: number) => {
-    const edits = moved.flatMap((c) => {
-      const [slot, ...rest] = c.key.split(":");
-      const s = sceneOf(everyClip(detail), slot!);
-      return s ? [{ slot: s.slot, id: rest.join(":"), start: r3(Math.max(0, (c.from + by) / fps - s.start)) }] : [];
+  /** A second of the composition in the seconds of its clip `s`: before it or past its end too, where another clip plays the text then. A brought-in project's stays in its scene. */
+  const inClip = (s: { start: number }, second: number) => r3(Math.max(detail.source ? 0 : -s.start, second - s.start));
+
+  /** The edits that move texts by `by` frames, each whole. */
+  const movedBy = (moved: TrackCue[], by: number) =>
+    moved.flatMap((c) => {
+      const cue = splitCueKey(c.key);
+      const [s, whole] = [sceneOf(everyClip(detail), cue.slot), wholeCue(detail, cue)];
+      return s && whole ? [{ ...cue, start: inClip(s, (Math.round(whole.from * fps) + by) / fps) }] : [];
     });
+  const moveCues = useStable((moved: TrackCue[], by: number) => {
+    const edits = movedBy(moved, by);
     if (edits.length) void edit({ do: "textTimes", edits });
   });
 
   const retimeCue = useStable((c: TrackCue, from: number, to: number) => {
-    const [slot, ...rest] = c.key.split(":");
-    const s = sceneOf(everyClip(detail), slot!);
-    if (!s) return;
-    const id = rest.join(":");
-    const start = from !== c.from ? r3(Math.max(0, from / fps - s.start)) : undefined;
-    const duration = from !== c.from || to !== c.to ? r3(Math.max(1, to - from) / fps) : undefined;
-    return edit({ do: "textTimes", edits: [{ slot: s.slot, id, start, duration }] });
+    if (from === c.from && to === c.to) return;
+    if (to - from === c.to - c.from) return edit({ do: "textTimes", edits: movedBy([c], from - c.from) });
+    const cue = splitCueKey(c.key);
+    const [s, whole] = [sceneOf(everyClip(detail), cue.slot), wholeCue(detail, cue)];
+    if (!s || !whole) return;
+    // The end that isn't dragged stays where it is.
+    const begins = from === c.from ? whole.from : from / fps;
+    const start = from === c.from ? undefined : inClip(s, begins);
+    return edit({ do: "textTimes", edits: [{ ...cue, start, duration: r3(Math.max(1 / fps, (to === c.to ? whole.to : to / fps) - begins)) }] });
   });
 
   const blendCue = useStable((c: TrackCue, seconds: number) => {
@@ -43,7 +51,7 @@ export const TextRows: FC<{ ctx: LaneContext }> = ({ ctx }) => {
     const [slot, ...rest] = c.key.split(":");
     const s = sceneOf(everyClip(detail), slot!);
     const el = s?.elements.find((x) => x.id === rest.join(":"));
-    if (s && el && copyCue) copyCue(s.slot, el, r3(Math.max(0, Math.min(s.seconds, from / fps - s.start))));
+    if (s && el && copyCue) copyCue(s.slot, el, inClip(s, from / fps));
   });
 
   const pickCueBlock = useStable((c: TrackCue, more?: boolean) => {

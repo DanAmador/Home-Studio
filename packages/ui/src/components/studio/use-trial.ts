@@ -150,7 +150,7 @@ export function useTrial({
     if (now.current?.detail !== detail) now.current = { detail, timeline: timelineOf(detail) };
     const { timeline } = now.current;
     const edited = applyEdit(timeline, edit);
-    return edited === timeline ? null : drawOn(detail, edited);
+    return edited === timeline ? null : drawOn(detail, edited, edit);
   });
 
   const tryTrim = useStable((edit: HandEdit | null, at: ClipEnd | null): boolean => {

@@ -45,6 +45,7 @@ import * as cutRanges from "./ranges";
 import { CompositionError, CompositionFolders } from "./record";
 import * as sceneLength from "./scene-length";
 import * as swap from "./swap";
+import * as texts from "./texts";
 import * as transcript from "./transcript";
 import * as scenes from "./scenes";
 import { scenesToLink } from "./scene-link";
@@ -98,6 +99,7 @@ export class Compositions {
     this.io.settle = async (name, byHand = false) => {
       await anchors.settle(this.io, name);
       await scenes.seatAbove(this.io, name, byHand);
+      await texts.partTexts(this.io, name);
       await scenes.copyThree(this.io, name);
     };
     // A composition inside another (HomeStudio#115): what holds it follows each change, and an undone one too.

@@ -3,7 +3,7 @@ import { keepPreviousData, useQueries, useQuery, useQueryClient } from "@tanstac
 import type { CompositionDetail, Cue, CueElement, FilmJob, Mention, PlayerDocument, ProducerSummary, ScriptMoment, ShotSummary, StudioPublish, TimeRange } from "@homestudio/contract/api";
 import { ClipboardCopy, Film } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { type HandEdit, orderAfterMove, timelineOf } from "@homestudio/contract/hand-edits";
+import { type HandEdit, movedTexts, orderAfterMove, timelineOf } from "@homestudio/contract/hand-edits";
 import { findScene, placedLeaves, sceneOf } from "@homestudio/contract/scenes";
 import { TryAgainNotice } from "@/components/Notice";
 import { api, explain, failedActions, retryReach } from "@/lib/api";
@@ -37,7 +37,7 @@ import { usePutIn } from "./use-put-in";
 import { momentMention, scopeOf as scriptScopeOf, stepMoment } from "./script-lines";
 import { HfPlayer, patchTimes, type PlayerElement, type RenderSpans, shapeLabel, timingChanges } from "./project-panels";
 import { useSceneClips } from "./scene-clips";
-import { everyClip, sceneAtTime, sceneLevel, subtreeLeaves } from "./scene-level";
+import { everyClip, sceneAtTime, sceneLevel, subtreeLeaves, wholeCue } from "./scene-level";
 import { MissingFootageCard, MissingFootageStrip } from "./missing-footage";
 import { missingFootage } from "./scene-status";
 import { allPicks, cueKey, itemOf, type MorePicks, moreOf, NO_MORE, type Pick, pickAlso, readPick, slotOf, writePick } from "./selection";
@@ -54,7 +54,7 @@ import { WaitingBar } from "@/components/workflows/WaitingBar";
 import { StudioTopBar } from "./studio-top-bar";
 import { type DeleteTarget, deleteTarget, type GroupAction, groupActions } from "./toolbar";
 import { trackUndos, useTrackUndo } from "./track-undo";
-import type { TrackCue } from "./tracks";
+import { type TrackCue, useStable } from "./tracks";
 import { bindKeys, useStudioKeys } from "./use-studio-keys";
 import { clipboard, type Copied, goesWith } from "./clipboard";
 import { useClipboard } from "./use-clipboard";
@@ -149,7 +149,6 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   // A finished video imported as it was: what it keeps as it is says so, whichever way it was tried.
   const imported = !!detail?.source;
   const locked = useMemo(() => (imported ? () => refuse(IMPORTED) : null), [imported, refuse]);
-  const edit = useCallback<EditByHand>((e) => (locked && needsAdopting(e) ? (locked(), Promise.resolve(null)) : made(e)), [locked, made]);
   const adopt = () => void run(() => api.adopt(name)).then((d) => !d && setRefusal((r) => r && { ...r, stays: true }));
   const framing = useFraming(name);
   // What Undo would take back, and what Redo would bring back (the change the last Undo took back, while nothing else has changed since): the detail says, as of its last change.
@@ -229,6 +228,19 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
     },
     [setSel],
   );
+
+  /** An edit by hand. The texts it moves to other clips stay picked there. */
+  const edit = useStable((e: HandEdit): ReturnType<EditByHand> => {
+    if (locked && needsAdopting(e)) return locked(), Promise.resolve(null);
+    const moved = e.do === "textTimes" && detail && movedTexts(timelineOf(detail), e.edits);
+    if (moved) {
+      const now = new Map(e.edits.map((x, i) => [cueKey(x.slot, x.id), moved[i]!]));
+      const was = allPicks(readPick(sel), more);
+      const next = was.map((p): Pick => (p?.kind === "cue" ? { kind: "cue", ...(now.get(cueKey(p.slot, p.id)) ?? { slot: p.slot, id: p.id }) } : p));
+      if (next.some((p, i) => writePick(p) !== writePick(was[i]!))) pickAll(next);
+    }
+    return made(e);
+  });
 
   // ---- films the page asked for, by footage name, to show their progress
   const [waiting, setWaiting] = useState<Record<string, string>>({});
@@ -416,7 +428,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
     setExportParam(null);
     setExport((n) => n + 1);
   }, [detail, exportParam, setExportParam]);
-  const elementEditing = useElementEditing({ name, detail, player, on: !outer, say: setSaid, run, pickCue: (cue) => setPick({ kind: "cue", ...cue }), now: () => playhead.get(), language: detail?.languages?.slice(1).includes(languageId ?? "") ? languageId : null, onEdited: reload });
+  const elementEditing = useElementEditing({ name, detail, player, on: !outer, say: setSaid, run, pickCue: (cue) => setPick({ kind: "cue", ...((detail && wholeCue(detail, cue)?.pieces[0]) ?? cue) }), now: () => playhead.get(), language: detail?.languages?.slice(1).includes(languageId ?? "") ? languageId : null, onEdited: reload });
   // Something else picked on the timeline (a scene, a cue, a clip) lets go of the element picked.
   const clearElement = useRef(elementEditing.clear);
   useLayoutEffect(() => {
@@ -499,13 +511,14 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
     const made: Cue = { id, kind, start: r3(Math.max(0, Math.min(s.seconds, at - s.start))), duration: 2, text: kind === "caption" ? "New caption" : "", target: null, crop: { x: 0.3, y: 0.25, w: 0.4, h: 0.5 }, pad: 0.25, textAt: kind === "caption" ? "bottom" : "above", mark: null };
     void run(() => api.setCue(name, s.slot, made)).then((d) => d && setPick({ kind: "cue", slot: s.slot, id }));
   };
-  /** A copy of `e`, in its scene, at `start` (seconds of the scene); the copy is picked once it's there. */
+  /** A copy of `e` at `start` (seconds of its scene, or of one beside it: before 0, past its end); the copy is picked once it's there. */
   const copyCue = useCallback(
     (slot: string, e: CueElement, start: number) => {
-      const before = new Set((detail && sceneOf(everyClip(detail), slot))?.elements.map((x) => x.id));
+      const keys = (d: CompositionDetail | undefined | null) => (d ? placedLeaves(everyClip(d)).flatMap((s) => s.elements.map((x) => ({ slot: s.slot, id: x.id, at: s.start + x.start }))) : []);
+      const before = new Set(keys(detail).map((x) => cueKey(x.slot, x.id)));
       void run(() => api.copyElement(name, { slot, id: e.id, start })).then((d) => {
-        const made = (d && sceneOf(everyClip(d), slot))?.elements.find((x) => !before.has(x.id));
-        if (made) setPick({ kind: "cue", slot, id: made.id });
+        const [made] = keys(d).filter((x) => !before.has(cueKey(x.slot, x.id))).sort((a, b) => a.at - b.at);
+        if (made) setPick({ kind: "cue", slot: made.slot, id: made.id });
       });
     },
     [detail, run, name, setPick],

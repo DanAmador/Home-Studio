@@ -1,6 +1,7 @@
 import type { CameraAction } from "@homestudio/contract";
 import type { CompositionDetail, Cue, CueElementCopy, CueElementEdit, CueElementRef, NewComposition, SetSceneJoint } from "@homestudio/contract/api";
 import { findScene, isHolding, sceneOf } from "@homestudio/contract/scenes";
+import { planCopy, textLength, wholeText } from "@homestudio/contract/hand-edits";
 import { cameraCues, cameraProblem } from "@homestudio/runtime/camera-track";
 import { openComposition } from "@hyperframes/sdk";
 import { freshRuntime } from "./continuous";
@@ -11,6 +12,7 @@ import { footageOf, playOf, retimeCues } from "./retime";
 import { hostIn, hostOf, sceneFile, sceneRel, syncHosts } from "./root";
 import { clipIn, everySlot } from "./tree";
 import { readScript } from "./script";
+import { isCameraMove, placesOf, Texts, wholeTexts } from "./texts";
 
 /**
  * A scene's cues and cue elements, edited in its file through the SDK: set, changed property by
@@ -185,12 +187,7 @@ export async function writeCameraTrack(io: CompositionFolders, name: string, slo
 export function removeCue(io: CompositionFolders, name: string, slot: string, id: string): Promise<CompositionDetail> {
   return io.one(name, async () => {
     await leafSlot(io, name, slot);
-    const rel = await sceneRel(io, name, slot);
-    const doc = await openComposition((await io.store.readText(rel)) ?? "");
-    const el = doc.getElements().find((e) => e.attributes.id === id);
-    if (!el) throw new CompositionError(404, `${slot} has no cue "${id}".`);
-    doc.removeElement(el.id);
-    await io.store.writeText(rel, doc.serialize());
+    await removeElementsIn(io, name, await wholeTexts(io, name, [{ slot, id }]));
     return io.editRead(name, `Composition: ${name}, cue ${id} removed`);
   });
 }
@@ -292,10 +289,23 @@ function addPart(doc: Doc, el: DocElement, part: string, text: string): void {
 
 const escapeText = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-/** A cue element copied beside itself under a new id, at `start` or its own: how a brought-in project gets one more of its own kinds. */
+/**
+ * A cue element copied beside itself under a new id, at `start` or its own: how a brought-in project gets one more of its own
+ * kinds. A text is copied whole, whichever piece of it is named, to the clip that plays at `start` and on over the cuts after.
+ */
 export function copyElement(io: CompositionFolders, name: string, copy: CueElementCopy): Promise<CompositionDetail> {
   return io.one(name, async () => {
     const { doc, rel, el } = await cueElement(io, name, copy.slot, copy.id);
+    const record = await io.record(name);
+    if (!record.source && !isCameraMove(el.attributes)) {
+      const texts = await Texts.on(io, name, placesOf(record));
+      const first = wholeText(texts.clips, copy)!.pieces[0]!;
+      const start = copy.start === undefined ? first.from : texts.clips.find((c) => c.slot === copy.slot)!.start + copy.start;
+      const plan = planCopy(texts.clips, copy, { start, seconds: textLength(texts.clips, copy), row: first.row });
+      await texts.put(plan, el);
+      await texts.write();
+      return io.editRead(name, `Composition: ${name}, cue ${plan.pieces[0]!.id} copied from ${copy.id}`);
+    }
     const ids = new Set(doc.getElements().map((e) => e.attributes.id).filter(Boolean));
     let n = 2;
     while (ids.has(`${copy.id}-${n}`)) n += 1;

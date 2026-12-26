@@ -1,16 +1,17 @@
 import type { AudioClip, CompositionDetail, PasteItems, RemoveItems } from "@homestudio/contract/api";
-import { copiesOf, freeSlot, pasteAsked, pasteNames, pastedPin, pastedText, pastedWords, pasteTrack, playingAt } from "@homestudio/contract/hand-edits";
+import { copiesOf, pasteAsked, pasteNames, pastedPin, pastedWords, pasteTrack, planCopy, playingAt, textLength } from "@homestudio/contract/hand-edits";
 import { canLift, keepAbove, leavesOf, overAt, placedLeaves, ROWS, rowTaken, slotsOf, sumUp } from "@homestudio/contract/scenes";
 import { openComposition } from "@hyperframes/sdk";
 import { anchorRef, parseAnchor } from "./anchor-ref";
 import { dropOwnWordPins } from "./anchors";
 import { adoptIfNeeded, audioOf, bringSound, followClipsIn, freeSounds, makeRoomIn, type PastedSound, pasteSoundsIn, recordSpans, rootIds, soundFirst, stepOf } from "./audio";
-import { elementHtml, PIECE_OF } from "./cues";
+import { PIECE_OF } from "./cues";
 import { cueElement } from "./elements";
 import { type AboveRecord, CompositionError, type CompositionFolders, r3, type ShotRecord } from "./record";
-import { copyFootageData, renamedScene, TRIMMED } from "./retime";
+import { copyFootageData, renamedScene } from "./retime";
 import { hostIn, mountOverlay, overlaysIn, SAID, sceneRel, syncHosts } from "./root";
 import { newSlot, removeItems } from "./scenes";
+import { placesOf, Texts } from "./texts";
 import { clipPlaceIn, rowsFull, takenSlots } from "./tree";
 
 /**
@@ -38,7 +39,8 @@ export interface Copied {
   over: Map<string, { id: string; block: string; at: number; seconds: number; html: string }[]>;
   /** Every sound there, as `audioOf` lists them, each with the clip it goes with. */
   sounds: (AudioClip & { from: number; attributes: Attributes; voice: boolean })[];
-  texts: { slot: string; id: string; el: Awaited<ReturnType<typeof cueElement>>["el"] }[];
+  /** Each with how long it plays, over the cuts it runs over too. */
+  texts: { slot: string; id: string; seconds: number; el: Awaited<ReturnType<typeof cueElement>>["el"] }[];
 }
 
 export async function pasteItems(io: CompositionFolders, name: string, items: PasteItems): Promise<CompositionDetail> {
@@ -128,7 +130,12 @@ async function copiedFrom(io: CompositionFolders, name: string, items: PasteItem
     copied.files.set(slot, html);
   }
   mayGo(copied, items, away);
-  for (const { slot, id } of texts) copied.texts.push({ slot, id, el: (await cueElement(io, name, slot, id)).el });
+  if (texts.length === 0) return copied;
+  const { clips: on } = await Texts.on(io, name, record.source ? leavesNow(await io.read(name)) : placesOf(record));
+  for (const { slot, id } of texts) {
+    const { el } = await cueElement(io, name, slot, id);
+    copied.texts.push({ slot, id, seconds: textLength(on, { slot, id }), el });
+  }
   return copied;
 }
 
@@ -230,20 +237,15 @@ async function pasteIn(io: CompositionFolders, name: string, items: PasteItems, 
     });
 
   // The cue elements, each on the clip that plays at its moment, a new one or one that was there.
-  const files = new Map<string, Doc>();
-  if (texts.length) {
-    const leaves: readonly { slot: string; start: number; seconds: number }[] = record.source ? placedLeaves((await io.read(name)).shotsInOrder) : leavesOf(record.shots).map((l) => ({ slot: l.scene.slot, ...now.get(l.scene.slot)! }));
-    for (const [i, text] of texts.entries()) {
-      const clip = playingAt(leaves, text.start);
-      if (!clip) throw new CompositionError(400, `"${name}" plays no clip at ${text.start} s to put a cue on.`);
-      let doc = docs.get(clip.slot);
-      if (!doc) {
-        const rel = await sceneRel(io, name, clip.slot);
-        doc = files.get(rel) ?? (await openComposition((await io.store.readText(rel)) ?? ""));
-        files.set(rel, doc);
-      }
-      addText(doc, copied.texts[i]!.el, text, clip, { from: copied.name, to: name });
-    }
+  const over = texts.length ? await Texts.on(io, name, record.source ? leavesNow(await io.read(name)) : placesOf(record), docs) : null;
+  for (const [i, text] of texts.entries()) {
+    const on = over!.clips;
+    const clip = playingAt(on.filter((c) => c.row === undefined), text.start);
+    if (!clip) throw new CompositionError(400, `"${name}" plays no clip at ${text.start} s to put a cue on.`);
+    if (text.as !== undefined) newSlot(clip.slot, text.as, (await over!.open(clip.slot)).getElements().flatMap((e) => e.attributes.id ?? []));
+    const { el, seconds } = copied.texts[i]!;
+    // A brought-in project's cue stays on its scene.
+    await over!.put(planCopy(record.source ? [clip] : on, text, { start: text.start, seconds }), el, (html) => html.replaceAll(`refs/composition/${copied.name}/`, `refs/composition/${name}/`));
   }
 
   await soundFirst(io, name, async () => {
@@ -263,7 +265,7 @@ async function pasteIn(io: CompositionFolders, name: string, items: PasteItems, 
     await put(alone());
   });
   for (const [slot, doc] of docs) await io.store.writeText(io.rel(name, `compositions/${slot}.html`), doc.serialize());
-  for (const [rel, doc] of files) await io.store.writeText(rel, doc.serialize());
+  await over?.write();
   if (clips.length) {
     for (const map of names.clips) for (const [was, slot] of map) if (docs.has(slot)) await copyFootageData(io, copied.name, was, slot, name);
     await io.writeRecord(name, record);
@@ -310,12 +312,5 @@ function ownScene(html: string, from: string, to: string): string {
   return out;
 }
 
-/** A cue element put on a clip at a second of the composition, held to nothing and shown whole. */
-function addText(doc: Doc, el: Copied["texts"][number]["el"], text: NonNullable<PasteItems["texts"]>[number], clip: { slot: string; start: number }, refs: { from: string; to: string }): void {
-  const ids = doc.getElements().flatMap((e) => e.attributes.id ?? []);
-  if (text.as !== undefined) newSlot(clip.slot, text.as, ids);
-  const attributes: Record<string, string> = { ...el.attributes, id: text.as ?? freeSlot(pastedText(text, clip.slot), ids), "data-start": String(r3(text.start - clip.start)) };
-  for (const k of [PIECE_OF, "data-anchor", "data-anchor-end", "data-trimmed-from", "data-hf-id"]) delete attributes[k];
-  if (attributes["data-hidden"] === TRIMMED) delete attributes["data-hidden"];
-  doc.addElement(doc.getRootElements()[0]?.id ?? null, 999, elementHtml(el, attributes).replaceAll(`refs/composition/${refs.from}/`, `refs/composition/${refs.to}/`));
-}
+/** The clips of a brought-in project, which its record doesn't hold. */
+const leavesNow = (d: CompositionDetail) => placedLeaves(d.shotsInOrder).map(({ slot, start, seconds }) => ({ slot, start, seconds }));

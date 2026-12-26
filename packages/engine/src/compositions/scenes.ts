@@ -15,6 +15,7 @@ import { dropOwnWordPins } from "./anchors";
 import { adoptIfNeeded, followClipsIn, makeRoomIn, recordSpans, removeClipsIn, soundsIn } from "./audio";
 import { cuesOf, cursorHtml, pointerIsOverlay } from "./cues";
 import { removeElementsIn } from "./elements";
+import { wholeTexts } from "./texts";
 import { filesReached } from "./player";
 import { dataRef, dataScript, HYPER, indexHtml, slotHtml, STYLESHEET } from "./project";
 import { CompositionError, type CompositionFolders, type CompositionRecord, hashOf, r3, type ShotRecord } from "./record";
@@ -140,7 +141,7 @@ export function setClipCopy(io: CompositionFolders, name: string, slot: string, 
 /**
  * Clips (each with everything inside it and its linked sound), sounds and cue elements taken out together, as one
  * change Undo takes back whole. Everything asked for is found before anything is written, so a refused delete
- * leaves the composition as it was. A cue element on a scene that goes, goes with it. `first` runs once it is known
+ * leaves the composition as it was. A cue element on a scene that goes, goes with it, and one cut in pieces goes whole. `first` runs once it is known
  * that they can go, while they are still there.
  */
 export function removeItems(io: CompositionFolders, name: string, items: RemoveItems, first?: () => Promise<unknown>): Promise<CompositionDetail> {
@@ -151,7 +152,7 @@ export function removeItems(io: CompositionFolders, name: string, items: RemoveI
     if (slots.length + sounds.length + asked.length === 0) throw new CompositionError(400, "Say what to delete: scenes, sounds or cue elements.");
     // Tried on a copy of the record first: what isn't there, or a cut left with no scene, is refused here.
     const gone = new Set(slots.length ? takeOut(await io.writable(name), slots, name).gone : []);
-    const texts = asked.filter((t) => !gone.has(t.slot));
+    const texts = (await wholeTexts(io, name, asked)).filter((t) => !gone.has(t.slot));
     if (sounds.length) await soundsIn(io, name, sounds);
     await first?.();
     if (texts.length) await removeElementsIn(io, name, texts);

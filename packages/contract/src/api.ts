@@ -2229,6 +2229,8 @@ export interface CueElement {
   words: CueWords[];
   /** One of HomeStudio's own kinds, which its cue runtime plays and the `Cue` shape reads. */
   native: boolean;
+  /** The cue it is a piece of (`data-piece-of`), when a cut runs through that: pieces that touch are one text to edit (editor-by-hand 840). */
+  pieceOf?: string;
   /** The word its start is held to (`data-anchor`, HomeStudio#106), and its end's (`data-anchor-end`); absent when none. */
   anchor?: AnchorState;
   anchorEnd?: AnchorState;
@@ -2277,7 +2279,11 @@ export interface SceneData {
   parameters: Record<string, unknown> | null;
 }
 
-/** `PATCH /api/compositions/:name/elements/times`: several cue elements' times at once, as one change (HomeStudio#102). */
+/**
+ * `PATCH /api/compositions/:name/elements/times`: several cue elements' times at once, as one change (HomeStudio#102). `start`
+ * is in seconds of the scene `slot` and may lie before it or past its end: the cue goes to the scene that plays then. One
+ * that runs over a cut plays on across it, a piece on each side; naming any piece moves and trims it whole.
+ */
 export interface ElementTimes {
   edits: { slot: string; id: string; start?: number; duration?: number }[];
 }

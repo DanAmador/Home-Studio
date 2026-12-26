@@ -201,6 +201,7 @@ export function cueElementOf(el: ElementLike): CueElement | null {
     props,
     words: wordsOf(el),
     native: NATIVE.has(kind),
+    ...(el.attributes[PIECE_OF] && !(kind === "zoom" && props.camera !== undefined) ? { pieceOf: el.attributes[PIECE_OF] } : {}),
     ...(unplaced(el.attributes["data-anchor"]) ? { anchor: unplaced(el.attributes["data-anchor"]) } : {}),
     ...(unplaced(el.attributes["data-anchor-end"]) ? { anchorEnd: unplaced(el.attributes["data-anchor-end"]) } : {}),
   };

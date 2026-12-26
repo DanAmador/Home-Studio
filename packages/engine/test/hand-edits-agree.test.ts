@@ -171,6 +171,7 @@ function differences(mine: Timeline, engines: Timeline): string[] {
     near(`${at} length`, a.duration, b.duration);
     near(`${at} trimmed from`, a.trimmedFrom, b.trimmedFrom);
     same(`${at} hidden`, a.hidden, b.hidden);
+    same(`${at} piece of`, a.pieceOf, b.pieceOf);
     same(`${at} pins`, [pin(a.pin), pin(a.pinEnd)], [pin(b.pin), pin(b.pinEnd)]);
   };
   const level = (at: string, a: readonly TimelineClip[], b: readonly TimelineClip[]) => {
@@ -231,6 +232,8 @@ async function agree(edit: HandEdit, before?: Timeline): Promise<{ after: Timeli
 
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 const slots = (t: Timeline) => t.clips.map((c) => c.slot);
+/** What each text says it is a piece of, "" for nothing. */
+const piecesOf = (t: Timeline) => new Map([...leavesOf(t.clips).map((l) => l.scene), ...(t.above ?? [])].flatMap((c) => c.texts.map((x) => [`${c.slot}/${x.id}`, x.pieceOf ?? ""] as const)));
 const leaves = (t: Timeline) => leavesOf(t.clips).map((l) => l.scene);
 const own = (t: Timeline, slot: string) => t.sounds.find((s) => s.clip === slot)!;
 
@@ -424,6 +427,61 @@ describe("the page's timeline after an edit by hand is the engine's", () => {
     await agree({ do: "textTimes", edits: [{ slot: long, id: "say", start: 0.4 }] });
     await agree({ do: "textTimes", edits: [{ slot: long, id: "nothing-there", start: 0.4 }] });
     await agree({ do: "trimStart", slot: long, head: 1 });
+  }, LIMIT);
+
+  it("for texts moved and trimmed over cuts, and what is done to them there", async () => {
+    const [a, block, long, fast, held] = slots(await now()) as [string, string, string, string, string];
+    const at = (t: Timeline, slot: string) => leaves(t).find((c) => c.slot === slot)!;
+    /** Every piece of texts over a cut, as `slot/id=what it is of`. */
+    const pieces = (t: Timeline) => [...leaves(t), ...(t.above ?? [])].flatMap((c) => c.texts.flatMap((x) => (x.pieceOf ? [`${c.slot}/${x.id}=${x.pieceOf}`] : [])));
+    const times = (t: Timeline, x: { slot: string; id: string; start?: number; duration?: number }) => agree({ do: "textTimes", edits: [x] }).then(({ after }) => (expect(after, JSON.stringify(x)).not.toEqual(t), after));
+
+    // To another clip, then over two cuts, then by its last piece back and shorter.
+    let t = await times(await now(), { slot: a, id: "hello", start: at(await now(), long).start + 0.2 });
+    expect(at(t, a).texts).toEqual([]);
+    const moved = at(t, long).texts.find((x) => x.id.includes("hello"))!;
+    t = await times(t, { slot: long, id: moved.id, start: at(t, long).seconds - 0.5, duration: at(t, fast).seconds + 1 });
+    expect(pieces(t).map((x) => x.split("/")[0])).toEqual([long, fast, held]);
+    const last = pieces(t).at(-1)!.split("/")[1]!.split("=")[0]!;
+    t = await times(t, { slot: held, id: last, start: -0.6, duration: 1 });
+    expect(pieces(t).map((x) => x.split("/")[0])).toEqual([fast, held]);
+    // Past the end of the video, and before its start.
+    await agree({ do: "textTimes", edits: [{ slot: held, id: last, start: 500 }] });
+    await agree({ do: "textTimes", edits: [{ slot: held, id: at(await now(), held).texts.at(-1)!.id, start: -500 }] });
+
+    // One held to a word on both sides of a cut: moved, split, cut through, and several at once.
+    t = await times(await now(), { slot: long, id: "say", start: 0.5, duration: at(await now(), long).seconds });
+    expect(pieces(t)).toHaveLength(2);
+    t = (await agree({ do: "split", slot: fast, at: 0.4 })).after;
+    expect(pieces(t).length).toBeGreaterThan(2);
+    await agree({ do: "speed", slot: long, rate: 1.25 });
+    await agree({ do: "trimEnd", slot: long, seconds: at(await now(), long).seconds - 0.4 });
+    await agree({ do: "textTimes", edits: [{ slot: long, id: "say", start: 0.6 }, { slot: fast, id: "quick", start: -1, duration: 2 }] });
+    t = (await agree({ do: "paste", texts: [{ slot: long, id: "say", start: at(await now(), long).start - 0.5, as: "said" }] })).after;
+    expect(pieces(t).some((x) => x.includes("/said"))).toBe(true);
+    const over = at(t, long).start + at(t, long).seconds;
+    await agree({ do: "cutRange", start: over - 0.2, end: over + 0.2 });
+    // A clip put between leaves two; one deleted by any piece goes whole.
+    t = await now();
+    const row = t.clips.map((c) => c.slot);
+    await agree({ do: "move", order: [...row.filter((x) => x !== long), long] });
+    t = await now();
+    const [slot, id] = pieces(t)[0]!.split("=")[0]!.split("/") as [string, string];
+    await agree({ do: "delete", texts: [{ slot, id }] });
+    await agree({ do: "lift", slots: [block], at: 0.5 });
+    const up = (await now()).above?.[0];
+    if (up) await agree({ do: "textTimes", edits: [{ slot: long, id: at(await now(), long).texts[0]!.id, start: -2, duration: 3 }] });
+  }, LIMIT);
+
+  it("for a text on a clip above, over the cut to the next one of its row and down to the main row", async () => {
+    const [, , , fast, held] = slots(await now()) as [string, string, string, string, string];
+    await agree({ do: "lift", slots: [fast, held], at: 0.5 });
+    const { above } = await now();
+    const up = above!.find((c) => c.slot === fast)!;
+    const { after } = await agree({ do: "textTimes", edits: [{ slot: fast, id: up.texts[0]!.id, start: 0.2, duration: up.seconds + 2 }] });
+    expect([...leaves(after), ...after.above!].flatMap((c) => c.texts.filter((x) => x.pieceOf)).length).toBeGreaterThan(1);
+    await agree({ do: "moveAbove", slots: [fast], at: 3, row: 2 });
+    await agree({ do: "delete", slots: [fast] });
   }, LIMIT);
 
   it("for a range cut out, through clips, a block and one clip's middle", async () => {
@@ -658,6 +716,8 @@ it.runIf(process.env.RECORD_HAND_DETAILS)("a run of edits is recorded for the pa
     { do: "moveSound", id: voice, start: 0.5, track: 3 },
     { do: "trimSound", id: music, duration: 2, mediaStart: 1 },
     { do: "textTimes", edits: [{ slot: long, id: "say", start: 0.4, duration: 0.8 }] },
+    // Over the cuts before and after its clip, with another; the move then tears it.
+    { do: "textTimes", edits: [{ slot: long, id: "say", start: -0.5, duration: 3 }, { slot: a, id: "hello", start: 1.5 }] },
     { do: "split", slot: block, at: 0.5 },
     { do: "move", order: [long, a, block, fast, held] },
     { do: "cutRange", start: 0.5, end: 1 },
@@ -714,7 +774,7 @@ describe("200 edits in a row", () => {
   it("agree at every step, the page never asking the engine where things are", async () => {
     await ok("POST", "/api/library/recordings?folder=clips&name=photo.jpg", media.get("photo.jpg"), { "content-type": "image/jpeg" });
     const library = await libraryNow();
-    const next = numbers(824);
+    const next = numbers(Number(process.env.HAND_SEED ?? 824));
     const upTo = (n: number) => Math.round(next() * n * 1000) / 1000;
     const one = <T>(from: readonly T[]): T => from[Math.floor(next() * from.length)]!;
     let made = 0;
@@ -802,7 +862,7 @@ describe("200 edits in a row", () => {
         case "textTimes": {
           if (texts.length === 0) return { do: "trimEnd", slot: c.slot, seconds: 1 };
           const x = one(texts);
-          return { do: "textTimes", edits: [{ slot: x.slot, id: x.id, start: upTo(c.seconds), ...(next() < 0.5 ? { duration: 0.2 + upTo(1) } : {}) }] };
+          return { do: "textTimes", edits: [{ slot: x.slot, id: x.id, start: r3(upTo(c.seconds * 3) - c.seconds), ...(next() < 0.5 ? { duration: r3(0.2 + upTo(next() < 0.5 ? 1 : 6)) } : {}) }] };
         }
       }
     }
@@ -811,12 +871,17 @@ describe("200 edits in a row", () => {
     const above = new Map<string, number>();
     const under = new Map<string, number>();
     let raised = 0;
+    let cut = 0;
+    let torn = 0;
     for (; made < 200; made++) {
       const edit = some(mine);
       const was = mine;
       ({ mine } = await agree(edit, was));
       if (mine === was) continue;
       done.set(edit.do, (done.get(edit.do) ?? 0) + 1);
+      const [had, has] = [piecesOf(was), piecesOf(mine)];
+      if (edit.do === "textTimes" && [...has].some(([x, of]) => of && !had.get(x))) cut++;
+      if (edit.do !== "textTimes" && [...had].some(([x, of]) => has.has(x) && has.get(x) !== of)) torn++;
       // Never two in one row at one moment, and one the edit doesn't name goes up when another comes to it.
       for (const c of mine.above ?? []) {
         expect(mine.above!.filter((o) => o !== c && o.row === c.row && o.start < c.start + c.seconds - 0.002 && c.start < o.start + o.seconds - 0.002), `with ${c.slot} after ${JSON.stringify(edit)}`).toEqual([]);
@@ -832,5 +897,7 @@ describe("200 edits in a row", () => {
     expect([...above.keys()].sort(), "of clips above").toEqual(["add", "paste", "speed", "split", "trimEnd", "trimStart"]);
     expect([...under.keys()], "of the main row with clips above").toEqual(expect.arrayContaining(["cutRange", "delete", "move", "speed", "split", "trimEnd", "trimStart"]));
     expect(raised, "clips above that went a row up").toBeGreaterThan(0);
+    expect(cut, "texts put over a cut").toBeGreaterThan(0);
+    expect(torn, "texts pulled apart").toBeGreaterThan(0);
   }, LIMIT);
 });

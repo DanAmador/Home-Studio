@@ -1,4 +1,5 @@
-import type { CompositionDetail, CompositionShot } from "@homestudio/contract/api";
+import type { CompositionDetail, CompositionShot, CueElementRef } from "@homestudio/contract/api";
+import { textFrom, textLength, wholeText } from "@homestudio/contract/hand-edits";
 import { isHolding, levelOf, placedLeaves } from "@homestudio/contract/scenes";
 
 /**
@@ -66,6 +67,17 @@ export function everyClip(detail: Pick<CompositionDetail, "shotsInOrder" | "abov
   const kept = everywhere.get(detail) ?? [...detail.shotsInOrder, ...detail.above];
   everywhere.set(detail, kept);
   return kept;
+}
+
+/**
+ * The text a cue is a piece of (itself when no cut runs through it): the pieces that play, first to last, when it begins and
+ * stops showing, and how long it lasts, in seconds of the composition. Null when it isn't there.
+ */
+export function wholeCue(detail: Pick<CompositionDetail, "shotsInOrder" | "above">, cue: CueElementRef): { pieces: CueElementRef[]; from: number; to: number; seconds: number } | null {
+  const row = new Map(detail.above?.map((a) => [a.slot, a.row]));
+  const clips = placedLeaves(everyClip(detail)).map(({ slot, start, seconds, elements }) => ({ slot, start, seconds, row: row.get(slot), texts: elements.map((e) => textFrom(e)) }));
+  const pieces = wholeText(clips, cue)?.pieces;
+  return pieces ? { pieces: pieces.map(({ slot, id }) => ({ slot, id })), from: pieces[0]!.from, to: pieces.at(-1)!.to, seconds: textLength(clips, cue) } : null;
 }
 
 /** The leaves under the level, placed: every leaf at the top level, with the clips of the rows above; a holder's own inside it. */

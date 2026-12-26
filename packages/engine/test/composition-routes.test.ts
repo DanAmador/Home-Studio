@@ -198,8 +198,8 @@ describe("the cue elements of a composition", () => {
     expect((edited.json() as CompositionDetail).shotsInOrder[0]!.cues[0]).toMatchObject({ id: "alpha-c1", start: 1 });
     const copied = await call("POST", "/api/compositions/first/elements/copy", { slot: "alpha", id: "alpha-c1", start: 2 });
     expect(copied.statusCode).toBe(201);
-    const cues = (copied.json() as CompositionDetail).shotsInOrder[0]!.cues;
-    expect(cues).toHaveLength(2);
+    // Past the end of its clip, and of the video: the copy goes on the last clip, where it shows (editor-by-hand 840).
+    expect((copied.json() as CompositionDetail).shotsInOrder.map((s) => s.cues.length)).toEqual([1, 1]);
     const removed = await call("DELETE", "/api/compositions/first/elements?slot=alpha&id=alpha-c1");
     expect(removed.statusCode).toBe(200);
     expect((removed.json() as CompositionDetail).shotsInOrder[0]!.cues.map((c) => c.id)).not.toContain("alpha-c1");

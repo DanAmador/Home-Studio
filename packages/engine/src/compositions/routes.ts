@@ -387,7 +387,7 @@ export function registerCompositions(app: FastifyInstance, compositions: Composi
   app.patch<Named & { Body: CueElementEdit }>("/api/compositions/:name/elements", { schema: { body: elementBody }, config: { tool: TOOLS.editElement } }, async (req, reply) =>
     run(reply, () => compositions.editElement(req.params.name, req.body)),
   );
-  const copyBody = { type: "object", required: ["slot", "id"], additionalProperties: false, properties: { slot: { type: "string" }, id: { type: "string" }, start: { type: "number", minimum: 0 } } } as const;
+  const copyBody = { type: "object", required: ["slot", "id"], additionalProperties: false, properties: { slot: { type: "string" }, id: { type: "string" }, start: { type: "number" } } } as const;
   app.post<Named & { Body: CueElementCopy }>("/api/compositions/:name/elements/copy", { schema: { body: copyBody }, config: { tool: TOOLS.copyElement } }, async (req, reply) =>
     run(reply, async () => reply.code(201).send(await compositions.copyElement(req.params.name, req.body))),
   );

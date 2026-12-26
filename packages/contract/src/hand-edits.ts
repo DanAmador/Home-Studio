@@ -11,6 +11,8 @@ import { soundPlay } from "./sound";
  * - `timelineOf` reads a timeline from the engine's answer, `applyEdit` gives the one an edit leaves.
  * - `commentsAfter` keeps comments, which are timed on the timeline, on the moment they were pinned to.
  * - Clips play end to end, so the main row closes its gaps. Texts are timed in their clip's seconds, so they go with it.
+ * - A text that runs over a cut is a piece on each side (`pieceOf`) and stays one text as long as they touch: an edit names
+ *   any of them. Pulled apart, they are texts of their own (`tornTexts`).
  * - A clip in a row above starts over a clip of the main row and goes with it (`keepAbove`). It is edited by itself: a trim
  *   of its start keeps its end where it is. Two never overlap in one row: the later one, or the one put down there, goes up
  *   to the next row with room (`raiseAbove`), and an edit that leaves one with none is refused.
@@ -74,6 +76,8 @@ export interface TimelineText {
   hidden?: string;
   /** A camera move, which lasts until the next one. */
   camera?: boolean;
+  /** The text it is a piece of, when a cut runs through it: every piece says the same. */
+  pieceOf?: string;
   pin?: Pin;
   pinEnd?: Pin;
 }
@@ -135,6 +139,7 @@ export type HandEdit =
   | { do: "trimSound"; id: string; start?: number; duration?: number; mediaStart?: number }
   | { do: "link"; id: string; clip: string }
   | { do: "unlink"; id: string }
+  /** Texts moved or trimmed, each whole: `start` is the clip's second its first piece starts at, before 0 or past its end too, and the clip that plays then has it. */
   | { do: "textTimes"; edits: ElementTimes["edits"] }
   | ({ do: "cutRange" } & RangeCut)
   /** Copies put in; `source` is the timeline they come from, when that is another composition's (`from`). */
@@ -217,7 +222,8 @@ function soundFrom(c: AudioClip): TimelineSound {
   };
 }
 
-function textFrom(e: CueElement, sounds: readonly TimelineSound[]): TimelineText {
+/** A cue element as a text of a timeline; held to a word of `sounds`. */
+export function textFrom(e: CueElement, sounds: readonly TimelineSound[] = []): TimelineText {
   const trimmedFrom = e.props["trimmed-from"];
   return {
     id: e.id,
@@ -226,6 +232,7 @@ function textFrom(e: CueElement, sounds: readonly TimelineSound[]): TimelineText
     ...(trimmedFrom !== undefined ? { trimmedFrom: Number(trimmedFrom) } : {}),
     ...(e.props.hidden !== undefined ? { hidden: e.props.hidden } : {}),
     ...(e.kind === "zoom" && e.props.camera !== undefined ? { camera: true } : {}),
+    ...(e.pieceOf !== undefined ? { pieceOf: e.pieceOf } : {}),
     ...(e.anchor ? { pin: pinFrom(e.anchor, sounds) } : {}),
     ...(e.anchorEnd ? { pinEnd: pinFrom(e.anchorEnd, sounds) } : {}),
   };
@@ -254,6 +261,7 @@ export function applyEdit(timeline: Timeline, edit: HandEdit): Timeline {
     change(next, edit);
     settle(next);
     raise(next, spansIn(timeline));
+    if (!next.broughtIn) for (const { slot, id, pieceOf } of tornTexts(allLeaves(next))) pieceIs(textIn(next, { slot, id }), pieceOf);
   } catch (error) {
     if (error instanceof Refused) return timeline;
     throw error;
@@ -305,7 +313,8 @@ function change(t: Timeline, edit: HandEdit): void {
     case "unlink":
       return link(t, edit.id, null);
     case "textTimes":
-      return textTimes(t, edit.edits);
+      textTimes(t, edit.edits);
+      return;
     case "cutRange":
       return cutRange(t, edit.start, edit.end);
     case "paste":
@@ -435,17 +444,23 @@ function splitApart(t: Timeline, first: TimelineClip, at: number, next: string):
   const { siblings, index } = found(t, first.slot);
   const { pin: _, ...same } = first;
   const above = aboveIn(t, first.slot);
+  // A text it runs through plays on as a piece on each side, the second held to the cut alone.
+  const through = first.texts.filter((x) => x.hidden === undefined && x.start < cut - 1e-6 && x.start + x.duration > cut + 1e-6);
+  for (const x of through) if (!x.camera) x.pieceOf ??= freeSlot(x.id, textGroups(allLeaves(t)));
   siblings.splice(index + 1, 0, {
     ...same,
     slot: next,
     head: r3(first.head + cut * first.rate),
     seconds: r3(first.seconds - cut),
-    texts: first.texts.map((x) => retimed({ ...x, id: renamedId(x.id, first.slot, next) }, (s) => s - cut, 1)),
+    texts: first.texts.map((x) => {
+      const { pin, ...own } = x;
+      return retimed({ ...own, ...(pin && !through.includes(x) ? { pin } : {}), id: renamedId(x.id, first.slot, next) }, (s) => s - cut, 1);
+    }),
     ...(above ? overAt(t.clips, r3(above.start + cut), r3(first.seconds - cut)) : {}),
   });
   first.seconds = cut;
   first.texts = first.texts.map((x) => {
-    if (x.hidden !== undefined || !(x.start < cut - 1e-6 && x.start + x.duration > cut + 1e-6)) return x;
+    if (!through.includes(x)) return x;
     const { pinEnd: __, ...kept } = x;
     return { ...kept, duration: r3(cut - x.start) };
   });
@@ -467,10 +482,7 @@ function remove(t: Timeline, { slots = [], sounds = [], texts = [] }: RemoveItem
   const gone = new Set(slotsOf(slots.map((slot) => anyClip(t, slot))));
   for (const id of sounds) soundIn(t, id);
   for (const x of texts) if (!gone.has(x.slot)) textIn(t, x);
-  for (const x of texts) {
-    const clip = anywhere(t, x.slot);
-    if (clip && !gone.has(x.slot)) clip.texts = clip.texts.filter((y) => y.id !== x.id);
-  }
+  dropTexts(t, piecesNamed(allLeaves(t), texts));
   if (slots.length + sounds.length === 0) return;
   matchSounds(t);
   dropOwnWordPins(t);
@@ -602,17 +614,53 @@ function link(t: Timeline, id: string, clip: string | null): void {
   if (clip !== null) dropOwnWordPins(t);
 }
 
-function textTimes(t: Timeline, edits: ElementTimes["edits"]): void {
-  for (const e of edits) {
+/** Texts moved and trimmed, one after another; where each begins now. */
+function textTimes(t: Timeline, edits: ElementTimes["edits"]): CueElementRef[] {
+  return edits.map((e) => {
     const x = textIn(t, e);
-    if ((e.start !== undefined && !(e.start >= 0)) || (e.duration !== undefined && !(e.duration > 0))) refuse("a text starts at 0 or later and lasts longer than 0");
+    for (const v of [e.start, e.duration]) if (v !== undefined && !Number.isFinite(v)) refuse("a text's times are numbers");
+    if (e.duration !== undefined && !(e.duration > 0)) refuse("a text lasts longer than 0");
+    if (!t.broughtIn && !x.camera) {
+      const plan = planText(allLeaves(t), e) ?? refuse("a text starts at 0 or later");
+      lay(t, plan, x);
+      return { slot: plan.pieces[0]!.slot, id: plan.pieces[0]!.id };
+    }
+    if (e.start !== undefined && !(e.start >= 0)) refuse("a text starts at 0 or later");
     const start = e.start ?? x.start;
     const duration = e.duration ?? x.duration;
     // Moved by hand, an edge isn't held to anything any more.
-    if (Math.abs(start - x.start) >= 1 / 60) delete x.pin;
-    if (Math.abs(start + duration - (x.start + x.duration)) >= 1 / 60) delete x.pinEnd;
+    if (Math.abs(start - x.start) >= TOUCH) delete x.pin;
+    if (Math.abs(start + duration - (x.start + x.duration)) >= TOUCH) delete x.pinEnd;
     x.start = r3(start);
     x.duration = r3(duration);
+    return { slot: e.slot, id: e.id };
+  });
+}
+
+/** A text put where `plan` says, `x` being what a new piece is a copy of. */
+function lay(t: Timeline, plan: TextPlan, { trimmedFrom: _, pieceOf: __, ...x }: TimelineText): void {
+  for (const { slot, held, ...at } of plan.pieces) {
+    const { texts } = anyClip(t, slot);
+    let y = texts.find((k) => k.id === at.id);
+    if (!y) texts.push((y = { ...x }));
+    delete y.trimmedFrom;
+    if (y.hidden === "trimmed") delete y.hidden;
+    if (!held.start) delete y.pin;
+    if (!held.end) delete y.pinEnd;
+    pieceIs(Object.assign(y, at), plan.pieceOf);
+  }
+  dropTexts(t, plan.gone);
+}
+
+function pieceIs(x: TimelineText, pieceOf: string | undefined): void {
+  if (pieceOf === undefined) delete x.pieceOf;
+  else x.pieceOf = pieceOf;
+}
+
+function dropTexts(t: Timeline, gone: readonly CueElementRef[]): void {
+  for (const { slot, id } of gone) {
+    const clip = anywhere(t, slot);
+    if (clip) clip.texts = clip.texts.filter((x) => x.id !== id);
   }
 }
 
@@ -720,11 +768,12 @@ function paste(t: Timeline, { from: composition, cut, before, after, clips = [],
     t.sounds.push({ ...s, id, track: n, start, clip: null, wordsOf: id });
   });
   for (const x of texts) {
+    const text = textIn(from, x);
+    const leaves = allLeaves(t);
     const clip = playingAt(leavesOf(t.clips).map((l) => l.scene), x.start) ?? refuse("no clip plays then");
-    const { pin: _, pinEnd: __, trimmedFrom: ___, hidden, ...kept } = textIn(from, x);
-    const ids = clip.texts.map((y) => y.id);
-    const id = x.as === undefined ? freeSlot(pastedText(x, clip.slot), ids) : freeName(x.as, ids);
-    clip.texts.push({ ...kept, ...(hidden !== undefined && hidden !== "trimmed" ? { hidden } : {}), id, start: r3(x.start - clip.start) });
+    if (x.as !== undefined) freeName(x.as, clip.texts.map((y) => y.id));
+    // A brought-in project's texts stay on their clip.
+    lay(t, planCopy(t.broughtIn ? [clip] : leaves, x, { start: x.start, seconds: textLength(allLeaves(from), x) }), text);
   }
   if (clips.length + sounds.length) dropOwnWordPins(t);
 }
@@ -794,7 +843,7 @@ function copyOf({ pin: _, row: __, over: ___, at: ____, ...clip }: TimelineClip 
   return {
     ...clip,
     slot,
-    texts: clip.texts.map(({ pin, pinEnd, ...x }) => {
+    texts: clip.texts.map(({ pin, pinEnd, pieceOf: _____, ...x }) => {
       const [head, tail] = [pinned(pin), pinned(pinEnd)];
       return { ...x, id: renamedId(x.id, clip.slot, slot), ...(head ? { pin: head } : {}), ...(tail ? { pinEnd: tail } : {}) };
     }),
@@ -1304,6 +1353,170 @@ export function placesAbove(lengths: readonly number[], { start, row }: { start:
   if (!starts) return "they would start past the end of the main row";
   const free = Array.from({ length: ROWS }, (_, n) => n + 1).find((n) => n >= (row ?? 1) && !clips.some((c, i) => rowTaken(n, starts[i]!, c.seconds, others)));
   return free === undefined ? ROWS_FULL : { starts, row: free };
+}
+
+// ---- a text over cuts -----------------------------------------------------------------------------------------------
+
+/** How far apart two moments can be and still be one: half a frame. */
+const TOUCH = 1 / 60;
+
+/** A clip as the places of texts are worked out from: any that plays something, of any row. */
+export type TextClip = Pick<TimelineClip, "slot" | "start" | "seconds"> & { row?: number; texts: readonly TimelineText[] };
+
+/** What the timeline shows as one text: pieces of one (`pieceOf`) that each start where the one before ends. Texts, by when they start. */
+export function joined<T extends { from: number; to: number; pieceOf?: string }>(pieces: readonly T[]): T[][] {
+  const texts: T[][] = [];
+  const last = new Map<string, T[]>();
+  for (const p of [...pieces].sort((a, b) => a.from - b.from)) {
+    const before = p.pieceOf === undefined ? undefined : last.get(p.pieceOf);
+    if (before && Math.abs(p.from - before.at(-1)!.to) <= TOUCH + 1e-6) before.push(p);
+    else {
+      texts.push([p]);
+      if (p.pieceOf !== undefined) last.set(p.pieceOf, texts.at(-1)!);
+    }
+  }
+  return texts;
+}
+
+interface Piece {
+  slot: string;
+  id: string;
+  row?: number;
+  from: number;
+  /** Where it stops: no later than its clip. */
+  to: number;
+  pieceOf?: string;
+  text: TimelineText;
+}
+
+const pieceIn = (c: TextClip, text: TimelineText): Piece => ({ slot: c.slot, id: text.id, ...(c.row === undefined ? {} : { row: c.row }), from: c.start + text.start, to: c.start + Math.min(c.seconds, text.start + text.duration), pieceOf: text.pieceOf, text });
+/** Whether it ever shows: not one trimmed off with its clip, or past its end. */
+const shows = (p: Piece) => p.text.hidden !== "trimmed" && p.to > p.from;
+const allPieces = (clips: readonly TextClip[]) => clips.flatMap((c) => c.texts.flatMap((x) => (x.pieceOf === undefined || x.camera ? [] : [pieceIn(c, x)])));
+/** The names the pieces of cut texts go by. */
+export const textGroups = (clips: readonly TextClip[]): string[] => [...new Set(allPieces(clips).map((p) => p.pieceOf!))].sort();
+
+/** A text's pieces that play, in order, and those of it a trim took off (`rest`), whichever of them is named; null when there is none. */
+export function wholeText(clips: readonly TextClip[], { slot, id }: CueElementRef): { pieces: Piece[]; rest: Piece[] } | null {
+  const clip = clips.find((c) => c.slot === slot);
+  const text = clip?.texts.find((x) => x.id === id);
+  if (!clip || !text) return null;
+  const own = pieceIn(clip, text);
+  if (text.pieceOf === undefined || text.camera) return { pieces: [own], rest: [] };
+  const all = allPieces(clips).filter((p) => p.pieceOf === text.pieceOf);
+  const named = (p: Piece) => p.slot === slot && p.id === id;
+  const pieces = joined(all.filter(shows)).find((run) => run.some(named)) ?? [own];
+  return { pieces, rest: all.filter((p) => !shows(p) && !named(p)) };
+}
+
+/** Every piece of the texts named, whichever piece names each. */
+export function piecesNamed(clips: readonly TextClip[], texts: readonly CueElementRef[]): CueElementRef[] {
+  const all = new Map(texts.flatMap((x) => wholeText(clips, x) ?? []).flatMap(({ pieces, rest }) => [...pieces, ...rest]).map(({ slot, id }) => [`${slot}:${id}`, { slot, id }]));
+  return [...all.values()];
+}
+
+/** How long a text plays, all its pieces together. One that outlasts its clip goes on only where the video ends with it. */
+export function textLength(clips: readonly TextClip[], x: CueElementRef): number {
+  const { pieces } = wholeText(clips, x)!;
+  const last = pieces.at(-1)!;
+  const until = last.from + last.text.duration;
+  const clip = clips.find((c) => c.slot === last.slot)!;
+  const over = until > last.to && shows(last) && clip.start + clip.seconds < filmEnd(clips) - TOUCH;
+  return r3((over ? last.to : until) - pieces[0]!.from);
+}
+
+const filmEnd = (clips: readonly TextClip[]) => clips.reduce((n, c) => (c.row === undefined ? Math.max(n, c.start + c.seconds) : n), 0);
+
+/** Where a text lies, piece by piece, and what of it goes. The rules' `applyEdit` and the engine both write this. */
+export interface TextPlan {
+  /** What its pieces say they are of; absent when it is one. */
+  pieceOf?: string;
+  /** In order; `id` is one its clip has already, or a new one. `held` says which ends stay pinned as they were. */
+  pieces: { slot: string; id: string; start: number; duration: number; trimmedFrom?: number; held: { start: boolean; end: boolean } }[];
+  gone: CueElementRef[];
+}
+
+/**
+ * A text over the clips from `start`, a piece on each it runs over: those of its `row` as long as one plays, then the main
+ * row's. It starts before the video ends, and its last piece may outlast it.
+ */
+function over(clips: readonly TextClip[], { start, seconds, row }: { start: number; seconds: number; row?: number }) {
+  const end = filmEnd(clips);
+  const at = Math.max(0, Math.min(start, end - FRAME));
+  const stop = at + seconds;
+  const plays = (n: number | undefined, from: number) => playingAt(clips.filter((c) => c.row === n), from + TOUCH);
+  const out: { clip: TextClip; start: number; duration: number; trimmedFrom?: number }[] = [];
+  for (let from = at, above = row; ; ) {
+    const clip = (above === undefined ? undefined : plays(above, from)) ?? plays(undefined, from);
+    if (!clip) return out;
+    above = clip.row;
+    const until = clip.start + clip.seconds;
+    const last = stop <= until + TOUCH || until >= end - TOUCH;
+    const into = r3(Math.max(0, from - clip.start));
+    // A later piece is the text cut into by its clip's start, as a split leaves it.
+    out.push({ clip, start: into, duration: Math.max(0.001, r3((last ? stop : until) - (clip.start + into))), ...(out.length ? { trimmedFrom: r3(at - clip.start) } : {}) });
+    if (last) return out;
+    from = until;
+  }
+}
+
+/** The pieces of a text laid out: on a clip that has one of it (`own`) under its id, on another under a free one. */
+function laid(clips: readonly TextClip[], { slot, id, as }: CueElementRef & { as?: string }, at: { start: number; seconds: number; row?: number }, own: readonly Piece[], held: { start: boolean; end: boolean }): TextPlan {
+  const pieces = over(clips, at).map(({ clip, ...times }, i, all) => {
+    const name = own.find((p) => p.slot === clip.slot)?.id ?? (i === 0 ? as : undefined) ?? freeSlot(pastedText({ slot, id }, clip.slot), clip.texts.map((x) => x.id));
+    return { slot: clip.slot, id: name, ...times, held: { start: held.start && i === 0, end: held.end && i === all.length - 1 } };
+  });
+  const stays = (p: Piece) => pieces.some((x) => x.slot === p.slot && x.id === p.id);
+  const pieceOf = pieces.length > 1 ? (own.find((p) => p.pieceOf !== undefined)?.pieceOf ?? freeSlot(pieces[0]!.id, textGroups(clips))) : undefined;
+  return { ...(pieceOf === undefined ? {} : { pieceOf }), pieces, gone: own.filter((p) => !stays(p)).map((p) => ({ slot: p.slot, id: p.id })) };
+}
+
+/**
+ * A text moved or trimmed: `start` in seconds of the clip named, inside it or not, and `duration` the whole text's, each as
+ * it is when left out. Null for one that would start before the video does, or that isn't there.
+ */
+export function planText(clips: readonly TextClip[], { slot, id, start, duration }: ElementTimes["edits"][number]): TextPlan | null {
+  const whole = wholeText(clips, { slot, id });
+  if (!whole) return null;
+  const { pieces, rest } = whole;
+  const first = pieces[0]!;
+  const was = { start: first.from, seconds: textLength(clips, { slot, id }) };
+  const at = start === undefined ? was.start : clips.find((c) => c.slot === slot)!.start + start;
+  if (at < -1e-6) return null;
+  const seconds = duration ?? was.seconds;
+  const same = Math.abs(at - was.start) < TOUCH;
+  const plan = laid(clips, { slot: first.slot, id: first.id }, { start: at, seconds, row: first.row }, [...pieces, ...rest], { start: same, end: Math.abs(at + seconds - was.start - was.seconds) < TOUCH });
+  // Trimmed at its end alone, it still remembers what its clip's start cut off.
+  if (same && first.text.trimmedFrom !== undefined && first.text.hidden === undefined) plan.pieces[0]!.trimmedFrom = first.text.trimmedFrom;
+  return plan;
+}
+
+/** A copy of a text, `seconds` long, from a second of the timeline; named `as`, or like the one it is of. */
+export const planCopy = (clips: readonly TextClip[], x: CueElementRef & { as?: string }, at: { start: number; seconds: number; row?: number }): TextPlan => laid(clips, x, at, [], { start: false, end: false });
+
+/** Pieces an edit left apart, each with what it is a piece of now: the first text keeps the name, one after it gets its own, or none when it is whole. */
+export function tornTexts(clips: readonly TextClip[]): (CueElementRef & { pieceOf?: string })[] {
+  const pieces = allPieces(clips).filter(shows);
+  const used = textGroups(clips);
+  return [...used].flatMap((group) =>
+    joined(pieces.filter((p) => p.pieceOf === group))
+      .slice(1)
+      .flatMap((text) => {
+        const pieceOf = text.length > 1 ? freeSlot(group, used) : undefined;
+        if (pieceOf !== undefined) used.push(pieceOf);
+        return text.map(({ slot, id }) => ({ slot, id, ...(pieceOf === undefined ? {} : { pieceOf }) }));
+      }),
+  );
+}
+
+/** Where texts begin once an edit of their times is made, in the order it names them; null when it is refused. */
+export function movedTexts(timeline: Timeline, edits: ElementTimes["edits"]): CueElementRef[] | null {
+  try {
+    return textTimes(structuredClone(timeline), edits);
+  } catch (error) {
+    if (error instanceof Refused) return null;
+    throw error;
+  }
 }
 
 /** A copied text's id on the clip it lands on, before one is found that is free there. */

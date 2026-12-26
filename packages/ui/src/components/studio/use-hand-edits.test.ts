@@ -55,9 +55,10 @@ describe("an edit drawn", () => {
     const was = STEPS[i]!;
     const next = STEPS[i + 1]!;
     const t = timelineOf(was.detail);
-    const after = applyEdit(t, named(t, next.edit!));
+    const edit = named(t, next.edit!);
+    const after = applyEdit(t, edit);
     expect(after).not.toBe(t);
-    expect(differences(shownOf(drawOn(was.detail, after)), shownOf(next.detail))).toEqual([]);
+    expect(differences(shownOf(drawOn(was.detail, after, edit)), shownOf(next.detail))).toEqual([]);
     expect(differences(commentsAfter(was.comments.comments, playedIn(t), playedIn(after)).map((c) => [c.start, c.end]), next.comments.comments.map((c) => [c.start, c.end]))).toEqual([]);
   });
 

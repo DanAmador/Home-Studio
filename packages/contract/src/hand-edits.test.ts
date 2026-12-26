@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyEdit, clipsInOrder, commentsAfter, orderAfterMove, playedIn, type HandEdit, type LibraryFacts, type Timeline, type TimelineClip, type TimelineSound } from "./hand-edits";
+import { applyEdit, clipsInOrder, commentsAfter, joined, movedTexts, orderAfterMove, playedIn, textLength, wholeText, type HandEdit, type LibraryFacts, type Timeline, type TimelineClip, type TimelineSound, type TimelineText } from "./hand-edits";
 
 /**
  * The edges of the editing rules, by themselves. That they agree with the engine is `engine/test/hand-edits-agree.test.ts`'s.
@@ -374,5 +374,59 @@ describe("commentsAfter", () => {
   });
   it("leaves a brought-in project's where they are", () => {
     expect(playedIn({ ...t, broughtIn: true })).toEqual([]);
+  });
+});
+
+describe("a text over cuts", () => {
+  const text = (id: string, start: number, duration: number, more: Partial<TimelineText> = {}): TimelineText => ({ id, start, duration, ...more });
+  const three = (texts: TimelineText[]) => timeline([clip("a", 0, 3, { texts }), clip("b", 3, 2), clip("c", 5, 4)]);
+  /** Every text of every clip: its clip, id, start, length and what it is a piece of. */
+  const all = (t: Timeline) => [...t.clips, ...(t.above ?? [])].flatMap((c) => c.texts.map((x) => [c.slot, x.id, x.start, x.duration, x.pieceOf]));
+
+  it("goes to the clip under its new start, whole", () => {
+    expect(all(made(three([text("hi", 1, 1)]), { do: "textTimes", edits: [{ slot: "a", id: "hi", start: 5.5 }] }))).toEqual([["c", "c-hi", 0.5, 1, undefined]]);
+  });
+
+  it("runs on over cuts as a piece on each clip, and comes back as one from any of them", () => {
+    const over = made(three([text("hi", 1, 1)]), { do: "textTimes", edits: [{ slot: "a", id: "hi", start: 2.5, duration: 3 }] });
+    expect(all(over)).toEqual([["a", "hi", 2.5, 0.5, "hi"], ["b", "b-hi", 0, 2, "hi"], ["c", "c-hi", 0, 0.5, "hi"]]);
+    expect(wholeText(over.clips, { slot: "c", id: "c-hi" })!.pieces.map((p) => p.slot)).toEqual(["a", "b", "c"]);
+    expect(textLength(over.clips, { slot: "b", id: "b-hi" })).toBe(3);
+    // Its end alone, asked of the last piece; then its start, back onto the first clip; then all of it before the cut.
+    expect(all(made(over, { do: "textTimes", edits: [{ slot: "c", id: "c-hi", duration: 1.5 }] }))).toEqual([["a", "hi", 2.5, 0.5, "hi"], ["b", "b-hi", 0, 1, "hi"]]);
+    expect(all(made(over, { do: "textTimes", edits: [{ slot: "b", id: "b-hi", start: 0.5, duration: 2 }] }))).toEqual([["b", "b-hi", 0.5, 1.5, "hi"], ["c", "c-hi", 0, 0.5, "hi"]]);
+    expect(all(made(over, { do: "textTimes", edits: [{ slot: "b", id: "b-hi", start: -3 }] }))).toEqual([["a", "hi", 0, 3, undefined]]);
+  });
+
+  it("is deleted whole, and copied whole", () => {
+    const over = made(three([text("hi", 2.5, 1), text("yo", 0, 1)]), { do: "textTimes", edits: [{ slot: "a", id: "hi", start: 2.5 }] });
+    // As long as it showed: its clip hid the rest of it.
+    expect(all(over)).toEqual([["a", "hi", 2.5, 0.5, undefined], ["a", "yo", 0, 1, undefined]]);
+    const long = made(over, { do: "textTimes", edits: [{ slot: "a", id: "hi", duration: 1 }] });
+    expect(all(made(long, { do: "delete", texts: [{ slot: "b", id: "b-hi" }] }))).toEqual([["a", "yo", 0, 1, undefined]]);
+    expect(all(made(long, { do: "delete", slots: ["a"], texts: [{ slot: "a", id: "hi" }] }))).toEqual([]);
+    expect(all(made(long, { do: "delete", slots: ["a"] }))).toEqual([["b", "b-hi", 0, 0.5, "hi"]]);
+    expect(all(made(long, { do: "paste", texts: [{ slot: "b", id: "b-hi", start: 4.5 }] })).slice(3)).toEqual([["b", "b-hi-2", 1.5, 0.5, "b-hi-2"], ["c", "c-hi", 0, 0.5, "b-hi-2"]]);
+  });
+
+  it("is two texts once a move or a cut pulls its pieces apart, and one again for a split between them", () => {
+    const over = made(three([text("hi", 2.5, 1)]), { do: "textTimes", edits: [{ slot: "a", id: "hi", duration: 1 }] });
+    expect(all(made(over, { do: "move", order: ["a", "c", "b"] }))).toEqual([["a", "hi", 2.5, 0.5, "hi"], ["b", "b-hi", 0, 0.5, undefined]]);
+    const split = made(over, { do: "split", slot: "a", at: 2.8, next: "a2" });
+    expect(joined(split.clips.flatMap((c) => c.texts.map((x) => ({ from: c.start + x.start, to: c.start + x.start + x.duration, pieceOf: x.pieceOf })))).map((x) => x.length)).toEqual([3]);
+    expect(all(made(over, { do: "cutRange", start: 2.8, end: 3.2 })).map((x) => x[4])).toEqual(["hi", "hi"]);
+  });
+
+  it("moves together with others, starts within the video, and never before it", () => {
+    const t = three([text("hi", 1, 1), text("yo", 2, 0.5)]);
+    expect(all(made(t, { do: "textTimes", edits: [{ slot: "a", id: "hi", start: 3 }, { slot: "a", id: "yo", start: 4 }] }))).toEqual([["b", "b-hi", 0, 1, undefined], ["b", "b-yo", 1, 0.5, undefined]]);
+    expect(movedTexts(t, [{ slot: "a", id: "hi", start: 3 }, { slot: "a", id: "yo", start: 0 }])).toEqual([{ slot: "b", id: "b-hi" }, { slot: "a", id: "yo" }]);
+    expect(all(made(t, { do: "textTimes", edits: [{ slot: "a", id: "yo", start: 90 }] })).at(-1)).toEqual(["c", "c-yo", 3.967, 0.5, undefined]);
+    for (const e of [{ start: -0.1 }, { duration: 0 }, { start: Number.NaN }]) expect(applyEdit(t, { do: "textTimes", edits: [{ slot: "a", id: "hi", ...e }] })).toBe(t);
+  });
+
+  it("over a clip above goes on over it, then over the main row", () => {
+    const t: Timeline = { ...three([]), above: [{ ...clip("up", 3.5, 1, { texts: [text("hi", 0, 0.5)] }), row: 1, over: "b", at: 0.5 }] };
+    expect(all(made(t, { do: "textTimes", edits: [{ slot: "up", id: "hi", start: 0.5, duration: 1.5 }] }))).toEqual([["b", "b-hi", 1.5, 0.5, "hi"], ["c", "c-hi", 0, 0.5, "hi"], ["up", "hi", 0.5, 0.5, "hi"]]);
   });
 });
