@@ -190,8 +190,8 @@ async function isWavAt(file: string, rate: number): Promise<boolean> {
   }
 }
 
-/** ffprobe's whole answer about a file as JSON, its format and streams (the library's `probeFile` reads it). */
-export const probeArgs = (file: string): string[] => ["-v", "error", "-print_format", "json", "-show_format", "-show_streams", file];
+/** ffprobe's whole answer about a file as JSON, its format and streams (the library's `probeFile` reads it); for a `picture` its frame too, the only place a photo's turn is said. */
+export const probeArgs = (file: string, picture = false): string[] => ["-v", "error", "-print_format", "json", "-show_format", "-show_streams", ...(picture ? ["-show_frames", "-read_intervals", "%+#1"] : []), file];
 
 /** A file's sound as a 16 kHz mono wav, sample 0 its own time 0 (a sound that starts after its picture is padded with silence up to where it starts), for the transcriber and the prep's sound readers. */
 export const wav16kArgs = (input: string, out: string): string[] => ["-v", "error", "-y", "-i", input, "-vn", "-ac", "1", "-ar", "16000", "-af", "aresample=async=1:first_pts=0", "-f", "wav", out];

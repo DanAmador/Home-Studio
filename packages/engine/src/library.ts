@@ -81,7 +81,7 @@ export interface Info {
   height: number | null;
   /** The picture's frames per second (ffprobe's r_frame_rate): what its data track's frames count in. Absent in a recording learned before it was kept, null for sound and pictures and a video it couldn't be learned of. */
   fps?: number | null;
-  /** The turn a camera filmed the picture at, in degrees (ffprobe's display matrix, else the old `rotate` tag): `width` and `height` are already swapped for a quarter turn. Absent in a recording learned before it was read, null for sound and pictures and a video it couldn't be learned of. */
+  /** The turn a camera filmed the picture at, in degrees (ffprobe's display matrix, else the old `rotate` tag): `width` and `height` are already swapped for a quarter turn. Absent in a recording learned before it was read, null for sound and a video it couldn't be learned of. A photo learned before its turn was read has null, and one it couldn't be learned of 0. */
   rotation?: number | null;
   voice: boolean;
   linked: string | null;
@@ -229,21 +229,23 @@ async function md5Of(file: string): Promise<string> {
 export async function probeFile(ffprobe: string, file: string, kind: Recording["kind"], timeoutMs = probeTimeout(), shown = file): Promise<Pick<Info, "kind" | "seconds" | "width" | "height" | "fps" | "rotation" | "voice">> {
   let stdout: string;
   try {
-    stdout = String((await execTimed(ffprobe, probeArgs(file), timeoutMs, { maxBuffer: 16 * 1024 * 1024 })).stdout);
+    stdout = String((await execTimed(ffprobe, probeArgs(file, kind === "image"), timeoutMs, { maxBuffer: 16 * 1024 * 1024 })).stdout);
   } catch (error) {
     if (error instanceof TimedOut) throw new LibraryError(400, unanswered(shown, timeoutMs));
     throw new LibraryError(400, `${path.basename(file)} can't be read as ${kind === "image" ? "a picture" : kind}: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);
   }
-  const out = JSON.parse(stdout) as { streams?: { codec_type?: string; width?: number; height?: number; duration?: string; r_frame_rate?: string; tags?: { rotate?: string }; side_data_list?: { rotation?: number }[] }[]; format?: { duration?: string } };
+  const out = JSON.parse(stdout) as { frames?: { side_data_list?: { rotation?: number }[] }[]; streams?: { codec_type?: string; width?: number; height?: number; duration?: string; r_frame_rate?: string; tags?: { rotate?: string }; side_data_list?: { rotation?: number }[] }[]; format?: { duration?: string } };
   const video = out.streams?.find((s) => s.codec_type === "video");
   const audio = out.streams?.some((s) => s.codec_type === "audio") ?? false;
   if (kind === "audio" ? !audio : !video) throw new LibraryError(400, `${path.basename(file)} has no ${kind === "audio" ? "sound" : "picture"} in it.`);
   const seconds = Number(out.format?.duration ?? video?.duration);
   // A phone filmed upright stores the picture sideways with a turn of ±90: it plays, and ffmpeg's frames come out, the other way round.
-  const turn = Number(video?.side_data_list?.find((d) => d.rotation !== undefined)?.rotation ?? video?.tags?.rotate ?? 0) || 0;
+  // A photo says its turn on its frame (839).
+  const said = [...(video?.side_data_list ?? []), ...(out.frames?.[0]?.side_data_list ?? [])];
+  const turn = Number(said.find((d) => d.rotation !== undefined)?.rotation ?? video?.tags?.rotate ?? 0) || 0;
   const sideways = Math.abs(Math.round(turn / 90)) % 2 === 1;
   const [width, height] = sideways ? [video?.height, video?.width] : [video?.width, video?.height];
-  return { kind, seconds: kind === "image" ? null : Number.isFinite(seconds) ? Math.round(seconds * 1000) / 1000 : null, width: width ?? null, height: height ?? null, fps: kind === "video" ? rateOf(video?.r_frame_rate) : null, rotation: kind === "video" ? turn : null, voice: audio };
+  return { kind, seconds: kind === "image" ? null : Number.isFinite(seconds) ? Math.round(seconds * 1000) / 1000 : null, width: width ?? null, height: height ?? null, fps: kind === "video" ? rateOf(video?.r_frame_rate) : null, rotation: kind === "audio" ? null : turn, voice: audio };
 }
 
 /** A recording's waveform from its sound: its loudest sample in each hundredth of a second. */
@@ -251,8 +253,8 @@ export async function peaksOfRecording(ffmpeg: string, rec: string, real: string
   return peaksFrom(rec, await decode(ffmpeg, real, PEAKS_RATE, 0, undefined, decodeTimeout(seconds)), PEAKS_RATE, PEAKS_PER_SECOND);
 }
 
-/** Whether a recording's info holds all a probe keeps of a video: its frame rate and the turn its size is read after. */
-const learnt = (info: Info): boolean => info.kind !== "video" || (info.fps !== undefined && info.rotation !== undefined);
+/** Whether a recording's info holds all a probe keeps: a video's frame rate, and the turn a video's or a photo's size is read after. */
+const learnt = (info: Info): boolean => (info.kind === "image" ? typeof info.rotation === "number" : info.kind !== "video" || (info.fps !== undefined && info.rotation !== undefined));
 
 export class Library {
   readonly root: string;
@@ -695,7 +697,7 @@ export class Library {
         if (!now) throw error;
         this.o.warn?.(`${rec}'s frame rate couldn't be learned, so what was known of it stands: ${error instanceof Error ? error.message : String(error)}`);
         // Kept as tried: a file that can't be read (a link to a file still in iCloud) isn't probed again at every read (gig-stress-test 325).
-        const tried: Info = { ...now, fps: now.fps ?? null, rotation: now.rotation ?? null };
+        const tried: Info = { ...now, fps: now.fps ?? null, rotation: now.rotation ?? (now.kind === "image" ? 0 : null) };
         await this.writeInfo(rec, tried);
         return tried;
       }

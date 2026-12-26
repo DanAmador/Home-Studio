@@ -697,13 +697,14 @@ describe("a recording put on a composition", () => {
     expect(heard).toHaveLength(2);
   });
 
-  it("is refused for a picture, a recording that isn't there, and a composition that isn't", async () => {
+  it("takes a picture without sound (839), and is refused for a recording that isn't there and a composition that isn't", async () => {
     await made();
     await drop("logo.png", "brand");
-    expect((await call("POST", "/api/compositions/devlog/recordings", { recording: "brand/logo.png" })).statusCode).toBe(400);
     expect((await call("POST", "/api/compositions/devlog/recordings", { recording: "brand/none.mp4" })).statusCode).toBe(404);
     expect((await call("POST", "/api/compositions/nope/recordings", { recording: "brand/logo.png" })).statusCode).toBe(404);
     expect((await detail()).shotsInOrder).toEqual([]);
+    expect((await call("POST", "/api/compositions/devlog/recordings", { recording: "brand/logo.png" })).statusCode).toBe(201);
+    expect(await detail()).toMatchObject({ shotsInOrder: [{ recording: "brand/logo.png", seconds: 5 }], audio: { clips: [] } });
   });
 });
 

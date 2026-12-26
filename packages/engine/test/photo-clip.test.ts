@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir, userInfo } from "node:os";
 import path from "node:path";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import type { CompositionDetail, JobsView, RenderRecord } from "@homestudio/contract/api";
+import type { CompositionDetail, JobsView, Recording, RenderRecord } from "@homestudio/contract/api";
 import { PHOTO_SECONDS } from "@homestudio/contract/hand-edits";
 import { resolveConfig } from "../src/config";
 import { createEngine, type Engine } from "../src/server";
@@ -19,6 +19,12 @@ import { makeProducer, makeStore } from "./fixtures";
 const LIMIT = 300_000;
 const EDIT = "/api/compositions/edit";
 const media = new Map<string, Buffer>();
+/** A JPEG with the mark a phone held upright writes (EXIF orientation 6): stored on its side, shown a quarter turn to the right. */
+function turned(jpg: Buffer): Buffer {
+  const exif = Buffer.from("457869660000" + "49492a0008000000" + "0100" + "120103000100000006000000" + "00000000", "hex");
+  const head = Buffer.from([0xff, 0xe1, 0, exif.length + 2]);
+  return Buffer.concat([jpg.subarray(0, 2), head, exif, jpg.subarray(2)]);
+}
 let engine: Engine;
 let store: string;
 
@@ -32,6 +38,9 @@ beforeAll(async () => {
   const two = (size: string) => ["-f", "lavfi", "-i", `color=c=red:size=${size}`, "-f", "lavfi", "-i", `color=c=blue:size=${size}`, "-filter_complex", "vstack", "-frames:v", "1"];
   await make("tall.jpg", ...two("400x400"), "-pix_fmt", "yuvj444p", "-q:v", "2");
   await make("wide.png", ...two("640x180"));
+  // Stored in the video's own shape, red on the left: turned, it stands upright with red at its top.
+  await make("phone.jpg", "-f", "lavfi", "-i", "color=c=red:size=320x360", "-f", "lavfi", "-i", "color=c=blue:size=320x360", "-filter_complex", "hstack", "-frames:v", "1", "-pix_fmt", "yuvj444p", "-q:v", "2");
+  media.set("phone.jpg", turned(media.get("phone.jpg")!));
   await rm(dir, { recursive: true });
 }, LIMIT);
 
@@ -42,7 +51,7 @@ beforeEach(async () => {
   const fake = new FakeProducer({ active: 0, peak: 0, log: [] }, "t");
   engine = await createEngine({ config, adapters: { fake: { create: () => fake } }, commitOf: async () => null, transcriber: async () => ({ model: "none", words: [] }) });
   await ok("POST", "/api/compositions", { name: "edit", shots: [], width: 640, height: 360 });
-  for (const [file, type] of [["clip.mp4", "video/mp4"], ["tall.jpg", "image/jpeg"], ["wide.png", "image/png"]] as const) await ok("POST", `/api/library/recordings?folder=mine&name=${file}`, media.get(file), { "content-type": type });
+  for (const [file, type] of [["clip.mp4", "video/mp4"], ["tall.jpg", "image/jpeg"], ["wide.png", "image/png"], ["phone.jpg", "image/jpeg"]] as const) await ok("POST", `/api/library/recordings?folder=mine&name=${file}`, media.get(file), { "content-type": type });
   await ok("POST", `${EDIT}/recordings`, { recordings: [{ recording: "mine/clip.mp4", as: "a" }, { recording: "mine/clip.mp4", as: "b" }] });
 }, LIMIT);
 
@@ -102,6 +111,18 @@ it("goes at the end with the first route too, and not in a sound row nor as a pa
   }
 }, LIMIT);
 
+it("is as large as it is seen when a phone turned it, also one the library learned before it read the turn", async () => {
+  const size = async () => {
+    const r = await ok<Recording>("GET", "/api/library/recordings/mine/phone.jpg");
+    return [r.width, r.height];
+  };
+  expect(await size()).toEqual([360, 640]);
+  const info = path.join(store, "library/mine/.meta/phone.jpg.info.json");
+  await writeFile(info, JSON.stringify({ ...JSON.parse(await readFile(info, "utf8")), width: 640, height: 360, rotation: null }));
+  expect(await size()).toEqual([360, 640]);
+  expect(JSON.parse(await readFile(info, "utf8"))).toMatchObject({ width: 360, height: 640, rotation: -90 });
+}, LIMIT);
+
 /** The colour of a spot of the picture, shares of its width and height, `at` seconds in. */
 function colour(mp4: string, at: number, x: number, y: number): number[] {
   return [...execFileSync("ffmpeg", ["-v", "error", "-ss", String(at), "-i", mp4, "-frames:v", "1", "-vf", `crop=8:8:(iw-8)*${x}:(ih-8)*${y},scale=1:1,format=rgb24`, "-f", "rawvideo", "-"])];
@@ -114,6 +135,7 @@ it("is in the export: made 20 seconds, split and faded in and out of, whole over
   // The HyperFrames CLI's package cache and browser live in the real home.
   vi.stubEnv("HOME", userInfo().homedir);
   await ok("POST", `${EDIT}/recordings`, { recordings: [{ recording: "mine/tall.jpg", as: "photo" }, { recording: "mine/wide.png", as: "flat" }], before: "b" });
+  await ok("POST", `${EDIT}/recordings`, { recordings: [{ recording: "mine/phone.jpg", as: "phone" }], after: "b" });
   await ok("PUT", `${EDIT}/scenes/photo/length`, { seconds: 20 });
   await ok("POST", `${EDIT}/scenes/photo/split`, { at: 8, next: "rest" });
   // White fades into the tall photo, and the wide one into white.
@@ -161,6 +183,13 @@ it("is in the export: made 20 seconds, split and faded in and out of, whole over
   // Of the video's own shape it fills the picture to its corners.
   near(colour(wide, 25, 0, 0), RED, "wide, the wide photo's corner");
   near(colour(wide, 25, 1, 1), BLUE, "wide, the wide photo's corner");
+  // The phone's, stored in the video's shape and seen upright: from 29 s, whole between its soft sides, and filling the tall one.
+  near(colour(wide, 31, 0.5, 0.02), RED, "wide, the phone's top");
+  near(colour(wide, 31, 0.5, 0.98), BLUE, "wide, the phone's bottom");
+  soft(colour(wide, 31, 0.05, 0.1), RED, "wide, beside the phone's");
+  soft(colour(wide, 31, 0.95, 0.9), BLUE, "wide, beside the phone's");
+  near(colour(tall, 31, 0, 0), RED, "tall, the phone's corner");
+  near(colour(tall, 31, 1, 1), BLUE, "tall, the phone's corner");
   // In the tall one each is whole too: nothing of it is cut off (1:2 in 9:16 leaves a little at the sides).
   for (const at of [9.8, 21.5]) {
     near(colour(tall, at, 0.08, 0.02), RED, `tall, top at ${at}`);
