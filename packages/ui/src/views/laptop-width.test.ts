@@ -5,11 +5,15 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
 
 // Ticket 605: no layout in a view or the workflow editor forces a sideways scroll or a squeezed graph at 1024 and 1280 px.
 describe("laptop width", () => {
-  it("the exports table has no minimum width and drops its least useful columns first", () => {
+  it("exports use rows with shrinking text and wrapping controls at laptop width", () => {
     const s = read("./ExportsView.tsx");
+    const row = read("../components/parts/row.tsx");
+    expect(s).toContain("<Rows");
+    expect(s).toContain("<Row");
     expect(s).not.toContain("min-w-[40rem]");
-    expect(s).not.toContain('"overflow-x-auto"');
-    for (const w of ["max-lg:hidden", "max-xl:hidden", "max-2xl:hidden"]) expect(s).toContain(w);
+    expect(row).toContain("flex flex-wrap items-center");
+    expect(row).toContain("min-w-0 flex-[1_1_12rem]");
+    expect(row).toContain('"truncate"');
   });
   it("the workflow side lists are drawers under 1200 px, beside the graph from 1200", () => {
     const s = read("../components/workflows/WorkflowEditor.tsx");

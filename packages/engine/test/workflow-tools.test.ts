@@ -190,10 +190,12 @@ describe("the workflow tools", () => {
     expect(refused.isError).toBe(true);
     expect(refused.json.message).toBe("input.approved: the run needs a approved.");
 
-    const started = await tool(compose, "run_workflow", { id: "carousel-two", startFrom: "carousel", input: { approved: { kind: "approved", id: "short" } } });
-    expect(started.isError, JSON.stringify(started.json)).toBe(false);
-    const id = (started.json as WorkflowRun).id;
-    let run = started.json as WorkflowRun;
+    const args = { startFrom: "carousel", input: { approved: { kind: "approved", id: "short" } } };
+    const started = await tool(compose, "run_workflow", { id: "carousel-two", ...args });
+    expect(started.isError).toBe(true);
+    expect(started.json.message).toContain("Only you can pass");
+    let run = await ok<WorkflowRun>("POST", "/api/workflows/carousel-two/run", args);
+    const id = run.id;
     for (let i = 0; run.state === "running"; i++) {
       if (i > 800) throw new Error(`The run never ended: ${JSON.stringify(run.items)}`);
       await new Promise((resolve) => setTimeout(resolve, 25));
@@ -232,7 +234,17 @@ describe("the workflow tools", () => {
 
   it("hands a client that watches tasks the run's end through its task, and one without tasks today's answer (466)", async () => {
     // Its own quality, so the step is made again rather than answered from the run above's.
-    const args = { id: "carousel-two", startFrom: "carousel", input: { approved: { kind: "approved", id: "short" } }, overrides: { carousel: { quality: "looks" } } };
+    const added = await tool(compose, "add_cut", { name: "short", title: "Task cut", from: 0, to: SECONDS });
+    expect(added.isError).toBe(false);
+    const cut = added.json.range.id;
+    const workflow = { name: "Review task cut", inputs: { cut: "cut" }, nodes: [{ id: "review", node: "review", from: { cut: "cut" }, params: { already_approved: "pass" } }, CAROUSEL_TWO.nodes[1]] };
+    expect((await tool(compose, "save_workflow", { id: "carousel-cut", ...workflow })).isError).toBe(false);
+    const input = { cut: { kind: "cut", id: cut, data: { source: "short", approved: true } } };
+    expect((await tool(compose, "set_cut_state", { name: "short", id: cut, state: "approved" })).isError).toBe(false);
+    const parked = await tool(compose, "run_workflow", { id: "carousel-cut", input });
+    expect(parked.json.items.find((i: { node: string }) => i.node === "review")).toMatchObject({ state: "parked", parked: "review" });
+    expect((await engine.app.inject({ method: "PUT", url: `/api/compositions/short/cuts/ranges/${cut}/state`, payload: { state: "approved" } })).statusCode).toBe(200);
+    const args = { id: "carousel-cut", input, overrides: { carousel: { quality: "looks" } } };
     const watcher = await connect("http://localhost:80/mcp/compose");
     try {
       // The long jobs say they take a task; the rest, run_status too, don't.
@@ -249,7 +261,7 @@ describe("the workflow tools", () => {
       const result = (last as { result: CallToolResult }).result;
       expect(result.isError).toBeUndefined();
       const brief = JSON.parse((result.content[0] as { text: string }).text) as { id: string; state: string };
-      expect(brief).toMatchObject({ workflow: "carousel-two", state: "done", counts: { done: 1 }, failed: [], running: [] });
+      expect(brief).toMatchObject({ workflow: "carousel-cut", state: "done", counts: { done: 2 }, failed: [], running: [] });
       expect(JSON.stringify(brief).length).toBeLessThan(2048);
       expect((await ok<WorkflowRun>("GET", `/api/workflow-runs/${brief.id}`)).state).toBe("done");
       expect((await watcher.experimental.tasks.getTask(taskId)).status).toBe("completed");
@@ -274,7 +286,7 @@ describe("the workflow tools", () => {
     const plain = await tool(compose, "run_workflow", args);
     expect(plain.isError).toBe(false);
     const started = plain.json as WorkflowRun;
-    expect(started).toMatchObject({ id: expect.any(String), workflow: "carousel-two", items: expect.any(Array) });
+    expect(started).toMatchObject({ id: expect.any(String), workflow: "carousel-cut", items: expect.any(Array) });
     expect((plain.json as { task?: unknown }).task).toBeUndefined();
     for (let i = 0, run = started; run.state === "running"; i++) {
       if (i > 800) throw new Error("The plain run never ended.");

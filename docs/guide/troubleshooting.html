@@ -13,7 +13,7 @@
 <h2>Setup or a run says Missing</h2>
 <ul>
 <li><b>ffmpeg</b>: install it (<code>winget install ffmpeg</code> on Windows, <code>brew install ffmpeg</code> on Mac), then close the terminal and run <code>pnpm start</code> again.</li>
-<li><b>AI agent, none found</b>: install Claude Code or Codex, then open HomeStudio again. <b>Not signed in</b>: press <b>Sign in</b> beside it, on the Setup page or in <b>Settings → AI agent</b>.</li>
+<li><b>AI agent, none found</b>: install Claude Code or Codex, then open HomeStudio again. <b>Not signed in</b>: press <b>Sign in</b> beside it, on the Setup page or in <b>Settings → Assistant</b>.</li>
 <li><b>A run fails with &ldquo;OAuth session expired&rdquo;</b>: Claude's sign-in ran out, even if Setup said signed in. Sign in again from Setup, or run <code>claude auth login</code> in a terminal, then run it again. If you sign in to Claude with a second account folder (<code>CLAUDE_CONFIG_DIR</code>), HomeStudio does not see your terminal's setting: put it in <code>homestudio.config.json</code> as <code>"agent": { "env": { "CLAUDE_CONFIG_DIR": "~/.claude-other" } }</code> and restart.</li>
 <li><b>A download failed</b>: press Retry; it continues from what arrived. "You are offline" means there is no internet.</li>
 </ul>

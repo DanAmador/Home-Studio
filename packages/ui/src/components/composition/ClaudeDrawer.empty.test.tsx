@@ -28,7 +28,7 @@ afterEach(async () => {
 type Post = { path: string; body: Record<string, unknown> };
 const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 30))));
 
-async function panel({ picked = [], entries = [], sessionId = null, agents = [claude], refuse, pushed }: { picked?: Mention[]; entries?: ConversationEntry[]; sessionId?: string | null; agents?: InstalledAgent[]; refuse?: { error: string; message: string }; /** What the engine pushes while its answer to a message is still on the way. */ pushed?: Conversation } = {}) {
+async function panel({ picked = [], entries = [], sessionId = null, agents = [claude], refuse, pushed, running = false }: { picked?: Mention[]; entries?: ConversationEntry[]; sessionId?: string | null; agents?: InstalledAgent[]; refuse?: { error: string; message: string }; /** What the engine pushes while its answer to a message is still on the way. */ pushed?: Conversation; running?: boolean } = {}) {
   const posts: Post[] = [];
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -41,7 +41,7 @@ async function panel({ picked = [], entries = [], sessionId = null, agents = [cl
       client.setQueryData(["conversation", "e2e-cut"], pushed);
       return json({ ...pushed, running: true, updatedAt: at, entries: [ask] });
     }
-    if (pathname.endsWith("/conversation")) return init?.method === "POST" && refuse ? json(refuse, 503) : json({ ...empty, entries, sessionId });
+    if (pathname.endsWith("/conversation")) return init?.method === "POST" && refuse ? json(refuse, 503) : json({ ...empty, entries, sessionId, running });
     return json([]);
   }));
   const host = document.body.appendChild(document.createElement("div"));
@@ -148,4 +148,11 @@ it("keeps the end it was pushed when an older answer gets here after it", async 
   await press(examples(host)[0]!);
   expect(host.textContent).not.toContain("is working");
   expect(buttons(turn(host)).map((b) => b.textContent)).toEqual(["Try again"]);
+});
+
+
+it("names the chosen assistant when a Codex turn is running", async () => {
+  const { host } = await panel({ agents: [{ ...claude, id: "codex", kind: "codex", name: "Codex" }], running: true });
+  expect(host.querySelector('[aria-label="Stop your assistant"]')).toBeTruthy();
+  expect(host.textContent).toContain("Your assistant is working…");
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Comment, CompositionShot } from "@homestudio/contract/api";
-import { barsOf, boxOfDrag, elementsIn, filterElements, hashParts, hashQuery, inLane, onPicture, openCount, spanFor, statusOf } from "./comments";
+import { barsOf, boxOfDrag, elementsIn, filterElements, hashParts, hashQuery, inLane, onPicture, openCount, spanFor, statusOf, statusWords } from "./comments";
 
 const comment = (id: string, start: number, end: number, extra: Partial<Comment> = {}): Comment => ({ id, start, end, words: id, who: "owner", state: "open", at: "2026-10-09T10:00:00Z", thread: [], answeredBy: [], ...extra });
 
@@ -153,4 +153,11 @@ describe("a comment's #id", () => {
     expect(hashParts("#a")).toEqual([{ text: "#a", id: "a" }]);
     expect(hashParts("no ids")).toEqual([{ text: "no ids" }]);
   });
+});
+
+
+it("comment status names the chosen assistant", () => {
+  expect(statusWords("working", "your assistant")).toBe("Your assistant is working on it");
+  expect(statusWords("attention", "your assistant")).toBe("Your assistant answered: needs your attention");
+  expect(statusWords("working", "Claude")).toBe("Claude is working on it");
 });

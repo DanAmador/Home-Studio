@@ -29,7 +29,7 @@ export function AgentSignInButton({ id, name, main, then }: { id: string; name: 
 }
 
 /** Takes up an assistant found on this computer, at once. */
-function useChooseAgent() {
+export function useChooseAgent() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.chooseAgent(id),

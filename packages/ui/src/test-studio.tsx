@@ -36,6 +36,7 @@ export type Answers = Record<string, unknown>;
 
 export interface OpenStudio {
   host: HTMLElement;
+  client: QueryClient;
   /** Lets React and the stubbed engine run until `test` gives something. */
   until: <T>(test: () => T | null | undefined | false, what: string) => Promise<T>;
   close: () => Promise<void>;
@@ -76,6 +77,7 @@ export async function openStudio(change: Answers = {}, hash = "#/:compositions/e
   );
   return {
     host,
+    client,
     until: async (test, what) => {
       const end = Date.now() + 15_000;
       for (;;) {

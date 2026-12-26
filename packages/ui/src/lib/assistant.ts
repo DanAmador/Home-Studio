@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import type { InstalledAgent } from "@homestudio/contract/api";
+import type { Conversation, InstalledAgent } from "@homestudio/contract/api";
 import { api, retryReach } from "@/lib/api";
 
 /** The assistant HomeStudio works with: the one in use, else the one chosen in Settings. */
@@ -26,4 +26,9 @@ export function useAgents({ watch = false } = {}) {
     staleTime: watch ? 5_000 : 60_000,
     refetchInterval: (q) => (watch && !q.state.data?.agents.some((a) => a.running && a.signedIn !== false) ? 5000 : false),
   });
+}
+
+/** A streamed conversation may arrive before the response to the request that started it. */
+export function newerConversation(current: Conversation | undefined, answer: Conversation): Conversation {
+  return current?.updatedAt && answer.updatedAt && current.updatedAt > answer.updatedAt ? current : answer;
 }

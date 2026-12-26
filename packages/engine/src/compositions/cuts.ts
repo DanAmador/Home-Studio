@@ -17,6 +17,7 @@ import { TrackError } from "../tracks/edits";
 import { REJECTED } from "../workflows/conductor";
 import { CompositionError, type Compositions } from "./compositions";
 import { editing } from "./edits";
+import { madeByNow as decisionMaker } from "../made-by";
 import { answeredSince, bringBack, foldedRenders, joinNext, labelOf, listed, madeByNow, mark, moveEdges, newCutId, newRange, playedOf, pruneOut, rangeIn, setState, splitAt, takeOut, touch, wordsOfVoices } from "./ranges";
 import { syncedOf } from "./recut";
 import { r3 } from "./record";
@@ -702,15 +703,16 @@ export function registerCuts(app: FastifyInstance, deps: CutsDeps): void {
       const { name: source, id } = req.params;
       const { state, ...at } = req.body;
       const by = madeByNow(at);
+      const decision = decisionMaker();
       let label = "";
       const run = await deps.compositions.changeRanges(source, () => label, (ranges) => {
         const range = rangeIn(ranges, id, source);
-        setState(range, state, by);
+        setState(range, state, decision);
         touch(range, by);
         label = `cut "${range.name}" ${state}`;
         return range.madeBy.run;
       });
-      if (run && by.by === "person") await deps.decided?.(run, source, id, state);
+      if (run && decision.by === "person") await deps.decided?.(run, source, id, state);
       return await answerOf(deps, source, id);
     } catch (error) {
       return fail(reply, error);

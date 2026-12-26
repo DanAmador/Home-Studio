@@ -3,9 +3,10 @@ import { Check, CornerDownRight, MoveHorizontal, RotateCcw, SquareDashed, Trash2
 import type { Comment, CommentBox } from "@homestudio/contract/api";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { assistantWord, saidOf, useAgents } from "@/lib/assistant";
 import { cn } from "@/lib/utils";
 import { CommentWords, ElementChip, HashTextarea } from "./comment-words";
-import { TONE, type CommentStatus, type HashElement } from "./comments";
+import { TONE, statusWords, type CommentStatus, type HashElement } from "./comments";
 import { rangeWords } from "./range";
 import { Panel } from "./shell";
 
@@ -14,7 +15,6 @@ import { Panel } from "./shell";
  * what answered it, and resolving or reopening it. And the draft of one not pinned yet.
  */
 
-const who = (w: "owner" | "claude") => (w === "claude" ? "Claude" : "You");
 const when = (iso: string) => new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** The words of a comment, saved when the box is left (⌘ Enter leaves it, Esc puts them back); `#` offers the elements on in its span. */
@@ -113,6 +113,8 @@ export function CommentInspector({
   onRemove: () => void;
   onDraw: () => void;
 }) {
+  const assistant = assistantWord(useAgents().data?.agents);
+  const who = (w: "owner" | "claude") => w === "claude" ? saidOf("Claude", assistant) : "You";
   const [reply, setReply] = useState("");
   const open = comment.state === "open";
   const send = () => {
@@ -126,8 +128,8 @@ export function CommentInspector({
         title={
           <>
             Comment · {comment.id}
-            <span className={cn("tc rounded border px-1 text-[12px]", TONE[status].fill)} title={TONE[status].words}>
-              {LABEL[status]}
+            <span className={cn("tc rounded border px-1 text-[12px]", TONE[status].fill)} title={statusWords(status, assistant)}>
+              {saidOf(LABEL[status], assistant)}
             </span>
           </>
         }
@@ -158,7 +160,7 @@ export function CommentInspector({
       </Panel>
       <Panel title={`Answered by${comment.answeredBy.length ? ` · ${comment.answeredBy.length}` : ""}`}>
         {comment.answeredBy.length === 0 ? (
-          <p className="text-muted-foreground">{open ? "No edit has been made for it yet. Ask Claude to work through the comments." : "Resolved without an edit made for it."}</p>
+          <p className="text-muted-foreground">{open ? saidOf("No edit has been made for it yet. Ask Claude to work through the comments.", assistant) : "Resolved without an edit made for it."}</p>
         ) : (
           <ul className="space-y-1" data-answered-by>
             {comment.answeredBy.map((a) => (
@@ -227,11 +229,12 @@ export function CommentDraftPanel({
   onDraw: () => void;
   onClearBox: () => void;
 }) {
+  const assistant = assistantWord(useAgents().data?.agents);
   return (
     <div className="pb-6" data-comment-draft>
       <Panel title="New comment">
         <p className="text-muted-foreground">
-          Say what needs changing in the range marked; # names an element on in it. Claude can work through it.
+          {saidOf("Say what needs changing in the range marked; # names an element on in it. Claude can work through it.", assistant)}
         </p>
         <HashTextarea
           autoFocus

@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import type { InstalledAgent, ToolsView } from "@homestudio/contract/api";
+import type { Conversation, InstalledAgent, ToolsView } from "@homestudio/contract/api";
 import { openStudio, type Answers, type OpenStudio } from "@/test-studio";
+import recorded from "@/lib/fixtures/show-studio-api.json";
 import { JOBS } from "./claude-examples";
-import { NOT_YET_ONLY_YOURS, toolNote } from "./ClaudeView";
+import { toolNote } from "./ClaudeView";
 // What GET /api/tools really answers: the engine's tools-route.test.ts keeps it fresh.
 import real from "./fixtures/engine-tools.json";
 
@@ -74,6 +75,7 @@ it("not connected: one button starts using the assistant found here", async () =
   const { until } = await page({ agents: [agent({ running: false, chosen: false })] });
   expect(connection().textContent).toContain("Not connected");
   expect(nextStep()).toEqual(["Use Claude Code"]);
+  const invalidated = vi.spyOn(open!.client, "invalidateQueries");
   const recorded = vi.mocked(fetch).getMockImplementation()!;
   const asked: unknown[] = [];
   vi.mocked(fetch).mockImplementation(async (url, init) => {
@@ -84,6 +86,8 @@ it("not connected: one button starts using the assistant found here", async () =
   await press(buttons(connection(), "Use Claude Code")[0]!);
   await until(() => connection().textContent!.includes("Claude Code connected"), "the assistant connected");
   expect(asked).toEqual([{ id: "claude" }]);
+  expect(invalidated).toHaveBeenCalledWith({ queryKey: ["workflow-form"] });
+  invalidated.mockRestore();
 });
 
 it("not signed in: the one next step is its sign-in", async () => {
@@ -128,6 +132,37 @@ it("opened from an edit, Send gives the request to its assistant and opens the e
   expect(window.location.hash).not.toContain("claude=");
 });
 
+it("Send keeps a newer conversation pushed while its response is pending", async () => {
+  const { until } = await page({ hash: "#/:claude?edit=e2e-cut" });
+  await until(() => buttons(part("What to ask")!, "Send").length === 21, "Send on every example");
+  const base = recorded["/api/compositions/e2e-cut/conversation"] as Conversation;
+  const newer = { ...base, updatedAt: "2099-01-02T00:00:00Z", running: false };
+  const old = { ...base, updatedAt: "2099-01-01T00:00:00Z", running: true };
+  const fetchBefore = vi.mocked(fetch).getMockImplementation()!;
+  const key = ["conversation", "e2e-cut"];
+  let finish!: () => void;
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+    if (init?.method !== "POST" || !String(url).endsWith("/conversation")) return fetchBefore(url, init);
+    open!.client.setQueryData(key, newer);
+    await new Promise<void>((resolve) => { finish = resolve; });
+    return new Response(JSON.stringify(old), { headers: { "content-type": "application/json" } });
+  });
+  const seen: Conversation[] = [];
+  const unsubscribe = open!.client.getQueryCache().subscribe((event) => {
+    if (event.query.queryKey.join("/") === key.join("/") && event.query.state.data) seen.push(event.query.state.data as Conversation);
+  });
+  try {
+    await press(buttons(part("What to ask")!, "Send")[0]!);
+    await until(() => finish, "pending response");
+    await act(async () => finish());
+    await until(() => window.location.hash.includes("e2e-cut") && !window.location.hash.includes(":claude"), "edit opened");
+    expect(seen).toContainEqual(newer);
+    expect(seen).not.toContainEqual(old);
+  } finally {
+    unsubscribe();
+  }
+});
+
 it("an edit's empty panel leads to the page", async () => {
   open = await openStudio({}, "#/:compositions/e2e-cut?claude=1");
   const link = await open.until(() => buttons(open!.host, "More in Work with Claude")[0], "the way to the examples");
@@ -138,17 +173,31 @@ it("says your assistant where Codex is chosen, in the page and the top bar", asy
   const { host } = await page({ agents: [agent({ running: false, chosen: false }), codex] });
   expect(host.querySelector("h1")!.textContent).toBe("Work with your assistant");
   expect(host.querySelector("nav[aria-label=Pages]")!.textContent).toContain("Work with your assistant");
+  expect(part("Three ways to work")!.textContent).toContain("Your chosen assistant works through the comments. Antigravity cannot work through comments.");
   const own = part("What only you can do")!.textContent!;
   expect(own).not.toContain("Claude");
   expect(own).toContain("Your assistant never empties the trash");
 });
 
-it("lists what only you can do as the engine says it, but not the review it can't promise yet", async () => {
+it("the comments badge names the chosen assistant when an answer needs attention", async () => {
+  const comment = {
+    id: "c1", start: 0, end: 1, words: "Trim here", who: "owner", state: "open",
+    at: "2026-12-25T10:00:00Z", answeredBy: [],
+    thread: [{ who: "claude", at: "2026-12-25T10:01:00Z", words: "Done" }],
+  };
+  open = await openStudio({
+    "/api/agents": { agents: [codex] },
+    "/api/compositions/e2e-cut/comments": { ...recorded["/api/compositions/e2e-cut/comments"], comments: [comment] },
+  });
+  const badge = await open.until(() => open!.host.querySelector('[title="1 answered by your assistant: needs your attention"]'), "the answered comment badge");
+  expect(badge.textContent).toBe("1");
+});
+
+it("lists what only you can do as the engine says it, including review", async () => {
   await page();
-  // The line left out must still be the engine's: a new wording would bring the promise back unseen.
-  expect(tools.onlyYou.map((l) => l.what)).toContain(NOT_YET_ONLY_YOURS);
+  expect(tools.onlyYou.map((l) => l.what)).toContain("Pass a run's review");
   const own = [...part("What only you can do")!.querySelectorAll("li")].map((l) => l.firstElementChild!.textContent);
-  expect(own).toEqual(tools.onlyYou.map((l) => l.what).filter((w) => w !== NOT_YET_ONLY_YOURS));
+  expect(own).toEqual(tools.onlyYou.map((l) => l.what));
 });
 
 it("sets up an assistant outside: shut at first, open from the old address, with the engine's own address", async () => {

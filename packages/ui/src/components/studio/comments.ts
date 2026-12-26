@@ -1,4 +1,5 @@
 import type { Comment, CommentBox, CompositionShot } from "@homestudio/contract/api";
+import { saidOf } from "@/lib/assistant";
 import { packRows } from "./kinds";
 
 /** Comments on the studio's page (HomeStudio#113): how they lie on the timeline and over the picture. Pure. */
@@ -60,6 +61,9 @@ export const TONE: Record<CommentStatus, { fill: string; box: string; picked: st
   attention: { fill: "border-red-500/90 bg-red-500/85 text-white hover:bg-red-500", box: "border-red-500/70 border-dashed", picked: "border-red-500 bg-red-500/15", words: "Claude answered: needs your attention" },
   resolved: { fill: "border-white/25 bg-transparent text-muted-foreground hover:bg-white/10", box: "border-white/30 border-dashed", picked: "border-white/50 bg-white/10", words: "Resolved" },
 };
+
+/** The status tooltip uses the assistant selected in Settings. */
+export const statusWords = (status: CommentStatus, who: string): string => saidOf(TONE[status].words, who);
 
 /** The comments the Comments lane shows (D-2): none with Comment mode off; with it on, the open ones, and the resolved ones too when asked. The picked one stays, so resolving it doesn't take it from under the inspector. */
 export function inLane(comments: Comment[], { mode, showResolved, picked }: { mode: boolean; showResolved: boolean; picked: string | null }): Comment[] {

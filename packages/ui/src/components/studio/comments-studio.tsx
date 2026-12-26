@@ -4,6 +4,7 @@ import { Bot, MessageSquare, MessageSquarePlus, Trash2 } from "lucide-react";
 import type { Comment, CommentBox, CommentsAnswer, CompositionDetail, CompositionShot, CueElement, TimeRange } from "@homestudio/contract/api";
 import { placedLeaves } from "@homestudio/contract/scenes";
 import { Button } from "@/components/ui/button";
+import { assistantWord, useAgents } from "@/lib/assistant";
 import { api, explain, retryReach } from "@/lib/api";
 import { useLiveSelect } from "@/lib/live-value";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -368,6 +369,7 @@ function spanIndex({ starts, ends }: { starts: number[]; ends: number[] }, t: nu
  */
 function CommentsMenu({ name, open, toRead, mode, busy, readOnly, noComposition, range, onStart, onToggle, onClearAnswered }: { name: string; open: number; toRead: number; mode: boolean; busy: boolean; readOnly: boolean; noComposition: boolean; range: boolean; onStart: () => void; onToggle: () => void; onClearAnswered: () => void }) {
   const pass = useCommentPass(name);
+  const who = assistantWord(useAgents().data?.agents);
   return (
     <>
       <DropdownMenu>
@@ -376,7 +378,7 @@ function CommentsMenu({ name, open, toRead, mode, busy, readOnly, noComposition,
             <Button size="sm" variant="ghost" aria-pressed={mode} className={cn(TOOL, mode && "bg-accent text-accent-foreground")} aria-label="Comments">
               <MessageSquare className="size-4" /> Comments{open > 0 && ` (${open})`}
               {toRead > 0 && (
-                <span className="tc rounded bg-red-500 px-1 text-[12px] leading-4 text-white" title={`${toRead} answered by Claude: ${toRead === 1 ? "needs" : "need"} your attention`}>
+                <span className="tc rounded bg-red-500 px-1 text-[12px] leading-4 text-white" title={`${toRead} answered by ${who}: ${toRead === 1 ? "needs" : "need"} your attention`}>
                   {toRead}
                 </span>
               )}

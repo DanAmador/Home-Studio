@@ -329,15 +329,24 @@ export class Conductor {
         sources.set(
           source,
           Promise.resolve(this.options.call("cuts", { name: source }))
-            .then((answer) => new Set(((answer as { ranges?: { id: string; approved?: true }[] } | null)?.ranges ?? []).flatMap((r) => (r.approved === true ? [r.id] : []))))
+            .then((answer) => {
+              const ranges = (answer as { ranges?: Pick<SourceRange, "id" | "approved" | "decided">[] } | null)?.ranges ?? [];
+              return new Set(ranges.filter(({ approved, decided }) => {
+                if (!approved || !decided) return false;
+                // Older runs stored the step id instead of the versioned registry node.
+                const reviewed = decided.by === "run" && decided.tool === "set_cut_state" && (decided.node?.startsWith("review@") || !decided.node?.includes("@"));
+                return decided.by === "person" || reviewed;
+              }).map((r) => r.id));
+            })
             .catch(() => new Set<string>()),
         );
       return sources.get(source)!;
     };
     const stamp = async (ref: Ref): Promise<Ref> => {
-      if (ref?.kind !== "cut" || typeof ref.data?.source !== "string") return ref;
+      if (ref?.kind !== "cut" || !ref.data) return ref;
       const { approved: _claimed, ...data } = ref.data;
-      return (await approvedIn(ref.data.source)).has(ref.id) ? { ...ref, data: { ...data, approved: true } } : { ...ref, data };
+      if (typeof data.source !== "string") return { ...ref, data };
+      return (await approvedIn(data.source)).has(ref.id) ? { ...ref, data: { ...data, approved: true } } : { ...ref, data };
     };
     const input: Record<string, Ref | Ref[]> = {};
     for (const [name, value] of Object.entries(request.input)) input[name] = Array.isArray(value) ? await Promise.all(value.map(stamp)) : await stamp(value);
@@ -369,6 +378,9 @@ export class Conductor {
   /** Starts a run of the workflow: written, its first items queued, before it answers. `madeBy`: who pressed Run (352), the request's when unsaid. */
   run(workflow: Workflow, plain: WorkflowRunRequest, madeBy: MadeBy = madeByNow()): Promise<Run> {
     return this.serial(async () => {
+      if (madeBy.by === "claude" && Object.values(plain.input ?? {}).flat().some((ref) => ref?.kind === "approved")) {
+        throw new WorkflowError(400, "Only you can pass a run’s review. Start at the review step and approve it yourself.");
+      }
       const request = await this.approvals(plain);
       const stamp = now().replace(/\D/g, "").slice(0, 14);
       const here = this.options.stamp ? await this.options.stamp(this.options.nodes()) : undefined;

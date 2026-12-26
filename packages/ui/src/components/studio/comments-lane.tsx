@@ -3,10 +3,11 @@ import { useDraggable } from "@dnd-kit/core";
 import { Bot, Check, CircleAlert, MessageSquare } from "lucide-react";
 import type { Comment } from "@homestudio/contract/api";
 import { Switch } from "@/components/ui/switch";
+import { assistantWord, saidOf, useAgents } from "@/lib/assistant";
 import { cn } from "@/lib/utils";
 import { inSpan, Row, useAxis, useViewSpan } from "../recipe-editor/timeline";
 import { CommentWords } from "./comment-words";
-import { barsOf, TONE, type CommentBar, type CommentStatus } from "./comments";
+import { barsOf, TONE, statusWords, type CommentBar, type CommentStatus } from "./comments";
 import { ItemMenu, type MenuItem } from "./studio-toolbar";
 import { useStudioDnd, type DragData } from "./timeline-dnd";
 import { TrackLabel } from "./tracks";
@@ -51,12 +52,13 @@ export function CommentsLane({
 }) {
   const a = useAxis();
   const span = useViewSpan();
+  const who = assistantWord(useAgents().data?.agents);
   const rows = barsOf(comments, fps);
   const label = (i: number) =>
     i === 0 ? (
       <div className="flex h-full items-center pr-2">
         <div className="min-w-0 flex-1">
-          <TrackLabel icon={MessageSquare} hint="What needs changing, pinned to a span of the video by you or Claude. Open until resolved">
+          <TrackLabel icon={MessageSquare} hint={saidOf("What needs changing, pinned to a span of the video by you or Claude. Open until resolved", who)}>
             Comments
           </TrackLabel>
         </div>
@@ -79,7 +81,7 @@ export function CommentsLane({
       {rows.map((row, i) => (
         <Row key={i} h={ROW_H} label={label(i)} group={i === 0 ? "Comments" : `Comments, row ${i + 1}`} className={i < rows.length - 1 ? "border-b-0" : undefined}>
           {row.filter((b) => span.to === Infinity || b.comment.id === picked || inSpan(a, span, b.from, b.to)).map((b) => (
-            <CommentBarView key={b.comment.id} bar={b} fps={fps} last={Math.round(seconds * fps)} picked={picked === b.comment.id} status={status(b.comment)} onPick={onPick} onSpan={onSpan} menu={menu?.(b.comment)} />
+            <CommentBarView key={b.comment.id} bar={b} fps={fps} last={Math.round(seconds * fps)} picked={picked === b.comment.id} status={status(b.comment)} who={who} onPick={onPick} onSpan={onSpan} menu={menu?.(b.comment)} />
           ))}
         </Row>
       ))}
@@ -88,7 +90,7 @@ export function CommentsLane({
 }
 
 /** One comment's bar: a click picks it, a drag moves it, its edges trim it. */
-function CommentBarView({ bar, fps, last, picked, status, onPick, onSpan, menu }: { bar: CommentBar; fps: number; last: number; picked: boolean; status: CommentStatus; onPick: (comment: Comment) => void; onSpan?: (comment: Comment, span: { start: number; end: number }) => void; menu?: MenuItem[] | null }) {
+function CommentBarView({ bar, fps, last, picked, status, who, onPick, onSpan, menu }: { bar: CommentBar; fps: number; last: number; picked: boolean; status: CommentStatus; who: string; onPick: (comment: Comment) => void; onSpan?: (comment: Comment, span: { start: number; end: number }) => void; menu?: MenuItem[] | null }) {
   const a = useAxis();
   const { justDragged, snapFrame, showGuide } = useStudioDnd();
   const c = bar.comment;
@@ -159,7 +161,7 @@ function CommentBarView({ bar, fps, last, picked, status, onPick, onSpan, menu }
         if (e.key === "Enter") return e.preventDefault(), onPick(c);
         listeners?.onKeyDown?.(e);
       }}
-      title={`${c.id} · ${c.who === "claude" ? "Claude" : "You"} · ${TONE[status].words} · ${(f0 / fps).toFixed(2)}–${(f1 / fps).toFixed(2)}s\n${c.words}`}
+      title={`${c.id} · ${c.who === "claude" ? saidOf("Claude", who) : "You"} · ${statusWords(status, who)} · ${(f0 / fps).toFixed(2)}–${(f1 / fps).toFixed(2)}s\n${c.words}`}
       className={cn(
         "tc group/comment absolute top-[3px] flex h-5 touch-none select-none items-center gap-1 truncate rounded-[4px] border px-1.5 text-left text-[12px] leading-[18px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
         TONE[status].fill,

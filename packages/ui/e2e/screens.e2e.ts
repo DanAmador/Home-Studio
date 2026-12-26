@@ -104,6 +104,36 @@ describe("the six main pages open", () => {
     await openScreen(await newScreen(browser), url, "#/:exports", /No exports yet|videos? exported/);
   });
 
+  it("exports rows fit at 1024 px with long video names", async () => {
+    const screen = await newScreen(browser);
+    const { page } = screen;
+    await page.setViewportSize({ width: 1024, height: 768 });
+    const recorded = (await import("../src/lib/fixtures/exported-show-api.json")).default["/api/exports?limit=500"];
+    const title = "A very long video title ".repeat(20);
+    const video = { ...recorded.exports[0]!, title, name: title, cut: null, label: null, range: null };
+    await page.route(/\/api\/exports\?/, (route) => route.fulfill({ json: { exports: [video], total: 1 } }));
+    await openScreen(screen, url, "#/:exports", /A very long video title/);
+    const row = page.locator("li[data-row]").first();
+    expect(await row.evaluate((el) => el.getBoundingClientRect().right <= window.innerWidth && getComputedStyle(el).flexWrap === "wrap")).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    expect(await row.locator(".truncate").first().evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    await expectScreen(screen, /A very long video title/, "exports-1024");
+  });
+
+  it("assistant guide explains comment passes with Codex chosen", async () => {
+    const screen = await newScreen(browser);
+    const { page } = screen;
+    await page.route("**/api/agents", async (route) => {
+      const current = await (await route.fetch()).json();
+      await route.fulfill({ json: { ...current, agents: [{ id: "codex", name: "Codex", kind: "codex", command: "codex", running: true, chosen: true, signedIn: true, models: [], note: null }] } });
+    });
+    await openScreen(screen, url, "#/:claude", "Your chosen assistant works through the comments.");
+    await page.getByText("Your chosen assistant works through the comments.", { exact: false }).scrollIntoViewIfNeeded();
+    await expectScreen(screen, "Your chosen assistant works through the comments.", "assistant-guide");
+    await page.getByText("Pass a run's review", { exact: true }).scrollIntoViewIfNeeded();
+    await expectScreen(screen, "Pass a run's review", "owner-review");
+  });
+
   it("Settings: opens from the top bar with accounts, producers and the engine", async () => {
     const screen = await newScreen(browser);
     await openScreen(screen, url, "#/", SEED.project);

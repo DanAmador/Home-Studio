@@ -49,7 +49,7 @@ const call: CallTool = async (name, args) => {
   if (name === "projects") return { projects: [] };
   calls.push(name);
   if (name === "add_format") return {};
-  if (name === "cuts") return { ranges: [...approvedCuts].map((id) => ({ id, approved: true })) };
+  if (name === "cuts") return { ranges: [...approvedCuts].map((id) => ({ id, approved: true, decided: { by: "person", at: "2026-01-01T00:00:00Z" } })) };
   if (name === "render" || name === "render_cut") {
     const id = `render-job-${jobs.size + 1}`;
     const job = { kind: "render", lane: "renders", id, state: "queued", composition: args.composition ?? args.name, format: "9x16", render: null, error: null, ...(name === "render_cut" ? { cut: args.id } : {}) } as unknown as Job;

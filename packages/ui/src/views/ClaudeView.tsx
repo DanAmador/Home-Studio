@@ -1,10 +1,10 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AgentsView, AssistantsView, ToolLine, ToolsView } from "@homestudio/contract/api";
-import { AgentSignInButton } from "@/components/AgentReason";
+import { AgentSignInButton, useChooseAgent } from "@/components/AgentReason";
 import { Button, Field, Notice, Page, Status } from "@/components/parts";
 import { api, explain, retryReach } from "@/lib/api";
-import { assistantOf, assistantWord, saidOf, useAgents } from "@/lib/assistant";
+import { assistantOf, assistantWord, newerConversation, saidOf, useAgents } from "@/lib/assistant";
 import { factsOf } from "@/lib/exports";
 import { relativeTime } from "@/lib/format";
 import { compositionHref, projectsHref } from "@/lib/route";
@@ -24,9 +24,6 @@ const setups = (url: string): { name: string; where: string; text: string }[] =>
 ];
 
 const GET_CLAUDE = "https://claude.com/claude-code";
-/** Left out of "only you" while the engine still lets an assistant answer a run's review through a tool (859 found it): the page promises nothing that isn't so. */
-export const NOT_YET_ONLY_YOURS = "Pass a run's review";
-
 /** One part of the page: its heading, one line on it, and what it holds. */
 function Part({ title, hint, status, children }: { title: string; hint?: string; status?: ReactNode; children: ReactNode }) {
   const id = useId();
@@ -64,14 +61,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
 
 /** Whether an assistant can work, and the one thing to press next. */
 function Connection({ agents, seen, home }: { agents: AgentsView["agents"]; seen: AssistantsView["seen"]; home: { href: string; label: string; say: string } }) {
-  const client = useQueryClient();
-  const choose = useMutation({
-    mutationFn: (id: string) => api.chooseAgent(id),
-    onSuccess: (now) => {
-      client.setQueryData(["agents"], now);
-      void client.invalidateQueries({ queryKey: ["workflow-form"] });
-    },
-  });
+  const choose = useChooseAgent();
   const own = assistantOf(agents) ?? agents[0];
   if (!own) {
     const outside = seen[0];
@@ -115,7 +105,7 @@ function Examples({ who, edit }: { who: string; edit: { name: string; href: stri
   const send = useMutation({
     mutationFn: (text: string) => api.tellClaude(edit!.name, { text }),
     onSuccess: (now) => {
-      client.setQueryData(["conversation", edit!.name], now);
+      client.setQueryData(["conversation", edit!.name], (current: typeof now | undefined) => newerConversation(current, now));
       window.location.hash = `${edit!.href}?claude=1`;
     },
   });
@@ -195,7 +185,7 @@ function Ways({ who, outside, setup }: { who: string; outside: AssistantsView | 
           <p className="mt-1">Best for notes while you watch.</p>
           <p className="mt-1 text-muted-foreground">
             Press C where something is wrong and write it down. When you are done, open the comments menu and have all of them worked through at once.
-            {who !== "Claude" && " Comments are worked through by Claude Code for now, whichever assistant you chose."}
+            {" Your chosen assistant works through the comments. Antigravity cannot work through comments."}
           </p>
         </div>
         <div className="min-w-0">
@@ -230,7 +220,7 @@ function OnlyYou({ who, lines }: { who: string; lines: ToolsView["onlyYou"] }) {
       </Part>
       <Part title="What only you can do" hint={saidOf("Claude can't do these for you.", who)}>
         <ul aria-label="What only you can do" className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,340px),1fr))] gap-x-8 gap-y-3">
-          {lines.filter((l) => l.what !== NOT_YET_ONLY_YOURS).map((l) => (
+          {lines.map((l) => (
             <li key={l.what}>
               <p>{saidOf(l.what, who)}</p>
               <p className="type-small text-muted-foreground">{saidOf(l.why, who)}</p>

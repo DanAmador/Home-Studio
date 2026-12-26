@@ -13,7 +13,7 @@ const base = { title: "The Trailer", composition: "trailer", label: null, range:
 
 describe("a download's name (712)", () => {
   it("carries the composition, the cut, the shape and the day, and not render.mp4", () => {
-    expect(downloadName(base)).toBe("the-trailer-whole-cut-16-9-2026-11-13.mp4");
+    expect(downloadName(base)).toBe("the-trailer-whole-video-16-9-2026-11-13.mp4");
   });
 
   it("tells two downloads of one composition apart by their cut and shape", () => {

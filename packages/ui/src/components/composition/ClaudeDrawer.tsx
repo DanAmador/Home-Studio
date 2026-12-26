@@ -9,7 +9,7 @@ import { useDroppable } from "@dnd-kit/core";
 import { AgentFailure } from "@/components/AgentReason";
 import { Button as PartButton } from "@/components/parts";
 import { api, ApiError, explain } from "@/lib/api";
-import { assistantWord, saidOf, useAgents } from "@/lib/assistant";
+import { assistantWord, newerConversation, saidOf, useAgents } from "@/lib/assistant";
 import { claudeHref } from "@/lib/route";
 import { type LiveValue } from "@/lib/live-value";
 import { cn } from "@/lib/utils";
@@ -124,7 +124,7 @@ export function ClaudeDrawer({ name, view, onClose, mention, onShowChange }: { n
     try {
       const answer = await work();
       // The engine also pushes each change, which can get here before this answer: a stop's answer still says "running" when its end is already shown.
-      queryClient.setQueryData<Conversation>(["conversation", name], (now) => (now?.updatedAt && answer.updatedAt && now.updatedAt > answer.updatedAt ? now : answer));
+      queryClient.setQueryData<Conversation>(["conversation", name], (now) => newerConversation(now, answer));
       return true;
     } catch (e) {
       if (e instanceof ApiError && e.code === "no_agent") setNoAgent(e.message);
@@ -322,7 +322,7 @@ export function ClaudeDrawer({ name, view, onClose, mention, onShowChange }: { n
             </DropdownMenuContent>
           </DropdownMenu>
           {running ? (
-            <Button aria-label="Stop Claude" size="icon" variant="outline" className="absolute bottom-2 right-2 size-7" onClick={() => void act(() => api.stopClaude(name))} title="Stop">
+            <Button aria-label={saidOf("Stop Claude", who)} size="icon" variant="outline" className="absolute bottom-2 right-2 size-7" onClick={() => void act(() => api.stopClaude(name))} title="Stop">
               <Square className="size-3.5 fill-current" />
             </Button>
           ) : (
@@ -404,7 +404,7 @@ const Messages = memo(function Messages({ name, conversation, loading, sending, 
         ))}
       {conversation?.running && (
         <p className="flex items-center gap-2 text-xs text-muted-foreground">
-          <Loader2 className="size-3.5 animate-spin" /> Claude is working…
+          <Loader2 className="size-3.5 animate-spin" /> {saidOf("Claude is working…", who)}
         </p>
       )}
     </div>

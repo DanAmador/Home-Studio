@@ -1,3 +1,4 @@
+import { newerConversation } from "@/lib/assistant";
 import { useEffect, useState } from "react";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import type { CompositionDetail, EngineEvent, FilmJob } from "@homestudio/contract/api";
@@ -149,7 +150,7 @@ export function useEngineEvents(): boolean {
       });
       // Claude's conversation in a composition, as it goes: the drawer reads it from the cache.
       on("conversation", (event) => {
-        if (event.type === "conversation") queryClient.setQueryData(["conversation", event.conversation.composition], event.conversation);
+        if (event.type === "conversation") queryClient.setQueryData(["conversation", event.conversation.composition], (current: typeof event.conversation | undefined) => newerConversation(current, event.conversation));
       });
       on("shots-changed", (event) => {
         if (event.type !== "shots-changed") return;
