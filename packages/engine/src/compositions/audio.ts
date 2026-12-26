@@ -6,6 +6,7 @@ import type { AudioClip, AudioClipEdit, AudioFile, AudioPeaks, AudioTrack, Audio
 import { keptVoice, voiceTrack } from "@homestudio/contract/hand-edits";
 import { findScene, isHolding, placedLeaves, placedScenes, type SceneSpan, spansWithAbove, trackWithRoom } from "@homestudio/contract/scenes";
 import { soundPlay } from "@homestudio/contract/sound";
+import { readRows } from "@homestudio/contract/rows";
 import { analyseCarveDuck, analyseCarveDynamics, carveBandsToChain, carveProfile, mixCarveSources } from "@hyperframes/core/audio-carve";
 import { defaultAudioFxParams, mintAudioFxNodeId, parseAudioFxChain, serializeAudioFxChain, type HfAudioFxChain, type HfAudioFxNode } from "@hyperframes/core/audio-fx";
 import { openComposition } from "@hyperframes/sdk";
@@ -105,6 +106,12 @@ export function audioOf(elements: readonly Element[], files: AudioFile[]): Compo
   }
   return { tracks: [...tracks.values()].sort((p, q) => p.n - q.n), clips: clips.sort((p, q) => p.track - q.track || p.start - q.start), files };
 }
+
+/** The sound tracks with a lock (`rows.ts`), said on the root: nothing new is put on them. */
+export const lockedTracks = (elements: readonly Element[], tracks: readonly { n: number; voice: boolean }[]) => {
+  const locked = readRows(elements.find((e) => e.attributes["data-hs-locked"] !== undefined)?.attributes).locked ?? [];
+  return tracks.map(({ n, voice }) => ({ n, voice, locked: locked.includes(`a${n}`) }));
+};
 
 /** The sound files in a composition's `audio/`, each with its length once its peaks are read. */
 export async function filesOf(io: CompositionFolders, name: string): Promise<AudioFile[]> {
@@ -225,7 +232,8 @@ export async function placeVoice(
 ): Promise<{ detail: CompositionDetail; file: string }> {
   const { file, seconds } = await keepVoice(io, name, given, bytes, words);
   const detail = await edit(io, name, what, (root) => {
-    const n = voiceTrack(root.doc.getElements().flatMap((e) => (e.tag === "hf-audio-group" && trackOf(e.attributes.id) !== null ? [{ n: trackOf(e.attributes.id)!, voice: has(e.attributes, "data-hs-voice") }] : [])));
+    const elements = root.doc.getElements();
+    const n = voiceTrack(lockedTracks(elements, elements.flatMap((e) => (e.tag === "hf-audio-group" && trackOf(e.attributes.id) !== null ? [{ n: trackOf(e.attributes.id)!, voice: has(e.attributes, "data-hs-voice") }] : []))));
     ensureTrack(root, n, true);
     placeClip(root, { file, track: n, start, ...(from?.mediaStart !== undefined ? { mediaStart: from.mediaStart } : {}), ...(from?.duration !== undefined ? { duration: from.duration } : {}) }, seconds, from?.recording, true, from?.fileFrom, from?.clip ?? "");
   });
@@ -396,14 +404,16 @@ export async function soundsIn(io: CompositionFolders, name: string, ids: readon
 
 /** The sounds of clips put in another row, each on a track where it lies on no other sound (`trackWithRoom`), of two that start together the first by name: inside a change already queued. */
 export async function makeRoomIn(io: CompositionFolders, name: string, slots: readonly string[]): Promise<void> {
-  const { clips, tracks } = audioOf((await io.lookIndex(name)).getElements(), []);
+  const elements = (await io.lookIndex(name)).getElements();
+  const { clips, ...heard } = audioOf(elements, []);
+  const tracks = lockedTracks(elements, heard.tracks);
   const moves = new Map<string, { n: number; voice: boolean }>();
   const theirs = clips.filter((x) => x.clip && slots.includes(x.clip)).sort((a, b) => a.track - b.track || a.start - b.start || (a.id < b.id ? -1 : 1));
   for (const c of theirs) {
     const n = trackWithRoom(c, clips, tracks);
     if (n === c.track) continue;
     const voice = tracks.some((t) => t.n === c.track && t.voice);
-    if (!tracks.some((t) => t.n === n)) tracks.push({ ...tracks.find((t) => t.n === c.track)!, n, voice });
+    if (!tracks.some((t) => t.n === n)) tracks.push({ n, voice, locked: false });
     tracks.sort((a, b) => a.n - b.n);
     moves.set(c.id, { n, voice });
     c.track = n;

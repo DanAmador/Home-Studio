@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { madeByOfEdit } from "../made-by";
 import type { AboveShot, ClipCopy, CompositionAudio, CompositionDetail, CompositionShot, CompositionSummary, CompositionVariable, Cue, CueElement, LinkedFootage, Mark, ProjectTake } from "@homestudio/contract/api";
 import { isHolding, leavesOf } from "@homestudio/contract/scenes";
+import { readRows } from "@homestudio/contract/rows";
 import { cameraTrackOf } from "@homestudio/runtime/camera-track";
 import { clipCopyOf } from "../brief";
 import { mapLimit } from "../map-limit";
@@ -274,6 +275,7 @@ export async function read(io: CompositionFolders, name: string): Promise<Compos
   const html = (await io.store.readText(io.rel(name, "index.html"))) ?? "";
   const index = await lookAt(html);
   const root = index.getRootElements()[0];
+  const settings = readRows(root?.attributes);
   const width = Number(root?.attributes["data-width"] ?? 1920);
   const height = Number(root?.attributes["data-height"] ?? 1080);
   const hostsOf = (doc: Doc) => new Map(doc.getElements().filter((e) => isClipHost(e.attributes)).map((e) => [e.attributes["data-composition-id"], e]));
@@ -422,6 +424,7 @@ export async function read(io: CompositionFolders, name: string): Promise<Compos
     ...withCut(about.meta),
     shotsInOrder: shots,
     ...(above.length ? { above } : {}),
+    ...(settings.locked || settings.hidden ? { rows: settings } : {}),
     src: `/api/compositions/${name}/files/index.html`,
     folder: io.folder(name),
     source: record.source ?? null,

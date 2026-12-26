@@ -1,5 +1,6 @@
 import { rm } from "node:fs/promises";
 import { findScene, isHolding } from "@homestudio/contract/scenes";
+import { clipRow, readRows } from "@homestudio/contract/rows";
 import { openComposition } from "@hyperframes/sdk";
 import { fitOf, fitTransform, formatId, type SlotPlan } from "./project";
 import { DEFAULT_BLEND, TRANSITIONS } from "./cues";
@@ -313,6 +314,7 @@ function syncOverlays(doc: Doc, placed: SlotPlan[], timing: Record<string, { sta
 function syncAbove(doc: Doc, above: readonly AboveRecord[], placed: SlotPlan[], before: Map<string, Readonly<Record<string, string>>>, timing: Record<string, { start: number; duration: number }>, says: HostSays): void {
   const total = r3(placed.reduce((end, p) => Math.max(end, p.start + p.seconds), 0));
   const have = new Map(doc.getElements().filter((e) => isAboveHost(e.attributes)).map((e) => [e.attributes["data-composition-id"], e]));
+  const hidden = readRows(doc.getRootElements()[0]?.attributes).hidden ?? [];
   for (const a of above) {
     const start = r3((placed.find((p) => p.slot === a.over)?.start ?? 0) + a.at);
     const where = { [ROW]: String(a.row), [OVER]: a.over, [OVER_AT]: String(a.at), [OVER_SECONDS]: String(a.seconds) };
@@ -325,6 +327,9 @@ function syncAbove(doc: Doc, above: readonly AboveRecord[], placed: SlotPlan[], 
     if (host && !stays) doc.removeElement(host.id);
     const id = stays ? host.id : doc.addElement(doc.getRootElements()[0]?.id ?? null, 999, divOf(host ? { ...host.attributes, "data-track-index": String(a.row), ...where } : tag));
     if (stays) for (const [k, v] of Object.entries(where)) doc.setAttribute(id, k, v);
+    // A hidden row (`rows.ts`) is out of the picture and the export; its sound is on a track of its own.
+    const off = hidden.includes(clipRow(a.row));
+    if (off || host?.inlineStyles.display) doc.setStyle(id, { display: off ? "none" : null });
     timing[id] = { start, duration: r3(Math.min(a.seconds, total - start)) };
   }
 }

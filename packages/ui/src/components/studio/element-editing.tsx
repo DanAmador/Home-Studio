@@ -300,7 +300,7 @@ export function useElementEditing({
         const tag = language && all.languages.includes(language) ? language : all.languages[0]!;
         // A voice group's own words are the voice's, changed in the captions: on the picture only its translations are.
         const hit = lineAtPoint(iframe, tag === all.languages[0] ? all.lines.filter((l) => l.kind !== "voice") : all.lines, clientX, clientY);
-        if (!hit) return;
+        if (!hit || (hit.line.kind !== "voice" && detail.rows?.locked?.includes("text"))) return;
         const b = hit.box;
         setEditing({ line: hit.line, tag, box: { left: b.left - frame.left, top: b.top - frame.top, width: b.width, height: b.height } });
       });

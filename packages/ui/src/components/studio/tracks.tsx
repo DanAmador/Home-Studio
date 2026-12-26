@@ -12,6 +12,8 @@ import { type Carry, GLIDE, useCarried, useCarryNow, useDraggingId, useSnapPoint
 import { usePoster } from "@/lib/poster";
 import type { SceneTransition, SetSceneJoint } from "@homestudio/contract/api";
 import { BlendSlope } from "./blend-slope";
+import type { RowName } from "@homestudio/contract/rows";
+import { RowSwitches } from "./row-switches";
 
 /**
  * The studio's timeline rows. Whatever is open, its timeline is the same few kinds of row: text and
@@ -160,11 +162,21 @@ export function useDragged<T>(): readonly [T | null, (to: T | null) => void, { r
   return [shown, set, last];
 }
 
-export function TrackLabel({ icon: Icon, children, hint }: { icon: LucideIcon; children: ReactNode; hint?: string }) {
+/** A locked row's blocks take no pointer and no key; a hidden one's are dimmed. */
+function RowBody({ locked, hidden, children }: { locked?: boolean; hidden?: boolean; children: ReactNode }) {
+  return (
+    <div inert={locked} className={locked || hidden ? cn("absolute inset-0", hidden ? "opacity-40" : "opacity-70") : "contents"}>
+      {children}
+    </div>
+  );
+}
+
+export function TrackLabel({ icon: Icon, children, hint, switches }: { icon: LucideIcon; children: ReactNode; hint?: string; switches?: ReactNode }) {
   return (
     <div className="flex h-full items-center gap-2 px-3 text-[12px] text-muted-foreground" title={hint}>
       <Icon className="size-3.5 shrink-0" />
       <span className="truncate">{children}</span>
+      {switches}
     </div>
   );
 }
@@ -192,8 +204,15 @@ export const CueRows = memo(function CueRows({
   icon,
   title,
   empty,
+  row: name,
+  locked,
+  hidden,
 }: {
   cues: TrackCue[];
+  /** Which row this is, where it has a lock and an eye (`rows.ts`), and how they stand. */
+  row?: RowName;
+  locked?: boolean;
+  hidden?: boolean;
   /** Its blend slope's edge let go at this many seconds. */
   onBlend?: (cue: TrackCue, seconds: number) => void | Promise<unknown>;
   selected: string | null;
@@ -245,14 +264,15 @@ export const CueRows = memo(function CueRows({
   if (rows.length === 0 && empty === undefined) return null;
   if (rows.length === 0)
     return (
-      <Row h={ROW_H} label={<TrackLabel icon={icon}>{title}</TrackLabel>}>
+      <Row h={ROW_H} label={<TrackLabel icon={icon} switches={name && <RowSwitches row={name} />}>{title}</TrackLabel>}>
         <div className="flex h-full items-center px-3 text-[12px] text-muted-foreground">{empty}</div>
       </Row>
     );
   return (
     <>
       {shownRows.map((row, i) => (
-        <Row key={i} h={ROW_H} label={i === 0 ? <TrackLabel icon={icon}>{title}</TrackLabel> : <span />} className={i < rows.length - 1 ? "border-b-0" : undefined}>
+        <Row key={i} h={ROW_H} label={i === 0 ? <TrackLabel icon={icon} switches={name && <RowSwitches row={name} />}>{title}</TrackLabel> : <span />} className={i < rows.length - 1 ? "border-b-0" : undefined}>
+          <RowBody locked={locked} hidden={hidden}>
           {row.map((c) => (
             <CueBlock
               key={c.key}
@@ -272,6 +292,7 @@ export const CueRows = memo(function CueRows({
               axisFrames={a.frames}
             />
           ))}
+          </RowBody>
         </Row>
       ))}
     </>
@@ -500,7 +521,14 @@ export const ClipRow = memo(function ClipRow({
   title,
   above = false,
   h = 64,
+  row,
+  locked,
+  hidden,
 }: {
+  /** Which row this is, where it has a lock and an eye (`rows.ts`), and how they stand. */
+  row?: RowName;
+  locked?: boolean;
+  hidden?: boolean;
   clips: TrackClip[];
   /** Its joint with the clip before it changed: right-click the seam for the transition, drag the slope's edge for its blend. Unsaid, the joints are only shown. */
   onJoint?: (clip: TrackClip, change: SetSceneJoint) => void | Promise<unknown>;
@@ -540,7 +568,8 @@ export const ClipRow = memo(function ClipRow({
   const moving = !!carry && (carry.room || carry.clips.size > 0);
   const shown = clips.flatMap((c, i) => (span.to === Infinity || inSpan(a, span, c.from, c.to) || selected === c.key || !!picked?.has(c.key) || !!carry?.clips.has(c.key) ? [{ c, i }] : []));
   return (
-    <Row h={h} label={<TrackLabel icon={icon}>{title}</TrackLabel>}>
+    <Row h={h} label={<TrackLabel icon={icon} switches={row && <RowSwitches row={row} />}>{title}</TrackLabel>}>
+      <RowBody locked={locked} hidden={hidden}>
         {shown.map(({ c, i }) => (
           <ClipBlock
             key={c.key}
@@ -566,6 +595,7 @@ export const ClipRow = memo(function ClipRow({
       <div className="pointer-events-none absolute inset-0 z-20">
         {shown.map(({ c, i }) => (i > 0 && !moving && !above ? <JointMark key={c.key} clip={c} onJoint={onJoint} /> : null))}
       </div>
+      </RowBody>
     </Row>
   );
 });

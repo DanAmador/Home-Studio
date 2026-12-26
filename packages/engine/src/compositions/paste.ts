@@ -4,7 +4,7 @@ import { canLift, keepAbove, leavesOf, overAt, placedLeaves, ROWS, rowTaken, slo
 import { openComposition } from "@hyperframes/sdk";
 import { anchorRef, parseAnchor } from "./anchor-ref";
 import { dropOwnWordPins } from "./anchors";
-import { adoptIfNeeded, audioOf, bringSound, followClipsIn, freeSounds, makeRoomIn, type PastedSound, pasteSoundsIn, recordSpans, rootIds, soundFirst, stepOf } from "./audio";
+import { adoptIfNeeded, audioOf, lockedTracks, bringSound, followClipsIn, freeSounds, makeRoomIn, type PastedSound, pasteSoundsIn, recordSpans, rootIds, soundFirst, stepOf } from "./audio";
 import { PIECE_OF } from "./cues";
 import { cueElement } from "./elements";
 import { type AboveRecord, CompositionError, type CompositionFolders, r3, type ShotRecord } from "./record";
@@ -162,7 +162,8 @@ async function pasteIn(io: CompositionFolders, name: string, items: PasteItems, 
   if (beside !== undefined && !record.shots.some((s) => s.slot === beside)) throw new CompositionError(404, `"${name}" has no scene "${beside}" on its main row.`);
 
   // The names: those asked for checked, then a free one for the rest.
-  const here = audioOf((await io.lookIndex(name)).getElements(), []);
+  const elements = (await io.lookIndex(name)).getElements();
+  const here = audioOf(elements, []);
   const cut = items.cut ? [...slotsOf(copied.shots), ...copied.above.map((c) => c.slot), ...copied.sounds.flatMap((c) => [c.id, c.wordsOf])] : [];
   const taken = [...takenSlots(record, await io.around(name)), ...(await rootIds(io, name)), ...cut];
   const slotNames = clips.flatMap(({ slot, as, names = {} }, i) => {
@@ -210,11 +211,12 @@ async function pasteIn(io: CompositionFolders, name: string, items: PasteItems, 
   const now = recordSpans(record);
 
   // The sounds that come with the clips, as far from their starts as they were, then those put down by themselves.
-  const tracks = here.tracks.map(({ n, voice }) => ({ n, voice }));
+  const tracks = lockedTracks(elements, here.tracks);
   const onTrack = (s: Copied["sounds"][number], asked?: number) => {
-    const n = asked ?? (away ? pasteTrack(tracks, { n: s.track, voice: s.voice }) : s.track);
+    // A locked track takes nothing new: a sound that comes with its clip goes beside it.
+    const n = asked ?? (away || tracks.some((t) => t.n === s.track && t.locked) ? pasteTrack(tracks, { n: s.track, voice: s.voice }) : s.track);
     const voice = (away || !!items.cut) && s.voice;
-    if (!tracks.some((t) => t.n === n)) tracks.push({ n, voice });
+    if (!tracks.some((t) => t.n === n)) tracks.push({ n, voice, locked: false });
     tracks.sort((a, b) => a.n - b.n);
     return { track: n, voice };
   };
@@ -260,7 +262,8 @@ async function pasteIn(io: CompositionFolders, name: string, items: PasteItems, 
     await put(down);
     if (raised.length) {
       await makeRoomIn(io, name, raised);
-      tracks.splice(0, tracks.length, ...audioOf((await io.lookIndex(name)).getElements(), []).tracks.map(({ n, voice }) => ({ n, voice })));
+      const then = (await io.lookIndex(name)).getElements();
+      tracks.splice(0, tracks.length, ...lockedTracks(then, audioOf(then, []).tracks));
     }
     await put(alone());
   });

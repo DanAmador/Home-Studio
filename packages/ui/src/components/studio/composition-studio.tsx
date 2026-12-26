@@ -3,8 +3,9 @@ import { keepPreviousData, useQueries, useQuery, useQueryClient } from "@tanstac
 import type { CompositionDetail, Cue, CueElement, FilmJob, Mention, PlayerDocument, ProducerSummary, ScriptMoment, ShotSummary, StudioPublish, TimeRange } from "@homestudio/contract/api";
 import { ClipboardCopy, Film } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { type HandEdit, movedTexts, orderAfterMove, timelineOf } from "@homestudio/contract/hand-edits";
+import { type HandEdit, lockedBy, movedTexts, orderAfterMove, timelineOf } from "@homestudio/contract/hand-edits";
 import { findScene, placedLeaves, sceneOf } from "@homestudio/contract/scenes";
+import { lockedWords } from "@homestudio/contract/rows";
 import { TryAgainNotice } from "@/components/Notice";
 import { api, explain, failedActions, retryReach } from "@/lib/api";
 import { compositionHref } from "@/lib/route";
@@ -40,7 +41,7 @@ import { useSceneClips } from "./scene-clips";
 import { everyClip, sceneAtTime, sceneLevel, subtreeLeaves, wholeCue } from "./scene-level";
 import { MissingFootageCard, MissingFootageStrip } from "./missing-footage";
 import { missingFootage } from "./scene-status";
-import { allPicks, cueKey, itemOf, type MorePicks, moreOf, NO_MORE, type Pick, pickAlso, readPick, slotOf, writePick } from "./selection";
+import { allPicks, cueKey, isLocked, itemOf, type MorePicks, moreOf, NO_MORE, type Pick, pickAlso, readPick, slotOf, writePick } from "./selection";
 import { StudioShell, useFit } from "./shell";
 import { isSimpleShow, StudioProvider, type Studio, useStudio } from "./studio-context";
 import { useConfiguration } from "@/lib/configuration";
@@ -201,10 +202,12 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   const [languageId, setLanguageId] = useAddressParam("language");
   /** The camera action picked on the Camera lane, by its place on the lane (HomeStudio#98). */
   const [sel, setSel] = useAddressParam("sel");
-  const pick = readPick(sel);
+  // Nothing on a locked row is picked, however it came to be (`isLocked`).
+  const pick = isLocked(detail, readPick(sel)) ? null : readPick(sel);
   const cameraPick = itemOf(pick, "camera") === null ? null : Number(itemOf(pick, "camera"));
   /** More scenes, cues or sounds picked besides the one picked (⇧ or ⌘ click), which move and go with it (HomeStudio#102). */
-  const [more, setMore] = useState<MorePicks>(NO_MORE);
+  const [asked, setMore] = useState<MorePicks>(NO_MORE);
+  const more = useMemo(() => (detail?.rows?.locked ? moreOf(allPicks(null, asked).filter((p) => !isLocked(detail, p))) : asked), [detail, asked]);
   const { scenes: scenePicks, cues: cuePicks, sounds: soundPicks } = more;
   const setPick = useCallback(
     (p: Pick) => {
@@ -224,16 +227,19 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   );
   /** All of these picked: what a box touched, what a paste put in. None lets go of everything. */
   const pickAll = useCallback(
-    (picks: Pick[]) => {
+    (all: Pick[]) => {
+      const picks = all.filter((p) => !isLocked(detail, p));
       setMore(picks.length > 1 ? moreOf(picks) : NO_MORE);
       setSel(writePick(picks[0] ?? null));
     },
-    [setSel],
+    [detail, setSel],
   );
 
   /** An edit by hand. The texts it moves to other clips stay picked there. */
   const edit = useStable((e: HandEdit): ReturnType<EditByHand> => {
     if (locked && needsAdopting(e)) return locked(), Promise.resolve(null);
+    const held = detail?.rows?.locked && lockedBy(timelineOf(detail), e);
+    if (held) return refuse(lockedWords(held)), Promise.resolve(null);
     const moved = e.do === "textTimes" && detail && movedTexts(timelineOf(detail), e.edits);
     if (moved) {
       const now = new Map(e.edits.map((x, i) => [cueKey(x.slot, x.id), moved[i]!]));
@@ -509,6 +515,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
     const s = slot && detail ? sceneOf(everyClip(detail), slot) : sceneNow();
     if (!s || !detail) return;
     if (locked) return locked();
+    if (detail.rows?.locked?.includes("text")) return refuse(lockedWords("text"));
     const id = `${s.slot}-${kind}-${Date.now().toString(36)}`;
     const made: Cue = { id, kind, start: r3(Math.max(0, Math.min(s.seconds, at - s.start))), duration: 2, text: kind === "caption" ? "New caption" : "", target: null, crop: { x: 0.3, y: 0.25, w: 0.4, h: 0.5 }, pad: 0.25, textAt: kind === "caption" ? "bottom" : "above", mark: null };
     void run(() => api.setCue(name, s.slot, made)).then((d) => d && setPick({ kind: "cue", slot: s.slot, id }));

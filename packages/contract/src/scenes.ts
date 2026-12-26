@@ -345,9 +345,10 @@ export function raiseAbove(now: ReadonlyMap<string, SceneSpan & { row?: number }
 export function trackWithRoom(
   s: { id: string; track: number } & { start: number; duration: number },
   sounds: readonly { id: string; track: number; start: number; duration: number }[],
-  tracks: readonly { n: number; voice: boolean }[],
+  tracks: readonly { n: number; voice: boolean; locked?: boolean }[],
 ): number {
-  const room = (n: number) => !sounds.some((x) => x.id !== s.id && x.track === n && s.start < x.start + x.duration - 0.001 && x.start < s.start + s.duration - 0.001);
+  // A locked track takes no other sound in; one already on it stays.
+  const room = (n: number) => (n === s.track || !tracks.some((t) => t.n === n && t.locked)) && !sounds.some((x) => x.id !== s.id && x.track === n && s.start < x.start + x.duration - 0.001 && x.start < s.start + s.duration - 0.001);
   if (room(s.track)) return s.track;
   const voice = tracks.some((t) => t.n === s.track && t.voice);
   return tracks.find((t) => t.voice === voice && room(t.n))?.n ?? Math.max(s.track, ...tracks.map((t) => t.n)) + 1;

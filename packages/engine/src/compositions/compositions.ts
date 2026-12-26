@@ -6,7 +6,7 @@ import { Remembered } from "../remembered";
 import { type VoiceWordsAnswer, voiceWordsIn } from "./voice-words";
 import type { CameraAction, RecipeSpec } from "@homestudio/contract";
 import type { AddAlternative, ChooseAlternative, FootageCandidates, GroupScenes, LinkedChoice, LinkedFootage, ProjectTake, SceneChoices, SwapAnswer, SwapFootage, CompositionDelivery, CompositionDeliveryEdit, SentVideo } from "@homestudio/contract/api";
-import type { CommentEdit, CommentWho, LiftClips, LowerClips, MoveAbove, PasteItems, RemoveItems, NewComment, AudioClipEdit, AudioPeaks, AudioTrackEdit, CaptionEdit, CaseRef, SetAnchor, WordCut, WordEdit, ClipCopyEdit, ElementTimes, NewAudioClip, NarrationBrief, Transcript, TranscriptState, CompositionAboutEdit, CompositionDetail, CompositionFormat, CutRecut, CutRange, CompositionSource, CompositionSummary, Cue, CueElementCopy, CueElementEdit, FramingEdit, FramingScene, NewComposition, RangeCut, RecordingSpan, SceneData, SceneSplit, SceneVariables, SoundSplit, SetSceneJoint } from "@homestudio/contract/api";
+import type { CommentEdit, CommentWho, LiftClips, LowerClips, MoveAbove, PasteItems, RemoveItems, NewComment, AudioClipEdit, AudioPeaks, AudioTrackEdit, CaptionEdit, CaseRef, SetAnchor, WordCut, WordEdit, ClipCopyEdit, ElementTimes, SetRow, NewAudioClip, NarrationBrief, Transcript, TranscriptState, CompositionAboutEdit, CompositionDetail, CompositionFormat, CutRecut, CutRange, CompositionSource, CompositionSummary, Cue, CueElementCopy, CueElementEdit, FramingEdit, FramingScene, NewComposition, RangeCut, RecordingSpan, SceneData, SceneSplit, SceneVariables, SoundSplit, SetSceneJoint } from "@homestudio/contract/api";
 import type { CompositionLines, LineEdit, Script, StudioState } from "@homestudio/contract/api";
 import type { ResolvedProducer } from "../config";
 import type { Where } from "./timeline";
@@ -58,7 +58,8 @@ import type { EditBy, EditEntry } from "./edits";
 
 export { CompositionError } from "./record";
 export { startsOf } from "./root";
-import { mountOverlay, type NewOverlay, removeOverlay } from "./root";
+import { canHide, ROW_NAME, type RowName, rowTitle } from "@homestudio/contract/rows";
+import { mountOverlay, type NewOverlay, removeOverlay, syncHosts } from "./root";
 
 /**
  * Compositions in the store (issue #30): each is a HyperFrames project at `compositions/<name>/`, and
@@ -690,6 +691,28 @@ export class Compositions {
   /** A sound linked to a scene, or with null unlinked. */
   linkAudioClip(name: string, id: string, clip: string | null): Promise<CompositionDetail> {
     return audio.linkClip(this.io, name, id, clip);
+  }
+
+  /** A row locked or hidden (`rows.ts`), said on the root: saved with the edit, one Undo. */
+  setRow(name: string, row: string, change: SetRow): Promise<CompositionDetail> {
+    return this.io.one(name, async () => {
+      if (!ROW_NAME.test(row)) throw new CompositionError(404, `There is no row "${row}": main, above1 to above3, text, or a sound track as a1.`);
+      if (change.hidden !== undefined && !canHide(row as RowName)) throw new CompositionError(400, "Only the rows above and the text row can be hidden; a sound track is muted instead.");
+      const record = await this.io.writable(name);
+      const doc = await this.io.openIndex(name);
+      const root = doc.getRootElements()[0]!;
+      for (const [attribute, on] of [["data-hs-locked", change.locked], ["data-hs-hidden", change.hidden]] as const) {
+        if (on === undefined) continue;
+        const rows = new Set((root.attributes[attribute] ?? "").split(" ").filter(Boolean));
+        if (on) rows.add(row);
+        else rows.delete(row);
+        doc.setAttribute(root.id, attribute, rows.size ? [...rows].join(" ") : null);
+      }
+      await this.io.store.writeText(this.io.rel(name, "index.html"), doc.serialize());
+      await syncHosts(this.io, name, record);
+      const done = [change.locked === undefined ? "" : change.locked ? "locked" : "unlocked", change.hidden === undefined ? "" : change.hidden ? "hidden" : "shown"].filter(Boolean).join(" and ");
+      return this.io.editRead(name, `Composition: ${name}, ${rowTitle(row as RowName)} ${done}`);
+    });
   }
 
   editAudioTrack(name: string, n: number, change: AudioTrackEdit): Promise<CompositionDetail> {

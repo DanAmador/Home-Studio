@@ -3,7 +3,7 @@ import path from "node:path";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import * as z from "zod/v4";
 import { ROWS } from "@homestudio/contract/scenes";
-import type { LiftClips, LowerClips, MoveAbove, PasteItems, RemoveItems, AudioClipEdit, AudioTrackEdit, CaptionEdit, CutRecut, ClipCopyEdit, SetAnchor, WordCut, WordEdit, ElementTimes, GroupScenes, NewAudioClip, SceneOrder, Within, RangeCut, SceneSplit, SoundSplit, CompositionAboutEdit, CompositionDeliveryEdit, CompositionHistory, LineEdit, CueElementCopy, CueElementEdit, FramingEdit, ImportComposition, NewComposition, SceneVariables, SetCamera, SetCue, SetSceneJoint } from "@homestudio/contract/api";
+import type { LiftClips, LowerClips, MoveAbove, PasteItems, RemoveItems, AudioClipEdit, AudioTrackEdit, CaptionEdit, CutRecut, ClipCopyEdit, SetAnchor, WordCut, WordEdit, ElementTimes, GroupScenes, NewAudioClip, SceneOrder, Within, RangeCut, SceneSplit, SoundSplit, CompositionAboutEdit, CompositionDeliveryEdit, CompositionHistory, LineEdit, CueElementCopy, CueElementEdit, FramingEdit, ImportComposition, NewComposition, SceneVariables, SetCamera, SetCue, SetRow, SetSceneJoint } from "@homestudio/contract/api";
 import { MetaError, scriptForMeta, writeMeta, type MetaTurn } from "../agent/delivery-meta";
 import type { AgentSessions } from "../agent/session";
 import { sendFile } from "../files";
@@ -637,6 +637,10 @@ export function registerCompositions(app: FastifyInstance, compositions: Composi
     run(reply, () => compositions.editAudioTrack(req.params.name, req.params.n, req.body)),
   );
 
+  app.patch<{ Params: { name: string; row: string }; Body: SetRow }>("/api/compositions/:name/rows/:row", { config: { tool: TOOLS.setRow }, schema: { body: { type: "object", additionalProperties: false, minProperties: 1, properties: { locked: { type: "boolean" }, hidden: { type: "boolean" } } } } }, async (req, reply) =>
+    run(reply, () => compositions.setRow(req.params.name, req.params.row, req.body)),
+  );
+
   /** What Undo would take back, and taking it back; what Redo would bring back, and bringing it back. */
   app.get<Named>("/api/compositions/:name/undo", async (req, reply) =>
     run(reply, async () => {
@@ -1238,6 +1242,12 @@ const TOOLS = {
     title: "Edit an audio track",
     description: `An audio track's \`label\`, fader \`volume\`, \`muted\`, \`solo\`, \`voice\` (a voice track: its clips are transcribed and music ducks under it) and \`duck\` (a music track carved under the voice tracks by HyperFrames' voiceover carve); a field left out stays. ${UNDO}`,
     args: { n: "The track's number, A1 is 1." },
+  },
+  setRow: {
+    name: "set_row", set: "scenes",
+    title: "Lock or hide a row",
+    description: `A row's \`locked\` (no hand edit changes its clips) and \`hidden\` (out of the picture and the export). ${UNDO}`,
+    args: { row: "main, above1 to above3, text, or a sound track as a1." },
   },
   cutWords: {
     name: "cut_words", set: "sound",

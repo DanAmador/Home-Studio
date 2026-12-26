@@ -261,6 +261,8 @@ export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
         picked={scenePicks}
         icon={Images}
         title="Scenes"
+        row="main"
+        locked={!!detail.rows?.locked?.includes("main")}
         onEnter={enterClip}
         menu={sceneMenu}
         onPick={pickClip}

@@ -3,6 +3,10 @@
  * clip, an audio track (HomeStudio#103) or a comment (HomeStudio#113) or an item of any lane (`item:<lane>:<id>`: a cut, a camera key). More scenes or cues picked with ⇧
  * or ⌘ go with the lead pick, by key. Pure.
  */
+import type { CompositionDetail } from "@homestudio/contract/api";
+import { clipRow } from "@homestudio/contract/rows";
+import { sceneOf } from "@homestudio/contract/scenes";
+import { everyClip } from "./scene-level";
 
 export type Pick = { kind: "cue"; slot: string; id: string } | { kind: "scene"; slot: string } | { kind: "audio"; id: string } | { kind: "track"; n: number } | { kind: "comment"; id: string } | { kind: "item"; lane: string; id: string } | null;
 
@@ -30,6 +34,17 @@ export function readPick(s: string | null): Pick {
 
 /** The scene a pick is in: a scene's or a cue's. */
 export const slotOf = (p: Pick): string | null => (p && (p.kind === "scene" || p.kind === "cue") ? p.slot : null);
+
+/** Whether what `p` picks is on a locked row (`rows.ts`): nothing picks it. A camera key is on no such row. */
+export function isLocked(detail: CompositionDetail | undefined, p: Pick): boolean {
+  const locked = detail?.rows?.locked;
+  if (!detail || !locked || !p) return false;
+  if (p.kind === "scene") return locked.includes(clipRow(detail.above?.find((s) => s.slot === p.slot)?.row));
+  if (p.kind === "cue") return locked.includes("text") && sceneOf(everyClip(detail), p.slot)?.elements.find((e) => e.id === p.id)?.props.camera === undefined;
+  if (p.kind !== "audio") return false;
+  const sound = detail.audio.clips.find((c) => c.id === p.id);
+  return !!sound && locked.includes(`a${sound.track}`);
+}
 
 /** The id picked on `lane`, when the pick is an item of that lane; else null. One pick shape for every lane's items. */
 export const itemOf = (p: Pick, lane: string): string | null => (p && p.kind === "item" && p.lane === lane ? p.id : null);

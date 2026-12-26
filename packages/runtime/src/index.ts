@@ -294,8 +294,15 @@ function timeline(slot: string): Timeline {
   const last = frames - 1;
   const frameOf = (second: number) => footageFrame(second, play, last);
 
-  // A cue hidden (trimmed out of its scene, or hidden in HyperFrames Studio) isn't drawn.
-  const cues: Cue[] = [...root.querySelectorAll<HTMLElement>(".cue[data-cue]:not([data-hidden])")].map((el) => {
+  // A cue hidden (trimmed out of its scene, or hidden in HyperFrames Studio) isn't drawn. Neither is one on a hidden text
+  // row, which the composition's root says: all its cues but the camera's keys, which are on no row of text.
+  const unseen = document.querySelector('[data-hs-hidden~="text"]') !== null;
+  const unhidden = [...root.querySelectorAll<HTMLElement>(".cue[data-cue]:not([data-hidden])")].filter((el) => {
+    const out = unseen && el.dataset.camera === undefined;
+    if (out) el.style.display = "none";
+    return !out;
+  });
+  const cues: Cue[] = unhidden.map((el) => {
     // Read before anything is drawn into it: its text is its words, a `kicker` part apart.
     if (el.dataset.hsText === undefined) {
       const kicker = el.querySelector<HTMLElement>(":scope > .kicker");

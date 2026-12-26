@@ -73,6 +73,9 @@ export const TextRows: FC<{ ctx: LaneContext }> = ({ ctx }) => {
       picked={cuePicks}
       icon={Type}
       title="Text & effects"
+      row="text"
+      locked={!!detail.rows?.locked?.includes("text")}
+      hidden={!!detail.rows?.hidden?.includes("text")}
       onPick={pickCueBlock}
       menu={cueRowMenu}
       onMove={moveCues}

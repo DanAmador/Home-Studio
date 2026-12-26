@@ -4,6 +4,7 @@
  *
  * Every stage here is derived from the files on each read: the folders are the truth.
  */
+import type { RowSettings } from "./rows";
 import type { CameraAction, CheckResponse, Experiment, FilmOutcome, FilmProgress, ParameterSpec, Parameters, Problem, Refusal, ShotManifest, ShotResult, ShotResultStatus } from "./generated";
 export type { ShotResult, ShotResultStatus };
 import type { StillsSettings } from "./carousel";
@@ -3234,6 +3235,12 @@ export interface FramingEdit {
   pad?: number | null;
 }
 
+/** A row locked or unlocked, hidden or shown; a field left out stays. */
+export interface SetRow {
+  locked?: boolean;
+  hidden?: boolean;
+}
+
 export interface CompositionDetail extends CompositionSummary {
   /** The language its words are in (a BCP 47 tag, `<html lang>`): the language its captions and cards are written in. `en` until said. */
   language: string;
@@ -3242,6 +3249,8 @@ export interface CompositionDetail extends CompositionSummary {
   shotsInOrder: CompositionShot[];
   /** The clips in the rows above the main one, by row, then by start; absent where none is. Each plays over the main row, under the captions. */
   above?: AboveShot[];
+  /** The rows locked and hidden; absent when none is. */
+  rows?: RowSettings;
   /** Where the player loads it from: the engine serves the project's folder. */
   src: string;
   /** The project's folder on disk, to open it in HyperFrames Studio (`npx hyperframes preview` there). */

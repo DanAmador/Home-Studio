@@ -393,3 +393,106 @@ it("a clip goes up out of the main row smoothly", async () => {
   say(`a main clip dragged up: ${moving.toFixed(0)} of ${idle.toFixed(0)} frames a second, ${machineLoad()}`);
   expect(share).toBeGreaterThanOrEqual(SMOOTH);
 });
+
+// A row locked or hidden (editor-by-hand 842).
+
+const toggle = (hand: Hand, name: RegExp) => hand.page.getByRole("button", { name });
+/** A press and a drag where the clip is drawn, as a person would try it: a locked row's clips take no pointer. */
+async function pull(hand: Hand, slot: string, seconds: number, up = 0): Promise<void> {
+  await carry(hand, slot, seconds, up);
+  await hand.saved();
+}
+const soundTimes = async (hand: Hand) => (await hand.kept()).sounds.map(lies).sort();
+
+it("a locked row's clips stay where they are: after a drag, Delete, a key, and Cmd+A then Delete", async () => {
+  const hand = await open("locked");
+  const sounds = await soundTimes(hand);
+  // Picked before the lock: the lock lets go of it.
+  await button(hand, "green").click();
+  await toggle(hand, /^Lock the main row/).click();
+  await hand.saved();
+  await expect.poll(() => button(hand, "green").getAttribute("aria-pressed")).toBe("false");
+  await shoot(hand, "main-locked");
+  const sent = hand.sent.length;
+
+  await pull(hand, "green", -4);
+  await hand.press("Delete");
+  const box = await boxOf(hand, "blue");
+  await hand.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await hand.press("Delete");
+  // At a moment no clip above plays, so the keys are the main row's.
+  await hand.goTo(2);
+  await hand.press("s");
+  await hand.press("q");
+  // A clip above dragged down into the locked row stays above.
+  await carryTo(hand, "red-3", 0, middleOf(await mainRow(hand)));
+  await expectRows(hand, [UPPER]);
+  expect(hand.sent.length).toBe(sent);
+  expect(await soundTimes(hand)).toEqual(sounds);
+
+  // All picked leaves the locked ones out: only the clip above goes.
+  await hand.press(`${COMMAND}+a`);
+  await hand.press("Delete");
+  await expectRows(hand, []);
+  await hand.undo();
+  await expectRows(hand, [UPPER]);
+
+  // Its row locked too, nothing at all is taken.
+  await toggle(hand, /^Lock row Above 1/).click();
+  await hand.saved();
+  const locked = hand.sent.length;
+  await hand.press(`${COMMAND}+a`);
+  await hand.press("Delete");
+  await pull(hand, "red-3", 3);
+  await expectRows(hand, [UPPER]);
+  expect(hand.sent.length).toBe(locked);
+  expect(await soundTimes(hand)).toEqual(sounds);
+  await shoot(hand, "both-locked");
+
+  // Kept with the edit; unlocked, it moves again.
+  await hand.reload();
+  await toggle(hand, /^Unlock row Above 1/).click();
+  await hand.saved();
+  await pull(hand, "red-3", 2.8);
+  await expectRows(hand, ["red-3 7.3-11.3 row 1"]);
+});
+
+it("a locked sound row keeps its sound, which still goes with its clip", async () => {
+  const hand = await openFlat("locked-sound");
+  await toggle(hand, /^Lock row A1/).click();
+  await hand.saved();
+  const sent = hand.sent.length;
+  const sound = hand.page.locator("[data-clip-button]").first();
+  const box = (await sound.boundingBox())!;
+  await hand.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await hand.press("Delete");
+  const seeded = await soundsOf(hand);
+  expect(seeded).toEqual(["red 0-4", "green 4-9", "blue 9-15"]);
+  expect(hand.sent.length).toBe(sent);
+  await hand.dragClip(1, 0);
+  await expectRows(hand, [], ["green 0-5", "red 5-9", "blue 9-15"]);
+  expect(await soundTimes(hand)).toEqual(["blue 9-15", "green 0-5", "red 5-9"]);
+});
+
+it("a hidden row is out of the picture, still hidden after a reload, and back with Undo", async () => {
+  const hand = await open("hidden");
+  await hand.goTo(6);
+  await expectPicture(hand, "red");
+  await toggle(hand, /^Hide row Above 1/).click();
+  await hand.saved();
+  await expectPicture(hand, "green");
+  await shoot(hand, "hidden");
+  await hand.reload();
+  await expect.poll(() => toggle(hand, /^Show row Above 1/).getAttribute("aria-pressed")).toBe("true");
+  await hand.goTo(6);
+  await expectPicture(hand, "green");
+  await hand.page.getByRole("button", { name: "Export", exact: true }).click();
+  await hand.page.getByText("Hidden rows are left out: row Above 1.").waitFor({ timeout: limit(5000) });
+  await hand.page.waitForTimeout(400); // the window fades in; the picture of it waits
+  await shoot(hand, "export");
+  await hand.press("Escape");
+  await hand.page.getByRole("dialog").waitFor({ state: "hidden" });
+  await hand.undo();
+  await hand.saved();
+  await expectPicture(hand, "red");
+});

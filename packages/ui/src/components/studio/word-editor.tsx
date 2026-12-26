@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState } fro
 import type { CompositionDetail } from "@homestudio/contract/api";
 import { api } from "@/lib/api";
 import { pictureFollows, type VoiceWord, wordCutOf } from "./words";
+import { lockedWords } from "@homestudio/contract/rows";
 
 /**
  * The word editor (HomeStudio#73): a voice's words edited from the running-text panel beside the
@@ -130,6 +131,10 @@ export function useWordEditorState(detail: CompositionDetail | undefined, words:
       // On a recording's voice in step with its scene the picture is cut with it (prep-recipes#168): what the engine names the change too.
       const what = detail && pictureFollows(detail, asked.clip, fps) ? "picture and sound" : "sound only";
       setEnds(null);
+      // A cut closes the main row up and takes the sound with it, so neither may be locked.
+      const track = detail?.audio.clips.find((c) => c.id === asked.clip)?.track;
+      const held = detail?.rows?.locked?.find((r) => r === "main" || r === `a${track}`);
+      if (held) return say(lockedWords(held));
       void run(() => api.cutWords(name, asked.clip, asked.cut)).then((d) => d && say(`Cut “${asked.text}” (${what})`));
     },
   };

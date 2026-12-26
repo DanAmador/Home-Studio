@@ -1,4 +1,5 @@
 import type { CompositionDetail } from "@homestudio/contract/api";
+import { rowTitle } from "@homestudio/contract/rows";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { titleOf } from "./composition-helpers";
 import { RenderPanel, type RenderSpans } from "./project-panels";
@@ -13,6 +14,7 @@ export function ExportDialog({ open, onOpenChange, renderSpans, onFraming }: { o
         <DialogHeader>
           <DialogTitle>Export {titleOf(detail as CompositionDetail, name)}</DialogTitle>
         </DialogHeader>
+        {!!detail.rows?.hidden?.length && <p className="type-small text-muted-foreground">Hidden rows are left out: {new Intl.ListFormat("en").format(detail.rows.hidden.map((r) => rowTitle(r)))}.</p>}
         <RenderPanel
           name={detail.name}
           formats={detail.formats.map((f) => f.id)}

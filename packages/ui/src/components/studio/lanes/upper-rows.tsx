@@ -12,6 +12,7 @@ import { ClipRow, type TrackClip } from "../tracks";
 import { useClipEdges } from "./clip-edges";
 import { useLaneHost } from "./host";
 import { IncomingBlocks, rowsOf, useIncoming } from "./incoming";
+import { clipRow } from "@homestudio/contract/rows";
 
 /** Where the rows of clips are on screen, as they are when a clip is taken hold of: a row that opens meanwhile moves none from under the hand. */
 export interface RowsAt {
@@ -218,6 +219,9 @@ export const UpperRows: FC<{ ctx: LaneContext }> = () => {
             picked={scenePicks}
             icon={Layers}
             title={`Above ${n}`}
+            row={clipRow(n)}
+            locked={!!detail.rows?.locked?.includes(clipRow(n))}
+            hidden={!!detail.rows?.hidden?.includes(clipRow(n))}
             menu={sceneMenu}
             onPick={pickClip}
             movable

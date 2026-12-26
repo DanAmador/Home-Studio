@@ -19,6 +19,7 @@ import { TrackLabel, type TrackCue } from "./tracks";
 import { anchorWords } from "./words";
 import type { KeyBinding } from "./use-studio-keys";
 import type { LaneHost } from "./lanes/host";
+import { RowSwitches } from "./row-switches";
 
 /**
  * The composition studio's timeline lanes, described once and placed by `LaneStack` instead of by hand.
@@ -338,10 +339,20 @@ function OverlaysGroup({ lanes, ctx, summary }: { lanes: Lane[]; ctx: LaneContex
       </button>
     </CollapsibleTrigger>
   );
+  // Shut, the text row's eye and lock stand beside the group's name; open, on the row itself.
+  const label =
+    !open && lanes.some((l) => l.id === "text") ? (
+      <div className="flex h-full items-center pr-2">
+        {trigger}
+        <RowSwitches row="text" />
+      </div>
+    ) : (
+      trigger
+    );
   return (
     <Collapsible open={open} onOpenChange={setOpen} asChild>
       <div data-lane-group="overlays">
-        {open ? <Row h={22} label={trigger} className="bg-card/40" /> : <OverlaysRow label={trigger} summary={summary} />}
+        {open ? <Row h={22} label={trigger} className="bg-card/40" /> : <OverlaysRow label={label} summary={summary} />}
         <CollapsibleContent>
           {lanes.map((l) => (
             <Fragment key={l.id}>{l.render(ctx)}</Fragment>

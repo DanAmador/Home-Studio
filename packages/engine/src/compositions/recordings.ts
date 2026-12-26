@@ -12,7 +12,7 @@ import { LibraryError, type Library } from "../library";
 import { speakWords } from "./languages";
 import { dropOwnWordPins } from "./anchors";
 import { freshRuntime } from "./continuous";
-import { adoptIfNeeded, audioOf, fileIn, followClipsIn, freeSounds, keepFile, keepVoice, type LinkedVoice, linkedVoicesIn, makeRoomIn, mustBeFree, type PastedSound, pasteSoundsIn, peaksOf, placeVoice, recordSpans, repointVoiceIn, rootIds, type SceneSpan, soundFirst, voiceFileOf } from "./audio";
+import { adoptIfNeeded, audioOf, lockedTracks, fileIn, followClipsIn, freeSounds, keepFile, keepVoice, type LinkedVoice, linkedVoicesIn, makeRoomIn, mustBeFree, type PastedSound, pasteSoundsIn, peaksOf, placeVoice, recordSpans, repointVoiceIn, rootIds, type SceneSpan, soundFirst, voiceFileOf } from "./audio";
 import { carryEdits, readMade, transcribe, transcriptPath } from "./transcript";
 import { dataRef, dataScript, slotHtml } from "./project";
 import { CompositionError, type CompositionFolders, hashOf, r3, type ShotRecord } from "./record";
@@ -402,7 +402,7 @@ export async function addRecordings(io: CompositionFolders, library: Library, na
           ...(voice.base > 0 ? { "data-hs-file-from": String(voice.base) } : {}),
         };
         const id = sounds[i]!;
-        down.push({ id, wordsOf: id, start: inRow ? starts[i]! : now.get(slots[i]!)!.start, track: track ?? voiceTrack(here.tracks), voice: true, clip: inRow ? null : slots[i]!, attributes, file: kept.file });
+        down.push({ id, wordsOf: id, start: inRow ? starts[i]! : now.get(slots[i]!)!.start, track: track ?? voiceTrack(lockedTracks(root.getElements(), here.tracks)), voice: true, clip: inRow ? null : slots[i]!, attributes, file: kept.file });
         voices.push({ recording: rec.path, ...(await voiceAdded(io, name, kept.file, brought)) });
       }
       await pasteSoundsIn(io, name, down);

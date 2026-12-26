@@ -1,4 +1,5 @@
 import type { AddedRecording, AddRecordings, AnchorState, AudioClip, CompositionDetail, CompositionShot, CueElement, CueElementRef, ElementTimes, LiftClips, LowerClips, MoveAbove, PasteItems, RangeCut, Recording, RecordingSpan, RemoveItems, SceneSplit, SoundSplit } from "./api";
+import { clipRow, type RowName } from "./rows";
 import { type Above, closeAbove, findScene, headAbove, isHolding, keepAbove, leafUnder, leavesOf, liftedStarts, overAt, raiseAbove, ROWS, ROWS_FULL, rowTaken, type SceneSpan, slotsOf, spansOf, spansWithAbove, splitsAbove, sumUp, trackWithRoom, withoutEmpty } from "./scenes";
 import { soundPlay } from "./sound";
 
@@ -30,7 +31,9 @@ export interface Timeline {
   above?: TimelineAbove[];
   sounds: TimelineSound[];
   /** The sound tracks: a `voice` one is what a clip pinned to a word is as long as. */
-  tracks: { n: number; voice: boolean }[];
+  tracks: { n: number; voice: boolean; locked?: boolean }[];
+  /** The rows locked; absent when none is. */
+  locked?: RowName[];
   /** True for a brought-in project: its clips keep their order, and only their ends, texts and sounds are edited here. */
   broughtIn?: boolean;
 }
@@ -172,7 +175,7 @@ function refuse(why: string): never {
 
 // ---- the engine's answer as a timeline ----------------------------------------------------------------------------
 
-export function timelineOf(detail: Pick<CompositionDetail, "shotsInOrder" | "above" | "audio" | "source">): Timeline {
+export function timelineOf(detail: Pick<CompositionDetail, "shotsInOrder" | "above" | "audio" | "source" | "rows">): Timeline {
   const sounds = detail.audio.clips.map(soundFrom);
   const clipFrom = (s: CompositionShot, from: number): TimelineClip => {
     const start = from + s.start;
@@ -198,7 +201,8 @@ export function timelineOf(detail: Pick<CompositionDetail, "shotsInOrder" | "abo
     clips: detail.shotsInOrder.map((s) => clipFrom(s, 0)),
     ...(detail.above?.length ? { above: detail.above.map((s) => ({ ...clipFrom(s, 0), row: s.row, over: s.over, at: s.at })) } : {}),
     sounds,
-    tracks: detail.audio.tracks.map((t) => ({ n: t.n, voice: t.voice })),
+    tracks: detail.audio.tracks.map((t) => ({ n: t.n, voice: t.voice, ...(detail.rows?.locked?.includes(`a${t.n}`) ? { locked: true } : {}) })),
+    ...(detail.rows?.locked ? { locked: detail.rows.locked } : {}),
     ...(detail.source ? { broughtIn: true } : {}),
   };
 }
@@ -270,6 +274,40 @@ export function applyEdit(timeline: Timeline, edit: HandEdit): Timeline {
   if (next.above?.length) next.above.sort((a, b) => a.row - b.row || a.start - b.start);
   else delete next.above;
   return next;
+}
+
+/**
+ * The locked row an edit would change, or null (editor-by-hand 842). Its own clips, texts and sounds are not edited, and
+ * nothing is put on it; a clip above and a linked sound still go with their clip, and the texts with theirs.
+ */
+export function lockedBy(t: Timeline, edit: HandEdit): RowName | null {
+  const locked = t.locked;
+  if (!locked?.length) return null;
+  const is = (row: RowName) => (locked.includes(row) ? row : null);
+  const soundRow = (track: number | undefined) => (track === undefined ? null : is(`a${track}`));
+  const soundAt = (id: string) => soundRow(t.sounds.find((s) => s.id === id)?.track);
+  const aboveRow = (slots: readonly string[]) => (t.above ?? []).reduce<RowName | null>((found, c) => found ?? (slots.includes(c.slot) ? is(clipRow(c.row)) : null), null);
+
+  // What the edit names.
+  let named: RowName | null = null;
+  if (edit.do === "textTimes" || (edit.do === "delete" && edit.texts?.length) || (edit.do === "paste" && edit.texts?.length)) named = is("text");
+  if (edit.do === "delete") named ??= (edit.sounds ?? []).reduce<RowName | null>((found, id) => found ?? soundAt(id), null);
+  if (edit.do === "moveSound") named ??= soundAt(edit.id) ?? soundRow(edit.track);
+  if (edit.do === "trimSound" || edit.do === "splitSound" || edit.do === "link" || edit.do === "unlink") named ??= soundAt(edit.id);
+  if (edit.do === "add") named ??= soundRow(edit.track);
+  if (edit.do === "moveAbove" || edit.do === "lower") named ??= aboveRow(edit.slots);
+  if (named) return named;
+
+  // What it would leave of the rows.
+  const now = applyEdit(t, edit);
+  if (now === t) return null;
+  const clips = (x: Timeline, row: RowName) => {
+    const on = row === "main" ? leavesOf<TimelineClip>(x.clips).map((l) => l.scene) : (x.above ?? []).filter((c) => clipRow(c.row) === row).sort((a, b) => (a.slot < b.slot ? -1 : 1));
+    return JSON.stringify(on.map((c) => [c.slot, c.seconds, c.head, c.rate]));
+  };
+  // A linked sound follows its clip; one of its own stays as it is, and no other comes onto the row.
+  const own = (x: Timeline, track: number) => JSON.stringify(x.sounds.filter((s) => s.track === track && !s.clip).map((s) => [s.id, s.start, s.duration, s.from]).sort());
+  return locked.find((row) => (row === "main" || row.startsWith("above") ? clips(t, row) !== clips(now, row) : row !== "text" && own(t, Number(row.slice(1))) !== own(now, Number(row.slice(1))))) ?? null;
 }
 
 /** The clips above that came to lie on another each a row up, then the sounds of them all on tracks with room. */
@@ -1291,10 +1329,10 @@ export function pastedPin(
 }
 
 /** The track a sound of another composition goes on: its own when that is one of its kind or, for music, a new one; a voice on the first voice track; else a new one after the rest. */
-export function pasteTrack(tracks: readonly { n: number; voice: boolean }[], { n, voice }: { n: number; voice: boolean }): number {
+export function pasteTrack(tracks: readonly { n: number; voice: boolean; locked?: boolean }[], { n, voice }: { n: number; voice: boolean }): number {
   const same = tracks.find((t) => t.n === n);
-  if (same ? same.voice === voice : !voice) return n;
-  const first = voice ? tracks.find((t) => t.voice) : undefined;
+  if (same ? same.voice === voice && !same.locked : !voice) return n;
+  const first = voice ? tracks.find((t) => t.voice && !t.locked) : undefined;
   return first?.n ?? (same ? Math.max(...tracks.map((t) => t.n)) + 1 : n);
 }
 
@@ -1339,7 +1377,7 @@ export const voiceWindow = ({ from, to }: RecordingSpan, seconds: number | null)
 export const keptVoice = <T extends RecordingSpan>(held: readonly T[], { from, to }: RecordingSpan): T | null => held.filter((h) => from >= h.from - 0.001 && to <= h.to + 0.05).sort((a, b) => a.from - b.from || a.to - b.to)[0] ?? null;
 
 /** The track the sound of a new clip goes on: the first voice track, else a new one after the rest. */
-export const voiceTrack = (tracks: readonly { n: number; voice: boolean }[]): number => pasteTrack(tracks, { n: Math.max(0, ...tracks.map((t) => t.n)) + 1, voice: true });
+export const voiceTrack = (tracks: readonly { n: number; voice: boolean; locked?: boolean }[]): number => pasteTrack(tracks, { n: Math.max(0, ...tracks.map((t) => t.n)) + 1, voice: true });
 
 /** Where clips of these lengths go in a row above, one after another from `start`: when each starts, and the lowest row from `row` with room for them all; else why not. */
 export function placesAbove(lengths: readonly number[], { start, row }: { start: number; row?: number }, end: number, others: readonly (SceneSpan & { row?: number })[]): { starts: number[]; row: number } | string {

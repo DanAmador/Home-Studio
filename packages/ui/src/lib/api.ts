@@ -152,6 +152,8 @@ import type { LabelView, LostEdit, NamedTrackQuery, QueryAnswer, SpanQuery, Trac
 import type { CatalogKind, CatalogSearch } from "@homestudio/contract/catalog";
 import type { StillState } from "./hyperframes";
 import type { AppliedFormula, Formula, FormulaList } from "@homestudio/contract/formulas";
+import type { RowName } from "@homestudio/contract/rows";
+import type { SetRow } from "@homestudio/contract/api";
 
 /**
  * What installing a block or a component answered (HomeStudio#120, #121, #140, #144). Exactly one of `scene`
@@ -755,6 +757,8 @@ export const api = {
   /** A sound cut in two by itself, at a moment of the composition. */
   splitAudioClip: (name: string, id: string, split: SoundSplit) => post<CompositionDetail>(`compositions/${encodeURIComponent(name)}/audio/clips/${encodeURIComponent(id)}/split`, split),
   editAudioTrack: (name: string, n: number, edit: AudioTrackEdit) => send<CompositionDetail>("PATCH", `compositions/${encodeURIComponent(name)}/audio/tracks/${n}`, edit),
+  /** A row's lock and eye. */
+  setRow: (name: string, row: RowName, change: SetRow) => send<CompositionDetail>("PATCH", `compositions/${encodeURIComponent(name)}/rows/${row}`, change),
   /** What is held to a voice's words (HomeStudio#106): a scene's start, a cue's start or end, a camera keyframe; a null word lets go. */
   setAnchor: (name: string, anchor: SetAnchor) => send<CompositionDetail>("PUT", `compositions/${encodeURIComponent(name)}/anchors`, anchor),
   /** The captions' overrides: words hidden, a word's own text, breaks. */
