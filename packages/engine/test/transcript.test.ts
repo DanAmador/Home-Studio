@@ -689,6 +689,7 @@ describe("modelDownloads for comedian (769)", () => {
         id: "multi",
         name: "Multi",
         why: "Test",
+        to: "test",
         url: "https://example.com/a",
         file: path.join(root, "a.onnx"),
         bytes: a.length + b.length,

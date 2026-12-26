@@ -330,7 +330,7 @@ describe("the run filter and its history", () => {
     one({ id: "d", run: null, composition: "teaser" }),
   ];
   const base = { kind: "renders" as const, composition: null, format: null, producer: null, project: null, state: "all" as const };
-  const runListing = (id: string, over: Partial<WorkflowRunListing> = {}): WorkflowRunListing => ({ id, workflow: "gig-to-shorts", state: "done", counts: { done: 10, skipped: 2 }, claude: { cap: 40, used: 4 }, startedAt: "2026-11-01T11:27:11.847Z", project: null, inputLabel: "", parked: 0, waiting: [], ...over });
+  const runListing = (id: string, over: Partial<WorkflowRunListing> = {}): WorkflowRunListing => ({ id, workflow: "gig-to-shorts", state: "done", counts: { done: 10, skipped: 2 }, claude: { cap: 40, used: 4 }, startedAt: "2026-11-01T11:27:11.847Z", project: null, inputLabel: "", ranOn: "show", parked: 0, waiting: [], ...over });
 
   it("is read off `?run=` and written back, and keeps that run's exports alone", () => {
     const filters = filtersOf(new URLSearchParams("run=run-1&composition=teaser"));

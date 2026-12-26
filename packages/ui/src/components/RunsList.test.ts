@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { WorkflowRunListing } from "@homestudio/contract/api";
-import { activeRuns, replacedBy } from "./RunsList";
+import { activeRuns, replacedBy } from "./workflows/runs";
 
 const run = (id: string, startedAt: string, over: Partial<WorkflowRunListing> = {}): WorkflowRunListing =>
-  ({ id, workflow: "find-moments", state: "parked", counts: {}, claude: { cap: 0, used: 0 }, startedAt, project: "Panel", inputLabel: "show.mp4", parked: 70, waiting: [], ...over }) as WorkflowRunListing;
+  ({ id, workflow: "find-moments", state: "parked", counts: {}, claude: { cap: 0, used: 0 }, startedAt, project: "Panel", inputLabel: "show.mp4", ranOn: "show", parked: 70, waiting: [], ...over }) as WorkflowRunListing;
 
 describe("replaced and set-aside runs", () => {
-  const runs = [...Array.from({ length: 8 }, (_, i) => run(`old${i}`, `2026-11-0${i + 1}`)), run("new", "2026-11-12"), run("other", "2026-11-05", { inputLabel: "other.mp4" })];
+  const runs = [...Array.from({ length: 8 }, (_, i) => run(`old${i}`, `2026-11-0${i + 1}`)), run("new", "2026-11-12"), run("other", "2026-11-05", { inputLabel: "other.mp4", ranOn: "other" })];
   it("folds the older runs of the same workflow and footage under the newest", () => {
     const r = replacedBy(runs);
     expect([...r.values()].every((v) => v === "new")).toBe(true);

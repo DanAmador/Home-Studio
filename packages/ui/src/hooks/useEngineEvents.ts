@@ -137,6 +137,8 @@ export function useEngineEvents(): boolean {
         libraryLists();
         projectList();
       });
+      // A step needs a model that isn't here, or one arrived (857): the line under the header comes or goes.
+      on("models", () => void queryClient.invalidateQueries({ queryKey: ["models"] }));
       // A workflow run moved (workflows map, #255): the page reads that run again.
       on("workflow", (event) => {
         if (event.type !== "workflow") return;

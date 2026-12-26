@@ -17,6 +17,18 @@ function oldPlaces(root: string): [string, string][] {
   ];
 }
 
+/** Links a Whisper model kept in `models` to where HyperFrames' Whisper looks, so it doesn't fetch it a second time. A link that can't be made is passed over. */
+export function lendWhisper(models: string, name: string): void {
+  const theirs = path.join(homedir(), ".cache", "hyperframes", "whisper", "models");
+  try {
+    if (existsSync(path.join(theirs, name))) return;
+    mkdirSync(theirs, { recursive: true });
+    symlinkSync(path.join(models, "whisper", name), path.join(theirs, name));
+  } catch {
+    // It fetches its own, after the person agreed to this very download.
+  }
+}
+
 /** Links what the old places hold into `models`; a place that is not there, or a link that cannot be made (no right to on Windows), is passed over. */
 export function adoptLegacyModels(models: string, root: string): void {
   for (const [from, into] of oldPlaces(root)) {

@@ -15,7 +15,7 @@ import { hyperframesEnv } from "./check";
 import { fileWithOnsets } from "./onsets";
 import { detectLanguage } from "./languages";
 import { PARAKEET_DIR, PARAKEET_FILES, parakeetUrl } from "./parakeet";
-import { CompositionError, type CompositionFolders, r3 } from "./record";
+import { CompositionError, type CompositionFolders, ModelNeeded, r3 } from "./record";
 import { activeConfiguration, offersStep, type Configuration } from "../configuration";
 import { EARLY, heardAgain, twoModels, vote } from "./two-models";
 import { keptText } from "../kept-files";
@@ -291,8 +291,9 @@ export function transcribe(io: CompositionFolders, name: string, file: string, a
       await io.afterWords(name, file, before).catch(() => undefined);
       set(null);
     } catch (error) {
-      if (signal?.aborted) set(null);
-      else set({ state: "failed", error: error instanceof Error ? error.message : String(error) });
+      if (signal?.aborted) return set(null);
+      if (error instanceof ModelNeeded) io.waitsForModel(error.models, name, file, again);
+      set({ state: "failed", error: error instanceof Error ? error.message : String(error) });
     }
   });
   return true;
@@ -549,7 +550,7 @@ export function chunked(hear: Transcriber, o: { ffmpeg: string; scratchRoot: str
 export type HyperframesCli = (args: string[], cwd: string, o: { signal?: AbortSignal; timeout: number }) => Promise<{ ok: boolean; json: Record<string, unknown> | null; text: string }>;
 
 /** The CLI runs in a process group of its own and a stop or a timeout ends the group, so the transcriber under it stops hearing on. */
-const installedCli: HyperframesCli = (args, cwd, o) => runCli(...hyperframesCommand(args), cwd, o, (code, json) => code === 0 && json?.ok === true);
+export const installedCli: HyperframesCli = (args, cwd, o) => runCli(...hyperframesCommand(args), cwd, o, (code, json) => code === 0 && json?.ok === true);
 
 /** A command run in a process group of its own, ended with its group on a stop or a timeout; `ok` says from its exit code and last JSON line whether it did its job. */
 const runCli = (command: string, args: string[], cwd: string, o: { signal?: AbortSignal; timeout: number }, ok: (code: number | null, json: Record<string, unknown> | null) => boolean): ReturnType<HyperframesCli> =>
@@ -676,6 +677,8 @@ export interface ModelDownload {
   id: string;
   name: string;
   why: string;
+  /** What it is for, after "HomeStudio needs a one-time download to". */
+  to: string;
   optional?: boolean;
   url: string;
   bytes: number;
@@ -697,6 +700,14 @@ export const needsLaughModel = (configuration: Configuration = activeConfigurati
 export function modelDownloads(models: string, configuration: Configuration = activeConfiguration()): ModelDownload[] {
   const needsWords = offersStep(configuration, "words") || offersStep(configuration, "check-words");
   if (!needsWords) return [];
+  return allModels(models).filter((m) => m.id !== "laughs" || needsLaughModel(configuration));
+}
+
+/** The id of the model that hears German. */
+export const GERMAN_MODEL = `whisper-${WHISPER_MODEL}`;
+
+/** Every model a step can need, whatever the configuration offers. */
+export function allModels(models: string): ModelDownload[] {
   const parakeetFiles: ModelDownloadFile[] = PARAKEET_FILES.map((f) => ({
     url: parakeetUrl(f.name),
     file: path.join(models, PARAKEET_DIR, f.name),
@@ -741,6 +752,7 @@ export function modelDownloads(models: string, configuration: Configuration = ac
       id: "parakeet",
       name: "Parakeet (English speech)",
       why: "Turns speech into words and captions.",
+      to: "hear the words in your videos",
       url: parakeetFiles[0]!.url,
       file: parakeetFiles[0]!.file,
       bytes: parakeetFiles.reduce((sum, f) => sum + f.bytes, 0),
@@ -751,30 +763,29 @@ export function modelDownloads(models: string, configuration: Configuration = ac
       id: "speakers",
       name: "Speakers (pyannote & TitaNet)",
       why: "Tells who is speaking when several people are on mic.",
+      to: "tell who is speaking",
       url: speakersFiles[0]!.url,
       file: speakersFiles[0]!.file,
       bytes: speakersFiles.reduce((sum, f) => sum + f.bytes, 0),
       sha256: speakersFiles[0]!.sha256,
       files: speakersFiles,
     },
-    ...(needsLaughModel(configuration)
-      ? [
-          {
-            id: "laughs",
-            name: "Audience laughs (CED-mini)",
-            why: "Finds laughs and applause in a show.",
-            url: laughsFile.url,
-            file: laughsFile.file,
-            bytes: laughsFile.bytes,
-            sha256: laughsFile.sha256,
-            files: [laughsFile],
-          },
-        ]
-      : []),
+    {
+      id: "laughs",
+      name: "Audience laughs (CED-mini)",
+      why: "Finds laughs and applause in a show.",
+      to: "find laughs and applause",
+      url: laughsFile.url,
+      file: laughsFile.file,
+      bytes: laughsFile.bytes,
+      sha256: laughsFile.sha256,
+      files: [laughsFile],
+    },
     {
       id: "people",
       name: "People framing (RF-DETR Nano)",
       why: "Keeps the comic in frame when cropping to vertical.",
+      to: "find the people in your videos",
       url: peopleFile.url,
       file: peopleFile.file,
       bytes: peopleFile.bytes,
@@ -782,9 +793,10 @@ export function modelDownloads(models: string, configuration: Configuration = ac
       files: [peopleFile],
     },
     {
-      id: `whisper-${WHISPER_MODEL}`,
+      id: GERMAN_MODEL,
       name: `Whisper ${WHISPER_MODEL}`,
       why: "Only for German.",
+      to: "hear German",
       optional: true,
       url: whisperFile.url,
       file: whisperFile.file,

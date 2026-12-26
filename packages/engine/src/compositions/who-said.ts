@@ -48,6 +48,8 @@ export interface WhoSaidTools {
   /** Whether something the background must stand aside for is running: a render, a film. */
   busy?: () => boolean;
   warn?: (message: string) => void;
+  /** Throws when the model that tells voices apart isn't here; it is never fetched unasked. Unsaid: not asked. */
+  needsVoices?: () => Promise<void>;
 }
 
 export interface WhoSaidAnswer {
@@ -332,6 +334,7 @@ export async function whoSaidIn(io: CompositionFolders, name: string, span: { fr
         tools: { ffmpeg: tools.ffmpeg, ffprobe: tools.ffprobe, agent: tools.agent },
       };
       await mkdir(request.scratch, { recursive: true });
+      await tools.needsVoices?.();
       const notes = await studies.answer(() => runModule(request, tools.agentEnv ?? {}, whoSaidTimeout(window.to - window.from)));
       const made = JSON.parse(await readFile(answer, "utf8")) as { segments: Segment[]; words: { confidence: number }[] };
       const voiceWindow = { from: window.from - offset, to: window.to - offset };

@@ -103,6 +103,7 @@ const prep: StepDef = {
     const brief = (await call("recording_tracks", { recording })) as TracksBrief;
     const track = brief.tracks.find((t) => t.segments && t.made.startsWith("sections:"));
     const bits = (track?.segments ?? []).map((s): Ref => ({ kind: "bit", id: s.id, data: { recording, track: track!.id, title: s.title ?? s.id, from: s.start, to: s.end, ...(s.standsAlone !== undefined ? { standsAlone: s.standsAlone } : {}), ...(s.performer !== undefined ? { performer: s.performer } : {}) } }));
+    if (bits.length === 0 && brief.prep?.steps.some((s) => s.capability === "words" && s.state === "unavailable")) throw new Error(`HomeStudio needs a one-time download to hear the words in ${recording}. Press Download at the top of the page, then run this again.`);
     // A prep that made no bits fails with what it found (706), not an empty list the steps below pass on.
     if (bits.length === 0 && brief.prep?.steps.some((s) => s.capability === "sections" && s.state !== "unavailable" && s.state !== "skipped")) {
       const words = brief.tracks.find((t) => t.kind === "words");

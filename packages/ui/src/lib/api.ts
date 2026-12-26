@@ -433,6 +433,8 @@ export const api = {
   /** The models the steps run on, and their downloads. */
   models: () => get<ModelsView>("models"),
   downloadModel: (id: string) => post<ModelsView>(`models/${encodeURIComponent(id)}/download`, {}),
+  /** Not now, on the line that offers one: it goes until another model is needed, or this one is asked for again. */
+  modelsNotNow: () => post<ModelsView>("models/not-now", {}),
   /** Clears one Storage row; answers the bytes freed. */
   clearStorage: (id: StorageRowId) => post<{ freed: number }>(`storage/${id}/clear`, {}),
   producers: () => get<ProducerSummary[]>("producers"),

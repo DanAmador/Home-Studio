@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
-import { type RunCuts, type SaveRunPresetRequest, type SourceCuts, type Workflow, type WorkflowForm, type WorkflowContinueRequest, withPreset, type WorkflowPlan, type WorkflowRun, type WorkflowRunBrief, type WorkflowRunListing, type WorkflowRunRequest, type WorkflowRunState } from "@homestudio/contract/api";
+import { type RunCuts, type SaveRunPresetRequest, type SourceCuts, stretchOf, type Workflow, type WorkflowForm, type WorkflowContinueRequest, withPreset, type WorkflowPlan, type WorkflowRun, type WorkflowRunBrief, type WorkflowRunListing, type WorkflowRunRequest, type WorkflowRunState } from "@homestudio/contract/api";
 import { activeConfiguration, writeConfigurationWorkflow } from "../configuration";
 import { type CutsDeps, sourceCuts } from "../compositions/cuts";
 import type { Store } from "../store";
@@ -65,6 +65,12 @@ function inputLabel(run: WorkflowRun): string {
     .flat()
     .flatMap((v) => (v.kind === "recording" ? [v.id.split("/").pop()!] : v.kind === "cut" ? [typeof v.data?.source === "string" ? v.data.source : v.id] : v.kind === "composition" || v.kind === "approved" ? [v.id] : []));
   return names.length > 3 ? `${names.slice(0, 3).join(", ")} +${names.length - 3}` : names.join(", ");
+}
+
+/** `ranOn` of a run's listing: its recordings by their whole path, a try's stretch with them, else all it was given. */
+function ranOn(run: WorkflowRun): string {
+  const recordings = Object.values(run.input).flat().flatMap((v) => (v.kind === "recording" ? [v.id] : []));
+  return sha256(recordings.length > 0 ? [recordings, stretchOf(run.input)] : run.input).slice(0, 12);
 }
 
 export function registerWorkflows(app: FastifyInstance, store: Store, conductor: Conductor, nodes: () => NodeEntry[], cuts?: CutsDeps, prep?: PrepWorkflows, stamp: (list: NodeEntry[]) => Promise<NodeEntry[]> = async (list) => list): void {
@@ -224,7 +230,7 @@ export function registerWorkflows(app: FastifyInstance, store: Store, conductor:
         const waiting = run.items
           .filter((i) => i.state === "parked" && i.parked === "review" && !sync(i.node))
           .flatMap((i) => [i.inputs.composition, i.inputs.cut].flat().flatMap((v) => (v?.kind === "composition" ? [{ item: i.id, composition: v.id }] : v?.kind === "cut" && typeof v.data?.source === "string" ? [{ item: i.id, composition: v.data.source, cut: v.id }] : [])));
-        return { ...summary(run), startedAt: run.startedAt, ...(run.endedAt ? { endedAt: run.endedAt } : {}), ...(run.madeBy ? { madeBy: run.madeBy } : {}), project: run.project ?? null, ...(run.projectFrom ? { projectFrom: run.projectFrom } : {}), inputLabel: inputLabel(run), parked: run.items.filter((i) => i.state === "parked").length, waiting };
+        return { ...summary(run), startedAt: run.startedAt, ...(run.endedAt ? { endedAt: run.endedAt } : {}), ...(run.madeBy ? { madeBy: run.madeBy } : {}), project: run.project ?? null, ...(run.projectFrom ? { projectFrom: run.projectFrom } : {}), inputLabel: inputLabel(run), ranOn: ranOn(run), parked: run.items.filter((i) => i.state === "parked").length, waiting };
       });
       return listed
         .filter((r) => (!workflow || r.workflow === workflow) && (!state || r.state === state) && (!composition || r.waiting.some((w) => w.composition === composition)) && (project === undefined || r.project === (project === "" ? null : project)))

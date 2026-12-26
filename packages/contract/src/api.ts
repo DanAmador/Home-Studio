@@ -1448,6 +1448,8 @@ export type EngineEvent =
   | { type: "transcript"; name: string; file: string; transcript: TranscriptState }
   /** The library changed: a recording came in, moved, was removed, or its transcript moved on (HomeStudio#112). */
   | { type: "library" }
+  /** A model was needed, put off, started, arrived or failed: ask for the models again. */
+  | { type: "models" }
   /** A composition's conversation with Claude changed: a message, a tool call, a turn's end. */
   | { type: "conversation"; conversation: Conversation }
   | { type: "hold"; producer: string; hold: Hold | null }
@@ -4398,6 +4400,8 @@ export interface WorkflowRunListing extends WorkflowRunSummary {
   projectFrom?: RunProjectSource;
   /** The run's input in a few words for the Runs list: the recordings' or compositions' names, "" when it has none. */
   inputLabel: string;
+  /** What it ran on, as a short key: the same for two runs of the same recordings (and stretch of one), whatever else they were asked. Without a recording, the same only when the whole input is. */
+  ranOn: string;
   /** The items parked on a Review (or capped, or a producer): what the run waits on the owner for. */
   parked: number;
   /** The compositions waiting on a Review, each with the item that Continue takes. */
@@ -4476,8 +4480,20 @@ export interface StorageRow {
   where: string;
 }
 
-/** `GET /api/models`: the models the configuration's steps run on. `done` counts bytes of a download under way. */
+/**
+ * `GET /api/models`: the models the configuration's steps run on. `done` counts bytes of a download under way. `line` is what the page
+ * says of them in one line: something needs these and they are offered, or they are loading; null when there is nothing to say.
+ */
 export interface ModelsView {
+  line: {
+    state: "offered" | "loading";
+    models: string[];
+    /** What they are for, after "to": "hear the words in your videos". */
+    to: string;
+    bytes: number;
+    done: number;
+    error: string | null;
+  } | null;
   models: { id: string; name: string; why: string; optional: boolean; bytes: number; here: boolean; running: boolean; done: number; error: string | null }[];
 }
 

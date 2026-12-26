@@ -106,8 +106,8 @@ import { keepOutOfLog, registerConnections, type ConnectionRouteOptions } from "
 import { registerNesting } from "./compositions/nesting-routes";
 import { registerAlternatives } from "./compositions/alternatives-routes";
 import { sherpaParakeet } from "./compositions/parakeet";
-import { modelDownloads, speechTranscriber, type Transcriber, whisperDtw } from "./compositions/transcript";
-import { adoptLegacyModels } from "./legacy-models";
+import { allModels, GERMAN_MODEL, installedCli, modelDownloads, speechTranscriber, type Transcriber, WHISPER_MODEL, whisperDtw } from "./compositions/transcript";
+import { adoptLegacyModels, lendWhisper } from "./legacy-models";
 import { setScratchRoot } from "./scratch";
 import { moveFile } from "./replace-file";
 import { programFile } from "./program-root";
@@ -263,6 +263,8 @@ export interface EngineOptions {
   carousel?: Pick<CarouselDeps, "snap" | "pose">;
   /** Transcribes a voice: Parakeet through sherpa-onnx, German again by Whisper, unless a test or shell gives its own. */
   transcriber?: Transcriber;
+  /** What downloads the models once a person said so: `fetch` unless a test gives its own. */
+  fetchModel?: typeof fetch;
   /** The file window `Choose files` opens (789); a test passes a fake one. */
   fileWindow?: FileWindow;
   /**
@@ -460,12 +462,46 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
   const compositions = new Compositions(store, producerOf, producerFiles, config.ffmpeg);
   setScratchRoot(path.join(config.cacheDir, "tmp"));
   adoptLegacyModels(modelsDir(config.cacheDir), config.root);
-  const transcriber = options.transcriber ?? speechTranscriber(path.join(config.cacheDir, "transcribe"), config.ffmpeg, sherpaParakeet({ models: modelsDir(config.cacheDir), scratchRoot: path.join(config.cacheDir, "transcribe"), ffmpeg: config.ffmpeg }), undefined, whisperDtw(modelsDir(config.cacheDir)));
-  compositions.transcribeWith(transcriber, (name, file, transcript) => hub.emit({ type: "transcript", name, file, transcript }));
+  // The models, in the folder every store shares: downloaded only when a person says so (857), from the page's line or Settings. What a step needs
+  // and isn't here is told to the shelf, and what stopped for it goes on when it arrived.
+  const modelsAt = modelsDir(config.cacheDir);
+  const models = new ModelShelf(modelDownloads(modelsAt, config.configuration), options.fetchModel, {
+    others: allModels(modelsAt).filter((m) => !modelDownloads(modelsAt, config.configuration).some((one) => one.id === m.id)),
+    file: path.join(config.cacheDir, "models-wanted.json"),
+    changed: () => hub.emit({ type: "models" }),
+    resume: (waiting) => {
+      speech = hears();
+      for (const w of waiting) {
+        const again = w.kind === "prep" ? preps.enqueue({ recording: w.recording, recipe: w.recipe, only: w.only, params: w.params, trigger: "arrival", requestedBy: "ui" }) : compositions.transcribe(w.name, w.file);
+        void again.catch((error: unknown) => app.log.warn(`${w.kind === "prep" ? w.recording : `${w.name}/${w.file}`} waited for a model and didn't go on: ${error instanceof Error ? error.message : String(error)}`));
+      }
+    },
+  });
+  const transcribeDir = path.join(config.cacheDir, "transcribe");
+  const hears = () =>
+    speechTranscriber(
+      transcribeDir,
+      config.ffmpeg,
+      sherpaParakeet({ models: modelsAt, scratchRoot: transcribeDir, ffmpeg: config.ffmpeg, fetcher: () => models.require(["parakeet"]) }),
+      async (args, cwd, o) => {
+        await models.require([GERMAN_MODEL]);
+        lendWhisper(modelsAt, `ggml-${WHISPER_MODEL}.bin`);
+        return installedCli(args, cwd, o);
+      },
+      whisperDtw(modelsAt),
+    );
+  // Made again when a model arrives: with Whisper here English is heard by both (516).
+  let speech = hears();
+  const transcriber: Transcriber = options.transcriber ?? Object.defineProperty<Transcriber>((audio, o) => speech(audio, o), "hearAgain", { get: () => speech.hearAgain });
+  compositions.transcribeWith(
+    transcriber,
+    (name, file, transcript) => hub.emit({ type: "transcript", name, file, transcript }),
+    (ids, name, file, asked) => void models.need(ids, { kind: "voice", name, file }, asked),
+  );
   // The agent is picked while the engine runs (788), so what asks it reads it when it asks, never a copy taken here.
   const live = new LiveAgent(config, options.agent, options.agentScan?.env);
   const agentArgv = () => (config.agent ? [config.agent.command, "--model", config.agent.model] : null);
-  const studies = compositions.whoSaidWith({ busy: () => yieldTo() !== null, warn: (message) => app.log.warn(message), get agent() { return agentArgv(); }, get agentEnv() { return config.agent?.env; }, cacheDir: config.cacheDir, ffmpeg: config.ffmpeg, ffprobe: config.ffprobe });
+  const studies = compositions.whoSaidWith({ busy: () => yieldTo() !== null, needsVoices: () => models.require(["speakers"]), warn: (message) => app.log.warn(message), get agent() { return agentArgv(); }, get agentEnv() { return config.agent?.env; }, cacheDir: config.cacheDir, ffmpeg: config.ffmpeg, ffprobe: config.ffprobe });
   compositions.beatsWith((name, file) => hub.emit({ type: "beats", name, file }));
   const picks = new ProjectPicks(store);
   // The library of recordings (HomeStudio#112): kept once in the store, referred to by compositions, prepped when they come in (wired to the prep below).
@@ -568,6 +604,7 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
     // A query a step reads is evaluated at the owner's own params for it (HomeStudio#162), so a moved bar marks the step stale.
     edits: (rec) => readEdits(store, rec),
     yieldTo,
+    needs: (ids, what) => models.need(ids, { kind: "prep", ...what }),
   });
   const prepRecipes = new PrepRecipes(store, { [DEFAULT_PREP.id]: DEFAULT_PREP, ...options.prep?.recipes });
   // The library page reads a recording's steps and transcript from the prep, so it reads again when a step changes state, never for progress.
@@ -584,6 +621,8 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
     emit: (job) => {
       announce(job);
       if (job.kind !== "prep") return;
+      // A person or Claude asked for it: a model put off with Not now is offered again if this needs it.
+      if (job.state === "queued" && (job.trigger === "asked" || job.trigger === "retry")) models.askAgain();
       const now = `${job.state}|${job.steps.map((s) => s.state).join(",")}`;
       if (stepsSeen.get(job.id) !== now) hub.emit({ type: "library" });
       if (job.state === "queued" || job.state === "running") stepsSeen.set(job.id, now);
@@ -1476,11 +1515,13 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
     oldCaches: oldCacheDirs(config),
     busy: () => (renders.running() ? "a render is running" : preps.running() ? "a prep is running" : null),
   });
-  // The models the steps run on, downloaded from Settings or the notice under the header, into the folder every store shares.
-  const models = new ModelShelf(modelDownloads(modelsDir(config.cacheDir), config.configuration));
   app.get("/api/models", async (): Promise<ModelsView> => models.view());
   app.post<{ Params: { id: string } }>("/api/models/:id/download", async (req, reply) => {
     if (!models.download(req.params.id)) return reply.code(404).send({ error: "not_found", message: `No model "${req.params.id}".` });
+    return models.view();
+  });
+  app.post("/api/models/not-now", async (): Promise<ModelsView> => {
+    models.notNow();
     return models.view();
   });
   app.get("/api/storage", async (): Promise<StorageView> => ({ rows: await storage.rows(), free: freeBytes(config.store), cacheDir: config.cacheDir }));
@@ -1996,6 +2037,8 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
       await renders.start(saved);
       preps.start(saved);
     });
+    // A model that came while the engine was off: what waited for it goes on.
+    await models.settle();
     busy();
     // What an earlier start left queued waits for an agent, as the next job asked for takes it along.
     if (live.sessions) agents.start();

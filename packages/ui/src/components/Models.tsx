@@ -1,31 +1,29 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ModelsView } from "@homestudio/contract/api";
-import { Button } from "@/components/ui/button";
-import { api } from "@/lib/api";
+import { Button, Progress } from "@/components/parts";
+import { Button as SmallButton } from "@/components/ui/button";
+import { api, explain } from "@/lib/api";
 import { formatBytes } from "@/lib/format";
-
-type Model = ModelsView["models"][number];
 
 /** The models, asked again every second while one downloads. */
 export function useModels() {
   const client = useQueryClient();
   const query = useQuery({ queryKey: ["models"], queryFn: api.models, staleTime: 30_000, refetchInterval: (q) => (q.state.data?.models?.some((m) => m.running) ? 1000 : false) });
   const [refusal, setRefusal] = useState<string | null>(null);
-  const download = async (ids: string[]) => {
+  const sent = async (...asks: (() => Promise<ModelsView>)[]) => {
     setRefusal(null);
     try {
-      for (const id of ids) client.setQueryData<ModelsView>(["models"], await api.downloadModel(id));
+      for (const ask of asks) client.setQueryData<ModelsView>(["models"], await ask());
     } catch (error) {
-      setRefusal(error instanceof Error ? error.message : String(error));
+      setRefusal(explain(error).detail);
     }
   };
-  return { models: query.data?.models, failed: query.isError, refusal, download };
+  const download = (ids: string[]) => sent(...ids.map((id) => () => api.downloadModel(id)));
+  return { models: query.data?.models, line: query.data?.line ?? null, failed: query.isError, refusal, download, notNow: () => sent(api.modelsNotNow) };
 }
 
-const total = (models: Model[], of: (m: Model) => number) => models.reduce((sum, m) => sum + of(m), 0);
-
-function Progress({ label, done, bytes }: { label: string; done: number; bytes: number }) {
+function Loaded({ label, done, bytes }: { label: string; done: number; bytes: number }) {
   return (
     <span className="flex items-center gap-2">
       <progress aria-label={`Downloading ${label}`} max={bytes} value={done} className="h-1.5 w-32 accent-primary" />
@@ -57,11 +55,11 @@ export function ModelRows() {
                 {m.here ? (
                   <span className="font-medium text-ok">Here</span>
                 ) : m.running ? (
-                  <Progress label={m.name} done={m.done} bytes={m.bytes} />
+                  <Loaded label={m.name} done={m.done} bytes={m.bytes} />
                 ) : (
-                  <Button size="xs" variant="outline" aria-label={`${m.error ? "Retry" : "Download"} ${m.name}`} onClick={() => void download([m.id])}>
+                  <SmallButton size="xs" variant="outline" aria-label={`${m.error ? "Retry" : "Download"} ${m.name}`} onClick={() => void download([m.id])}>
                     {m.error ? "Retry" : "Download"}
-                  </Button>
+                  </SmallButton>
                 )}
               </span>
             </div>
@@ -75,40 +73,31 @@ export function ModelRows() {
   );
 }
 
-const LATER = "homestudio.modelsLater";
-
-/** Under the header while a model the steps need isn't here: one press downloads them all, and work goes on meanwhile. */
+/**
+ * The one line under the header (857): what something here needs a model for, how big it is, Download and Not now. While it loads it
+ * says how far, and it goes when it is done. The engine decides when it shows (`line`), so it is there only once a model is needed.
+ */
 export function ModelsNotice() {
-  const { models, refusal, download } = useModels();
-  const [later, setLater] = useState(() => sessionStorage.getItem(LATER) === "1");
-  const needed = (models ?? []).filter((m) => !m.optional);
-  const missing = needed.filter((m) => !m.here);
-  if (missing.length === 0 || later) return null;
-  const running = missing.filter((m) => m.running);
-  const idle = missing.filter((m) => !m.running);
-  const error = refusal ?? idle.find((m) => m.error)?.error;
+  const { line, refusal, download, notNow } = useModels();
+  if (!line) return null;
+  const error = refusal ?? line.error;
   return (
-    <section aria-label="Models" data-testid="models-notice" className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-popover px-5 py-2 text-xs text-popover-foreground">
-      <span>{running.length > 0 ? "Downloading what HomeStudio needs to hear words and find people. You can keep working." : "HomeStudio needs a one-time download to hear words and find people in your recordings."}</span>
-      {running.length > 0 && <Progress label="the models" done={total(needed, (m) => (m.here ? m.bytes : m.done))} bytes={total(needed, (m) => m.bytes)} />}
-      {error && <span role="alert" className="text-destructive">{error}</span>}
-      <span className="ml-auto flex shrink-0 items-center gap-2">
-        {idle.length > 0 && (
-          <Button size="xs" onClick={() => void download(idle.map((m) => m.id))}>
-            {`${error ? "Retry" : "Download"} (${formatBytes(total(idle, (m) => m.bytes))})`}
-          </Button>
-        )}
-        <Button
-          size="xs"
-          variant="ghost"
-          onClick={() => {
-            sessionStorage.setItem(LATER, "1");
-            setLater(true);
-          }}
-        >
-          {running.length > 0 ? "Hide" : "Later"}
-        </Button>
-      </span>
+    <section aria-label="One-time download" data-testid="models-notice" className="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-2 border-b bg-popover px-5 py-2 type-body text-popover-foreground lg:h-12 lg:flex-nowrap lg:py-0">
+      {line.state === "loading" ? (
+        <Progress label={`Downloading what is needed to ${line.to}: ${formatBytes(line.done)} of ${formatBytes(line.bytes)}. You can keep working.`} value={(line.done / line.bytes) * 100} />
+      ) : (
+        <>
+          <p className="min-w-0 lg:truncate">
+            {error ? <span role="alert">{error}</span> : `HomeStudio needs a one-time download to ${line.to}. Everything else works without it.`}
+          </p>
+          <span className="flex shrink-0 items-center gap-2 lg:ml-auto">
+            <Button onClick={() => void download(line.models)}>{`${error ? "Retry" : "Download"} (${formatBytes(line.bytes)})`}</Button>
+            <Button look="bare" onClick={() => void notNow()}>
+              Not now
+            </Button>
+          </span>
+        </>
+      )}
     </section>
   );
 }

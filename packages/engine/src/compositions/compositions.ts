@@ -737,8 +737,9 @@ export class Compositions {
     this.io.outdated = outdated;
   }
 
-  transcribeWith(transcriber: transcript.Transcriber | null, changed: (name: string, file: string, state: TranscriptState) => void): void {
+  transcribeWith(transcriber: transcript.Transcriber | null, changed: (name: string, file: string, state: TranscriptState) => void, waitsForModel: CompositionFolders["waitsForModel"] = () => undefined): void {
     this.io.transcriber = transcriber;
+    this.io.waitsForModel = waitsForModel;
     this.io.transcriptChanged = changed;
   }
 

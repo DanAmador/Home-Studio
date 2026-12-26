@@ -6,6 +6,8 @@ import { api, explain, retryReach } from "@/lib/api";
 import { runsHref, workflowsHref } from "@/lib/route";
 import { useOwnerTools } from "@/lib/owner-tools";
 import { cn } from "@/lib/utils";
+import { useSetAside } from "@/components/RunsList";
+import { askingRuns } from "./runs";
 import { aboutParts, isTest, newId, postsToYouTube, workflowGroups, yoursFirst } from "./graph";
 import { StartFromCopyMenu } from "./Palette";
 
@@ -30,7 +32,8 @@ const askLeave = (e: MouseEvent<Element>) => askBeforeLink(e, leaving.dirty);
 /** What waits on the owner per workflow: the runs of it waiting on a Review, and of all runs. */
 function useWaiting() {
   const runs = useQuery({ queryKey: ["workflow-runs", {}], queryFn: () => api.workflowRuns({}), retry: retryReach });
-  const waiting = (runs.data ?? []).filter((r) => r.parked > 0 || r.state === "parked");
+  const { ids } = useSetAside();
+  const waiting = askingRuns(runs.data ?? [], ids);
   const per = new Map<string, number>();
   for (const r of waiting) per.set(r.workflow, (per.get(r.workflow) ?? 0) + 1);
   const running = (runs.data ?? []).filter((r) => r.state === "running").length;

@@ -134,6 +134,7 @@ export function validateManifest(raw: unknown): PrepModuleManifest | string {
     if (run.setup !== undefined && (!strings(run.setup) || run.setup.length === 0)) return "run.setup must be a command and its arguments.";
     if (run.env !== undefined && (!isObject(run.env) || !Object.values(run.env).every((v) => typeof v === "string"))) return "run.env must map names to text.";
   }
+  if (m.models !== undefined && !strings(m.models)) return "models must be a list of the engine's model ids.";
   if (m.timeout !== undefined && (!isObject(m.timeout) || typeof m.timeout.base !== "number" || typeof m.timeout.perMinute !== "number" || m.timeout.base < 0 || m.timeout.perMinute < 0)) return "timeout must be { base, perMinute } in seconds.";
   return m as unknown as PrepModuleManifest;
 }

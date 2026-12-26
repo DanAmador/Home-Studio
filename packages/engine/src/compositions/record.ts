@@ -42,6 +42,17 @@ export class CompositionError extends Error {
   }
 }
 
+/** What was asked for needs models that aren't on this computer, and nothing is fetched unasked (857): `message` says so in words. */
+export class ModelNeeded extends CompositionError {
+  constructor(
+    readonly models: string[],
+    message: string,
+  ) {
+    super(409, message);
+    this.name = "ModelNeeded";
+  }
+}
+
 export interface ShotRecord {
   slot: string;
   producer: string;
@@ -152,6 +163,8 @@ export class CompositionFolders {
   readonly hearing = new Map<string, AbortController>();
   /** What transcribes a voice; none, and nothing is transcribed. */
   transcriber: Transcriber | null = null;
+  /** Told when a file's words need a model that isn't here, `asked` by a person or not. */
+  waitsForModel: (models: string[], name: string, file: string, asked: boolean) => void = () => undefined;
   /** Told each time a file's transcript is queued, starts, is written or fails. */
   transcriptChanged: (name: string, file: string, state: TranscriptState) => void = () => undefined;
   /** Run once a file's words are written, before it's said to be done: what anchors and captions hold to them is placed again (HomeStudio#106). `before` is the words it had until now, if it had any. */

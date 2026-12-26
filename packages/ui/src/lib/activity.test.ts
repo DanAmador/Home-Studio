@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Export, WorkflowRunListing } from "@homestudio/contract/api";
 import { activityRows, failedRows, unseenCount } from "./activity";
 
-const run = (over: Partial<WorkflowRunListing>): WorkflowRunListing => ({ id: "r1", workflow: "every-moment", state: "parked", counts: { done: 2, parked: 39 }, claude: { cap: 1, used: 0 }, startedAt: "2026-11-08T10:00:00Z", project: "panel", inputLabel: "", parked: 39, waiting: [], ...over });
+const run = (over: Partial<WorkflowRunListing>): WorkflowRunListing => ({ id: "r1", workflow: "every-moment", state: "parked", counts: { done: 2, parked: 39 }, claude: { cap: 1, used: 0 }, startedAt: "2026-11-08T10:00:00Z", project: "panel", inputLabel: "", ranOn: "show", parked: 39, waiting: [], ...over });
 const render = (over: Partial<Export>): Export => ({ id: "clip/9x16/j1", composition: "clip", title: "Clip 12", format: "9x16", state: "rendering", width: 1080, height: 1920, progress: { percent: 40, phase: "x" }, ...over }) as Export;
 
 describe("activityRows", () => {

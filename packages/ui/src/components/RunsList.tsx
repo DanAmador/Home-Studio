@@ -3,7 +3,7 @@ import { emptyLine } from "@/lib/projects";
 import { useQuery } from "@tanstack/react-query";
 import type { WorkflowRunListing } from "@homestudio/contract/api";
 import { MadeBy } from "@/components/MadeBy";
-import { newestFirst, runName, runProgress, runSentence, runState } from "@/components/workflows/runs";
+import { newestFirst, replacedBy, runName, runProgress, runSentence, runState } from "@/components/workflows/runs";
 import { StateCounts } from "@/components/workflows/states";
 import { api, explain, retryReach } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
@@ -39,26 +39,6 @@ export function useSetAside(): { ids: ReadonlySet<string>; toggle: (id: string) 
   };
   return { ids, toggle };
 }
-
-/** A run is replaced when a newer run, not failed or cancelled, ran the same workflow and preset on the same footage in the same project. Maps each replaced run to the newest one that replaces it. */
-export function replacedBy(runs: readonly WorkflowRunListing[]): Map<string, string> {
-  const out = new Map<string, string>();
-  const newest = new Map<string, WorkflowRunListing>();
-  for (const r of newestFirst(runs)) {
-    if (r.state === "failed" || r.state === "cancelled") continue;
-    const key = JSON.stringify([r.project, r.workflow, r.preset ?? "", r.inputLabel]);
-    const top = newest.get(key);
-    if (top) out.set(r.id, top.id);
-    else newest.set(key, r);
-  }
-  return out;
-}
-
-/** The runs that still count: not replaced by a newer run and not set aside. The header's dot reads this. */
-export const activeRuns = (runs: readonly WorkflowRunListing[], aside: ReadonlySet<string>): WorkflowRunListing[] => {
-  const replaced = replacedBy(runs);
-  return runs.filter((r) => !replaced.has(r.id) && !aside.has(r.id));
-};
 
 /**
  * The runs, newest first and live: each row says its workflow, the footage it ran on and (unless the list is held to one project) its project.

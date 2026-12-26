@@ -50,7 +50,7 @@ describe("the models folder", () => {
 
 describe("a model's download", () => {
   const body = "the model";
-  const model = (dir: string): ModelDownload => ({ id: "m", name: "M", why: "w", url: "https://example.com/m", bytes: body.length, sha256: createHash("sha256").update(body).digest("hex"), file: path.join(dir, "m.onnx") });
+  const model = (dir: string): ModelDownload => ({ id: "m", name: "M", why: "w", to: "hear words", url: "https://example.com/m", bytes: body.length, sha256: createHash("sha256").update(body).digest("hex"), file: path.join(dir, "m.onnx") });
   const settled = async (shelf: ModelShelf) => vi.waitFor(async () => {
     const [m] = (await shelf.view()).models;
     expect(m!.running).toBe(false);

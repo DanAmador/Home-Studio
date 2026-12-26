@@ -144,7 +144,7 @@ describe("StatusMenu navigation closing and Activity links (#597)", () => {
       claude: { cap: 1, used: 0 },
       startedAt: new Date().toISOString(),
       project: "panel",
-      inputLabel: "set.mp4",
+      inputLabel: "set.mp4", ranOn: "show",
       parked: 3,
       waiting: [],
     } satisfies WorkflowRunListing;

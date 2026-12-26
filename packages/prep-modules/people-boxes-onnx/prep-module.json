@@ -23,6 +23,7 @@
     },
     "additionalProperties": false
   },
+  "models": ["people"],
   "requires": { "binaries": ["node"] },
   "run": { "command": ["node", "run.mjs"] },
   "timeout": { "base": 600, "perMinute": 120 }

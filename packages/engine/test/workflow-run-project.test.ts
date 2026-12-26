@@ -98,4 +98,22 @@ describe("a run's project", () => {
     const label = async (id: string) => (await listed()).find((r) => r.id === id)!.inputLabel;
     expect([await label(a), await label(b), await label(c)]).toEqual(["en-kira-002", "cut-7", ""]);
   });
+
+  it("tells runs of one recording apart from runs of another of the same file name, whatever else they were asked (857)", async () => {
+    await setup();
+    await mkdir(path.join(store, "workflow-runs"), { recursive: true });
+    const seen = async (n: string, input: WorkflowRun["input"]) => {
+      const r: WorkflowRun = { id: `${n}-ran`, workflow: "check", workflowHash: "h", state: "done", startedAt: "2026-11-08T10:00:00.000Z", input, overrides: {}, nodes: [], claude: { cap: 0, used: 0 }, items: [] };
+      await writeFile(path.join(store, "workflow-runs", `${r.id}.json`), JSON.stringify(r));
+      return (await listed()).find((one) => one.id === r.id)!.ranOn;
+    };
+    const show = await seen("a", { recording: { kind: "recording", id: "one/show.mp4" } });
+    expect(await seen("b", { recording: { kind: "recording", id: "one/show.mp4" }, cast: { kind: "text", id: "Kira" } })).toBe(show);
+    expect(await seen("c", { recording: { kind: "recording", id: "two/show.mp4" } })).not.toBe(show);
+    // A try on a stretch of it never stands in for the whole.
+    expect(await seen("d", { recording: { kind: "recording", id: "one/show.mp4", data: { from: 5, to: 50 } } })).not.toBe(show);
+    // Without a recording the whole input counts: one composition into two languages is two runs.
+    const into = (id: string) => ({ composition: { kind: "composition" as const, id: "intro" }, language: { kind: "text" as const, id } });
+    expect(await seen("e", into("es"))).not.toBe(await seen("f", into("fr")));
+  });
 });

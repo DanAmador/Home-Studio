@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Header, LiveContext } from "@/components/Header";
 import { Notice, TryAgainNotice } from "@/components/Notice";
 import { LibraryReading } from "@/components/LibraryReading";
-import { ModelsNotice } from "@/components/Models";
+import { ModelsNotice, useModels } from "@/components/Models";
 import { PageBoundary } from "@/components/PageBoundary";
 import { Button } from "@/components/parts";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -53,9 +53,8 @@ function EngineSilent({ onRetry }: { onRetry: () => void }) {
 }
 
 // The composition studio has a top bar of its own (a status dot holds the producer picker and the workers), so it drops the header and its shell fills the page.
-const NO_HEADER = { "--header-h": "0px" } as CSSProperties;
-// The connection-lost bar (h-12) stands above it instead of covering it.
-const ONLY_BAR = { "--header-h": "3rem" } as CSSProperties;
+// The connection-lost bar and the download line (h-12 each) stand above it instead of covering it.
+const barsOnly = (bars: number) => ({ "--header-h": `${bars * 3}rem` }) as CSSProperties;
 
 export function App() {
   const live = useEngineEvents();
@@ -73,6 +72,7 @@ export function App() {
   // Its own look while it's open; HomeStudio's again on leaving it.
   useProducerTheme(producer?.theme);
 
+  const { line } = useModels();
   const silent = useSyncExternalStore(engineSilence.subscribe, engineSilence.get);
   const queryClient = useQueryClient();
   const recover = () => void queryClient.invalidateQueries();
@@ -114,9 +114,9 @@ export function App() {
   return (
     <LiveContext.Provider value={live}>
       {studio ? silent && <EngineSilent onRetry={recover} /> : <Header producers={list} producer={def.producer && !devlogs ? open!.id : null}>{silent && <EngineSilent onRetry={recover} />}</Header>}
-      {!studio && <ModelsNotice />}
+      <ModelsNotice />
       {!studio && <LibraryReading className="mx-auto max-w-[1680px] px-6 pt-4" />}
-      <main style={studio ? (silent ? ONLY_BAR : NO_HEADER) : undefined}>
+      <main style={studio ? barsOnly(Number(silent) + Number(line !== null)) : undefined}>
         {/* Keyed by page, so leaving a failed one clears its message. */}
         <PageBoundary key={def.key?.(route) ?? def.page}>
           <Suspense fallback={<Loading />}>

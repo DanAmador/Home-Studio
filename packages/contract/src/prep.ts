@@ -38,6 +38,11 @@ export interface PrepModuleManifest {
    * config's `agent.env`, the account it answers on) is added to this module's own, and never written into a request.
    */
   uses?: "agent"[];
+  /**
+   * The engine's models it reads from `PrepRequest.models`, by id ("speakers"; `allModels` in transcript.ts). The step waits until
+   * they were downloaded, unless every param that names a file is given: then it runs on the caller's own.
+   */
+  models?: string[];
   run: PrepRun;
   /** The run is stopped after base + perMinute × the recording's minutes. Default: 600 s + 60 s per minute. */
   timeout?: { base: number; perMinute: number };

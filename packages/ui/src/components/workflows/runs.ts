@@ -42,6 +42,32 @@ export function runProgress(counts: WorkflowRunListing["counts"]): { done: numbe
 /** Runs newest first (the engine lists those waiting on the owner first; the Runs page keeps time order and marks them). */
 export const newestFirst = (runs: readonly WorkflowRunListing[]): WorkflowRunListing[] => [...runs].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 
+/**
+ * A run is replaced when a newer run, not failed or cancelled, ran the same workflow on the same recording in the same project, whatever
+ * its preset (857). Maps each replaced run to the newest one that replaces it.
+ */
+export function replacedBy(runs: readonly WorkflowRunListing[]): Map<string, string> {
+  const out = new Map<string, string>();
+  const newest = new Map<string, WorkflowRunListing>();
+  for (const r of newestFirst(runs)) {
+    if (r.state === "failed" || r.state === "cancelled") continue;
+    const key = JSON.stringify([r.project, r.workflow, r.ranOn]);
+    const top = newest.get(key);
+    if (top) out.set(r.id, top.id);
+    else newest.set(key, r);
+  }
+  return out;
+}
+
+/** The runs that still count: not replaced by a newer run and not set aside. */
+export const activeRuns = (runs: readonly WorkflowRunListing[], aside: ReadonlySet<string>): WorkflowRunListing[] => {
+  const replaced = replacedBy(runs);
+  return runs.filter((r) => !replaced.has(r.id) && !aside.has(r.id));
+};
+
+/** The runs that ask for a review: every count of what waits on the owner reads this, so an older run of the same recording never adds to one. */
+export const askingRuns = (runs: readonly WorkflowRunListing[], aside: ReadonlySet<string>): WorkflowRunListing[] => activeRuns(runs, aside).filter((r) => r.parked > 0 || r.state === "parked");
+
 /** A run's workflow by name, and the preset it ran as (495): "Find moments · Stand-up". Its id where the workflow isn't listed. */
 export function runName(workflows: readonly Pick<Workflow, "id" | "name" | "presets">[] | undefined, run: Pick<WorkflowRunListing, "workflow" | "preset">): string {
   const w = workflows?.find((x) => x.id === run.workflow);

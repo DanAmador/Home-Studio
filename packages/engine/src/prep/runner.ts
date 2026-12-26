@@ -11,6 +11,7 @@ import type { PrepLine, PrepMake, PrepTrackShape, PrepModuleManifest, PrepRecipe
 import { evaluateNamed, normalizeHandle, type Provenance, type Span, type TrackEdits, type TrackHead, type TrackIndex } from "@homestudio/contract/tracks";
 import { type Candidate, type CatalogView, paramsWithDefaults, type PrepCatalog } from "./catalog";
 import { PrepError, PrepPlanError } from "./errors";
+import { ModelNeeded } from "../compositions/record";
 import { adoptable, flightDir, flyModule } from "./flight";
 import { loadTracks } from "../tracks/body";
 import { emptyEdits } from "../tracks/edits";
@@ -77,6 +78,11 @@ export interface PrepRunnerOptions {
   builtins?: Record<string, PrepBuiltin>;
   /** Asked before a step that would wait: null means go, a string is what it waits for ("the render of teaser"). */
   yieldTo?: () => string | null;
+  /**
+   * Asked before a step whose module reads the engine's models, and told when a step stopped for one: null when they are here, else
+   * why the step can't run yet, in words. It is then left "unavailable", and `what` goes on when they arrived. Unsaid: never asked.
+   */
+  needs?: (models: string[], what: { recording: string; recipe: string; only: string[] | null; params?: PrepRecord["params"] }) => Promise<string | null>;
   /** The config's `prep.yield`: which steps wait for it. `heavy` (the default) is a module that needs a GPU or 4 GB. */
   yield?: "heavy" | "all" | "none";
   /** How often a waiting step asks `yieldTo` again. */
@@ -501,7 +507,7 @@ export class PrepRunner {
             reads[take.name] = null;
             continue;
           }
-          const why = up.state === "skipped" ? (up.why ?? `${feed.step} was skipped`) : up.state === "failed" ? `${feed.step} failed` : `${feed.step} ${up.state === "unavailable" ? "has no module that runs here" : up.state}`;
+          const why = up.state === "skipped" ? (up.why ?? `${feed.step} was skipped`) : up.state === "failed" ? `${feed.step} failed` : `${feed.step} ${up.state === "unavailable" ? (feeder.module ? "waits for a download" : "has no module that runs here") : up.state}`;
           await note("skipped", why);
           return this.settle(run, s, { state: up.state === "cancelled" ? "cancelled" : "skipped", why });
         }
@@ -531,6 +537,13 @@ export class PrepRunner {
       if (adopted) return adopted;
     }
     if (run.dry) return this.settle(run, s, { state: "queued", key });
+    const own = Object.entries(props).filter(([, def]) => def?.format === "path").map(([name]) => params[name]);
+    const waits = m.models && !(own.length > 0 && own.every(Boolean)) ? await this.waitsForModels(run, m.models) : null;
+    if (waits) {
+      // What an earlier run made of it is still good to read, so its record stays.
+      if (prev?.state !== "done") await note("unavailable", waits);
+      return this.settle(run, s, { state: "unavailable", why: waits });
+    }
 
     // Heavy work waits at a step boundary while a render or film runs (ticket 155).
     const policy = this.o.yield ?? "heavy";
@@ -575,6 +588,11 @@ export class PrepRunner {
     } finally {
       await rm(path.dirname(this.queryFile(run, s, "")), { recursive: true, force: true });
     }
+  }
+
+  /** Why a step can't run before `models` are downloaded; null when they are here, or nobody keeps count of them. */
+  private async waitsForModels(run: Run, models: string[]): Promise<string | null> {
+    return (await this.o.needs?.(models, { recording: run.rec, recipe: run.recipe.id, only: run.opts.only ?? null, ...(run.opts.params ? { params: run.opts.params } : {}) })) ?? null;
   }
 
   /** Where the spans of a saved query are written for the take `take` of step `s`: beside the step's scratch, which a run empties. */
@@ -702,10 +720,12 @@ export class PrepRunner {
     const timeoutMs = (limit.base + limit.perMinute * minutes) * 1000;
     let failure: string | null = null;
     let detached = false;
+    let needed: string[] | null = null;
     try {
       if ("builtin" in m.run) {
         const fn = this.builtins[m.run.builtin]!;
         await fn(request, onLine, run.signal).catch((error: unknown) => {
+          if (error instanceof ModelNeeded) needed = error.models;
           if (!run.signal.aborted) lines.push({ failed: { message: error instanceof Error ? error.message : String(error) } });
         });
       } else {
@@ -736,6 +756,12 @@ export class PrepRunner {
     if (run.signal.aborted) {
       await dropParts();
       return this.settle(run, s, { state: "cancelled", why: "Cancelled.", seconds });
+    }
+    const waits = needed ? await this.waitsForModels(run, needed) : null;
+    if (waits) {
+      await dropParts();
+      if (run.record.steps[s.id]?.state !== "done") await this.commit(run, s, this.entry(s, "unavailable"));
+      return this.settle(run, s, { state: "unavailable", why: waits, seconds });
     }
     const end = lines.find((l) => "done" in l || "skipped" in l || "failed" in l);
     const fail = async (message: string) => {

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { WorkflowNode, WorkflowRunListing, WorkflowStep } from "@homestudio/contract/api";
-import { landingHref, makesCuts, newestFirst, runName, runProgress, runSentence, runState, runWords, waitingOn } from "./runs";
+import { askingRuns, landingHref, makesCuts, newestFirst, runName, runProgress, runSentence, runState, runWords, waitingOn } from "./runs";
 import { showsFrom } from "./shows";
 
-const run = (id: string, over: Partial<WorkflowRunListing> = {}): WorkflowRunListing => ({ id, workflow: "gig", state: "done", counts: {}, claude: { cap: 10, used: 0 }, startedAt: "2026-10-31T22:55:14", project: null, inputLabel: "", parked: 0, waiting: [], ...over });
+const run = (id: string, over: Partial<WorkflowRunListing> = {}): WorkflowRunListing => ({ id, workflow: "gig", state: "done", counts: {}, claude: { cap: 10, used: 0 }, startedAt: "2026-10-31T22:55:14", project: null, inputLabel: "", ranOn: id, parked: 0, waiting: [], ...over });
 
 describe("runWords", () => {
   it("says what waits on the owner, else the state", () => {
@@ -56,6 +56,21 @@ describe("runs page helpers", () => {
   });
   it("sorts newest first", () => {
     expect(newestFirst([run("a", { startedAt: "2026-11-01T10:00:00" }), run("b", { startedAt: "2026-11-02T10:00:00" })]).map((r) => r.id)).toEqual(["b", "a"]);
+  });
+});
+
+describe("what asks for a review (857)", () => {
+  const parked = (id: string, day: number, over: Partial<WorkflowRunListing> = {}) => run(id, { workflow: "find-moments", state: "parked", parked: 70, startedAt: `2026-11-0${day}T10:00:00`, inputLabel: "show.mp4", ranOn: "show", ...over });
+  const asking = (...runs: WorkflowRunListing[]) => askingRuns(runs, new Set()).map((r) => r.id);
+  it("counts one of three runs of one recording, the newest, whatever preset each ran", () => {
+    expect(asking(parked("a", 1), parked("c", 3), parked("b", 2, { preset: "talk" }))).toEqual(["c"]);
+  });
+  it("asks for nothing when the newest run is done, and still asks when it failed or was cancelled", () => {
+    expect(asking(parked("a", 1), parked("b", 2, { state: "done", parked: 0 }))).toEqual([]);
+    expect(asking(parked("a", 1), parked("b", 2, { state: "failed", parked: 0 }), parked("c", 3, { state: "cancelled", parked: 0 }))).toEqual(["a"]);
+  });
+  it("counts another workflow, another project and another recording of the same file name each on its own", () => {
+    expect(asking(parked("a", 1), parked("b", 2, { workflow: "gig" }), parked("c", 3, { project: "Panel" }), parked("d", 4, { ranOn: "other-show" }))).toEqual(["a", "b", "c", "d"]);
   });
 });
 

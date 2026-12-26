@@ -14,7 +14,8 @@ import { activityRows, failedRows, unseenCount, type ActivityRow } from "@/lib/a
 import { factsOf } from "@/lib/exports";
 import { activeJobs } from "@/lib/films";
 import { loadModule } from "@/lib/modules";
-import { activeRuns, useSetAside } from "@/components/RunsList";
+import { useSetAside } from "@/components/RunsList";
+import { activeRuns } from "@/components/workflows/runs";
 import { exportsHref, homeHref, navTabs, producerProjectName, projectHref, runsHref, tabOf, useRoute, workflowsHref, type PageDef, type Route } from "@/lib/route";
 import { cn } from "@/lib/utils";
 import { describeWorker, workersFor } from "@/lib/workers";
