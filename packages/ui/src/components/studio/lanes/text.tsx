@@ -4,7 +4,7 @@ import { api } from "@/lib/api";
 import { sceneOf } from "@homestudio/contract/scenes";
 import { CueRows, type TrackCue, useStable } from "../tracks";
 import { r3 } from "../composition-helpers";
-import { cueKey, splitCueKey, toggleMore, writePick } from "../selection";
+import { splitCueKey } from "../selection";
 import { useStudio } from "../studio-context";
 import { useLaneHost } from "./host";
 import { registerLane, type LaneContext, type LaneDef } from "../lanes";
@@ -12,7 +12,7 @@ import { registerLane, type LaneContext, type LaneDef } from "../lanes";
 export const TextRows: FC<{ ctx: LaneContext }> = ({ ctx }) => {
   const { name, detail, fps, edit, run, seek } = useStudio();
   const host = useLaneHost();
-  const { pick, setPick, setSel, cuePicks, setCuePicks, cueMenu, copyCue } = host;
+  const { pick, setPick, cuePicks, pickMore, cueMenu, copyCue } = host;
 
   const moveCues = useStable((moved: TrackCue[], by: number) => {
     const edits = moved.flatMap((c) => {
@@ -50,12 +50,7 @@ export const TextRows: FC<{ ctx: LaneContext }> = ({ ctx }) => {
       host.pickCue(c.key, c.from, !!more);
       return;
     }
-    if (more) {
-      const { picks, lead } = toggleMore(cuePicks, pick?.kind === "cue" ? cueKey(pick.slot, pick.id) : null, c.key);
-      setSel(writePick({ kind: "cue", ...splitCueKey(lead) }));
-      setCuePicks(picks);
-      return;
-    }
+    if (more) return pickMore({ kind: "cue", ...splitCueKey(c.key) });
     setPick({ kind: "cue", ...splitCueKey(c.key) });
     seek(c.from);
   });

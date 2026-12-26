@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cueKey, itemOf, type Pick, readPick, slotOf, splitCueKey, toggleMore, writePick } from "./selection";
+import { allPicks, cueKey, itemOf, NO_MORE, type Pick, pickAlso, readPick, slotOf, splitCueKey, toggleMore, writePick } from "./selection";
 
 /** What's picked, as the address keeps it, and the picks a ⇧ or ⌘ click adds to or takes from. Pure. */
 
@@ -81,5 +81,23 @@ describe("an item of a lane", () => {
     expect(itemOf(p, "cuts")).toBeNull();
     expect(itemOf({ kind: "scene", slot: "x" }, "camera")).toBeNull();
     expect(itemOf(null, "cuts")).toBeNull();
+  });
+});
+
+describe("picking things of more than one kind", () => {
+  const scene = { kind: "scene", slot: "a" } as const;
+  const sound = { kind: "audio", id: "music" } as const;
+  const cue = { kind: "cue", slot: "b", id: "cap:1" } as const;
+  it("keeps the one picked before when a ⇧ click adds one of another kind", () => {
+    const first = pickAlso(scene, NO_MORE, sound);
+    const both = pickAlso(first.lead, first.more, cue);
+    expect(both.lead).toEqual(cue);
+    expect(allPicks(both.lead, both.more)).toEqual([cue, scene, sound]);
+    const without = pickAlso(both.lead, both.more, sound);
+    expect(allPicks(without.lead, without.more)).toEqual([cue, scene]);
+  });
+  it("lets go of a comment or a track picked first", () => {
+    const { lead, more } = pickAlso({ kind: "track", n: 1 }, NO_MORE, sound);
+    expect(allPicks(lead, more)).toEqual([sound]);
   });
 });

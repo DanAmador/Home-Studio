@@ -409,6 +409,7 @@ export function Ruler({
   return (
     <Row label={label ?? <div className="tc flex h-full items-center px-3 text-[10px] text-muted-foreground">{a.fps} fps · frames snap</div>} h={h} className="bg-white/[0.025]">
       <div
+        data-ruler
         className="absolute inset-0 cursor-col-resize touch-none select-none"
         {...scrub}
         onPointerEnter={(e) => {

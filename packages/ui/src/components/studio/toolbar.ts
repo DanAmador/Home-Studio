@@ -1,5 +1,5 @@
-import type { CompositionDetail, CueElement } from "@homestudio/contract/api";
-import { isHolding, placedLeaves, sceneOf } from "@homestudio/contract/scenes";
+import type { AudioClip, CompositionDetail, CompositionShot, CueElement } from "@homestudio/contract/api";
+import { findScene, isHolding, placedLeaves, sceneOf } from "@homestudio/contract/scenes";
 import { cueWords } from "./composition-helpers";
 import { kindLook } from "./kinds";
 import { groupable, type SceneLevel } from "./scene-level";
@@ -10,39 +10,49 @@ import type { Pick } from "./selection";
  * picked, and the cue kinds a composition already uses, which the Add menu and the Text tab copy.
  */
 
-/** What Delete takes away, and how its tooltip says so. */
-export type DeleteTarget =
-  | { kind: "cue"; slot: string; id: string; words: string }
-  | { kind: "audio"; id: string; words: string }
-  | { kind: "scene"; slot: string; words: string };
+/** What Delete takes away in one change, and how its tooltip says so. */
+export interface DeleteTarget {
+  slots: string[];
+  sounds: string[];
+  texts: { slot: string; id: string }[];
+  words: string;
+}
 
 /**
- * What Delete would delete: the picked cue, audio clip or scene, or nothing (a comment or a track picked,
- * or nothing at all). A brought-in composition keeps its scenes and its sound, as its ⌫ always has.
+ * What Delete would delete: every clip, sound and cue picked, or nothing (a comment or a track picked, or nothing at
+ * all). What is inside a clip that goes, goes with it. A brought-in composition keeps its scenes and its sound.
  */
-export function deleteTarget(pick: Pick, detail: CompositionDetail): DeleteTarget | null {
-  if (!pick) return null;
-  if (pick.kind === "cue") {
-    const e = sceneOf(detail.shotsInOrder, pick.slot)?.elements.find((x) => x.id === pick.id);
-    if (!e) return null;
-    const words = cueWords(e);
-    return { kind: "cue", slot: pick.slot, id: pick.id, words: `Delete the ${kindLook(e.kind).label.toLowerCase()}${words ? ` "${words}"` : ""}` };
-  }
-  if (detail.source) return null;
-  if (pick.kind === "audio") {
-    const clip = detail.audio.clips.find((c) => c.id === pick.id);
-    if (!clip) return null;
-    const track = detail.audio.tracks.find((t) => t.n === clip.track);
-    return { kind: "audio", id: pick.id, words: `Delete the audio clip${track ? ` on ${track.label}` : ""}` };
-  }
-  if (pick.kind === "scene") {
-    const s = sceneOf(detail.shotsInOrder, pick.slot);
-    if (!s) return null;
-    const inside = s.scenes ? ` and the ${s.scenes.length} ${s.scenes.length === 1 ? "scene" : "scenes"} inside it` : "";
-    return { kind: "scene", slot: s.slot, words: `Delete the scene ${s.copy?.title || s.slot}${inside}: the scenes after it close up` };
-  }
-  return null;
+export function deleteTarget(picks: readonly Pick[], detail: CompositionDetail): DeleteTarget | null {
+  const shots = detail.shotsInOrder;
+  const placeOf = (slot: string) => findScene(shots, slot);
+  const picked = new Set(detail.source ? [] : picks.flatMap((p) => (p?.kind === "scene" && placeOf(p.slot) ? [p.slot] : [])));
+  const goes = (slot: string) => picked.has(slot) || !!placeOf(slot)?.path.some((s) => picked.has(s));
+  const slots = [...picked].filter((slot) => !placeOf(slot)!.path.some((s) => picked.has(s)));
+  const clips = detail.source ? [] : detail.audio.clips.filter((c) => picks.some((p) => p?.kind === "audio" && p.id === c.id));
+  const texts = picks.flatMap((p) => {
+    const e = p?.kind === "cue" && !goes(p.slot) ? sceneOf(shots, p.slot)?.elements.find((x) => x.id === p.id) : undefined;
+    return e && p?.kind === "cue" ? [{ slot: p.slot, id: p.id, e }] : [];
+  });
+  const count = slots.length + clips.length + texts.length;
+  if (count === 0) return null;
+  const of = (n: number, one: string) => (n === 0 ? [] : [`${n} ${one}${n === 1 ? "" : "s"}`]);
+  const several = () => `Delete ${new Intl.ListFormat("en").format([...of(slots.length, "clip"), ...of(clips.length, "sound"), ...of(texts.length, "text")])}`;
+  const words = count > 1 ? several() : slots[0] ? sceneWords(sceneOf(shots, slots[0])!) : clips[0] ? soundWords(clips[0], detail) : cueDelete(texts[0]!.e);
+  return { slots, sounds: clips.map((c) => c.id), texts: texts.map(({ slot, id }) => ({ slot, id })), words };
 }
+
+const sceneWords = (s: CompositionShot) => {
+  const inside = s.scenes ? ` and the ${s.scenes.length} ${s.scenes.length === 1 ? "scene" : "scenes"} inside it` : "";
+  return `Delete the scene ${s.copy?.title || s.slot}${inside}: the scenes after it close up`;
+};
+const soundWords = (clip: AudioClip, detail: CompositionDetail) => {
+  const track = detail.audio.tracks.find((t) => t.n === clip.track);
+  return `Delete the audio clip${track ? ` on ${track.label}` : ""}`;
+};
+const cueDelete = (e: CueElement) => {
+  const words = cueWords(e);
+  return `Delete the ${kindLook(e.kind).label.toLowerCase()}${words ? ` "${words}"` : ""}`;
+};
 
 /** HomeStudio's own cue kinds, which the Add menu and the Text tab add new. */
 export const NATIVE_KINDS = ["caption", "zoom", "highlight"] as const;

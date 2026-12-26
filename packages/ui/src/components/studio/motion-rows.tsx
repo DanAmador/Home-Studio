@@ -10,6 +10,7 @@ import { flash, lanesOf, momentOf, movedValue, packed, probeScene, spanOf, stack
 import type { PlayerElement } from "./project-panels";
 import { ItemMenu } from "./studio-toolbar";
 import { TrackLabel, useStable } from "./tracks";
+import { keysOf } from "./keys";
 
 /** How long the player may take to register a scene's timeline before the rows stop waiting for it. */
 const RETRIES = [0, 300, 1000, 2500, 5000];
@@ -180,7 +181,7 @@ const Part = memo(function Part({
   );
   const items = [
     ...(onPick ? [{ id: "pick", label: `Edit ${name}`, icon: SquareMousePointer, run: onPick }] : []),
-    ...(onDelete ? [{ id: "delete", label: `Delete ${name}`, icon: Trash2, keys: "⌫", danger: true, apart: true, run: onDelete }] : []),
+    ...(onDelete ? [{ id: "delete", label: `Delete ${name}`, icon: Trash2, keys: keysOf("delete"), danger: true, apart: true, run: onDelete }] : []),
   ];
   return (
     <div className={cn("pointer-events-none absolute inset-y-0.5 rounded-sm", picked ? "bg-primary/10 ring-1 ring-primary/50" : "bg-white/[0.03]")} style={{ left: a.x(from), width: Math.max(4, a.x(to) - a.x(from)) }}>

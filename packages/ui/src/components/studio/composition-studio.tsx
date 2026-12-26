@@ -22,6 +22,7 @@ import { ElementPicksProvider, useElementEditing } from "./element-editing";
 import { useCommentsStudio } from "./comments-studio";
 import { ShortcutsSheet } from "../ShortcutsSheet";
 import { CommandPalette } from "./command-palette";
+import { keysOf } from "./keys";
 import { entriesOf, groupEntries, type PaletteEntry } from "./palette-entries";
 import { useAddressParam } from "./address";
 import { cueWords, FPS, r3, sceneAt, titleOf, trimmedOut } from "./composition-helpers";
@@ -38,7 +39,7 @@ import { useSceneClips } from "./scene-clips";
 import { sceneAtTime, sceneLevel, subtreeLeaves } from "./scene-level";
 import { MissingFootageCard, MissingFootageStrip } from "./missing-footage";
 import { missingFootage } from "./scene-status";
-import { cueKey, itemOf, type Pick, readPick, slotOf, writePick } from "./selection";
+import { allPicks, cueKey, itemOf, type MorePicks, NO_MORE, type Pick, pickAlso, readPick, slotOf, writePick } from "./selection";
 import { StudioShell, useFit } from "./shell";
 import { isSimpleShow, StudioProvider, type Studio, useStudio } from "./studio-context";
 import { useConfiguration } from "@/lib/configuration";
@@ -53,7 +54,7 @@ import { StudioTopBar } from "./studio-top-bar";
 import { type DeleteTarget, deleteTarget, type GroupAction, groupActions } from "./toolbar";
 import { trackUndos, useTrackUndo } from "./track-undo";
 import type { TrackCue } from "./tracks";
-import { command, type KeyBinding, plain, useStudioKeys } from "./use-studio-keys";
+import { bindKeys, useStudioKeys } from "./use-studio-keys";
 import { needsAdopting, type EditByHand, useHandEdits } from "./use-hand-edits";
 import { RefusedLine } from "./refused-line";
 import { usePlayhead } from "./use-playhead";
@@ -198,16 +199,24 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   const [sel, setSel] = useAddressParam("sel");
   const pick = readPick(sel);
   const cameraPick = itemOf(pick, "camera") === null ? null : Number(itemOf(pick, "camera"));
-  /** More scenes or cues picked besides the one picked (⇧ or ⌘ click), which move with it (HomeStudio#102). */
-  const [scenePicks, setScenePicks] = useState<ReadonlySet<string>>(new Set());
-  const [cuePicks, setCuePicks] = useState<ReadonlySet<string>>(new Set());
+  /** More scenes, cues or sounds picked besides the one picked (⇧ or ⌘ click), which move and go with it (HomeStudio#102). */
+  const [more, setMore] = useState<MorePicks>(NO_MORE);
+  const { scenes: scenePicks, cues: cuePicks, sounds: soundPicks } = more;
   const setPick = useCallback(
     (p: Pick) => {
-      setScenePicks(new Set());
-      setCuePicks(new Set());
+      setMore(NO_MORE);
       setSel(writePick(p));
     },
     [setSel],
+  );
+  /** A ⇧ or ⌘ click: it joins what's picked, or leaves it. */
+  const pickMore = useCallback(
+    (p: Pick) => {
+      const next = pickAlso(readPick(sel), more, p);
+      setMore(next.more);
+      setSel(writePick(next.lead));
+    },
+    [sel, more, setSel],
   );
 
   // ---- films the page asked for, by footage name, to show their progress
@@ -304,7 +313,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   // The playhead is a live value, not state: it moving renders only what shows it, not this page (`playhead.get()` where it's read when acting).
   // What the player goes round: the range marked, or else the scene gone into.
   const loop = useMemo(() => (range ? { from: range.start, to: range.end } : (inside ?? cropSeconds)), [range, inside, cropSeconds]);
-  const { playhead, seek, hold, peek, toggle: togglePlay, player: playerTime } = usePlayhead({ fps: FPS, shift: outer?.offset ?? 0, outerSeconds: outer?.seconds ?? null, loop });
+  const { playhead, seek, hold, peek, toggle: togglePlay, shuttle, player: playerTime } = usePlayhead({ fps: FPS, shift: outer?.offset ?? 0, outerSeconds: outer?.seconds ?? null, loop });
 
   /**
    * Into a scene of the level the studio is at, as a double-click on it does: one that holds scenes shows them as the
@@ -491,7 +500,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   );
   const removeCue = useCallback(
     (slot: string, id: string) => {
-      setPick({ kind: "scene", slot });
+      setPick(null);
       void edit({ do: "delete", texts: [{ slot, id }] });
     },
     [edit, setPick],
@@ -512,8 +521,43 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
     },
     [detail, level, edit, locked, refuse],
   );
-  /** The scene under the playhead split there (S, ⌘B). */
-  const split = useCallback(() => splitAt(playhead.get(), "Put the playhead inside a scene, a frame or more from its ends, to split it there"), [splitAt, playhead]);
+  /** S, ⌘B: the sounds picked under the playhead split there, and the clip there when it's picked too or no sound is. */
+  const split = useCallback(() => {
+    const at = playhead.get();
+    const picks = allPicks(pick, more);
+    const sounds = (detail?.audio.clips ?? []).filter((c) => picks.some((p) => p?.kind === "audio" && p.id === c.id) && at > c.start + 1 / FPS - 1e-6 && at < c.start + c.duration - 1 / FPS + 1e-6);
+    const slot = level && sceneAtTime(level, at)?.slot;
+    const clip = sounds.length === 0 || picks.some((p) => p?.kind === "scene" && p.slot === slot);
+    if (clip) splitAt(at, "Put the playhead inside a clip, a frame or more from its ends, to split it there");
+    // A clip's own sound is split with it.
+    for (const s of sounds) if (!clip || s.clip !== slot) void edit({ do: "splitSound", id: s.id, at: r3(at) });
+  }, [splitAt, playhead, pick, more, detail, level, edit]);
+  /** The edit that starts a clip of the level where frame `from` of it is now; null when it's gone. */
+  const headTrim = useCallback(
+    (c: { key: string; from: number }, from: number): HandEdit | null => {
+      const s = level?.scenes.find((x) => x.slot === c.key);
+      if (!s || !detail) return null;
+      const first = s.scenes ? (placedLeaves(detail.shotsInOrder).find((l) => l.path?.includes(s.slot)) ?? s) : s;
+      return { do: "trimStart", slot: s.slot, head: r3(Math.max(0, first.head + ((from - c.from) / FPS) * (first.rate || 1))) };
+    },
+    [detail, level],
+  );
+  /** Q and W: the clip under the playhead starts or ends there, what's after it following; the playhead stays on the cut made. */
+  const trimHere = useCallback(
+    (edge: "start" | "end") => {
+      const at = Math.round(playhead.get() * FPS);
+      const c = clips.find((x) => at > x.from && at < x.to);
+      if (!c) return refuse(`Put the playhead inside a clip to trim its ${edge} there`);
+      const made: HandEdit | null = edge === "end" ? { do: "trimEnd", slot: c.key, seconds: (at - c.from) / FPS } : headTrim(c, at);
+      if (!made) return;
+      const done = edit(made);
+      if (edge === "end") return;
+      seek(c.from);
+      // Refused: back where it was.
+      void done.then((d) => d || seek(at));
+    },
+    [clips, playhead, refuse, headTrim, edit, seek],
+  );
   /** A scene dragged to `to` among the scenes of its level, the picked ones there with it, in their order; inside a holding scene, the order of its scenes. */
   const moveEdit = useCallback(
     (slot: string, to: number): HandEdit | null => {
@@ -627,45 +671,85 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
     });
   }, [trackRedoNext, tracksUndone.recording, trackStep, step, name, settle, setSaid]);
 
-  /** What Delete would delete, given what's picked: the toolbar's Delete and its tooltip. */
-  const toDelete = detail ? deleteTarget(pick, detail) : null;
-  /** A cue, an audio clip or a scene taken away (the toolbar's Delete, a right-click's Delete): one change Undo takes back. */
+  /** What Delete would delete, given what's picked: the key, the toolbar's Delete and its tooltip. */
+  const toDelete = useMemo(() => (detail ? deleteTarget(allPicks(pick, more), detail) : null), [detail, pick, more]);
+  /** Clips, sounds and cues taken away (the key, the toolbar's Delete, a right-click's Delete): one change Undo takes back. */
   const remove = useCallback(
-    (t: DeleteTarget) => {
-      if (t.kind === "cue") return removeCue(t.slot, t.id);
+    ({ slots, sounds, texts }: DeleteTarget) => {
       setPick(null);
-      if (t.kind === "audio") return void edit({ do: "delete", sounds: [t.id] });
-      // Inside the scene deleted: back out to the level it's in first.
-      if (path.includes(t.slot)) goOut(path.indexOf(t.slot));
-      void edit({ do: "delete", slots: [t.slot] });
+      // Inside a scene deleted: back out to the level it's in first.
+      const out = path.findIndex((slot) => slots.includes(slot));
+      if (out >= 0) goOut(out);
+      void edit({ do: "delete", ...(slots.length ? { slots } : {}), ...(sounds.length ? { sounds } : {}), ...(texts.length ? { texts } : {}) });
     },
-    [removeCue, setPick, edit, path, goOut],
+    [setPick, edit, path, goOut],
   );
 
-  // ---- keys: the first binding that takes a press has it
-  const isDelete = (e: KeyboardEvent) => e.key === "Delete" || e.key === "Backspace";
+  // ---- keys: what each of keys.ts's does here
   const ownEnter = (e: KeyboardEvent) => {
     const t = e.target instanceof Element ? e.target : null;
     return !!t?.closest("button, a, [role=button], [role=menuitem], [role=option]") && !t.closest("[data-clip]");
   };
   // Space plays wherever the focus is (a button just clicked doesn't take it again), but an open menu or list keeps it.
   const inMenu = (e: KeyboardEvent) => e.target instanceof Element && !!e.target.closest("[role=menu], [role=listbox], [role=dialog]");
-  const steps = (e: KeyboardEvent) => e.code === "Comma" || e.code === "Period" || e.key === "ArrowLeft" || e.key === "ArrowRight";
-  const keys: KeyBinding[] = !detail
+  // Tabs, sliders and lists go along with the arrows, Home and End themselves.
+  const free = (e: KeyboardEvent) => !e.defaultPrevented && !inMenu(e);
+  const last = detail ? Math.round(detail.seconds * FPS) : 0;
+  const here = () => Math.round(playhead.get() * FPS);
+  const stepBy = (e: KeyboardEvent) => seek(Math.min(last, Math.max(0, here() + (e.code === "Comma" || e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 10 : 1))));
+  const cutBefore = () => Math.max(...clips.flatMap((c) => [c.from, c.to]).filter((f) => f < here()));
+  const cutAfter = () => Math.min(...clips.flatMap((c) => [c.from, c.to]).filter((f) => f > here()));
+  /** To a cut, when there is one that way. */
+  const goToCut = (frame: number) => Number.isFinite(frame) && seek(frame);
+  const canAdd = () => !detail?.source && !!sceneNow();
+  const grouped = (kind: GroupAction["kind"]) => {
+    const a = groupActs.find((x) => x.kind === kind);
+    return { takes: () => (locked ? pick?.kind === "scene" : !!a), run: () => (locked ? locked() : a && regroup(a)) };
+  };
+  const picksAny = pick?.kind === "scene" || pick?.kind === "cue" || pick?.kind === "audio";
+  // The moments picked on a scene's row take their keys themselves, before the page (moment-lane.tsx).
+  const held = { element: elementEditing.canDelete, moments: false, range: !!range && !comments.holdsRange, words: !!wordEd.picked, picked: picksAny };
+  const keys = !detail
     ? []
-    : [
-        // ⌘K opens the palette of every action; ? opens the Shortcuts and tips sheet.
-        { id: "palette", keys: "⌘K", takes: (e) => command(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k", run: () => setPalette(true) },
-        { id: "shortcuts", keys: "?", takes: (e) => !command(e) && !e.altKey && e.key === "?", run: () => setTips((o) => !o) },
-        { id: "play", keys: "Space", label: range ? "Play the range marked, again and again" : "Play or pause", group: "Playhead", takes: (e) => plain(e) && e.key === " " && !inMenu(e), run: togglePlay },
-        {
-          id: "escape",
-          keys: "Esc",
-          label: "Go back out, or let go of the range or what's picked",
-          group: "View",
+    : bindKeys(held, {
+        palette: { run: () => setPalette(true) },
+        shortcuts: { run: () => setTips((o) => !o) },
+        undo: { can: () => !!undoNext, run: undo },
+        redo: { can: () => !!redoNext, run: redo },
+        play: { label: range ? "Play the range marked, again and again" : undefined, takes: (e) => !inMenu(e), run: togglePlay },
+        "play-back": { run: () => shuttle(-1) },
+        "play-stop": { run: () => shuttle(0) },
+        "play-on": { run: () => shuttle(1) },
+        // Inside a scene, its start and its end.
+        "go-start": { takes: free, run: () => seek(clips[0]?.from ?? 0) },
+        "go-end": { takes: free, run: () => seek(clips.at(-1)?.to ?? last) },
+        "cut-before": { takes: free, run: () => goToCut(cutBefore()) },
+        "cut-after": { takes: free, run: () => goToCut(cutAfter()) },
+        step: { run: stepBy },
+        "step-arrows": { run: stepBy },
+        "moment-step": {
+          can: () => !!moments?.length,
+          takes: () => !!moments?.length,
+          run: (e) => {
+            const at = stepMoment(moments ?? [], playhead.get(), e.key === "]" ? 1 : -1, FPS);
+            if (at === null) return setSaid(e.key === "]" ? "No moment after the playhead" : "No moment before the playhead");
+            seek(Math.round(at * FPS));
+          },
+        },
+        delete: { can: () => !!toDelete, run: () => (toDelete ? remove(toDelete) : detail.source && locked?.()) },
+        split: { can: () => !detail.source, run: split },
+        "trim-start": { can: () => !detail.source, run: () => trimHere("start") },
+        "trim-end": { can: () => !detail.source, run: () => trimHere("end") },
+        "pick-all": {
+          run: () => {
+            const slots = clips.map((c) => c.key);
+            if (!slots.length) return;
+            setMore({ ...NO_MORE, scenes: new Set(slots) });
+            setSel(writePick({ kind: "scene", slot: pick?.kind === "scene" && slots.includes(pick.slot) ? pick.slot : slots[0]! }));
+          },
+        },
+        escape: {
           can: () => !!range || path.length > 0 || !!outer || !!pick || !!wordEd.picked || elementEditing.picked,
-          keepDefault: true,
-          takes: (e) => e.key === "Escape",
           run: () => {
             // An element picked goes first: back to the scene's inspector.
             if (elementEditing.picked) return elementEditing.clear();
@@ -678,149 +762,46 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
             setPick(null);
           },
         },
-        { id: "undo", keys: "⌘Z", label: "Undo", group: "Project", can: () => !!undoNext, takes: (e) => command(e) && !e.shiftKey && e.key.toLowerCase() === "z", run: undo },
-        { id: "redo", keys: "⇧⌘Z", label: "Redo", group: "Project", can: () => !!redoNext, takes: (e) => command(e) && e.shiftKey && e.key.toLowerCase() === "z", run: redo },
-        // ⌘G groups the scenes picked, ⇧⌘G ungroups the one picked (the palette lists them by what they'd do: groupEntries).
-        {
-          id: "group",
-          keys: "⌘G / ⇧⌘G",
-          takes: (e) => command(e) && e.key.toLowerCase() === "g" && (locked ? pick?.kind === "scene" : groupActs.some((a) => a.kind === (e.shiftKey ? "ungroup" : "group"))),
-          run: (e) => {
-            if (locked) return locked();
-            const a = groupActs.find((x) => x.kind === (e.shiftKey ? "ungroup" : "group"));
-            if (a) regroup(a);
-          },
-        },
-        // S or ⌘B splits the scene under the playhead there (HomeStudio#102).
-        { id: "split", keys: "S", label: "Split the scene at the playhead", group: "Scenes", can: () => !detail.source, takes: (e) => ((e.key === "s" || e.key === "S") && plain(e)) || (command(e) && e.key.toLowerCase() === "b"), run: split },
-        {
-          id: "format",
-          keys: "F",
-          label: "Next format",
-          group: "View",
-          can: () => detail.formats.length > 1,
-          keepDefault: true,
-          takes: (e) => (e.key === "f" || e.key === "F") && !command(e) && detail.formats.length > 1,
-          run: () => {
-            const at = Math.max(0, detail.formats.findIndex((f) => f.id === format?.id));
-            setFormatId(detail.formats[(at + 1) % detail.formats.length]!.id);
-          },
-        },
-        // I and O mark the range's in and out at the playhead; ⇧I and ⇧O go to them.
-        {
-          id: "mark",
-          keys: "I / O",
-          label: "Mark the range's in or out at the playhead (⇧ goes to it)",
-          group: "Range",
-          variants: [
-            { keys: "I", label: "Mark the range's in at the playhead", event: { key: "i" } },
-            { keys: "O", label: "Mark the range's out at the playhead", event: { key: "o" } },
-            { keys: "⇧I", label: "Go to the range's in", event: { key: "I", shiftKey: true }, can: () => !!range },
-            { keys: "⇧O", label: "Go to the range's out", event: { key: "O", shiftKey: true }, can: () => !!range },
-          ],
-          takes: (e) => plain(e) && (e.key.toLowerCase() === "i" || e.key.toLowerCase() === "o"),
+        mark: {
+          each: [undefined, undefined, () => !!range, () => !!range],
           run: (e) => {
             const k = e.key.toLowerCase();
             if (e.shiftKey) return void (range && seek(Math.round((k === "i" ? range.start : range.end) * FPS)));
             setMarked((k === "i" ? markIn : markOut)(range, playhead.get(), detail.seconds, FPS));
           },
         },
-        // With a range marked, ⌫ cuts it, before any pick's ⌫: it's the most explicit thing on the page.
-        // The element picked on the picture or the timeline, with what animates it.
-        { id: "element-remove", keys: "⌫", label: "Delete the element picked", group: "Scenes", can: () => elementEditing.canDelete, takes: (e) => elementEditing.canDelete && plain(e) && isDelete(e), run: elementEditing.remove },
-        { id: "cut-range", keys: "⌫", label: "Cut the range", group: "Range", can: () => !!range && !comments.holdsRange, takes: (e) => !!range && !comments.holdsRange && plain(e) && isDelete(e), run: cutRange },
-        // Words picked in the running text or on a voice's band: ⌫ cuts them, H hides them from the captions, B breaks a caption there, Enter corrects.
-        { id: "words-cut", keys: "⌫", label: "Cut the words picked", group: "Words", can: () => !!wordEd.picked, takes: (e) => !!wordEd.picked && plain(e) && isDelete(e), run: () => wordEd.cut() },
-        { id: "words-hide", keys: "H", label: "Hide the words picked from the captions", group: "Words", can: () => !!wordEd.picked, takes: (e) => !!wordEd.picked && plain(e) && e.key.toLowerCase() === "h", run: () => wordEd.toggleHide() },
-        { id: "words-break", keys: "B", label: "Break the caption at the words picked", group: "Words", can: () => !!wordEd.picked, takes: (e) => !!wordEd.picked && plain(e) && e.key.toLowerCase() === "b", run: () => wordEd.toggleBreak() },
-        { id: "words-correct", keys: "Enter", label: "Correct the words picked", group: "Words", can: () => !!wordEd.picked, takes: (e) => !!wordEd.picked && plain(e) && e.key === "Enter", run: () => wordEd.startCorrecting() },
+        "cut-range": { run: cutRange },
         // Enter on a picked scene goes inside it, as a double-click does; a button or link that has the focus keeps its own Enter (but a scene's own clip doesn't).
-        {
-          id: "enter-scene",
-          keys: "Enter",
-          label: "Go inside the picked scene",
-          group: "Scenes",
+        "enter-scene": {
           can: () => pick?.kind === "scene" && !path.includes(pick.slot),
-          takes: (e) => pick?.kind === "scene" && !path.includes(pick.slot) && plain(e) && !e.shiftKey && e.key === "Enter" && !ownEnter(e),
+          takes: (e) => pick?.kind === "scene" && !path.includes(pick.slot) && !ownEnter(e),
           run: () => pick?.kind === "scene" && enterScene(pick.slot),
         },
-        {
-          id: "words-move",
-          keys: "← →",
-          label: "Pick the word before or after",
-          group: "Words",
-          can: () => !!wordEd.picked,
-          variants: [
-            { keys: "←", label: "Pick the word before", event: { key: "ArrowLeft" } },
-            { keys: "→", label: "Pick the word after", event: { key: "ArrowRight" } },
-          ],
-          takes: (e) => !!wordEd.picked && plain(e) && (e.key === "ArrowLeft" || e.key === "ArrowRight"), run: (e) => wordEd.move(e.key === "ArrowLeft" ? -1 : 1, e.shiftKey) },
-        // T, Z and H add HomeStudio's own cues at the playhead (H only with no words picked: then it hides them, above).
-        { id: "add-caption", keys: "T", label: "Add text and a caption at the playhead", group: "Cues", can: () => !detail.source && !!sceneNow(), takes: (e) => plain(e) && !e.shiftKey && e.key.toLowerCase() === "t", run: () => addNative("caption") },
-        { id: "add-zoom", keys: "Z", label: "Add a zoom at the playhead", group: "Cues", can: () => !detail.source && !!sceneNow(), takes: (e) => plain(e) && !e.shiftKey && e.key.toLowerCase() === "z", run: () => addNative("zoom") },
-        { id: "add-highlight", keys: "H", label: "Add a highlight at the playhead", group: "Cues", can: () => !detail.source && !!sceneNow() && !wordEd.picked, takes: (e) => !wordEd.picked && plain(e) && !e.shiftKey && e.key.toLowerCase() === "h", run: () => addNative("highlight") },
-        // , and . (and ← → with no words picked) step the playhead a frame back and on, ⇧ ten. By the key's place, so ⇧ on any layout.
-        {
-          id: "step",
-          keys: ", .",
-          label: "Step a frame back or on (⇧ ten)",
-          group: "Playhead",
-          variants: [
-            { keys: ",", label: "Step a frame back", event: { code: "Comma", key: "," } },
-            { keys: ".", label: "Step a frame on", event: { code: "Period", key: "." } },
-            { keys: "⇧,", label: "Step ten frames back", event: { code: "Comma", key: "<", shiftKey: true } },
-            { keys: "⇧.", label: "Step ten frames on", event: { code: "Period", key: ">", shiftKey: true } },
-          ],
-          takes: (e) => plain(e) && steps(e),
-          run: (e) => {
-            const by = (e.code === "Comma" || e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 10 : 1);
-            seek(Math.min(Math.round(detail.seconds * FPS), Math.max(0, Math.round(playhead.get() * FPS) + by)));
-          },
-        },
-        // ] and [ go to the Script's next moment and the one before (T3.2).
-        {
-          id: "moment-step",
-          keys: "[ ]",
-          label: "Go to the next or the previous moment",
-          group: "Playhead",
-          can: () => !!moments?.length,
-          variants: [
-            { keys: "]", label: "Go to the next moment", event: { key: "]", code: "BracketRight" } },
-            { keys: "[", label: "Go to the previous moment", event: { key: "[", code: "BracketLeft" } },
-          ],
-          // By the character, ⌥ allowed: a German Mac types [ and ] with ⌥5 and ⌥6.
-          takes: (e) => !!moments?.length && !command(e) && (e.key === "]" || e.key === "["),
-          run: (e) => {
-            const at = stepMoment(moments ?? [], playhead.get(), e.key === "]" ? 1 : -1, FPS);
-            if (at === null) return setSaid(e.key === "]" ? "No moment after the playhead" : "No moment before the playhead");
-            seek(Math.round(at * FPS));
-          },
-        },
-        {
-          id: "audio-remove",
-          keys: "⌫",
-          label: "Remove the audio clip",
-          group: "Audio",
-          can: () => pick?.kind === "audio" && !detail.source,
-          takes: (e) => pick?.kind === "audio" && isDelete(e),
-          run: () => {
-            if (pick?.kind !== "audio") return;
-            if (locked) return locked();
-            setPick(null);
-            void edit({ do: "delete", sounds: [pick.id] });
-          },
-        },
-        { id: "cue-remove", keys: "⌫", label: "Delete the cue", group: "Cues", can: () => pick?.kind === "cue" && !!picked && !!pickedCue, takes: (e) => pick?.kind === "cue" && !!picked && !!pickedCue && isDelete(e), run: () => picked && pickedCue && removeCue(picked.slot, pickedCue.id) },
-        {
-          id: "cue-copy",
-          keys: "⌘D",
-          label: "Duplicate the cue at the playhead",
-          group: "Cues",
-          can: () => pick?.kind === "cue" && !!picked && !!pickedCue,
-          takes: (e) => pick?.kind === "cue" && !!picked && !!pickedCue && command(e) && e.key.toLowerCase() === "d",
+        group: grouped("group"),
+        ungroup: grouped("ungroup"),
+        "element-remove": { run: elementEditing.remove },
+        "add-caption": { can: canAdd, run: () => addNative("caption") },
+        "add-zoom": { can: canAdd, run: () => addNative("zoom") },
+        "add-highlight": { can: canAdd, run: () => addNative("highlight") },
+        "cue-copy": {
+          can: () => !!picked && !!pickedCue,
+          takes: () => !!picked && !!pickedCue,
           run: () => picked && pickedCue && copyCue(picked.slot, pickedCue, r3(Math.max(0, Math.min(picked.seconds, playhead.get() - picked.start)))),
         },
-      ];
+        "words-cut": { run: () => wordEd.cut() },
+        "words-hide": { run: () => wordEd.toggleHide() },
+        "words-break": { run: () => wordEd.toggleBreak() },
+        "words-correct": { run: () => wordEd.startCorrecting() },
+        "words-move": { run: (e) => wordEd.move(e.key === "ArrowLeft" ? -1 : 1, e.shiftKey) },
+        format: {
+          can: () => detail.formats.length > 1,
+          takes: () => detail.formats.length > 1,
+          run: () => {
+            const at = Math.max(0, detail.formats.findIndex((f) => f.id === format?.id));
+            setFormatId(detail.formats[(at + 1) % detail.formats.length]!.id);
+          },
+        },
+      });
   useStudioKeys(keys, !!detail);
   /** The palette's entries: the keymap's, and the actions that have no key of their own. */
   // The pick stays: the Export group can export the scenes picked.
@@ -831,8 +812,8 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
     { id: "project", group: "Project", label: "Open the project", run: () => setProject((p) => ({ n: p.n + 1, at: null })) },
     { id: "export", group: "Project", label: "Export", run: exportNow },
     { id: "claude", group: "Project", label: claude ? "Close Claude" : "Talk to Claude", run: () => setClaude((c) => !c) },
-    { id: "comment", group: "View", label: range ? "Comment on the range marked" : "Comment here", keys: "C", run: comments.start },
-    { id: "comment-mode", group: "View", label: comments.mode.on ? "Hide the comments" : "Show the comments", keys: "⇧C", run: comments.mode.toggle },
+    { id: "comment", group: "View", label: range ? "Comment on the range marked" : "Comment here", keys: keysOf("comment"), run: comments.start },
+    { id: "comment-mode", group: "View", label: comments.mode.on ? "Hide the comments" : "Show the comments", keys: keysOf("comment-mode"), run: comments.mode.toggle },
     { id: "sound", group: "View", label: sound ? "Hide the sound inside the scene" : "Show the sound inside the scene", can: () => path.length > 0, run: () => setSound(!sound) },
     { id: "animation", group: "View", label: animation ? "Hide animation" : "Show animation", can: () => path.length === 0 && !simpleShow, run: () => setAnimation(!animation) },
     // The camera moves Add ▾ offered, now that it is gone: frame a region or go wide at the playhead.
@@ -885,7 +866,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   const mentionable = (() => {
     if (!claude || !detail) return { picked: [] as Mention[], candidates: [] as Mention[] };
     const source = { detail, words, comments: comments.comments };
-    return { picked: mentionsOfPicks({ pick, scenePicks, cuePicks, camera: cameraKey, words: pickedWords, range, elements: pickedElements }, source), candidates: candidates(source) };
+    return { picked: mentionsOfPicks({ pick, scenePicks, cuePicks, soundPicks, camera: cameraKey, words: pickedWords, range, elements: pickedElements }, source), candidates: candidates(source) };
   })();
   // The range marked is a chip of the message being written while the drawer is open, following it as it's marked, moved, let go or cut.
   const rangeKey = range ? `${range.start}-${range.end}` : "";
@@ -894,7 +875,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [claude, rangeKey]);
   const published: Omit<StudioPublish, "time"> | null =
-    detail && format ? { composition: outer?.name ?? name, ...(outer ? { target: name, path: outer.path } : {}), format: format.id, selection: selectionOf({ pick, scenePicks, cuePicks, camera: cameraKey, words: pickedWords, range, elements: pickedElements }) } : null;
+    detail && format ? { composition: outer?.name ?? name, ...(outer ? { target: name, path: outer.path } : {}), format: format.id, selection: selectionOf({ pick, scenePicks, cuePicks, soundPicks, camera: cameraKey, words: pickedWords, range, elements: pickedElements }) } : null;
 
   // A read that failed (an engine restarting as the page opened) says so with Try again; one already read stays.
 
@@ -1127,11 +1108,10 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
             setZoom={setZoom}
             pick={pick}
             setPick={setPick}
-            setSel={setSel}
             scenePicks={scenePicks}
-            setScenePicks={setScenePicks}
             cuePicks={cuePicks}
-            setCuePicks={setCuePicks}
+            soundPicks={soundPicks}
+            pickMore={pickMore}
             path={path}
             setPath={setPath}
             goOut={goOut}
@@ -1163,6 +1143,8 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
             copyCue={copyCue}
             regionsOf={regionsOf}
             moveEdit={moveEdit}
+            headTrim={headTrim}
+            trimHere={trimHere}
             animation={animation}
             setAnimation={setAnimation}
           />

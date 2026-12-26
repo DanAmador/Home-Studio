@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { frameTeller } from "./use-playhead";
+import { faster, frameTeller } from "./use-playhead";
 
 describe("frameTeller", () => {
   let frames: (() => void)[] = [];
@@ -65,5 +65,12 @@ describe("frameTeller", () => {
     expect(teller.hasPending()).toBe(true);
     teller.stop();
     expect(teller.hasPending()).toBe(false);
+  });
+});
+
+describe("faster", () => {
+  it("doubles on each press the same way up to 8, and starts again at 1 the other way", () => {
+    expect([0, 1, 2, 4, 8, -4].map((now) => faster(now, 1))).toEqual([1, 2, 4, 8, 8, 1]);
+    expect([0, -1, -2, -8, 4].map((now) => faster(now, -1))).toEqual([-1, -2, -4, -8, -1]);
   });
 });

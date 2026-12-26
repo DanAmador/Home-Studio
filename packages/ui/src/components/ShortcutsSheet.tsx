@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Kbd } from "@/components/ui/kbd";
+import { Keys } from "./studio/command-palette";
+import { KEYS, keysOf } from "./studio/keys";
+import { GROUPS } from "./studio/palette-entries";
+
+/** The editor's keys by what they act on, in the palette's order. */
+const KEY_GROUPS = GROUPS.map((group) => ({ group, keys: KEYS.filter((k) => k.group === group) })).filter((g) => g.keys.length > 0);
 
 /** What a button's tooltip used to spell out: a button keeps a few words, the how-to lives here, opened with ?. */
 export const TIPS: { area: string; tips: { name: string; text: string }[] }[] = [
@@ -27,7 +32,7 @@ export const TIPS: { area: string; tips: { name: string; text: string }[] }[] = 
       { name: "Comments on the lane", text: "Drag to move a comment; drag its edges to trim it." },
       { name: "Scene elements", text: "Drag to move one and its edges to say when it starts and how long it plays; double-click to go inside." },
       { name: "Motion keys", text: "Drag to retime; double-click or ⌥-click removes; when picked, , and . move it and Delete removes it." },
-      { name: "Marked range", text: "⌫ cuts it, Esc lets it go, ⇧I and ⇧O go to its edges. In and Out move by a frame with ← →, ten with ⇧." },
+      { name: "Marked range", text: "Mark it with a ⇧ drag on the ruler, or at the playhead. In and Out move by a frame with ← →, ten with ⇧." },
       { name: "Moment palette", text: "Drag onto the Moments row, or click for the playhead." },
       { name: "Add a key", text: "Adds a key where the playhead is." },
       { name: "Anchors", text: "Hold a cue to a word and it moves when the word does; hold it to a moment and it follows the moment when its scene is trimmed or retimed." },
@@ -59,10 +64,10 @@ export const TIPS: { area: string; tips: { name: string; text: string }[] }[] = 
   {
     area: "Words and captions",
     tips: [
-      { name: "Correct what was heard", text: "Its times and what holds to it stay (Enter)." },
-      { name: "Hide from captions", text: "Hidden from the captions, still heard (H)." },
+      { name: "Correct what was heard", text: "Its times and what holds to it stay." },
+      { name: "Hide from captions", text: "Hidden from the captions, still heard." },
       { name: "Show other text", text: "Shows other text in the captions for these words (“15%” for “fifteen percent”)." },
-      { name: "Cut these words", text: "Cuts at the quiets either side and what follows moves up; with the picture, the scene splits there (⌫)." },
+      { name: "Cut these words", text: "Cuts at the quiets either side and what follows moves up; with the picture, the scene splits there." },
     ],
   },
   {
@@ -85,6 +90,25 @@ export function isHelpKey(e: KeyboardEvent): boolean {
   return !t?.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']");
 }
 
+/** Every key of the editor, as keys.ts has it. */
+export function ShortcutsList() {
+  return KEY_GROUPS.map((g) => (
+    <section key={g.group} aria-label={`${g.group} keys`}>
+      <h3 className="type-small mb-1.5 font-medium text-muted-foreground">{g.group}</h3>
+      <dl className="space-y-1.5">
+        {g.keys.map((k) => (
+          <div key={k.id} data-key={k.id} className="type-body flex items-baseline justify-between gap-4">
+            <dt>{k.words}</dt>
+            <dd className="shrink-0">
+              <Keys keys={k.keys} />
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  ));
+}
+
 export function ShortcutsSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -92,10 +116,11 @@ export function ShortcutsSheet({ open, onOpenChange }: { open: boolean; onOpenCh
         <SheetHeader>
           <SheetTitle>Shortcuts and tips</SheetTitle>
           <SheetDescription>
-            Press <Kbd>?</Kbd> anywhere to open this. In the studio, <Kbd>⌘K</Kbd> lists every action with its shortcut.
+            Press <Keys keys={keysOf("shortcuts")} /> anywhere to open this. In the editor, <Keys keys={keysOf("palette")} /> finds and runs any action.
           </SheetDescription>
         </SheetHeader>
         <div className="space-y-5 px-4 pb-6">
+          <ShortcutsList />
           {TIPS.map((g) => (
             <section key={g.area} aria-label={g.area}>
               <h3 className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">{g.area}</h3>

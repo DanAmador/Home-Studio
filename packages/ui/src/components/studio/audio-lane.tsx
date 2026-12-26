@@ -69,6 +69,7 @@ export const AudioLanes = memo(function AudioLanes({
   edit,
   run,
   pickedClip,
+  picked = NO_SLOTS,
   pickedTrack,
   onPickClip,
   onPickTrack,
@@ -82,8 +83,10 @@ export const AudioLanes = memo(function AudioLanes({
   edit: EditByHand;
   run: (work: () => Promise<CompositionDetail>) => Promise<CompositionDetail | null>;
   pickedClip: string | null;
+  /** The others picked with it (⇧ or ⌘ click). */
+  picked?: ReadonlySet<string>;
   pickedTrack: number | null;
-  onPickClip: (clip: AudioClip) => void;
+  onPickClip: (clip: AudioClip, more: boolean) => void;
   onPickTrack: (n: number) => void;
   /** The frame a dragged end is at, as it goes; null once it's over. */
   onPeek?: (frame: number | null) => void;
@@ -176,10 +179,10 @@ export const AudioLanes = memo(function AudioLanes({
         const own = byTrack.get(t.n) ?? NO_CLIPS;
         return (
           // Only the track holding the picked clip is told of it.
-          <TrackRow key={t.n} composition={detail.name} track={t} clips={own} files={files} fps={fps} edit={edit} run={run} editable={editable} on={pickedTrack === t.n} pickedClip={pickedClip !== null && own.some((c) => c.id === pickedClip) ? pickedClip : null} onPickClip={onPickClip} onPickTrack={onPickTrack} anchored={anchored} fits={fits} onPeek={onPeek} menu={menu} carry={carry} />
+          <TrackRow key={t.n} composition={detail.name} track={t} clips={own} files={files} fps={fps} edit={edit} run={run} editable={editable} on={pickedTrack === t.n} pickedClip={pickedClip !== null && own.some((c) => c.id === pickedClip) ? pickedClip : null} picked={own.some((c) => picked.has(c.id)) ? picked : NO_SLOTS} onPickClip={onPickClip} onPickTrack={onPickTrack} anchored={anchored} fits={fits} onPeek={onPeek} menu={menu} carry={carry} />
         );
       })}
-      {editable && <TrackRow composition={detail.name} track={null} n={next} clips={NO_CLIPS} files={files} fps={fps} edit={edit} run={run} editable on={false} pickedClip={null} onPickClip={onPickClip} onPickTrack={onPickTrack} anchored={anchored} fits={fits} carry={null} />}
+      {editable && <TrackRow composition={detail.name} track={null} n={next} clips={NO_CLIPS} files={files} fps={fps} edit={edit} run={run} editable on={false} pickedClip={null} picked={NO_SLOTS} onPickClip={onPickClip} onPickTrack={onPickTrack} anchored={anchored} fits={fits} carry={null} />}
     </>
   );
 });
@@ -201,6 +204,7 @@ const TrackRow = memo(function TrackRow({
   editable,
   on,
   pickedClip,
+  picked,
   onPickClip,
   onPickTrack,
   anchored,
@@ -221,7 +225,8 @@ const TrackRow = memo(function TrackRow({
   editable: boolean;
   on: boolean;
   pickedClip: string | null;
-  onPickClip: (clip: AudioClip) => void;
+  picked: ReadonlySet<string>;
+  onPickClip: (clip: AudioClip, more: boolean) => void;
   onPickTrack: (n: number) => void;
   /** Words something is held to, `<clip>:w<n>`. */
   anchored: ReadonlySet<string>;
@@ -312,7 +317,7 @@ const TrackRow = memo(function TrackRow({
       >
         {!track && <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[12px] text-muted-foreground">{native || (offered && isOver) ? "Let go to put it on a new track" : "Drop a sound file here, or from the library's Audio tab"}</span>}
         {clips.filter((c) => view.to === Infinity || c.id === pickedClip || carry?.sounds.has(c.id) || inSpan(a, view, Math.round(c.start * fps), Math.round((c.start + c.duration) * fps))).map((c) => (
-          <AudioClipBlock key={c.id} carry={carry?.sounds.has(c.id) ? carry : null} glide={!!carry && carry.clips.size > 0} composition={composition} clip={c} file={fileOf.get(c.file)} h={h} color={color} voice={voice} on={pickedClip === c.id} editable={editable} fps={fps} edit={edit} run={run} onPick={onPickClip} anchored={anchored} fits={fits} onPeek={onPeek} menu={menu} viewFrom={view.from} viewTo={view.to} />
+          <AudioClipBlock key={c.id} carry={carry?.sounds.has(c.id) ? carry : null} glide={!!carry && carry.clips.size > 0} composition={composition} clip={c} file={fileOf.get(c.file)} h={h} color={color} voice={voice} on={pickedClip === c.id || picked.has(c.id)} editable={editable} fps={fps} edit={edit} run={run} onPick={onPickClip} anchored={anchored} fits={fits} onPeek={onPeek} menu={menu} viewFrom={view.from} viewTo={view.to} />
         ))}
       </div>
     </Row>
@@ -367,7 +372,7 @@ const AudioClipBlock = memo(function AudioClipBlock({
   fps: number;
   edit: EditByHand;
   run: (work: () => Promise<CompositionDetail>) => Promise<CompositionDetail | null>;
-  onPick: (clip: AudioClip) => void;
+  onPick: (clip: AudioClip, more: boolean) => void;
   anchored: ReadonlySet<string>;
   /** Whether the rules take this edit as the sound is now. */
   fits: (edit: HandEdit) => boolean;
@@ -515,11 +520,11 @@ const AudioClipBlock = memo(function AudioClipBlock({
         e.stopPropagation();
         listeners?.onPointerDown?.(e);
       }}
-      onClick={() => !justDragged() && onPick(c)}
+      onClick={(e) => !justDragged() && onPick(c, e.shiftKey || e.metaKey || e.ctrlKey)}
       onKeyDown={(e) => {
         if (!(e.target as HTMLElement).hasAttribute("data-clip-button")) return; // a key in its words band is the band's
         if (isDragging) return listeners?.onKeyDown?.(e); // held: the drag's
-        if (e.key === "Enter") return e.preventDefault(), onPick(c);
+        if (e.key === "Enter") return e.preventDefault(), onPick(c, false);
         listeners?.onKeyDown?.(e);
       }}
       title={`${c.file} · ${c.start.toFixed(2)}s for ${c.duration.toFixed(2)}s${c.ducked ? " · ducked" : ""}`}

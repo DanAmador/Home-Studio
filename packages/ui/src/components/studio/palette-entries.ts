@@ -1,8 +1,9 @@
 import type { GroupAction } from "./toolbar";
-import type { KeyBinding, KeyGroup } from "./use-studio-keys";
+import { type KeyGroup, keysOf } from "./keys";
+import type { KeyBinding } from "./use-studio-keys";
 
 /** What the ⌘K palette lists, in this order. */
-export const GROUPS: KeyGroup[] = ["Project", "Playhead", "Range", "Scenes", "Cues", "Words", "Audio", "View"];
+export const GROUPS: KeyGroup[] = ["Project", "Playhead", "Edit", "Range", "Scenes", "Cues", "Words", "Audio", "View"];
 
 /** One thing the palette can run: a key of the page's keymap, or an action that has no key. */
 export interface PaletteEntry {
@@ -31,7 +32,7 @@ export function entriesOf(bindings: KeyBinding[]): PaletteEntry[] {
 
 /** Group and Ungroup as the palette's, under Scenes: what's picked says which apply (`groupActions`). */
 export function groupEntries(actions: readonly GroupAction[], run: (action: GroupAction) => void): PaletteEntry[] {
-  return actions.map((a) => ({ id: a.kind, group: "Scenes", label: a.label, keys: a.kind === "group" ? "⌘G" : "⇧⌘G", run: () => run(a) }));
+  return actions.map((a) => ({ id: a.kind, group: "Scenes", label: a.label, keys: keysOf(a.kind), run: () => run(a) }));
 }
 
 /** The entries that apply now, grouped in the palette's order; a group with none is left out. */
@@ -41,10 +42,12 @@ export function available(entries: PaletteEntry[]): { group: KeyGroup; entries: 
 }
 
 const MODIFIERS = new Set(["⌘", "⇧", "⌥", "⌃"]);
+/** What a Mac's signs are called on other computers' keyboards. */
+const ELSEWHERE: Record<string, string> = { "⌘": "Ctrl", "⌃": "Ctrl", "⇧": "Shift", "⌥": "Alt", "⌫": "Delete" };
 
 /**
  * A key written for people as the caps to draw: alternatives ("I / O", "← →", ", .") are separate runs,
- * each of its modifiers and its key one cap ("⌘Z" is ⌘ then Z). Off a Mac, ⌘ reads Ctrl.
+ * each of its modifiers and its key one cap ("⌘Z" is ⌘ then Z). Off a Mac, ⌘ reads Ctrl, and so on.
  */
 export function keycaps(keys: string, mac = true): string[][] {
   return keys
@@ -54,11 +57,11 @@ export function keycaps(keys: string, mac = true): string[][] {
       const caps: string[] = [];
       let rest = alt;
       while (rest.length > 1 && MODIFIERS.has(rest[0]!)) {
-        caps.push(rest[0] === "⌘" && !mac ? "Ctrl" : rest[0]!);
+        caps.push(rest[0]!);
         rest = rest.slice(1);
       }
       caps.push(rest);
-      return caps;
+      return mac ? caps : caps.map((c) => ELSEWHERE[c] ?? c);
     });
 }
 

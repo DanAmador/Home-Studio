@@ -124,18 +124,17 @@ it("Escape in the middle of a move or a trim cancels it", async () => {
   expect(hand.sent).toEqual([]);
 });
 
-it("fault: Delete and Backspace do nothing to the clip picked", async () => {
+it("Delete and Backspace delete the clip picked", async () => {
   const hand = await open("delete-key");
   await hand.pick(1);
+  await hand.press("Delete");
   await hand.saved();
-  for (const key of ["Delete", "Backspace"]) {
-    expect((await hand.rows()).clips.filter((c) => c.picked).map((c) => c.key)).toEqual(["green"]);
-    await hand.press(key);
-    await hand.saved();
-  }
-  // Right: green gone, blue at 4-10.
-  await expectRows(hand, AS_SEEDED, AS_SEEDED);
-  expect(hand.sent).toEqual([]);
+  await expectRows(hand, ["red 0-4", "blue 4-10"], ["red 0-4", "blue 4-10"]);
+  await hand.pick(0);
+  await hand.press("Backspace");
+  await hand.saved();
+  await expectRows(hand, ["blue 0-6"], ["blue 0-6"]);
+  expect(hand.sent).toEqual(["POST delete", "POST delete"]);
 });
 
 it("fault: a recording dragged from Media to the timeline selects the page's text and adds nothing", async () => {

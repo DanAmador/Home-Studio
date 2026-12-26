@@ -55,3 +55,32 @@ export function toggleMore(picks: ReadonlySet<string>, lead: string | null, key:
   else next.add(key);
   return { picks: next, lead: next.has(key) ? key : [...next][0]! };
 }
+
+/** Everything picked with ⇧ or ⌘ besides the lead, each kind its own: scenes by slot, cues by `cueKey`, sounds by id. */
+export interface MorePicks {
+  scenes: ReadonlySet<string>;
+  cues: ReadonlySet<string>;
+  sounds: ReadonlySet<string>;
+}
+export const NO_MORE: MorePicks = { scenes: new Set(), cues: new Set(), sounds: new Set() };
+
+/** All that's picked, the lead first: what a key or a menu acts on. */
+export function allPicks(lead: Pick, more: MorePicks): Pick[] {
+  const keys = [lead, ...[...more.scenes].map((slot) => ({ kind: "scene", slot }) as const), ...[...more.cues].map((key) => ({ kind: "cue", ...splitCueKey(key) }) as const), ...[...more.sounds].map((id) => ({ kind: "audio", id }) as const)].map(writePick);
+  return [...new Set(keys)].flatMap((key) => readPick(key) ?? []);
+}
+
+/** A ⇧ or ⌘ click on a clip, a text or a sound: it joins what's picked, whatever its kind, or leaves it (`toggleMore`). */
+export function pickAlso(lead: Pick, more: MorePicks, clicked: Pick): { more: MorePicks; lead: Pick } {
+  const joins = lead?.kind === "scene" || lead?.kind === "cue" || lead?.kind === "audio";
+  const { picks, lead: now } = toggleMore(new Set(allPicks(joins ? lead : null, more).map((p) => writePick(p)!)), null, writePick(clicked)!);
+  const all = [...picks].map(readPick);
+  return {
+    more: {
+      scenes: new Set(all.flatMap((p) => (p?.kind === "scene" ? [p.slot] : []))),
+      cues: new Set(all.flatMap((p) => (p?.kind === "cue" ? [cueKey(p.slot, p.id)] : []))),
+      sounds: new Set(all.flatMap((p) => (p?.kind === "audio" ? [p.id] : []))),
+    },
+    lead: readPick(now),
+  };
+}

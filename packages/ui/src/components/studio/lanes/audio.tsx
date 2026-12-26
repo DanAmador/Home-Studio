@@ -1,8 +1,6 @@
 import type { FC } from "react";
-import { Trash2 } from "lucide-react";
 import type { AudioClip } from "@homestudio/contract/api";
 import { AudioLanes } from "../audio-lane";
-import type { MenuItem } from "../studio-toolbar";
 import { useStudio } from "../studio-context";
 import { useLaneHost } from "./host";
 import { registerLane, showsWhole, type LaneContext, type LaneDef } from "../lanes";
@@ -13,21 +11,12 @@ export const AudioRows: FC<{ ctx: LaneContext }> = () => {
   const words = host.words;
   const pick = host.pick;
 
-  const pickAudioClip = (c: AudioClip) => {
+  const pickAudioClip = (c: AudioClip, more: boolean) => {
+    if (more) return host.pickMore({ kind: "audio", id: c.id });
     host.setPick({ kind: "audio", id: c.id });
     seek(Math.round(c.start * fps));
   };
   const pickAudioTrack = (n: number) => host.setPick({ kind: "track", n });
-  const audioMenu = (c: AudioClip): MenuItem[] => [
-    {
-      id: "delete",
-      label: "Delete the audio clip",
-      icon: Trash2,
-      danger: true,
-      run: () => host.remove?.({ kind: "audio", id: c.id, words: "" }),
-    },
-  ];
-
   return (
     <AudioLanes
       detail={detail}
@@ -36,11 +25,12 @@ export const AudioRows: FC<{ ctx: LaneContext }> = () => {
       edit={edit}
       run={run}
       pickedClip={pick?.kind === "audio" ? pick.id : null}
+      picked={host.soundPicks}
       pickedTrack={pick?.kind === "track" ? pick.n : null}
       onPickClip={pickAudioClip}
       onPickTrack={pickAudioTrack}
       onPeek={host.peek}
-      menu={detail.source ? undefined : audioMenu}
+      menu={detail.source ? undefined : host.soundMenu}
     />
   );
 };

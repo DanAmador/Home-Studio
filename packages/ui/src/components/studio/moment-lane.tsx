@@ -6,6 +6,7 @@ import { isTyping } from "../recipe-editor/controls";
 import { fmtSec } from "../recipe-editor/model";
 import type { Values } from "../recipe-editor/model";
 import { inSpan, Row, useAxis, usePlayheadSource, useViewSpan } from "../recipe-editor/timeline";
+import { pressed } from "./keys";
 import { copyPhrase, pastePhrase, removeMoments, shiftMoments, type Moment, type NewMoment, type Patch, type Phrase, type Target } from "./moments";
 import { useSnapPoints, useStudioDnd, type DragData, type DropData } from "./timeline-dnd";
 import { TrackLabel } from "./tracks";
@@ -151,29 +152,27 @@ export function MomentLane({
       if (isTyping(e)) return;
       const { picked: ps, clipboard: cb, playheadSec: atNow, copy: cp, paste: pt, remove: rm, apply: ap, values: vs } = live$.current;
       const at = atNow();
-      const mod = e.metaKey || e.ctrlKey;
-      const k = e.key.toLowerCase();
       const take = () => {
         e.preventDefault();
         e.stopPropagation();
       };
-      if (mod && k === "v" && cb) {
+      if (pressed("moments-paste", e) && cb) {
         take();
         if (at === null) return say("Put the playhead over this clip to paste");
         return pt(cb, at, "Pasted");
       }
       if (ps.length === 0) return;
-      if (mod && k === "c") return take(), void cp(ps);
-      if (mod && k === "x") return take(), cp(ps) && rm(ps);
-      if (mod && k === "d") {
+      if (pressed("moments-copy", e)) return take(), void cp(ps);
+      if (pressed("moments-cut", e)) return take(), cp(ps) && rm(ps);
+      if (pressed("moments-duplicate", e)) {
         take();
         if (at === null) return say("Put the playhead over this clip to duplicate there");
         const phrase = cp(ps);
         return phrase && pt(phrase, at, "Duplicated");
       }
-      if (e.key === "Delete" || e.key === "Backspace") return take(), rm(ps);
-      if (e.key === "Escape") return take(), setSel(new Set());
-      if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      if (pressed("moments-remove", e)) return take(), rm(ps);
+      if (pressed("moments-let-go", e)) return take(), setSel(new Set());
+      if (pressed("moments-move", e)) {
         take();
         return ap(shiftMoments(vs, ps, ((e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 10 : 1)) / fps, fps));
       }

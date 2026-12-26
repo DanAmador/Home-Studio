@@ -12,7 +12,6 @@ import { COMPOSITION_DRAG } from "../library";
 import { ClipRow, type ClipEdge, type TrackClip, useStable } from "../tracks";
 import { r3 } from "../composition-helpers";
 import { sceneLevel } from "../scene-level";
-import { slotOf, toggleMore, writePick } from "../selection";
 import { useStudio } from "../studio-context";
 import { landingPlace, useCarry, useStudioDnd } from "../timeline-dnd";
 import { useLaneHost } from "./host";
@@ -86,9 +85,8 @@ export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
     level = { path: [], scenes: [], holder: null, from: 0, to: 0 },
     pick,
     setPick,
-    setSel,
     scenePicks,
-    setScenePicks,
+    pickMore,
     sceneMenu,
     bringIn,
     moveEdit,
@@ -208,12 +206,7 @@ export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
   const enterClip = useStable((c: TrackClip) => enterScene?.(c.key));
 
   const pickClip = useStable((c: TrackClip, more?: boolean) => {
-    if (more) {
-      const { picks, lead } = toggleMore(scenePicks, pick?.kind === "scene" ? pick.slot : null, c.key);
-      setSel(writePick(lead ? { kind: "scene", slot: lead } : null));
-      setScenePicks(picks);
-      return;
-    }
+    if (more) return pickMore({ kind: "scene", slot: c.key });
     setPick({ kind: "scene", slot: c.key });
   });
 
@@ -227,7 +220,7 @@ export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
     >
       <ClipRow
         clips={clips}
-        selected={slotOf(pick)}
+        selected={pick?.kind === "scene" ? pick.slot : null}
         picked={scenePicks}
         icon={Images}
         title="Scenes"

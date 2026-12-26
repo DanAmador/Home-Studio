@@ -9,6 +9,8 @@ export interface PagePicks {
   /** More scenes picked with ⇧ or ⌘, by slot; more cues, as `<slot>:<id>`. */
   scenePicks: ReadonlySet<string>;
   cuePicks: ReadonlySet<string>;
+  /** More sounds, by id. */
+  soundPicks?: ReadonlySet<string>;
   /** The camera keyframe picked on the Camera lane. */
   camera: { slot: string; id: string } | null;
   /** The voice's words picked in the running text or on a word band, `<clip>:w<n>`. */
@@ -53,14 +55,14 @@ export function elementPickOf(element: PathNode, time: number): ElementPick | nu
 
 
 /** The page's picks as the engine keeps them (HomeStudio#107): each kind its own list, the lead pick first. Pure. */
-export function selectionOf({ pick, scenePicks, cuePicks, camera, words, range, elements }: PagePicks): StudioSelection {
+export function selectionOf({ pick, scenePicks, cuePicks, soundPicks, camera, words, range, elements }: PagePicks): StudioSelection {
   const scenes = [...new Set([...(pick?.kind === "scene" ? [pick.slot] : []), ...scenePicks])];
   const cueKeys = [...new Set([...(pick?.kind === "cue" ? [`${pick.slot}:${pick.id}`] : []), ...cuePicks])];
   return {
     scenes,
     cues: cueKeys.map(splitCueKey),
     camera: camera ? [camera] : [],
-    audioClips: pick?.kind === "audio" ? [pick.id] : [],
+    audioClips: [...new Set([...(pick?.kind === "audio" ? [pick.id] : []), ...(soundPicks ?? [])])],
     tracks: pick?.kind === "track" ? [pick.n] : [],
     words,
     comments: pick?.kind === "comment" ? [pick.id] : [],

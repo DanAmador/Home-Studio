@@ -9,6 +9,7 @@ import { useLiveSelect } from "@/lib/live-value";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { Keys } from "./command-palette";
+import { keysOf, pressed } from "./keys";
 import { isTyping } from "../recipe-editor/controls";
 import { CommentDraftPanel, CommentInspector } from "./comment-inspector";
 import { CommentOverlay } from "./comment-overlay";
@@ -194,9 +195,9 @@ export function useCommentsStudio({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== "c" || e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.defaultPrevented || isTyping(e)) return;
+      if (!(pressed("comment", e) || pressed("comment-mode", e)) || e.repeat || e.defaultPrevented || isTyping(e)) return;
       e.preventDefault();
-      if (e.shiftKey) toggleMode();
+      if (pressed("comment-mode", e)) toggleMode();
       else start();
     };
     window.addEventListener("keydown", onKey);
@@ -386,13 +387,13 @@ function CommentsMenu({ name, open, toRead, mode, busy, readOnly, noComposition,
           <DropdownMenuItem className="text-xs" disabled={readOnly || noComposition} onSelect={onStart}>
             <MessageSquarePlus className="size-3.5" style={{ color: "var(--chart-3)" }} /> {range ? "Comment on the range marked" : "Comment here"}
             <DropdownMenuShortcut>
-              <Keys keys="C" />
+              <Keys keys={keysOf("comment")} />
             </DropdownMenuShortcut>
           </DropdownMenuItem>
           <DropdownMenuCheckboxItem className="text-xs" checked={mode} onCheckedChange={onToggle}>
             Show the comments
             <DropdownMenuShortcut>
-              <Keys keys="⇧C" />
+              <Keys keys={keysOf("comment-mode")} />
             </DropdownMenuShortcut>
           </DropdownMenuCheckboxItem>
           <DropdownMenuSeparator />

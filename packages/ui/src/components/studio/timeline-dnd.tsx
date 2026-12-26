@@ -21,6 +21,7 @@ import type { Mention } from "@homestudio/contract/api";
 import type { LiveValue } from "@/lib/live-value";
 import { isTyping } from "../recipe-editor/controls";
 import { useAxis } from "../recipe-editor/timeline";
+import { pressed } from "./keys";
 import type { NewMoment } from "./moments";
 import { snapShift, type Snapped } from "./snap";
 
@@ -414,7 +415,7 @@ export function StudioDnd({ children }: { children: ReactNode }) {
       alt.current = e.altKey;
       meta.current = e.metaKey || e.ctrlKey;
       setCopying(e.altKey);
-      if (e.type === "keydown" && !e.repeat && (e.key === "n" || e.key === "N") && !e.metaKey && !e.ctrlKey && !e.altKey && !isTyping(e)) {
+      if (e.type === "keydown" && !e.repeat && pressed("snapping", e) && !isTyping(e)) {
         snapOn.current = !snapOn.current;
         setSnappingState(snapOn.current);
       }

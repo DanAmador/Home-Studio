@@ -11,7 +11,14 @@ export interface Seekable {
   play?(): void;
   pause?(): void;
   paused?: boolean;
+  /** How fast it plays: 1 is as it is. */
+  playbackRate?: number;
 }
+
+/** The fastest J and L go, in times as fast. */
+const FASTEST = 8;
+/** How fast to play after J (`way` -1) or L (1) at `now`, below 0 playing back: twice as fast the same way, else at 1. */
+export const faster = (now: number, way: 1 | -1): number => (Math.sign(now) === way ? way * Math.min(FASTEST, Math.abs(now) * 2) : way);
 
 /**
  * Tells the player where to go at most once a frame (a scrub's pointer moves faster than it paints): the
@@ -71,7 +78,15 @@ export function usePlayhead({ fps, shift, outerSeconds, loop }: { fps: number; s
     bounds.current = { outerSeconds, loop, shift };
   }, [outerSeconds, loop, shift]);
 
-  const seek = useCallback(
+  /** Playing back, which the player can't: how fast (below 0), and the frame asked for that goes on with it. */
+  const back = useRef<{ speed: number; raf: number } | null>(null);
+  const stopBack = useCallback(() => {
+    if (back.current) cancelAnimationFrame(back.current.raf);
+    back.current = null;
+  }, []);
+  useEffect(() => stopBack, [stopBack]);
+
+  const go = useCallback(
     (frame: number) => {
       const t = frame / fps;
       time.set(t);
@@ -80,15 +95,23 @@ export function usePlayhead({ fps, shift, outerSeconds, loop }: { fps: number; s
     },
     [fps, time, teller],
   );
+  const seek = useCallback(
+    (frame: number) => {
+      stopBack();
+      go(frame);
+    },
+    [stopBack, go],
+  );
 
   /** Puts it at a frame of a document still to load: its player starts there, and the one showing keeps its picture until then. */
   const hold = useCallback(
     (frame: number) => {
+      stopBack();
       teller.stop();
       startAt.current = frame / fps;
       time.set(frame / fps);
     },
-    [fps, time, teller],
+    [fps, time, teller, stopBack],
   );
 
   /**
@@ -99,17 +122,18 @@ export function usePlayhead({ fps, shift, outerSeconds, loop }: { fps: number; s
   const peek = useCallback(
     (frame: number | null) => {
       if (frame === peeking.current) return;
+      stopBack();
       peeking.current = frame;
       // A player loaded meanwhile starts there too.
       startAt.current = frame === null ? time.get() : frame / fps;
       teller.tell(startAt.current + bounds.current.shift);
     },
-    [fps, time, teller],
+    [fps, time, teller, stopBack],
   );
 
   const onTime = useCallback(
     (at: number) => {
-      if (peeking.current !== null || teller.hasPending()) return;
+      if (back.current || peeking.current !== null || teller.hasPending()) return;
       const { outerSeconds, loop, shift } = bounds.current;
       const t = at - shift;
       if (outerSeconds !== null && (t >= outerSeconds - 0.5 / fps || t < -0.25)) return seek(0);
@@ -136,15 +160,56 @@ export function usePlayhead({ fps, shift, outerSeconds, loop }: { fps: number; s
   const toggle = useCallback(() => {
     const p = player.current;
     if (!p?.play || !p.pause) return;
-    if (p.paused === false) return p.pause();
+    if (back.current) return stopBack();
+    if (p.paused === false) {
+      p.pause();
+      p.playbackRate = 1;
+      return;
+    }
+    p.playbackRate = 1;
     const { loop } = bounds.current;
     const t = time.get();
-    if (loop && (t < loop.from || t >= loop.to - 0.5 / fps)) seek(Math.round(loop.from * fps));
+    if (loop && (t < loop.from || t >= loop.to - 0.5 / fps)) go(Math.round(loop.from * fps));
     p.play();
-  }, [fps, seek, time]);
+  }, [fps, go, time, stopBack]);
+
+  /** J, K and L: plays back (-1) or on (1), twice as fast on each press the same way, or stops (0). */
+  const shuttle = useCallback(
+    (way: -1 | 0 | 1) => {
+      const p = player.current;
+      if (!p?.play || !p.pause) return;
+      const now = back.current?.speed ?? (p.paused === false ? (p.playbackRate ?? 1) : 0);
+      stopBack();
+      if (way === 1) {
+        if (now <= 0) toggle();
+        p.playbackRate = faster(now, 1);
+        return;
+      }
+      if (now > 0) p.pause();
+      p.playbackRate = 1;
+      if (way === 0) return;
+      const speed = faster(now, -1);
+      const { loop } = bounds.current;
+      let at = time.get();
+      // Inside the range or the scene it plays round, it stops at its start.
+      const first = loop && at > loop.from ? loop.from : 0;
+      let last = performance.now();
+      const tick = (t: number) => {
+        at = Math.max(first, at + (speed * Math.max(0, t - last)) / 1000);
+        last = t;
+        const frame = Math.round(at * fps);
+        if (frame !== Math.round(time.get() * fps)) go(frame);
+        back.current = at > first ? { speed, raf: requestAnimationFrame(tick) } : null;
+      };
+      back.current = { speed, raf: requestAnimationFrame(tick) };
+    },
+    [fps, go, time, toggle, stopBack],
+  );
 
   /** The player showing now, as HfPlayer hands each one over: what a seek tells. */
   const onPlayer = useCallback((p: Seekable) => {
+    // One that takes over while it plays goes on as fast.
+    if (player.current && player.current !== p) p.playbackRate = player.current.playbackRate ?? 1;
     player.current = p;
   }, []);
 
@@ -162,5 +227,5 @@ export function usePlayhead({ fps, shift, outerSeconds, loop }: { fps: number; s
   );
 
   const playhead: Playhead = time;
-  return { playhead, seek, hold, peek, toggle, player: { startAt: playerStartAt, onTime, onPlayer } };
+  return { playhead, seek, hold, peek, toggle, shuttle, player: { startAt: playerStartAt, onTime, onPlayer } };
 }

@@ -23,6 +23,7 @@ import { Crumb, CrumbSep, Segmented } from "./shell";
 import { Tip } from "./tip";
 import { useStudio } from "./studio-context";
 import { useStable } from "./tracks";
+import { keysOf } from "./keys";
 
 /**
  * The studio's top bar, one row: the brand, the way back to the projects, through the compositions and
@@ -409,14 +410,14 @@ const TopRight = memo(function TopRight({
 const UndoRedo = memo(function UndoRedo({ undoNext, redoNext, undo, redo }: { undoNext: string | null | undefined; redoNext: string | null | undefined; undo: () => void; redo: () => void }) {
   return (
     <>
-      <Tip label={undoNext ? `Undo ${undoNext}` : "Nothing to undo"} keys="⌘Z">
+      <Tip label={undoNext ? `Undo ${undoNext}` : "Nothing to undo"} keys={keysOf("undo")}>
         <span>
           <Button size="sm" variant="ghost" className="h-7 gap-1.5 text-xs" disabled={!undoNext} onClick={undo} aria-label="Undo">
             <Undo2 className="size-3.5" /> <span className="hidden lg:inline">Undo</span>
           </Button>
         </span>
       </Tip>
-      <Tip label={redoNext ? `Redo ${redoNext}` : "Nothing to redo"} keys="⇧⌘Z">
+      <Tip label={redoNext ? `Redo ${redoNext}` : "Nothing to redo"} keys={keysOf("redo")}>
         <span>
           <Button size="icon-sm" variant="ghost" className="-ml-1.5 size-7" disabled={!redoNext} onClick={redo} aria-label="Redo">
             <Redo2 className="size-3.5" />

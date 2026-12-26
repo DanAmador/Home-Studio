@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CompositionDetail } from "@homestudio/contract/api";
 import type { CompositionShot } from "@homestudio/contract/api";
+import type { Pick } from "./selection";
 import { sceneLevel } from "./scene-level";
 import { addLabel, deleteTarget, groupActions, ownKinds } from "./toolbar";
 
@@ -18,31 +19,36 @@ const detailOf = (source = false) =>
 
 describe("what Delete would delete", () => {
   it("is nothing with nothing picked, or a comment or a track", () => {
-    expect(deleteTarget(null, detailOf())).toBeNull();
-    expect(deleteTarget({ kind: "comment", id: "c1" }, detailOf())).toBeNull();
-    expect(deleteTarget({ kind: "track", n: 1 }, detailOf())).toBeNull();
+    expect(deleteTarget([], detailOf())).toBeNull();
+    expect(deleteTarget([{ kind: "comment", id: "c1" }], detailOf())).toBeNull();
+    expect(deleteTarget([{ kind: "track", n: 1 }], detailOf())).toBeNull();
   });
 
   it("names the cue picked by its kind and words", () => {
-    expect(deleteTarget({ kind: "cue", slot: "hook", id: "hook-a" }, detailOf())).toEqual({ kind: "cue", slot: "hook", id: "hook-a", words: 'Delete the caption "Hello"' });
-    expect(deleteTarget({ kind: "cue", slot: "card", id: "card-a" }, detailOf())?.words).toBe("Delete the zoom");
+    expect(deleteTarget([{ kind: "cue", slot: "hook", id: "hook-a" }], detailOf())).toEqual({ slots: [], sounds: [], texts: [{ slot: "hook", id: "hook-a" }], words: 'Delete the caption "Hello"' });
+    expect(deleteTarget([{ kind: "cue", slot: "card", id: "card-a" }], detailOf())?.words).toBe("Delete the zoom");
   });
 
   it("names the audio clip by its track, and the scene by its title, else its slot", () => {
-    expect(deleteTarget({ kind: "audio", id: "v1" }, detailOf())?.words).toBe("Delete the audio clip on Voice");
-    expect(deleteTarget({ kind: "scene", slot: "hook" }, detailOf())).toMatchObject({ kind: "scene", slot: "hook", words: expect.stringContaining("Delete the scene The hook") });
-    expect(deleteTarget({ kind: "scene", slot: "card" }, detailOf())?.words).toContain("Delete the scene card");
+    expect(deleteTarget([{ kind: "audio", id: "v1" }], detailOf())?.words).toBe("Delete the audio clip on Voice");
+    expect(deleteTarget([{ kind: "scene", slot: "hook" }], detailOf())).toMatchObject({ slots: ["hook"], words: expect.stringContaining("Delete the scene The hook") });
+    expect(deleteTarget([{ kind: "scene", slot: "card" }], detailOf())?.words).toContain("Delete the scene card");
   });
 
   it("is nothing for what's no longer there", () => {
-    expect(deleteTarget({ kind: "cue", slot: "hook", id: "gone" }, detailOf())).toBeNull();
-    expect(deleteTarget({ kind: "scene", slot: "gone" }, detailOf())).toBeNull();
+    expect(deleteTarget([{ kind: "cue", slot: "hook", id: "gone" }], detailOf())).toBeNull();
+    expect(deleteTarget([{ kind: "scene", slot: "gone" }], detailOf())).toBeNull();
   });
 
   it("keeps a brought-in composition's scenes and sound, but its cues can go as ⌫ lets them", () => {
-    expect(deleteTarget({ kind: "scene", slot: "hook" }, detailOf(true))).toBeNull();
-    expect(deleteTarget({ kind: "audio", id: "v1" }, detailOf(true))).toBeNull();
-    expect(deleteTarget({ kind: "cue", slot: "hook", id: "hook-b" }, detailOf(true))?.kind).toBe("cue");
+    expect(deleteTarget([{ kind: "scene", slot: "hook" }], detailOf(true))).toBeNull();
+    expect(deleteTarget([{ kind: "audio", id: "v1" }], detailOf(true))).toBeNull();
+    expect(deleteTarget([{ kind: "cue", slot: "hook", id: "hook-b" }], detailOf(true))?.texts).toEqual([{ slot: "hook", id: "hook-b" }]);
+  });
+
+  it("takes everything picked, whatever its kind; a cue of a clip that goes, goes with it", () => {
+    const picks: Pick[] = [{ kind: "scene", slot: "card" }, { kind: "audio", id: "v1" }, { kind: "cue", slot: "hook", id: "hook-a" }, { kind: "cue", slot: "card", id: "card-a" }];
+    expect(deleteTarget(picks, detailOf())).toEqual({ slots: ["card"], sounds: ["v1"], texts: [{ slot: "hook", id: "hook-a" }], words: "Delete 1 clip, 1 sound, and 1 text" });
   });
 });
 

@@ -76,9 +76,10 @@ export function withRangeChip(chips: Mention[], range: TimeRange | null): Mentio
 }
 
 /** One mention for each thing picked (the range marked first, then the lead pick), one for the whole run of picked words; those no longer in the composition are left out. */
-export function mentionsOfPicks({ pick, scenePicks, cuePicks, camera, words, range, elements }: PagePicks, src: MentionSource): Mention[] {
+export function mentionsOfPicks({ pick, scenePicks, cuePicks, soundPicks, camera, words, range, elements }: PagePicks, src: MentionSource): Mention[] {
   const scenes = [...new Set([...(pick?.kind === "scene" ? [pick.slot] : []), ...scenePicks])];
   const cues = [...new Set([...(pick?.kind === "cue" ? [`${pick.slot}:${pick.id}`] : []), ...cuePicks])];
+  const sounds = [...new Set([...(pick?.kind === "audio" ? [pick.id] : []), ...(soundPicks ?? [])])];
   const made = [
     range ? rangeMention(range) : null,
     ...scenes.map((slot) => sceneMention(src, slot)),
@@ -88,7 +89,7 @@ export function mentionsOfPicks({ pick, scenePicks, cuePicks, camera, words, ran
     }),
     camera ? cueMention(src, "camera", camera.slot, camera.id) : null,
     words.length ? wordsMention(src, words) : null,
-    pick?.kind === "audio" ? clipMention(src, pick.id) : null,
+    ...sounds.map((id) => clipMention(src, id)),
     pick?.kind === "track" ? trackMention(src, pick.n) : null,
     pick?.kind === "comment" ? commentMention(src, pick.id) : null,
     ...(elements ?? []).map((e) => (sceneOf(src.detail.shotsInOrder, e.slot) ? elementMention(e) : null)),

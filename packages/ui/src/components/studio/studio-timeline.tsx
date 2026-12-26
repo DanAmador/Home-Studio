@@ -1,8 +1,8 @@
 import { memo, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
-import { Activity, ArrowLeft, ArrowRight, BookmarkPlus, ClipboardCopy, Copy, CornerDownRight, Crop, Diamond, Group, Link2, Link2Off, MessageSquareText, Scissors, ScissorsLineDashed, Trash2, Ungroup, Volume2 } from "lucide-react";
-import { type HandEdit, orderAfterMove } from "@homestudio/contract/hand-edits";
+import { Activity, ArrowLeft, ArrowLeftToLine, ArrowRight, ArrowRightToLine, BookmarkPlus, ClipboardCopy, Copy, CornerDownRight, Crop, Diamond, Group, Link2, Link2Off, MessageSquareText, Scissors, ScissorsLineDashed, Trash2, Ungroup, Unlink, Volume2 } from "lucide-react";
+import { orderAfterMove } from "@homestudio/contract/hand-edits";
 import { findScene, placedLeaves, sceneOf } from "@homestudio/contract/scenes";
-import type { AnchorState, CompositionShot, CueElement, SetAnchor, TimeRange } from "@homestudio/contract/api";
+import type { AnchorState, AudioClip, CompositionShot, CueElement, SetAnchor, TimeRange } from "@homestudio/contract/api";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuCheckboxItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { LAYOUTS, type LayoutDef, type LayoutId, lanesFor } from "./layouts";
@@ -20,7 +20,7 @@ import { usePlacedLines } from "./lanes/lines-lane";
 import type { PlayerElement } from "./project-panels";
 import { rangeFrames, rangeWords, snapRange, moveEdge } from "./range";
 import type { useBringIn } from "./recordings-tab";
-import { cueKey, itemOf, type Pick, splitCueKey, toggleMore, writePick } from "./selection";
+import { allPicks, cueKey, itemOf, type Pick, splitCueKey, writePick } from "./selection";
 import { StudioProvider, useStudio } from "./studio-context";
 import { useHeldNode, useSameNode } from "./held-nodes";
 import { type MenuItem, StudioToolbar, type Tool } from "./studio-toolbar";
@@ -28,7 +28,8 @@ import { useDraggingType, useSnapPoints } from "./timeline-dnd";
 import { TimelinePanel } from "./timeline-panel";
 import type { CutsLane } from "./cuts-lane";
 import { Tip } from "./tip";
-import type { DeleteTarget, GroupAction } from "./toolbar";
+import { type DeleteTarget, deleteTarget, type GroupAction } from "./toolbar";
+import { keysOf } from "./keys";
 import type { SceneLevel } from "./scene-level";
 import { useTrial } from "./use-trial";
 import { type TrackClip, type TrackCue, useStable } from "./tracks";
@@ -54,11 +55,10 @@ export function StudioTimeline({
   setZoom,
   pick,
   setPick,
-  setSel,
   scenePicks,
-  setScenePicks,
   cuePicks,
-  setCuePicks,
+  soundPicks,
+  pickMore,
   path,
   setPath,
   goOut,
@@ -90,6 +90,8 @@ export function StudioTimeline({
   copyCue,
   regionsOf,
   moveEdit,
+  headTrim,
+  trimHere,
   animation,
   setAnimation,
 }: {
@@ -108,12 +110,11 @@ export function StudioTimeline({
   setZoom: (zoom: number) => void;
   pick: Pick;
   setPick: (p: Pick) => void;
-  /** Writes the lead pick to the address without letting go of the others. */
-  setSel: (sel: string | null) => void;
   scenePicks: ReadonlySet<string>;
-  setScenePicks: (picks: ReadonlySet<string>) => void;
   cuePicks: ReadonlySet<string>;
-  setCuePicks: (picks: ReadonlySet<string>) => void;
+  soundPicks: ReadonlySet<string>;
+  /** A ⇧ or ⌘ click: it joins what's picked, whatever its kind, or leaves it. */
+  pickMore: (p: Pick) => void;
   path: string[];
   setPath: (path: string[]) => void;
   /** Back out to `depth` levels in (0: the whole composition), as Esc does. */
@@ -160,6 +161,9 @@ export function StudioTimeline({
   copyCue: (slot: string, e: CueElement, start: number) => void;
   regionsOf: (slot: string) => string[];
   moveEdit: LaneHost["moveEdit"];
+  headTrim: NonNullable<LaneHost["headTrim"]>;
+  /** The clip under the playhead starts or ends there (Q, W). */
+  trimHere: (edge: "start" | "end") => void;
   /** "Show animation": the motion rows outside a scene. The page keeps it, so the ⌘K palette can set it too. */
   animation: boolean;
   setAnimation: (on: boolean) => void;
@@ -204,12 +208,7 @@ export function StudioTimeline({
   const cameraPicked = itemOf(pick, "camera") === null ? null : Number(itemOf(pick, "camera"));
 
   const pickCue = useStable((key: string, from: number, more: boolean) => {
-    if (more) {
-      const { picks, lead } = toggleMore(cuePicks, pick?.kind === "cue" ? cueKey(pick.slot, pick.id) : null, key);
-      setSel(writePick({ kind: "cue", ...splitCueKey(lead) }));
-      setCuePicks(picks);
-      return;
-    }
+    if (more) return pickMore({ kind: "cue", ...splitCueKey(key) });
     setPick({ kind: "cue", ...splitCueKey(key) });
     seek(from);
   });
@@ -265,22 +264,52 @@ export function StudioTimeline({
           const near = offer ? wordNear(words, at) : null;
           return near ? [{ id, label: `Hold ${what}to this word: “${near.text}”`, icon: Link2, run: () => set({ word: near.word, edge: near.edge }) }] : [];
         });
-  const sceneMenu = useStable((c: TrackClip, frame: number): MenuItem[] => [
-    ...(detail.source ? [] : [{ id: "split", label: "Split here", icon: Scissors, run: () => splitAt(frame / fps) }]),
-    { id: "in", label: simpleShow ? "Open" : "Go inside", icon: CornerDownRight, run: () => enterScene(c.key) },
-    // Group the picked ones this is among, or Ungroup this one.
-    ...groupActs.flatMap((a): MenuItem[] =>
-      (a.kind === "group" && a.slots.includes(c.key)) || (a.kind === "ungroup" && a.slot === c.key) ? [{ id: a.kind, label: a.label, icon: a.kind === "group" ? Group : Ungroup, run: () => regroup(a) }] : [],
-    ),
-    // An authored scene to use again: written as a scene recipe, filmed, and played by reference (CONTEXT.md, "Authored scene").
-    ...(!simpleShow && sceneOf(detail.shotsInOrder, c.key)?.authored
-      ? [{ id: "recipe", label: "Make it a recipe", icon: BookmarkPlus, run: () => void run(async () => (await api.makeSceneRecipe(name, c.key, c.key)).composition) }]
-      : []),
-    ...holdItems([{ what: "", state: level.scenes.find((x) => x.slot === c.key)?.anchor, at: c.from / fps, held: { slot: c.key }, offer: c.key !== level.scenes[0]?.slot }]),
-    ask({ kind: "scene", slot: c.key }),
-    ...(simpleShow ? [] : [{ id: "brief", label: "Copy brief for Claude Code", icon: ClipboardCopy, run: () => copyBrief(c.key) }]),
-    ...(detail.source ? [] : [{ id: "delete", label: "Delete the scene", icon: Trash2, danger: true, apart: true, run: () => remove({ kind: "scene", slot: c.key, words: "" }) }]),
-  ]);
+  /** Delete on a right-click: all that's picked when it's on one of them, else the one clicked; `one` is what that is called. */
+  const deleteItems = (clicked: NonNullable<Pick>, one: string): MenuItem[] => {
+    const all = allPicks(pick, { scenes: scenePicks, cues: cuePicks, sounds: soundPicks });
+    const among = all.length > 1 && all.some((p) => writePick(p) === writePick(clicked));
+    const target = among ? toDelete : deleteTarget([clicked], detail);
+    return target ? [{ id: "delete", label: among ? target.words : one, icon: Trash2, keys: keysOf("delete"), danger: true, apart: true, run: () => remove(target) }] : [];
+  };
+  /** Each sound held to this clip let go of it, staying where it is. */
+  const unlinkItems = (sounds: AudioClip[]): MenuItem[] =>
+    sounds.length === 0 ? [] : [{ id: "unlink", label: "Unlink sound", icon: Unlink, run: () => void sounds.forEach((s) => void edit({ do: "unlink", id: s.id })) }];
+  const sceneMenu = useStable((c: TrackClip, frame: number): MenuItem[] => {
+    const at = playheadFrame.get();
+    const off = at <= c.from || at >= c.to;
+    return [
+      ...(detail.source
+        ? []
+        : [
+            { id: "split-at", label: "Split here", icon: Scissors, run: () => splitAt(frame / fps) },
+            { id: "split", label: "Split at the playhead", icon: Scissors, keys: keysOf("split"), disabled: off, run: () => splitAt(at / fps) },
+            { id: "trim-start", label: "Trim start to the playhead", icon: ArrowLeftToLine, keys: keysOf("trim-start"), disabled: off, run: () => trimHere("start") },
+            { id: "trim-end", label: "Trim end to the playhead", icon: ArrowRightToLine, keys: keysOf("trim-end"), disabled: off, run: () => trimHere("end") },
+          ]),
+      ...unlinkItems(detail.audio.clips.filter((s) => s.clip === c.key)),
+      { id: "in", label: simpleShow ? "Open" : "Go inside", icon: CornerDownRight, keys: keysOf("enter-scene"), apart: true, run: () => enterScene(c.key) },
+      // Group the picked ones this is among, or Ungroup this one.
+      ...groupActs.flatMap((a): MenuItem[] =>
+        (a.kind === "group" && a.slots.includes(c.key)) || (a.kind === "ungroup" && a.slot === c.key) ? [{ id: a.kind, label: a.label, icon: a.kind === "group" ? Group : Ungroup, keys: keysOf(a.kind), run: () => regroup(a) }] : [],
+      ),
+      // An authored scene to use again: written as a scene recipe, filmed, and played by reference (CONTEXT.md, "Authored scene").
+      ...(!simpleShow && sceneOf(detail.shotsInOrder, c.key)?.authored
+        ? [{ id: "recipe", label: "Make it a recipe", icon: BookmarkPlus, run: () => void run(async () => (await api.makeSceneRecipe(name, c.key, c.key)).composition) }]
+        : []),
+      ...holdItems([{ what: "", state: level.scenes.find((x) => x.slot === c.key)?.anchor, at: c.from / fps, held: { slot: c.key }, offer: c.key !== level.scenes[0]?.slot }]),
+      ask({ kind: "scene", slot: c.key }),
+      ...(simpleShow ? [] : [{ id: "brief", label: "Copy brief for Claude Code", icon: ClipboardCopy, run: () => copyBrief(c.key) }]),
+      ...deleteItems({ kind: "scene", slot: c.key }, "Delete the scene"),
+    ];
+  });
+  const soundMenu = useStable((s: AudioClip): MenuItem[] => {
+    const at = playhead.get();
+    return [
+      { id: "split", label: "Split at the playhead", icon: Scissors, keys: keysOf("split"), disabled: at <= s.start || at >= s.start + s.duration, run: () => void edit({ do: "splitSound", id: s.id, at: r3(at) }) },
+      ...(s.clip ? unlinkItems([s]) : []),
+      ...deleteItems({ kind: "audio", id: s.id }, "Delete the audio clip"),
+    ];
+  });
   const pickCueBlock = useStable((c: TrackCue, more?: boolean) => pickCue(c.key, c.from, !!more));
   const cueMenu = useStable((key: string): MenuItem[] | null => {
     const { slot, id } = splitCueKey(key);
@@ -288,34 +317,27 @@ export function StudioTimeline({
     const e = s?.elements.find((x) => x.id === id);
     if (!s || !e) return null;
     return [
-      { id: "duplicate", label: "Duplicate at the playhead", icon: Copy, run: () => copyCue(slot, e, at(s)) },
+      { id: "duplicate", label: "Duplicate at the playhead", icon: Copy, keys: keysOf("cue-copy"), run: () => copyCue(slot, e, at(s)) },
       ...holdItems([
         { what: "its start ", state: e.anchor, at: s.start + e.start, held: { slot, id, end: false } },
         { what: "its end ", state: e.anchorEnd, at: s.start + e.start + e.duration, held: { slot, id, end: true } },
       ]),
       ask({ kind: "cue", slot, id }),
-      { id: "delete", label: simpleShow ? "Delete" : "Delete the cue", icon: Trash2, danger: true, apart: true, run: () => remove({ kind: "cue", slot, id, words: "" }) },
+      ...deleteItems({ kind: "cue", slot, id }, simpleShow ? "Delete" : "Delete the cue"),
     ];
   });
   // Handed to rows that are drawn again only when what they hold changes: each is the same function every render.
   const overlayMenu = useStable((b: OverlayBlock) => (b.camera === undefined ? cueMenu(b.key) : null));
-  const headTrim = useStable((c: TrackClip, from: number): HandEdit | null => {
-    const s = level.scenes.find((x) => x.slot === c.key);
-    if (!s) return null;
-    const first = s.scenes ? (placedLeaves(detail.shotsInOrder).find((l) => l.path?.includes(s.slot)) ?? s) : s;
-    return { do: "trimStart", slot: s.slot, head: r3(Math.max(0, first.head + ((from - c.from) / fps) * (first.rate || 1))) };
-  });
   const letGo = useStable(() => setPick(null));
 
   const host: LaneHost = useMemo(
     () => ({
       pick,
       setPick,
-      setSel,
       scenePicks,
-      setScenePicks,
       cuePicks,
-      setCuePicks,
+      soundPicks,
+      pickMore,
       cutsLane,
       commentLane,
       words,
@@ -325,6 +347,7 @@ export function StudioTimeline({
       setPath,
       sceneMenu,
       cueMenu,
+      soundMenu,
       clips,
       level,
       levels,
@@ -333,7 +356,6 @@ export function StudioTimeline({
       moveEdit,
       copyCue,
       regionsOf,
-      remove,
       pickCue,
       headTrim,
       tryTrim,
@@ -347,11 +369,10 @@ export function StudioTimeline({
     [
       pick,
       setPick,
-      setSel,
       scenePicks,
-      setScenePicks,
       cuePicks,
-      setCuePicks,
+      soundPicks,
+      pickMore,
       cutsLane,
       commentLane,
       words,
@@ -361,6 +382,7 @@ export function StudioTimeline({
       setPath,
       sceneMenu,
       cueMenu,
+      soundMenu,
       clips,
       level,
       levels,
@@ -369,7 +391,6 @@ export function StudioTimeline({
       moveEdit,
       copyCue,
       regionsOf,
-      remove,
       pickCue,
       headTrim,
       tryTrim,
@@ -403,7 +424,7 @@ export function StudioTimeline({
 
   const lanes = lanesFor(registeredLanes(), layout, path.length > 0);
 
-  const splitTool: Tool = { id: "split", label: "Split", icon: Scissors, tip: "Split the scene under the playhead there, into two playing the same shot", keys: "S / ⌘B", run: runSplit };
+  const splitTool: Tool = { id: "split", label: "Split", icon: Scissors, tip: "Split the scene under the playhead there, into two playing the same shot", keys: keysOf("split"), run: runSplit };
   // The toolbar keeps Split; what else acts on the cut acts on what's picked, in the bar over the picture.
   const tools: Tool[] = [splitTool];
   const cutRangeTool: Tool = {
@@ -411,19 +432,19 @@ export function StudioTimeline({
     label: simpleShow ? "Remove this part" : "Cut range",
     icon: ScissorsLineDashed,
     tip: rangeIsComment ? "The range is the new comment's span: pin it or let go of it (Esc) to cut a range" : range ? `Cut the range, ${rangeWords(range)}: picture and sound, everything after it closing up` : "Cut the range: mark one first, with I and O at the playhead or a ⇧ drag on the ruler",
-    keys: "⌫",
+    keys: keysOf("cut-range"),
     disabled: !range || rangeIsComment,
     danger: true,
     run: runCutRange,
   };
   const groupTool: Tool[] = [
-    ...(grouping ? [{ id: "group", label: "Group", icon: Group, tip: `${grouping.label} into one scene that holds them, in their place`, keys: "⌘G", disabled: busy, run: runGroup }] : []),
-    ...(ungrouping ? [{ id: "ungroup", label: "Ungroup", icon: Ungroup, tip: `${ungrouping.label}: its scenes go in its place`, keys: "⇧⌘G", disabled: busy, run: runUngroup }] : []),
+    ...(grouping ? [{ id: "group", label: "Group", icon: Group, tip: `${grouping.label} into one scene that holds them, in their place`, keys: keysOf("group"), disabled: busy, run: runGroup }] : []),
+    ...(ungrouping ? [{ id: "ungroup", label: "Ungroup", icon: Ungroup, tip: `${ungrouping.label}: its scenes go in its place`, keys: keysOf("ungroup"), disabled: busy, run: runUngroup }] : []),
   ];
   // An element picked on the picture or a motion row goes before whatever else is picked.
   const deleteTool: Tool = elementPicks?.remove
-    ? { id: "delete", label: "Delete", icon: Trash2, tip: `Delete ${elementPicks.pickedLabel} and what animates it`, keys: "⌫", disabled: busy, danger: true, run: runRemoveElement }
-    : { id: "delete", label: "Delete", icon: Trash2, tip: toDelete ? toDelete.words : "Delete what's picked", keys: toDelete && toDelete.kind !== "scene" ? "⌫" : undefined, disabled: !toDelete, danger: true, run: runDelete };
+    ? { id: "delete", label: "Delete", icon: Trash2, tip: `Delete ${elementPicks.pickedLabel} and what animates it`, keys: keysOf("element-remove"), disabled: busy, danger: true, run: runRemoveElement }
+    : { id: "delete", label: "Delete", icon: Trash2, tip: toDelete ? toDelete.words : "Delete what's picked", keys: keysOf("delete"), disabled: !toDelete, danger: true, run: runDelete };
   // The picked scene's place among its own level: Earlier and Later move it there, inside whatever holds it.
   const pickedAt = pick?.kind === "scene" && !detail.source ? findScene(detail.shotsInOrder, pick.slot) : null;
   const pickedScene = pickedAt ? sceneOf(detail.shotsInOrder, pick!.kind === "scene" ? pick!.slot : "") : undefined;
@@ -437,12 +458,12 @@ export function StudioTimeline({
   };
   const runEarlier = useStable(() => step(-1));
   const runLater = useStable(() => step(1));
+  // The bar acts on the clip picked, so the playhead must be in that one.
   const runTrim = useStable(() => {
     const c = pick?.kind === "scene" ? clips.find((x) => x.key === pick.slot) : undefined;
     const at = playheadFrame.get();
     if (!c || at <= c.from || at >= c.to) return refuse("Put the playhead inside the scene to trim its start there");
-    const trim = headTrim(c, at);
-    if (trim) void edit(trim);
+    trimHere("start");
   });
   const barTools: Tool[] = [
     ...(pickedAt
@@ -450,7 +471,7 @@ export function StudioTimeline({
           { id: "earlier", label: "Earlier", icon: ArrowLeft, tip: "Move the scene one place earlier", disabled: pickedAt.index <= 0, run: runEarlier },
           { id: "later", label: "Later", icon: ArrowRight, tip: "Move the scene one place later", disabled: pickedAt.index >= pickedAt.siblings.length - 1, run: runLater },
           splitTool,
-          { id: "trim", label: "Trim", icon: Crop, tip: "Trim the scene's start to the playhead: it starts later in its footage, its end staying where it was (or drag its left edge on the timeline)", run: runTrim },
+          { id: "trim", label: "Trim", icon: Crop, tip: "Trim the scene's start to the playhead: it starts later in its footage, its end staying where it was (or drag its left edge on the timeline)", keys: keysOf("trim-start"), run: runTrim },
         ]
       : []),
     ...(range && !rangeIsComment ? [cutRangeTool] : []),
@@ -459,7 +480,7 @@ export function StudioTimeline({
   ];
   const barLabel = pickedScene ? pickedScene.copy?.title || pickedScene.slot : (elementPicks?.pickedLabel ?? (toDelete ? toDelete.words.replace(/^Delete (the )?/, "").replace(/:.*$/, "") : ""));
   const barMore = useStable((): MenuItem[] => {
-    const skip = new Set(["split", "group", "ungroup", "delete"]);
+    const skip = new Set(["split-at", "split", "trim-start", "group", "ungroup", "delete"]);
     if (pick?.kind === "scene") {
       const c = clips.find((x) => x.key === pick.slot);
       return c ? sceneMenu(c, playheadFrame.get()).filter((m) => !skip.has(m.id)) : [];
@@ -515,7 +536,7 @@ const NO_GUIDES: never[] = [];
 /** "All scenes" (or the scene's name), back out of the scene gone into. */
 const BackButton = memo(function BackButton({ depth, label, tip, onBack }: { depth: number; label: string; tip: string; onBack: () => void }) {
   return (
-    <Tip label={tip} keys="Esc">
+    <Tip label={tip} keys={keysOf("escape")}>
       <Button size="sm" variant="secondary" className="mr-1 h-7 gap-1 rounded-full px-2.5 text-xs" onClick={onBack} aria-label={depth > 1 ? "Go back out" : "All scenes"}>
         <ArrowLeft className="size-3.5" /> {label}
       </Button>

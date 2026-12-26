@@ -11,6 +11,7 @@ import { useSimpleShow } from "./studio-context";
 import { Tip } from "./tip";
 import { SnapGuide, useStudioDnd } from "./timeline-dnd";
 import { GUTTER } from "./tracks";
+import { keysOf } from "./keys";
 
 /**
  * The studio's timeline: a tool row (what can be added, the playhead's time, the zoom), the ruler, and
@@ -113,7 +114,7 @@ export function TimelinePanel({
               <DropdownMenuCheckboxItem className="text-xs" checked={snapping} onCheckedChange={setSnapping} title="Drags land on the playhead, edges, beats, actions and camera keys (hold ⌘ while dragging to go free)">
                 <Magnet className="size-3.5" /> Snapping
                 <DropdownMenuShortcut>
-                  <Keys keys="N" />
+                  <Keys keys={keysOf("snapping")} />
                 </DropdownMenuShortcut>
               </DropdownMenuCheckboxItem>
               {onRange && (
@@ -178,9 +179,10 @@ function PlayheadSnap() {
 /**
  * A press on the timeline that lands on nothing of its own: the page lets go of what it had picked, so there is
  * a way back to the composition itself from anywhere in the cut. Anything that can be clicked is left alone, and
- * so is a drag — scrubbing, marking a range or moving a clip keeps the pick.
+ * so is a drag — scrubbing, marking a range or moving a clip keeps the pick — and the ruler, which moves the playhead
+ * to where what's picked is then split or trimmed.
  */
-const CLICKABLE = 'button,a,input,select,textarea,summary,label,[role="button"],[role="radio"],[role="menuitem"],[role="slider"],[draggable="true"]';
+const CLICKABLE = 'button,a,input,select,textarea,summary,label,[role="button"],[role="radio"],[role="menuitem"],[role="slider"],[draggable="true"],[data-ruler]';
 const SLOP = 4;
 
 function useBackgroundPress(onBackground: (() => void) | undefined) {

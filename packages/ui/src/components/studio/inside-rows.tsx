@@ -17,6 +17,7 @@ import { type DragData, useStudioDnd } from "./timeline-dnd";
 import { CrumbSep } from "./shell";
 import { ItemMenu } from "./studio-toolbar";
 import { TrackLabel } from "./tracks";
+import { keysOf } from "./keys";
 
 /**
  * A scene gone into on the studio's timeline (double-click): the levels of the path, each read from
@@ -229,7 +230,7 @@ function InnerBar({
   const picked = !!picks && picks.pickedId === e.id;
   const items = [
     ...(picks ? [{ id: "pick", label: `Edit #${e.id}`, icon: SquareMousePointer, run: () => picks.pick(level.id, target) }] : []),
-    ...(picks?.removeAt ? [{ id: "delete", label: `Delete #${e.id}`, icon: Trash2, keys: "⌫", danger: true, apart: true, run: () => picks.removeAt!(level.id, target) }] : []),
+    ...(picks?.removeAt ? [{ id: "delete", label: `Delete #${e.id}`, icon: Trash2, keys: keysOf("delete"), danger: true, apart: true, run: () => picks.removeAt!(level.id, target) }] : []),
   ];
   return (
     <ItemMenu items={items}>

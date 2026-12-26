@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
 import type { LiveValue } from "@/lib/live-value";
-import type { CompositionDetail, CompositionShot, CueElement } from "@homestudio/contract/api";
+import type { AudioClip, CompositionDetail, CompositionShot, CueElement } from "@homestudio/contract/api";
 import type { HandEdit } from "@homestudio/contract/hand-edits";
 import type { Run } from "../composition-helpers";
 import type { PlayerElement } from "../project-panels";
@@ -12,7 +12,6 @@ import type { TrackClip } from "../tracks";
 import type { SceneLevel } from "../scene-level";
 import type { Level } from "../inside";
 import type { useBringIn } from "../recordings-tab";
-import type { DeleteTarget } from "../toolbar";
 
 /** The first frame of a clip (`head`) or its last. */
 export interface ClipEnd {
@@ -27,11 +26,11 @@ export interface ClipEnd {
 export interface LaneHost {
   pick: Pick;
   setPick: (p: Pick) => void;
-  setSel: (sel: string | null) => void;
   scenePicks: ReadonlySet<string>;
-  setScenePicks: (picks: ReadonlySet<string>) => void;
   cuePicks: ReadonlySet<string>;
-  setCuePicks: (picks: ReadonlySet<string>) => void;
+  soundPicks: ReadonlySet<string>;
+  /** A ⇧ or ⌘ click: it joins what's picked, whatever its kind, or leaves it. */
+  pickMore: (p: Pick) => void;
   cutsLane: CutsLane;
   commentLane: ReactNode;
   words: VoiceWord[];
@@ -41,6 +40,7 @@ export interface LaneHost {
   setPath: (path: string[]) => void;
   sceneMenu: (c: TrackClip, frame: number) => MenuItem[];
   cueMenu: (key: string) => MenuItem[] | null;
+  soundMenu: (c: AudioClip) => MenuItem[];
   clips?: TrackClip[];
   level?: SceneLevel;
   levels?: Level[];
@@ -50,7 +50,6 @@ export interface LaneHost {
   moveEdit?: (slot: string, to: number) => HandEdit | null;
   copyCue?: (slot: string, e: CueElement, start: number) => void;
   regionsOf?: (slot: string) => string[];
-  remove?: (t: DeleteTarget) => void;
   pickCue?: (key: string, from: number, more: boolean) => void;
   /** The edit that starts this clip where frame `from` of it is now; null when the clip is gone. */
   headTrim?: (c: TrackClip, from: number) => HandEdit | null;

@@ -1,13 +1,11 @@
 import { useEffect, useRef } from "react";
 import { isTyping } from "../recipe-editor/controls";
+import { type Held, KEYS, type KeyGroup, type PageKeyId, pressed, type StudioKey } from "./keys";
 
 /**
- * One of the studio's keys: whether it takes a key press as things are now, and what it does then. The
- * first binding that takes a press has it; the rest never see it. `keys` and `label` name it for people,
- * in the shortcut sheet and the ⌘K palette.
+ * One of the studio's keys (keys.ts) bound: whether it takes a key press as things are now, and what it does then.
+ * `keys` and `label` name it for people in the ⌘K palette.
  */
-export type KeyGroup = "Project" | "Playhead" | "Range" | "Scenes" | "Cues" | "Words" | "Audio" | "View";
-
 export interface KeyBinding {
   id: string;
   /** How it's written for people: "⌘Z", "I", "⇧I". */
@@ -26,10 +24,38 @@ export interface KeyBinding {
   keepDefault?: boolean;
 }
 
-/** Neither ⌘, Ctrl nor ⌥ held: a key on its own, or with ⇧. */
-export const plain = (e: KeyboardEvent) => !e.metaKey && !e.ctrlKey && !e.altKey;
-/** ⌘ on a Mac, Ctrl elsewhere. */
-export const command = (e: KeyboardEvent) => e.metaKey || e.ctrlKey;
+/** What one of the page's keys does. */
+export interface KeyAct {
+  run: (e: KeyboardEvent) => void;
+  /** Whether it would do anything as things are now: the palette lists it only then. Its key is taken all the same, and `run` says why not. */
+  can?: () => boolean;
+  /** Whether it takes the press at all; one it leaves alone is the browser's, or the focused thing's. */
+  takes?: (e: KeyboardEvent) => boolean;
+  /** What it does, when that depends on what's there. */
+  label?: string;
+  /** Whether each of its variants applies, in their order. */
+  each?: (undefined | (() => boolean))[];
+}
+
+/** The page's keys with what each does, given what is held. A key that acts on something held is taken only then. */
+export function bindKeys(held: Held, acts: Record<PageKeyId, KeyAct>): KeyBinding[] {
+  return KEYS.flatMap((key: StudioKey) => {
+    const act = acts[key.id as PageKeyId] as KeyAct | undefined;
+    if (key.by || !act) return [];
+    const now = key.when?.(held) ?? true;
+    return {
+      id: key.id,
+      keys: key.keys,
+      label: key.noPalette ? undefined : (act.label ?? key.words),
+      group: key.group,
+      can: () => now && act.can?.() !== false,
+      variants: key.variants?.map((v, i) => ({ keys: v.keys, label: v.words, event: v.event, can: () => now && act.can?.() !== false && act.each?.[i]?.() !== false })),
+      takes: (e: KeyboardEvent) => now && pressed(key.id as PageKeyId, e) && act.takes?.(e) !== false,
+      run: act.run,
+      keepDefault: key.keepDefault,
+    };
+  });
+}
 
 /**
  * The page's keys, bound once: the table is read as it is at each press, so a playhead moving or a pick
