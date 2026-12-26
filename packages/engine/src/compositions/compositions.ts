@@ -387,6 +387,11 @@ export class Compositions {
     });
   }
 
+  /** Where a clip let out past the sound it kept gets the rest of it. */
+  private get voices(): recordings.VoiceSource {
+    return { library: this.library, hear: (name, file, recording, library, window) => this.handOver(name, file, recording, library, window) };
+  }
+
   /** The compositions whose scenes play a recording (`<folder>/<file>`). */
   playingRecording(recording: string): Promise<string[]> {
     return recordings.playing(this.io, recording);
@@ -548,7 +553,7 @@ export class Compositions {
   }
 
   setSceneLength(name: string, slot: string, seconds: number): Promise<CompositionDetail> {
-    return sceneLength.setSceneLength(this.io, name, slot, seconds);
+    return this.voiced(name, sceneLength.setSceneLength(this.io, this.voices, name, slot, seconds));
   }
 
 
@@ -556,7 +561,7 @@ export class Compositions {
 
   /** A stacked cut's head trimmed is a recut, so its sound moves with its picture (gig-stress-test 332, audit F2). */
   async setHead(name: string, slot: string, head: number): Promise<CompositionDetail> {
-    return (await recutting.headAsRecut(this.io, this, name, slot, head)) ?? retime.setHead(this.io, name, slot, head);
+    return (await recutting.headAsRecut(this.io, this, name, slot, head)) ?? this.voiced(name, retime.setHead(this.io, this.voices, name, slot, head));
   }
 
   setSpeed(name: string, slot: string, rate: number): Promise<CompositionDetail> {

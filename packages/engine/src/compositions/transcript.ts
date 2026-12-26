@@ -120,6 +120,22 @@ async function writeEdits(io: CompositionFolders, name: string, edits: WordEdits
   else await io.store.writeText(editsRel(io, name, edits.file), `${JSON.stringify({ ...edits, ...(edits.lost?.length ? {} : { lost: undefined }) }, null, 1)}\n`);
 }
 
+/** The owner's word edits on `from` laid on `to` too, a file of the same recording that begins `by` s earlier and has these words. */
+export async function carryEdits(io: CompositionFolders, name: string, from: string, to: string, by: number, words: readonly TranscriptWord[]): Promise<void> {
+  const kept = await readEdits(io, name, from);
+  if (!kept) return;
+  const later = <T extends { start?: number; end?: number }>(x: T): T => ({ ...x, ...(x.start !== undefined ? { start: r3(x.start + by) } : {}), ...(x.end !== undefined ? { end: r3(x.end + by) } : {}) });
+  const has = await readEdits(io, name, to);
+  const edits = { ...has?.edits };
+  for (const [id, e] of Object.entries(kept.edits)) {
+    // A word the old file's edge cut short has its whole length in the new one.
+    const now = words.find((w) => w.id === id && w.text === e.was.text);
+    edits[id] = { ...later(e), was: now ? { text: now.text, start: now.start, end: now.end } : later(e.was) };
+  }
+  const lost = [...(has?.lost ?? []), ...(kept.lost ?? []).map((l) => ({ ...later(l), edit: later(l.edit) }))];
+  await writeEdits(io, name, { file: to, edits, ...(lost.length ? { lost } : {}) });
+}
+
 /** The words with the owner's edits on them: a correction keeps what Parakeet heard, a retime says so. Pure. */
 function withEdits(t: Transcript, edits: WordEdits | null): Transcript {
   if (!edits) return t;

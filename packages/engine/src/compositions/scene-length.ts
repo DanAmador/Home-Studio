@@ -6,7 +6,8 @@ import { openComposition } from "@hyperframes/sdk";
 import { footageTag } from "../refs";
 import { columnsOf, shotFile } from "../shots";
 import { dropOwnWordPins } from "./anchors";
-import { adoptIfNeeded, followClipsIn, recordSpans, sceneSpansOf } from "./audio";
+import { adoptIfNeeded, followClipsIn, recordSpans, sceneSpansOf, soundFirst, soundPerSceneIn } from "./audio";
+import { endingWith, reachSoundIn, type VoiceSource } from "./recordings";
 import { CompositionError, type CompositionFolders, r3 } from "./record";
 import { isSceneHost, sceneRel, startsOf, syncHosts } from "./root";
 import { leafUnder, resum, sceneIn } from "./tree";
@@ -185,15 +186,24 @@ export const footageEnd = (data: Pick<SceneData, "rows" | "fps" | "footageSecond
 
 /**
  * How long a scene plays: its end trimmed (or let out again, up to its footage's end). The scenes
- * after it follow it. HomeStudio's compositions time it in their record and the scene's root; a
+ * after it follow it, and its sound is there as far as it plays (`reachSoundIn`). HomeStudio's compositions time it in their record and the scene's root; a
  * brought-in one's host in its copy of index.html, the scenes timed after it moving with it.
  */
-export function setSceneLength(io: CompositionFolders, name: string, slot: string, seconds: number): Promise<CompositionDetail> {
+export function setSceneLength(io: CompositionFolders, source: VoiceSource, name: string, slot: string, seconds: number): Promise<CompositionDetail> {
   return io.one(name, async () => {
     if (!Number.isFinite(seconds) || seconds <= 0) throw new CompositionError(400, "A scene lasts longer than 0 s.");
     const beforeRecord = await io.record(name);
     const before = beforeRecord.source ? sceneSpansOf((await io.read(name)).shotsInOrder) : recordSpans(beforeRecord.shots);
-    if (before.has(slot)) await adoptIfNeeded(io, name);
+    if (before.has(slot)) {
+      await soundFirst(io, name, async () => {
+        await adoptIfNeeded(io, name);
+        await soundPerSceneIn(io, name, findScene(beforeRecord.shots, slot)?.path ?? []);
+        const slots = endingWith(beforeRecord, slot);
+        const last = [...slots].at(-1)!;
+        const more = seconds - before.get(slot)!.seconds;
+        if (more > 0) await reachSoundIn(io, source, name, before, { slots, by: heldTo(await sceneData(io, name, last), before.get(last)!.seconds + more) - before.get(last)!.seconds, at: "end" });
+      });
+    }
     const length = await lengthIn(io, name, slot, seconds);
     const afterRecord = await io.record(name);
     const after = afterRecord.source ? sceneSpansOf((await io.read(name)).shotsInOrder) : recordSpans(afterRecord.shots);
@@ -201,6 +211,12 @@ export function setSceneLength(io: CompositionFolders, name: string, slot: strin
     await dropOwnWordPins(io, name);
     return io.editRead(name, `Composition: ${name}, ${slot} lasts ${length} s`);
   });
+}
+
+/** How long a scene asked to last `seconds` plays: held within the footage it has, a frame at least. */
+function heldTo(data: SceneData, seconds: number): number {
+  const footage = footageEnd(data) !== Infinity ? (footageEnd(data) - data.clipOffset) / data.rate : Infinity;
+  return r3(Math.max(1 / data.fps, Math.min(seconds, footage)));
 }
 
 /** `setSceneLength`'s change made, inside a change already queued (`io.one`) and left for it to commit: how long the scene now plays. */
@@ -216,8 +232,7 @@ export async function lengthIn(io: CompositionFolders, name: string, slot: strin
   }
   const data = await sceneData(io, name, slot).catch(() => null);
   if (!data) throw new CompositionError(404, `"${name}" has no scene "${slot}".`);
-  const footage = footageEnd(data) !== Infinity ? (footageEnd(data) - data.clipOffset) / data.rate : Infinity;
-  const length = r3(Math.max(1 / data.fps, Math.min(seconds, footage)));
+  const length = heldTo(data, seconds);
   if (record.source) {
     const index = await io.openIndex(name);
     const host = index.getElements().find((e) => e.attributes["data-composition-id"] === slot && isSceneHost(e.attributes));

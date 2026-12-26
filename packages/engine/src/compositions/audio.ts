@@ -169,7 +169,7 @@ export function addFile(io: CompositionFolders, name: string, given: string, byt
 }
 
 /** A sound file's bytes kept in the composition's `audio/` under a name of their own (the same bytes again reuse their file). */
-async function keepFile(io: CompositionFolders, name: string, given: string, bytes: Buffer): Promise<{ dir: string; file: string }> {
+export async function keepFile(io: CompositionFolders, name: string, given: string, bytes: Buffer): Promise<{ dir: string; file: string }> {
   await io.extendable(name);
   const ext = path.extname(given).toLowerCase();
   if (given !== path.basename(given) || given.includes("..") || !KINDS[ext]) throw new CompositionError(400, `"${given}" can't be added: drop an .mp3, .wav, .m4a or .ogg.`);
@@ -781,7 +781,8 @@ export async function followClipsIn(
       const deltaLen = r3(now.seconds - was.seconds);
       if (Math.abs(deltaLen) > 1e-6) {
         const fileSec = fileSeconds.get(a.id!) ?? Infinity;
-        const newDur = r3(Math.max(0.01, Math.min(now.seconds, (fileSec - p.from) / p.rate)));
+        // A sound that starts later than its clip still ends with it.
+        const newDur = r3(Math.max(0.01, Math.min(now.seconds - lagOf(p, was), (fileSec - p.from) / p.rate)));
         root.doc.setAttribute(c.id, "data-duration", String(newDur));
         if (num(a["data-fade-out"], 0) > newDur) root.doc.setAttribute(c.id, "data-fade-out", String(newDur));
       }
@@ -830,12 +831,28 @@ export async function relinkUnderIn(
 
 /**
  * A sound linked to a block of scenes (a clip split in two keeps one sound, linked to the block) cut where they meet, each
- * piece linked to the scene it lies under: before one of them alone changes speed, since one sound plays at one speed.
+ * piece linked to the scene it lies under: before one of them alone changes its speed or its ends, since one sound plays one
+ * stretch at one speed. `holders` are the blocks the scene is in, none for a scene on the timeline itself.
  */
-export async function soundPerSceneIn(io: CompositionFolders, name: string, blocks: ReadonlySet<string>, leaves: readonly Pick<CompositionShot, "slot" | "start" | "seconds" | "recording">[]): Promise<void> {
+export async function soundPerSceneIn(io: CompositionFolders, name: string, holders: readonly string[]): Promise<void> {
+  if (holders.length === 0) return;
+  const blocks = new Set(holders);
+  const leaves = placedLeaves((await io.read(name)).shotsInOrder).filter((l) => l.path?.some((p) => blocks.has(p)));
   const held = (a: Readonly<Record<string, string>>) => blocks.has(a["data-hs-clip"] ?? "");
   for (const leaf of leaves.slice(1)) await cutRangeIn(io, name, leaf.start, leaf.start, held);
   await relinkUnderIn(io, name, leaves, held);
+}
+
+/** What an edit does to the sound before anything else of it is written: when it's refused there, the sound is as it was. */
+export async function soundFirst(io: CompositionFolders, name: string, change: () => Promise<void>): Promise<void> {
+  const rel = io.rel(name, "index.html");
+  const was = await io.store.readText(rel);
+  try {
+    await change();
+  } catch (error) {
+    if (was !== null) await io.store.writeText(rel, was);
+    throw error;
+  }
 }
 
 /** A track's name, fader, mute, solo, and whether it's a voice or ducks under one. */
@@ -884,6 +901,50 @@ const playOf = (a: Readonly<Record<string, string>>) => {
   const s = span(a);
   return { ...s, ...soundPlay({ ...s, mediaStart: s.from }) };
 };
+
+/** How long after its scene's start a sound starts, 0 when it doesn't. */
+const lagOf = (sound: { start: number }, scene: SceneSpan): number => Math.max(0, sound.start - scene.start);
+
+/** A sound a recording gave, linked to a scene: the file it plays, the second of the recording that file starts at (`base`), and the file seconds it plays. */
+export interface LinkedVoice {
+  clip: string;
+  recording: string;
+  file: string;
+  base: number;
+  lag: number;
+  from: number;
+  to: number;
+  rate: number;
+}
+
+/** The recordings' sounds linked to these scenes (`spans` says where each scene is). */
+export async function linkedVoicesIn(io: CompositionFolders, name: string, slots: ReadonlySet<string>, spans: ReadonlyMap<string, SceneSpan>): Promise<LinkedVoice[]> {
+  return (await io.openIndex(name)).getElements().flatMap((e) => {
+    const a = e.attributes;
+    const clip = a["data-hs-clip"] ?? "";
+    const recording = a["data-hs-recording"];
+    const scene = spans.get(clip);
+    if (e.tag !== "audio" || a["data-start"] === undefined || !recording || !scene || !slots.has(clip) || !a.src?.startsWith(`${AUDIO_DIR}/`)) return [];
+    const play = playOf(a);
+    return [{ clip, recording, file: a.src.slice(AUDIO_DIR.length + 1), base: num(a["data-hs-file-from"], 0), lag: lagOf(play, scene), from: play.from, to: play.to, rate: play.rate }];
+  });
+}
+
+/** Every piece that plays `was` of a recording plays `now` instead, the same seconds of the recording. All of them, so they stay one family of words. */
+export async function repointVoiceIn(io: CompositionFolders, name: string, recording: string, was: { file: string; base: number }, now: { file: string; base: number }): Promise<void> {
+  await editIn(io, name, ({ doc }) => {
+    for (const { id, tag, attributes: a } of doc.getElements()) {
+      if (tag !== "audio" || a["data-hs-recording"] !== recording || a.src !== `${AUDIO_DIR}/${was.file}`) continue;
+      const from = r3(num(a["data-media-start"], 0) + was.base - now.base);
+      const own = a.id;
+      doc.setAttribute(id, "src", `${AUDIO_DIR}/${now.file}`);
+      // The SDK names an element again when its id was its old file's name; its words' pins and corrections are kept by the id it had.
+      if (own) doc.setAttribute(id, "id", own);
+      doc.setAttribute(id, "data-media-start", from > 0 ? String(from) : null);
+      doc.setAttribute(id, "data-hs-file-from", now.base > 0 ? String(now.base) : null);
+    }
+  });
+}
 
 /** The carve's nodes and lanes taken off a clip; anything built by hand on it stays. */
 function uncarve(root: Root, id: string): void {

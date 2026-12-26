@@ -1,11 +1,12 @@
 import { cp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import type { CompositionDetail, ElementTimes } from "@homestudio/contract/api";
-import { isHolding, placedLeaves, sceneOf as sceneOfDetail, slotsOf } from "@homestudio/contract/scenes";
+import { isHolding, sceneOf as sceneOfDetail, slotsOf } from "@homestudio/contract/scenes";
 import { openComposition } from "@hyperframes/sdk";
 import { footageTag, isFootageSrc } from "../refs";
 import { dropOwnWordPins } from "./anchors";
-import { adoptIfNeeded, followClipsIn, recordSpans, soundPerSceneIn } from "./audio";
+import { adoptIfNeeded, followClipsIn, recordSpans, soundFirst, soundPerSceneIn } from "./audio";
+import { reachSoundIn, type VoiceSource } from "./recordings";
 import { footageEnd, sceneData } from "./scene-length";
 import { repin } from "./comments";
 import { CompositionError, type CompositionFolders, type CompositionRecord, r3, type ShotRecord } from "./record";
@@ -128,9 +129,10 @@ async function lengthen(io: CompositionFolders, name: string, record: Compositio
 /**
  * Where a scene starts in its footage (`head`, seconds of the footage), its end staying where it was
  * in the footage: trimming the head shortens the scene, letting it out lengthens it, and the scenes
- * after it follow. Its cues keep to their moments; those trimmed out are kept hidden.
+ * after it follow. Its cues keep to their moments; those trimmed out are kept hidden. Its sound is there as far
+ * as it's let out (`reachSoundIn`).
  */
-export function setHead(io: CompositionFolders, name: string, slot: string, head: number): Promise<CompositionDetail> {
+export function setHead(io: CompositionFolders, source: VoiceSource, name: string, slot: string, head: number): Promise<CompositionDetail> {
   return io.one(name, async () => {
     if (!Number.isFinite(head) || head < 0) throw new CompositionError(400, "A scene's head is 0 or more seconds into its footage.");
     const beforeRecord = await io.writable(name);
@@ -138,11 +140,17 @@ export function setHead(io: CompositionFolders, name: string, slot: string, head
     const leafSlot = isHolding(found.scene) ? leafUnder(found.scene, 0).leaf.slot : found.scene.slot;
     const before = recordSpans(beforeRecord.shots);
     const beforePlay = await openScene(io, name, leafSlot);
-    await adoptIfNeeded(io, name);
+    const slots = new Set([slot, leafSlot]);
+    await soundFirst(io, name, async () => {
+      await adoptIfNeeded(io, name);
+      if (!beforePlay.video) return;
+      await soundPerSceneIn(io, name, found.path);
+      await reachSoundIn(io, source, name, before, { slots, by: (beforePlay.head - r3(head)) / (beforePlay.rate || 1), at: "head" });
+    });
     const to = await headIn(io, name, slot, head);
     const by = r3((to - beforePlay.head) / (beforePlay.rate || 1));
     const after = recordSpans((await io.record(name)).shots);
-    await followClipsIn(io, name, before, after, Math.abs(by) > 1e-6 ? { headTrim: { slots: new Set([slot, leafSlot]), by } } : undefined);
+    await followClipsIn(io, name, before, after, Math.abs(by) > 1e-6 ? { headTrim: { slots, by } } : undefined);
     await dropOwnWordPins(io, name);
     return io.editRead(name, `Composition: ${name}, ${slot} starts ${to} s into its footage`);
   });
@@ -183,10 +191,7 @@ export function setSpeed(io: CompositionFolders, name: string, slot: string, rat
     const to = r3(rate);
     const before = recordSpans(record.shots);
     await adoptIfNeeded(io, name);
-    if (path.length > 0) {
-      const blocks = new Set(path);
-      await soundPerSceneIn(io, name, blocks, placedLeaves((await io.read(name)).shotsInOrder).filter((l) => l.path?.some((p) => blocks.has(p))));
-    }
+    await soundPerSceneIn(io, name, path);
     const scale = s.rate / to;
     const footage = (await footageSeconds(io, name, slot)) - s.head;
     s.doc.setAttribute(s.video.id, "data-playback-rate", to === 1 ? null : String(to));
