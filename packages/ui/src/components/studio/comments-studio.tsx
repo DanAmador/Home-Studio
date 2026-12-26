@@ -371,7 +371,7 @@ function CommentsMenu({ name, open, toRead, mode, busy, readOnly, noComposition,
   return (
     <>
       <DropdownMenu>
-        <Tip label="Comments: add one, show them on the timeline, take away the red ones, have Claude Code work the open ones">
+        <Tip label="Comments: add one, show them on the timeline, take away the red ones, have your assistant work the open ones">
           <DropdownMenuTrigger asChild>
             <Button size="sm" variant="ghost" aria-pressed={mode} className={cn(TOOL, mode && "bg-accent text-accent-foreground")} aria-label="Comments">
               <MessageSquare className="size-4" /> Comments{open > 0 && ` (${open})`}

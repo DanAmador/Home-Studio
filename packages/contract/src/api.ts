@@ -1409,21 +1409,30 @@ export interface ConversationMessage {
 }
 
 /**
- * A comment pass (`POST /api/comment-passes`): the studio's "Work comments" button running the Claude Code
- * CLI with `/work-comments` on a composition's open comments, everything it does kept as entries to read.
+ * A comment pass (`POST /api/comment-passes`): the studio's "Work comments" button running the assistant
+ * the owner chose with `/work-comments` on a composition's open comments, everything it does kept as entries to read.
  */
 export interface CommentPass {
   id: string;
   /** The composition worked, or null for every composition's. */
   composition: string | null;
+  /** The assistant working it, by name: "Codex". */
+  agent: string;
   state: "running" | "done" | "failed" | "stopped";
   startedAt: string;
   endedAt?: string;
-  /** The CLI's last words when it ends: its result, or why it failed. */
+  /** The assistant's last words when it ends: its result, or why it failed. */
   outcome?: string;
   /** What it cost, as the CLI reports it, in US dollars. */
   costUsd?: number;
   entries: CommentPassEntry[];
+}
+
+/** `GET /api/comment-passes`: the last passes, the assistant the next one would use, and why it can't do one (null: it can). */
+export interface CommentPassList {
+  passes: Omit<CommentPass, "entries">[];
+  agent: string | null;
+  cannot: string | null;
 }
 
 /** One thing a pass did: what it said, a tool it called (its arguments in short), a tool's error, a group's report. */

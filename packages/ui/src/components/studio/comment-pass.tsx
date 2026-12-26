@@ -2,16 +2,19 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, Square } from "lucide-react";
 import type { CommentPass, CommentPassEntry } from "@homestudio/contract/api";
+import { SettingsSheet } from "@/components/Header";
+import { Button as PartButton, Notice } from "@/components/parts";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { api, explain, retryReach } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 /**
- * "Work comments": runs a pass over the composition's open comments (the owner spoke last) by the Claude
- * Code CLI with the project's /work-comments, and shows everything it does as it goes: what it says, each
+ * "Work comments": runs a pass over the composition's open comments (the owner spoke last) by the assistant
+ * chosen in Settings with the project's /work-comments, and shows everything it does as it goes: what it says, each
  * tool it calls, each group's (subagent's) work under its label, errors, the groups' reports and the end.
- * One pass runs at a time; the button reopens the running one, else the last.
+ * One pass runs at a time; the button reopens the running one, else the last. An assistant that can't do a pass says so in the
+ * start button's place, with Settings beside it.
  */
 
 const STATE: Record<CommentPass["state"], string> = { running: "running", done: "done", failed: "failed", stopped: "stopped" };
@@ -28,7 +31,7 @@ function Entry({ e }: { e: CommentPassEntry }) {
   const group = e.who !== "pass";
   return (
     <li className={cn("flex gap-2 py-1 text-[12px] leading-snug", group && "pl-3")}>
-      <span className="tc w-14 shrink-0 pt-px text-[12px] text-muted-foreground">{when(e.at)}</span>
+      <span className="tc w-24 shrink-0 whitespace-nowrap pt-px text-[12px] text-muted-foreground">{when(e.at)}</span>
       <div className="min-w-0 flex-1">
         {group && (
           <span className="tc mr-1.5 rounded px-1 py-px text-[12px]" style={{ background: `oklch(0.42 0.09 ${hue(e.who)})`, color: "white" }}>
@@ -49,6 +52,8 @@ export function useCommentPass(name: string) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [settings, setSettings] = useState(false);
+  const producers = useQuery({ queryKey: ["producers"], queryFn: api.producers, retry: retryReach, enabled: settings });
   const threads = useQuery({ queryKey: ["threads", name], queryFn: () => api.threads(name), retry: retryReach });
   const passes = useQuery({ queryKey: ["comment-passes"], queryFn: () => api.commentPasses(), retry: retryReach });
   const running = passes.data?.passes.find((p) => p.state === "running") ?? null;
@@ -63,7 +68,10 @@ export function useCommentPass(name: string) {
       queryClient.setQueryData(["comment-pass", p.id], p);
       void queryClient.invalidateQueries({ queryKey: ["comment-passes"] });
     },
-    onError: (e) => setError(explain(e).detail),
+    onError: (e) => {
+      setError(explain(e).detail);
+      void queryClient.invalidateQueries({ queryKey: ["comment-passes"] });
+    },
   });
   const stop = useMutation({ mutationFn: (pid: string) => api.stopCommentPass(pid) });
   const todo = threads.data?.threads.length ?? 0;
@@ -79,6 +87,15 @@ export function useCommentPass(name: string) {
 
   const groups = useMemo(() => [...new Set((pass.data?.entries ?? []).map((e) => e.who).filter((w) => w !== "pass"))], [pass.data]);
   const p = pass.data;
+  const agent = passes.data?.agent ?? "your assistant";
+  const cannot = running ? null : (passes.data?.cannot ?? null);
+  // The assistant may have been changed or signed in to in there.
+  const onSettings = (now: boolean) => {
+    setSettings(now);
+    if (now) return;
+    setError(null);
+    void queryClient.invalidateQueries({ queryKey: ["comment-passes"] });
+  };
 
   const sheet = (
     <>
@@ -90,10 +107,11 @@ export function useCommentPass(name: string) {
               {p && <span className={cn("tc rounded px-1.5 text-[12px]", p.state === "running" ? "bg-primary text-primary-foreground" : p.state === "done" ? "bg-emerald-600/80 text-white" : "bg-destructive/80 text-white")}>{STATE[p.state]}</span>}
             </SheetTitle>
             <SheetDescription className="text-xs">
-              {p ? `${p.composition ?? "every composition"} · started ${when(p.startedAt)}${p.endedAt ? ` · ended ${when(p.endedAt)}` : ""}${p.costUsd !== undefined ? ` · $${p.costUsd.toFixed(2)}` : ""}${groups.length ? ` · ${groups.length} ${groups.length === 1 ? "group" : "groups"}` : ""}` : `${todo} open ${todo === 1 ? "comment needs" : "comments need"} work on ${name}.`}
+              {p ? `${p.agent} · ${p.composition ?? "every composition"} · started ${when(p.startedAt)}${p.endedAt ? ` · ended ${when(p.endedAt)}` : ""}${p.costUsd !== undefined ? ` · $${p.costUsd.toFixed(2)}` : ""}${groups.length ? ` · ${groups.length} ${groups.length === 1 ? "group" : "groups"}` : ""}` : `${todo} open ${todo === 1 ? "comment needs" : "comments need"} work on ${name}.`}
             </SheetDescription>
-            <div className="flex gap-2 pt-1">
-              {running ? (
+            {cannot && <Notice title={cannot} action={<PartButton onClick={() => onSettings(true)}>Open Settings</PartButton>} />}
+            <div className="flex gap-2 pt-1 empty:hidden">
+              {cannot ? null : running ? (
                 <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs" disabled={stop.isPending} onClick={() => stop.mutate(running.id)}>
                   <Square className="size-3" /> Stop
                 </Button>
@@ -112,7 +130,7 @@ export function useCommentPass(name: string) {
                 </select>
               )}
             </div>
-            {error && <p className="text-xs text-destructive">{error}</p>}
+            {error && error !== cannot && <p className="text-xs text-destructive">{error}</p>}
           </SheetHeader>
           <div
             ref={list}
@@ -122,7 +140,7 @@ export function useCommentPass(name: string) {
               pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
             }}
           >
-            {!p && <p className="py-6 text-center text-xs text-muted-foreground">No pass yet. Start one to have Claude Code answer the open comments; you can read every step here.</p>}
+            {!p && !cannot && <p className="py-6 text-center text-xs text-muted-foreground">No pass yet. Start one to have {agent} answer the open comments; you can read every step here.</p>}
             {p && (
               <ul className="divide-y divide-white/5">
                 {p.entries.map((e, i) => (
@@ -134,6 +152,7 @@ export function useCommentPass(name: string) {
           </div>
         </SheetContent>
       </Sheet>
+      {settings && <SettingsSheet open onOpenChange={onSettings} producers={producers.data ?? []} producer={null} />}
     </>
   );
   return { todo, running: !!running, openSheet: () => setOpen(true), sheet };

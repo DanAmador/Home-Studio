@@ -6,6 +6,7 @@ import type { CompositionDetail, Conversation, ConversationEntry, ConversationMe
 import { placedLeaves, sceneOf } from "@homestudio/contract/scenes";
 import { SHOT_SEGMENT } from "../experiments";
 import { MADE, type Store } from "../store";
+import { codexCall, type CodexEvent } from "./codex-cli";
 import { COMPOSE_TOOLS } from "./compose";
 import { firstPrompt, turnPrompt } from "./conversation-prompt";
 import { NO_AGENT, type AgentSessions } from "./session";
@@ -72,7 +73,7 @@ function inputText(input: unknown): string {
 }
 
 /** A tool result's text: a string, or the text blocks of a list. */
-function resultText(content: unknown): string {
+export function resultText(content: unknown): string {
   if (typeof content === "string") return content;
   if (Array.isArray(content)) return content.map((b) => (b && typeof b === "object" && "text" in b ? String((b as { text: unknown }).text) : "")).join("\n");
   return "";
@@ -238,13 +239,6 @@ export function readLine(conversation: Conversation, line: string, totals: TurnT
   return changed;
 }
 
-/** One of Codex's `exec --json` events. */
-interface CodexEvent {
-  type?: string;
-  thread_id?: string;
-  item?: { id?: string; type?: string; text?: string; server?: string; tool?: string; arguments?: unknown; result?: { content?: unknown } | null; error?: { message?: string } | null; command?: string; aggregated_output?: string; changes?: { path?: string; kind?: string }[]; status?: string };
-}
-
 /** Reads a Codex event into the conversation, as `readLine` does a Claude one: its words, its tool calls, commands and file changes. */
 function readCodex(conversation: Conversation, { type, thread_id, item }: CodexEvent, now: () => string): boolean {
   if (type === "thread.started" && thread_id) {
@@ -258,24 +252,17 @@ function readCodex(conversation: Conversation, { type, thread_id, item }: CodexE
     conversation.entries.push({ kind: "text", at: now(), text: item.text.trim() });
     return true;
   }
-  const call =
-    item.type === "mcp_tool_call"
-      ? { name: `mcp__${item.server}__${item.tool}`, input: inputText(item.arguments), result: item.error?.message ?? resultText(item.result?.content) }
-      : item.type === "command_execution"
-        ? { name: "Bash", input: cut(item.command ?? "", INPUT_CUT), result: item.aggregated_output ?? "" }
-        : item.type === "file_change"
-          ? { name: "Edit", input: cut((item.changes ?? []).map((c) => `${c.kind} ${c.path}`).join(", "), INPUT_CUT), result: "" }
-          : null;
+  const call = codexCall(item);
   if (!call) return false;
   // Its item ids start again each turn: the newest entry of that id still waiting is the one that ended.
   let entry = conversation.entries.findLast((e): e is Extract<ConversationEntry, { kind: "tool" }> => e.kind === "tool" && e.id === item.id && e.result === null);
   if (!entry) {
-    entry = { kind: "tool", at: now(), id: item.id, name: call.name, input: call.input, result: null, error: false };
+    entry = { kind: "tool", at: now(), id: item.id, name: call.name, input: item.type === "mcp_tool_call" ? inputText(call.input) : cut(String(call.input.command ?? call.input.file_path), INPUT_CUT), result: null, error: false };
     conversation.entries.push(entry);
   }
   if (type === "item.completed") {
-    entry.result = cut(call.result.trim(), RESULT_CUT);
-    entry.error = item.status === "failed";
+    entry.result = cut(resultText(call.result).trim(), RESULT_CUT);
+    entry.error = call.failed;
     if (item.type === "mcp_tool_call" && item.server === "homestudio" && !entry.error) conversation.mcp = { ...conversation.mcp, status: "connected" };
   }
   return true;

@@ -8,11 +8,13 @@ import type { AgentSessions, AgentTurn, TurnAnswer } from "./session";
 /**
  * The Codex CLI's arguments for one turn: `codex exec --json …`, the prompt on standard input (`-`). Its sandbox stands in for
  * the tool lists Claude Code takes: a turn that may edit writes in its own folder only, any other writes nothing, neither
- * reaches the network, and a turn that only answers has no shell and no MCP server. The account's own config, connected apps
- * and plug-ins stay out, as Claude's `--strict-mcp-config` keeps them. Settings go in as `-c`, which `exec resume` takes too.
+ * reaches the network, a turn that denies Bash has no shell and makes no pictures, and one that only answers has no MCP server
+ * either. The account's own config, connected apps and plug-ins stay out, as Claude's `--strict-mcp-config` keeps them.
+ * Settings go in as `-c`, which `exec resume` takes too.
  */
 export function codexArgs(model: string, turn: Omit<AgentTurn, "onLine" | "signal" | "prompt">, threadId?: string): string[] {
   const bare = turn.tools !== undefined && turn.tools.allowed.length === 0 && !turn.readRoots?.length;
+  const shell = !bare && !turn.tools?.denied.includes("Bash");
   const writes = turn.tools?.allowed.some((t) => t === "Edit" || t === "Write") ?? false;
   return [
     "exec",
@@ -35,7 +37,9 @@ export function codexArgs(model: string, turn: Omit<AgentTurn, "onLine" | "signa
     "apps",
     "--disable",
     "plugins",
-    ...(bare ? ["--disable", "shell_tool"] : ["-c", `mcp_servers.homestudio.url=${turn.mcpUrl}`, "-c", "mcp_servers.homestudio.default_tools_approval_mode=approve"]),
+    // Picture making goes off as a setting: an older Codex refuses to start over a `--disable` it doesn't know, and skips a setting.
+    ...(shell ? [] : ["--disable", "shell_tool", "-c", "features.image_generation=false"]),
+    ...(bare ? [] : ["-c", `mcp_servers.homestudio.url=${turn.mcpUrl}`, "-c", "mcp_servers.homestudio.default_tools_approval_mode=approve"]),
     ...(threadId ? [threadId] : []),
     "-",
   ];
@@ -48,6 +52,24 @@ export function codexArgs(model: string, turn: Omit<AgentTurn, "onLine" | "signa
 export const codexPrompt = (turn: Pick<AgentTurn, "prompt" | "schema">): string =>
   turn.schema ? `${turn.prompt}\n\nAnswer with one JSON object and nothing else, no code fence. It must fit this JSON Schema:\n${JSON.stringify(turn.schema)}` : turn.prompt;
 
+/** One of Codex's `exec --json` events. */
+export interface CodexEvent {
+  type?: string;
+  thread_id?: string;
+  message?: string;
+  error?: { message?: string };
+  item?: { id?: string; type?: string; text?: string; server?: string; tool?: string; arguments?: unknown; result?: { content?: unknown } | null; error?: { message?: string } | null; command?: string; aggregated_output?: string; changes?: { path?: string; kind?: string }[]; status?: string };
+}
+
+/** A Codex item that is a tool call, a command or a file change, in the names and inputs Claude Code gives them; null for any other. */
+export function codexCall(item: NonNullable<CodexEvent["item"]>): { name: string; input: Record<string, unknown>; result: unknown; failed: boolean } | null {
+  const failed = item.status === "failed";
+  if (item.type === "mcp_tool_call") return { name: `mcp__${item.server}__${item.tool}`, input: (item.arguments ?? {}) as Record<string, unknown>, result: item.error?.message ?? item.result?.content, failed };
+  if (item.type === "command_execution") return { name: "Bash", input: { command: item.command ?? "" }, result: item.aggregated_output, failed };
+  if (item.type === "file_change") return { name: "Edit", input: { file_path: (item.changes ?? []).map((c) => `${c.kind} ${c.path}`).join(", ") }, result: undefined, failed };
+  return null;
+}
+
 /** Reads `codex exec --json` lines: the session's own id, its last words, and how the turn ended. */
 export class CodexStreamReader implements LineReader {
   threadId: string | null = null;
@@ -56,9 +78,9 @@ export class CodexStreamReader implements LineReader {
   private failure: string | null = null;
 
   read(line: string): void {
-    let event: { type?: string; thread_id?: string; message?: string; error?: { message?: string }; item?: { type?: string; text?: string } } | null;
+    let event: CodexEvent | null;
     try {
-      event = JSON.parse(line) as typeof event;
+      event = JSON.parse(line) as CodexEvent | null;
     } catch {
       return; // the CLI talking, kept in the transcript only
     }
@@ -92,7 +114,7 @@ export class CodexCli implements AgentSessions {
     const reader = new CodexStreamReader();
     const answer = await runCli(this.config.command, codexArgs(this.model, turn, turn.first ? undefined : this.thread(turn.sessionId)), {
       turn,
-      env: childEnv({ extra: { ...hyperframesTools(), ...this.config.env } }),
+      env: childEnv({ whole: turn.unrestricted, extra: { ...hyperframesTools(), ...this.config.env } }),
       input: codexPrompt(turn),
       reader,
     });

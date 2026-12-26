@@ -28,14 +28,16 @@ export interface ChildEnvOptions {
   extra?: Record<string, string | undefined>;
   /** The environment to take from; the engine's own when unsaid. */
   from?: NodeJS.ProcessEnv;
+  /** Everything in it, for a turn the owner unrestricted. */
+  whole?: boolean;
 }
 
 /** The environment for one child program. */
-export function childEnv({ pass = [], extra = {}, from = process.env }: ChildEnvOptions = {}): NodeJS.ProcessEnv {
+export function childEnv({ pass = [], extra = {}, from = process.env, whole = false }: ChildEnvOptions = {}): NodeJS.ProcessEnv {
   const wanted = new Set([...BASE, ...pass].map((n) => n.toLowerCase()));
   const env: NodeJS.ProcessEnv = {};
   for (const [name, value] of Object.entries(from)) {
-    if (value === undefined || !wanted.has(name.toLowerCase())) continue;
+    if (value === undefined || !(whole || wanted.has(name.toLowerCase()))) continue;
     env[name] = value;
   }
   for (const [name, value] of Object.entries(extra)) if (value !== undefined) env[name] = value;

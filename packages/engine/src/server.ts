@@ -15,7 +15,8 @@ import type { Adapters } from "./adapter";
 import type { KeepAwake } from "./awake";
 import { pluginFolders } from "./agent/claude-cli";
 import { agentIdOf, noAgentReason } from "./agent/choose";
-import type { ScanOptions } from "./agent/scan";
+import { noPassReason } from "./agent/create-agent";
+import { AGENT_NAMES, kindOf, type ScanOptions } from "./agent/scan";
 import { programsOf } from "./programs";
 import { CommentPasses, registerCommentPasses } from "./comment-pass";
 import { ConversationError, Conversations } from "./agent/conversations";
@@ -1173,10 +1174,16 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
   registerFonts(app);
   const studio = registerStudioState(app);
   registerMentions(app, compositions, studio);
-  // The studio's "Work comments": a pass over the open comments by the owner's Claude Code CLI, read as it goes.
-  // The configured agent's CLI when it is Claude Code (agy can't run the project's command), else ~/.local/bin/claude.
-  const passCli = () => process.env.HOMESTUDIO_CLAUDE ?? (config.agent && /claude/i.test(path.basename(config.agent.command)) ? config.agent.command : "~/.local/bin/claude");
-  const commentPasses = new CommentPasses({ get command() { return passCli(); }, mcpUrl: `http://${config.host}:${config.port}/mcp/compose`, changed: (id) => hub.emit({ type: "comment-pass", id }) });
+  // The studio's "Work comments": a pass over the open comments by the assistant in use, read as it goes.
+  const commentPasses = new CommentPasses({
+    agent: () => {
+      const kind = kindOf(config.agent?.command ?? "claude");
+      return live.sessions && { sessions: live.sessions, name: AGENT_NAMES[kind], subagents: kind === "claude" };
+    },
+    cannot: async () => (options.agent ? null : ((config.agent && noPassReason(config.agent.command)) ?? noAgentReason(config.file, config.agent, "Working through comments", options.agentScan))),
+    mcpUrl: `http://${config.host}:${config.port}/mcp/compose`,
+    changed: (id) => hub.emit({ type: "comment-pass", id }),
+  });
   registerCommentPasses(app, commentPasses);
   registerNesting(app, compositions);
   registerAlternatives(app, compositions);

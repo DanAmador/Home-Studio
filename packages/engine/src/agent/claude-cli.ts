@@ -64,9 +64,8 @@ export function cliArgs(model: string, turn: Omit<AgentTurn, "onLine" | "signal"
     ...(bare ? ["--tools", ""] : []),
     "--allowedTools",
     [...(turn.tools?.allowed ?? ALLOWED_TOOLS), ...readRoots(turn.readRoots)].join(","),
-    "--disallowedTools",
-    // The reads and installs stay denied for a caller's own list too.
-    [...new Set([...(turn.tools?.denied ?? DENIED_TOOLS), ...DENIED_READS, ...DENIED_INSTALLS])].join(","),
+    // The reads and installs stay denied for a caller's own list too, unless the owner unrestricted the turn.
+    ...(turn.unrestricted ? [] : ["--disallowedTools", [...new Set([...(turn.tools?.denied ?? DENIED_TOOLS), ...DENIED_READS, ...DENIED_INSTALLS])].join(",")]),
   ];
 }
 
@@ -180,7 +179,7 @@ export class ClaudeCli implements AgentSessions {
     }
     return runCli(this.config.command, cliArgs(this.model, turn, dirs), {
       turn,
-      env: childEnv({ pass: CLAUDE_SIGN_IN, extra: { ...hyperframesTools(), ...this.config.env } }),
+      env: childEnv({ whole: turn.unrestricted, pass: CLAUDE_SIGN_IN, extra: { ...hyperframesTools(), ...this.config.env } }),
       input: turn.prompt,
       reader: new StreamReader(),
     });

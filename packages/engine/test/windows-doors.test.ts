@@ -14,7 +14,8 @@ import { accountFile, replaceFile, whyNotAccountName, writeAccount } from "../sr
 import { flyModule } from "../src/prep/flight";
 import { launchOf, pidLookups, revealCommand, runFile } from "../src/processes";
 import * as processes from "../src/processes";
-import { passArgs } from "../src/comment-pass";
+import { cliArgs } from "../src/agent/claude-cli";
+import { passPrompt, passTurn } from "../src/comment-pass";
 import { parseAdd } from "../src/hyperframes-items";
 import { ProducerFiles } from "../src/producer-files";
 import { moveFile } from "../src/replace-file";
@@ -210,7 +211,7 @@ describe("what the first Windows CI run failed on (764)", () => {
       ["agent/claude-cli.ts", /runCli\(/],
       ["agent/agy-cli.ts", /runCli\(/],
       ["agent/codex-cli.ts", /runCli\(/],
-      ["comment-pass.ts", /startProgram\(/],
+      ["comment-pass.ts", /sessions\s*\.run\(/],
     ] as const) {
       expect(files[file], file).toMatch(door);
       expect(files[file], file).not.toMatch(/\bspawn\(/);
@@ -235,7 +236,7 @@ describe("what the first Windows CI run failed on (764)", () => {
     // Each file starts outside programs only through startProgram (or runCli -> startProgram), never raw spawn().
     for (const [rel, door] of [
       ["app/src/main.ts", /\bstartProgram\(/],
-      ["engine/src/comment-pass.ts", /\bstartProgram\(/],
+      ["engine/src/comment-pass.ts", /\bsessions\s*\.run\(/],
       ["engine/src/agent/claude-cli.ts", /\brunCli\(/],
       ["engine/src/agent/agy-cli.ts", /\brunCli\(/],
       ["engine/src/agent/run-cli.ts", /\bstartProgram\(/],
@@ -247,7 +248,9 @@ describe("what the first Windows CI run failed on (764)", () => {
   });
 
   it("hands the comment pass its prompt on standard input: cmd.exe cuts a command line at 8191 characters", () => {
-    const args = passArgs("http://127.0.0.1:1/mcp", "sonnet");
+    const prompt = passPrompt("Work the comments.", null);
+    const args = cliArgs("sonnet", { sessionId: "s", first: true, prompt, cwd: "/app", ...passTurn("http://127.0.0.1:1/mcp") });
+    expect(args).not.toContain(prompt);
     expect(args[0]).toBe("-p");
     expect(args.join(" ").length).toBeLessThan(8191);
   });

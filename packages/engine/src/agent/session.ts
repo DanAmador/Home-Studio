@@ -25,6 +25,8 @@ export interface AgentTurn {
   readRoots?: string[];
   /** The tools it may use; HomeStudio's read-only set when unsaid. */
   tools?: { allowed: string[]; denied: string[] };
+  /** The owner's own switch (comment-pass.ts): the engine's whole environment, and no read or install denied. */
+  unrestricted?: boolean;
   /** Each line the session prints, as it arrives, for the job's transcript. */
   onLine(line: string): void;
   /** Aborted to stop the turn; the session's process is sent SIGTERM. */

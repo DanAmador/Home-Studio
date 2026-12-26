@@ -91,6 +91,7 @@ import type {
   CommentEdit,
   CommentsAnswer,
   CommentPass,
+  CommentPassList,
   CommentThread,
   NewComment,
   BringFolder,
@@ -788,8 +789,8 @@ export const api = {
   comments: (name: string) => get<CommentsAnswer>(`compositions/${encodeURIComponent(name)}/comments`),
   /** The open comments that still need work (the owner spoke last), of one composition or all. */
   threads: (composition?: string) => get<{ threads: CommentThread[] }>("threads", composition ? { composition } : {}),
-  /** A pass over the open comments by the Claude Code CLI ("Work comments"), and what it did as it goes. */
-  commentPasses: () => get<{ passes: Omit<CommentPass, "entries">[] }>("comment-passes"),
+  /** A pass over the open comments by the assistant chosen ("Work comments"), and what it did as it goes. */
+  commentPasses: () => get<CommentPassList>("comment-passes"),
   commentPass: (id: string) => get<CommentPass>(`comment-passes/${encodeURIComponent(id)}`),
   startCommentPass: (composition: string | null) => post<CommentPass>("comment-passes", { composition }),
   stopCommentPass: (id: string) => post<{ stopped: boolean }>(`comment-passes/${encodeURIComponent(id)}/stop`, {}),

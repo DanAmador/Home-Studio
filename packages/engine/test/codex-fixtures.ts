@@ -11,7 +11,7 @@ export interface CodexCall {
 }
 
 /** Installs the fake Codex in `dir` as npm would: a `codex` file, or a `codex.cmd` on Windows. Its env names its plan and its log. */
-export async function installCodex(dir: string, plan: { when: string; say?: unknown; fail?: string }[]) {
+export async function installCodex(dir: string, plan: { when: string; say?: unknown; fail?: string; comments?: string }[]) {
   const windows = process.platform === "win32";
   const command = path.join(dir, windows ? "codex.cmd" : "codex");
   await writeFile(command, windows ? `@"${process.execPath}" "${SCRIPT}" %*\r\n` : `#!/bin/sh\nexec "${process.execPath}" "${SCRIPT}" "$@"\n`);

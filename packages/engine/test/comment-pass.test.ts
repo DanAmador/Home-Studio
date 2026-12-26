@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { entriesOf, passArgs, passEnv, passPrompt, toolWords, type Groups } from "../src/comment-pass";
+import { childEnv } from "../src/agent/child-env";
+import { cliArgs } from "../src/agent/claude-cli";
+import { entriesOf, passPrompt, passTurn, toolWords, type Groups } from "../src/comment-pass";
 
 /** The studio's "Work comments": the CLI's stream read into entries the owner reads as the pass goes. */
 
 const line = (o: unknown) => JSON.stringify(o);
+
+const session = { sessionId: "s", first: true, prompt: "Use the Agent tool.", cwd: "/app" };
 
 describe("a comment pass's entries", () => {
   it("are the pass's words and tool calls, a group's own work under its label, and its report when it returns", () => {
@@ -31,7 +35,8 @@ describe("a pass's prompt and arguments", () => {
     const prompt = passPrompt("---\ndescription: x\n---\n\nWork `$ARGUMENTS`.", "playtest");
     expect(prompt.startsWith("Work `playtest`.")).toBe(true);
     expect(prompt).toContain("Agent tool");
-    const args = passArgs("http://127.0.0.1:4710/mcp/compose");
+    expect(passPrompt("Work `$ARGUMENTS`.", "playtest", false)).not.toContain("Agent tool");
+    const args = cliArgs("sonnet", { ...session, ...passTurn("http://127.0.0.1:4710/mcp/compose") });
     // The prompt goes in on stdin, not the command line (cmd.exe's 8191 characters on Windows, 764).
     expect(args[0]).toBe("-p");
     expect(args.join(" ")).not.toContain("Agent tool");
@@ -49,14 +54,16 @@ describe("a pass's prompt and arguments", () => {
 describe("a pass's rights", () => {
   const allowed = (args: string[]) => (args[args.indexOf("--allowedTools") + 1] ?? "").split(",");
   it("hold no shell or file tool unless the owner switched them on, and still reach the studio's tools", () => {
-    const tools = allowed(passArgs("http://x/mcp/compose"));
+    const tools = allowed(cliArgs("sonnet", { ...session, ...passTurn("http://x/mcp/compose") }));
     for (const t of ["Bash", "Edit", "Write"]) expect(tools).not.toContain(t);
     expect(tools).toContain("mcp__homestudio__*");
-    expect(allowed(passArgs("http://x/mcp/compose", undefined, true))).toEqual(expect.arrayContaining(["Bash", "Edit", "Write"]));
+    const own = cliArgs("sonnet", { ...session, ...passTurn("http://x/mcp/compose", true) });
+    expect(allowed(own)).toEqual(expect.arrayContaining(["Bash", "Edit", "Write"]));
+    expect(own).not.toContain("--disallowedTools");
   });
   it("get an environment without account keys, the whole one when the owner allowed it", () => {
     const env = { PATH: "/bin", HOME: "/h", CLAUDE_CONFIG_DIR: "/c", ANTHROPIC_API_KEY: "k", HUBSPOT_TOKEN: "t", AWS_SECRET_ACCESS_KEY: "s", GITHUB_TOKEN: "g" };
-    expect(passEnv(env)).toEqual({ PATH: "/bin", HOME: "/h", CLAUDE_CONFIG_DIR: "/c" });
-    expect(passEnv(env, true)).toBe(env);
+    expect(childEnv({ from: env, whole: passTurn("http://x").unrestricted })).toEqual({ PATH: "/bin", HOME: "/h" });
+    expect(childEnv({ from: env, whole: passTurn("http://x", true).unrestricted })).toEqual(env);
   });
 });
