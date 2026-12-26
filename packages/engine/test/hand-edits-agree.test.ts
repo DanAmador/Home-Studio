@@ -556,6 +556,27 @@ it.runIf(process.env.RECORD_HAND_DETAILS)("a run of edits is recorded for the pa
   await writeFile(path.join(import.meta.dirname, "../../ui/src/components/studio/fixtures/hand.details.json"), `[\n${steps.map((x) => JSON.stringify(x).replaceAll(store, "/store").replaceAll(project, "/project")).join(",\n")}\n]\n`);
 }, LIMIT);
 
+/** The same page's edits with another window's among them, one the engine refuses for it, and Undo and Redo: recorded for the page's test in the same way. */
+it.runIf(process.env.RECORD_HAND_DETAILS)("a run of edits with another window's among them is recorded for the page's test", async () => {
+  const t = await now();
+  const [a, block, long, fast] = slots(t) as [string, string, string, string];
+  const steps: object[] = [{ detail: await ok("GET", EDIT) }];
+  const made = async (by: "ours" | "other", edit: HandEdit) => steps.push({ by, edit, detail: await ok(...ask(edit)) });
+  await made("ours", { do: "trimEnd", slot: a, seconds: 2 });
+  await made("other", { do: "trimEnd", slot: block, seconds: 3 });
+  await made("ours", { do: "trimStart", slot: long, head: 9 });
+  await made("other", { do: "delete", slots: [fast] });
+  await made("ours", { do: "trimEnd", slot: block, seconds: 2 });
+  // The page that hasn't read the delete yet asks this of a clip that is gone.
+  const gone: HandEdit = { do: "speed", slot: fast, rate: 1.5 };
+  const refusal = await send(...ask(gone));
+  expect(refusal.statusCode).toBeGreaterThanOrEqual(400);
+  steps.push({ by: "ours", edit: gone, refused: { status: refusal.statusCode, ...refusal.json<object>() } });
+  await made("ours", { do: "trimEnd", slot: a, seconds: 1 });
+  for (const step of ["undo", "undo", "redo", "redo"]) steps.push({ step, detail: (await ok<{ composition: CompositionDetail }>("POST", `${EDIT}/${step}`)).composition });
+  await writeFile(path.join(import.meta.dirname, "../../ui/src/components/studio/fixtures/hand.turns.json"), `[\n${steps.map((x) => JSON.stringify(x).replaceAll(store, "/store").replaceAll(project, "/project")).join(",\n")}\n]\n`);
+}, LIMIT);
+
 describe("200 edits in a row", () => {
   /** Numbers from 0 to 1, the same every run (mulberry32). */
   function numbers(seed: number): () => number {

@@ -215,8 +215,19 @@ describe("failed actions", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(answer(409, { error: "conflict", message: "Already there." })));
     await expect(api.cancelWorkflowRun("r1")).rejects.toBeInstanceOf(ApiError);
     await expect(api.producers()).rejects.toBeInstanceOf(ApiError);
+    await new Promise((r) => setTimeout(r));
     off();
     expect(seen).toEqual(["The engine refused it"]);
+  });
+
+  it("a failure said in its own place isn't said again", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "conflict", message: "no" }), { status: 409 })));
+    const seen: string[] = [];
+    const off = failedActions.subscribe((f) => seen.push(f.title));
+    await api.undo("edit").catch(failedActions.saidHere);
+    await new Promise((r) => setTimeout(r));
+    off();
+    expect(seen).toEqual([]);
   });
 
   it("never names a developer command, and keeps a stack trace in raw", () => {

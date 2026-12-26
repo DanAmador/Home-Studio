@@ -268,7 +268,7 @@ export class CompositionFolders {
   async writable(name: string): Promise<CompositionRecord> {
     const record = await this.record(name);
     if (record.source) {
-      throw new CompositionError(409, `"${name}" was brought in from ${record.source.producer}'s ${record.source.path} as it was, so HomeStudio doesn't edit it. Open it in HyperFrames Studio.`);
+      throw new CompositionError(409, `"${name}" was brought in from ${record.source.producer}'s ${record.source.path} as it was, so HomeStudio doesn't edit it until it is adopted.`);
     }
     return record;
   }

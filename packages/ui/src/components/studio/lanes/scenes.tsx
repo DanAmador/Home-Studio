@@ -14,14 +14,15 @@ import { useLaneHost } from "./host";
 import { registerLane, type LaneContext, type LaneDef } from "../lanes";
 
 function ScenesDrop({
-  editable,
+  locked,
   seconds,
   onComposition,
   onFiles,
   onBlock,
   children,
 }: {
-  editable: boolean;
+  /** An imported finished video takes nothing in: a drop on it says so. */
+  locked: (() => void) | null;
   seconds: number;
   onComposition: (composition: string) => void;
   onFiles: (files: File[]) => void;
@@ -41,19 +42,21 @@ function ScenesDrop({
       ref={box}
       className={cn("relative", over && "outline-dashed outline-2 -outline-offset-2 outline-primary/70")}
       onDragOver={(e) => {
-        const what = editable ? carried(e) : null;
+        const what = carried(e);
         if (!what) return;
         e.preventDefault();
+        if (locked) return;
         e.dataTransfer.dropEffect = "copy";
         const at = what === "block" ? secondAt(e.clientX) : null;
         setOver({ words: at === null ? "Let go to put it in at the end" : `Let go to put the block in at ${at.toFixed(2)} s`, at });
       }}
       onDragLeave={() => setOver(null)}
       onDrop={(e) => {
-        const what = editable ? carried(e) : null;
+        const what = carried(e);
         if (!what) return;
         e.preventDefault();
         setOver(null);
+        if (locked) return locked();
         if (what === "block") return onBlock(e.dataTransfer.getData(HYPERFRAMES_BLOCK_DRAG), secondAt(e.clientX));
         if (what === "composition") return onComposition(e.dataTransfer.getData(COMPOSITION_DRAG));
         onFiles([...e.dataTransfer.files]);
@@ -71,7 +74,7 @@ function ScenesDrop({
 }
 
 export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
-  const { name, detail, edit, run, fps, say: setSaid } = useStudio();
+  const { name, detail, edit, run, fps, locked } = useStudio();
   const host = useLaneHost();
   const {
     clips = [],
@@ -95,7 +98,7 @@ export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
     const i = level.scenes.findIndex((x) => x.slot === c.key);
     const before = level.scenes[i - 1];
     if (!before) return;
-    if (detail.source) return setSaid("A brought-in composition's scenes keep their lengths");
+    if (locked) return locked();
     // Held to a word, it lets go of it first.
     if (level.scenes[i]!.anchor) void run(() => api.setAnchor(name, { slot: c.key, word: null }));
     return edit({ do: "trimEnd", slot: before.slot, seconds: r3(Math.max(1 / fps, from / fps - before.start)) });
@@ -118,7 +121,7 @@ export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
 
   return (
     <ScenesDrop
-      editable={!detail.source}
+      locked={locked}
       seconds={detail.seconds}
       onComposition={(inner) => void run(() => api.addComposition(name, inner, level?.holder?.slot))}
       onFiles={(files) => void bringIn?.bring(files, null, true)}
@@ -133,10 +136,10 @@ export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
         onEnter={enterClip}
         menu={sceneMenu}
         onPick={pickClip}
-        onReorder={detail.source || !reorder ? undefined : reorderClip}
+        onReorder={reorder && reorderClip}
         onRetrim={retrimClip}
         onMoveStart={moveClipStart}
-        onRetrimHead={detail.source ? undefined : retrimClipHead}
+        onRetrimHead={retrimClipHead}
         onJoint={detail.source ? undefined : setJoint}
       />
       {(bringIn?.busy || bringIn?.said) && (

@@ -339,13 +339,22 @@ export const failedActions = {
     failedListeners.add(l);
     return () => void failedListeners.delete(l);
   },
+  /** Whoever says this failure in its own place, as the timeline does: told as it catches it, the notice leaves it out. */
+  saidHere: (error: unknown) => {
+    if (error instanceof Error) saidElsewhere.add(error);
+  },
 };
+const saidElsewhere = new WeakSet<Error>();
 function reportFailed(error: unknown) {
   // A request the page itself cancelled is not a failure; a silent engine already has its own notice.
   if (error instanceof DOMException && error.name === "AbortError") return;
   if (engineSilence.get()) return;
-  const { title, detail, raw } = explain(error);
-  failedListeners.forEach((l) => l({ id: ++failedCount, title, detail, raw }));
+  // After whoever asked has caught it, and may say it itself.
+  setTimeout(() => {
+    if (error instanceof Error && saidElsewhere.has(error)) return;
+    const { title, detail, raw } = explain(error);
+    failedListeners.forEach((l) => l({ id: ++failedCount, title, detail, raw }));
+  });
 }
 
 /** For a request that waits on the owner (a file window): no time limit, as far as a timer goes. */
@@ -771,6 +780,8 @@ export const api = {
   /** Takes away every open comment Claude answered last (the red ones) as one change: one Undo brings them all back. */
   removeAnsweredComments: (name: string) => request<CommentsAnswer>(`compositions/${encodeURIComponent(name)}/comments?waiting=owner`, { method: "DELETE" }),
   undoable: (name: string) => get<{ next: string | null }>(`compositions/${encodeURIComponent(name)}/undo`),
+  /** An imported project made HomeStudio's own, where it is: Undo takes that back. */
+  adopt: (name: string) => post<CompositionDetail>(`compositions/${encodeURIComponent(name)}/adopt`, {}),
   undo: (name: string) => post<{ composition: CompositionDetail; undid: string }>(`compositions/${encodeURIComponent(name)}/undo`, {}),
   redoable: (name: string) => get<{ next: string | null }>(`compositions/${encodeURIComponent(name)}/redo`),
   redo: (name: string) => post<{ composition: CompositionDetail; redid: string }>(`compositions/${encodeURIComponent(name)}/redo`, {}),

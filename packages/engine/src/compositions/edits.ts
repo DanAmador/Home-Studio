@@ -212,10 +212,14 @@ export class Edits {
     return top ? { id: top.id, label: top.label } : null;
   }
 
+  /** The changes Redo would bring back, the next one first. */
+  redos(name: string): { id: string; label: string }[] {
+    return (this.states.get(name)?.redo ?? []).map((c) => ({ id: c.id, label: c.label })).reverse();
+  }
+
   /** The change Redo would bring back. */
   redoable(name: string): { id: string; label: string } | null {
-    const top = this.states.get(name)?.redo.at(-1);
-    return top ? { id: top.id, label: top.label } : null;
+    return this.redos(name)[0] ?? null;
   }
 
   async undo(name: string): Promise<EditEntry> {

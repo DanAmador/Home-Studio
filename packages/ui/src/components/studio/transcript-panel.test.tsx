@@ -74,6 +74,8 @@ describe("TranscriptPanel", () => {
       playhead: liveValue(0),
       seek: vi.fn(),
       say: vi.fn(),
+      refuse: vi.fn(),
+      locked: null,
     };
 
     await act(async () => {

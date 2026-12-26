@@ -1,6 +1,7 @@
 // An edit by hand shows the moment it is made, and edits made faster than the engine saves them are all kept (editor-by-hand 829).
+// Undo and Redo as well, and the picture stays there through all of them (editor-by-hand 830).
 import { afterAll, beforeAll, expect, inject, it } from "vitest";
-import type { Browser } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { type Block, Hand, limit, machineLoad, say, seedEdit } from "./hand";
 import { launch } from "./screen";
 
@@ -20,6 +21,8 @@ async function open(name: string, clips: number): Promise<Hand> {
 
 const times = (blocks: Pick<Block, "key" | "from" | "to">[]) => blocks.map((b) => `${b.key} ${b.from.toFixed(2)}-${b.to.toFixed(2)}`);
 const lengths = (blocks: Pick<Block, "key" | "from" | "to">[]) => blocks.map((b) => [b.key, Number((b.to - b.from).toFixed(1))]);
+/** Of five. */
+const median = (ms: number[]) => [...ms].sort((a, b) => a - b)[2]!;
 const pause = (ms: number) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
 /** How often "saving" is written on the page. */
 const saving = (hand: Hand) => hand.page.getByText("saving", { exact: true }).count();
@@ -65,7 +68,6 @@ it("a trim, a split, a delete and a speed show within 50 ms of letting go, the m
     expect(sped.rows.clips[i]!.to - was.from).toBeCloseTo((was.to - was.from) / 2, 1);
     took.speed.push(sped.ms);
   }
-  const median = (ms: number[]) => [...ms].sort((a, b) => a - b)[2]!;
   for (const [what, ms] of Object.entries(took)) say(`hand: a ${what} shows ${Math.round(median(ms))} ms after letting go, of ${ms.map(Math.round).join(", ")} (${machineLoad()})`);
   expect(hand.sent).toHaveLength(20);
   for (const [what, ms] of Object.entries(took)) expect(median(ms), what).toBeLessThanOrEqual(limit(50));
@@ -159,3 +161,146 @@ it("saving is said only after a second, and closing the tab before it is saved a
   expect(asked).toHaveLength(1);
   expect(lengths((await hand.rows()).clips)[1]).toEqual(["green", 5]);
 });
+
+const chord = (key: string) => `${process.platform === "darwin" ? "Meta" : "Control"}+${key}`;
+const REDO = chord("Shift+z");
+
+it("Undo and Redo show within 50 ms, the median of five, with saving a second slower", async () => {
+  const hand = await open("undo", 12);
+  await hand.slowSaving(1000);
+  const took: Record<"undo" | "redo", number[]> = { undo: [], redo: [] };
+  for (let i = 0; i < 5; i++) {
+    const before = (await hand.rows()).clips;
+    await hand.trim(i, "end", -1);
+    const after = (await hand.rows()).clips;
+    await hand.saved();
+    const undone = await hand.timed(() => hand.undo());
+    expect(times(undone.rows.clips)).toEqual(times(before));
+    took.undo.push(undone.ms);
+    const redone = await hand.timed(() => hand.press(REDO));
+    expect(times(redone.rows.clips)).toEqual(times(after));
+    took.redo.push(redone.ms);
+  }
+  for (const [what, ms] of Object.entries(took)) {
+    say(`hand: ${what} shows ${Math.round(median(ms))} ms after the key, of ${ms.map(Math.round).join(", ")} (${machineLoad()})`);
+    expect(median(ms), what).toBeLessThanOrEqual(limit(50));
+  }
+}, limit(180_000));
+
+it("ten Undos in a row bring back the first state, on the screen at once and in what is kept", async () => {
+  const hand = await open("ten-undos", 11);
+  const first = await hand.rows();
+  const kept = await hand.kept();
+  await hand.slowSaving(200);
+  for (let i = 0; i < 4; i++) await hand.trim(i, "end", -1);
+  await hand.goTo(8);
+  await hand.press("s");
+  await hand.pick(5);
+  await hand.tool("Delete");
+  for (let i = 5; i < 9; i++) await hand.trim(i, i % 2 ? "end" : "start", i % 2 ? -1 : 1);
+  await expect.poll(() => hand.sent.length, { timeout: limit(60_000) }).toBeGreaterThanOrEqual(6);
+  const edited = await hand.rows();
+  expect(times(edited.clips)).not.toEqual(times(first.clips));
+  for (let i = 0; i < 10; i++) await hand.undo();
+  // On the screen before the engine has had them all.
+  expect(times((await hand.rows()).clips)).toEqual(times(first.clips));
+  expect(hand.sent.filter((s) => s.endsWith("undo")).length).toBeLessThan(10);
+  await expectKept(hand, 20);
+  expect(hand.sent.slice(-10)).toEqual(Array(10).fill("POST undo"));
+  const now = await hand.rows();
+  expect(times(now.clips)).toEqual(times(first.clips));
+  expect(times(now.sounds)).toEqual(times(first.sounds));
+  expect(times((await hand.kept()).sounds)).toEqual(times(kept.sounds));
+}, limit(120_000));
+
+/** How many of the frames the browser painted during `gesture` and the 3 seconds after it show a clip's colour in the player, and what the others show there. */
+async function picture(hand: Hand, reader: Page, gesture: () => Promise<unknown>): Promise<{ frames: number; without: string[] }> {
+  const box = (await hand.page.locator("hyperframes-player").first().boundingBox())!;
+  const view = hand.page.viewportSize()!;
+  const cast = await hand.page.context().newCDPSession(hand.page);
+  const frames: { data: string; at: number }[] = [];
+  cast.on("Page.screencastFrame", (f) => {
+    frames.push({ data: f.data, at: Date.now() });
+    void cast.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {});
+  });
+  await cast.send("Page.startScreencast", { format: "jpeg", quality: 60, maxWidth: 800, maxHeight: 800 });
+  const start = Date.now();
+  await gesture();
+  await pause(3000);
+  await cast.send("Page.stopScreencast");
+  await cast.detach();
+  // Three places across the middle of the picture, as parts of the page: clear of the player's own controls.
+  const spots = [0.3, 0.5, 0.7].map((x) => [(box.x + box.width * x) / view.width, (box.y + box.height * 0.35) / view.height] as const);
+  const colours = await reader.evaluate(
+    async ({ frames, spots }) => {
+      const canvas = document.createElement("canvas");
+      const out: number[][][] = [];
+      for (const data of frames) {
+        const image = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${data}`)).blob());
+        [canvas.width, canvas.height] = [image.width, image.height];
+        const on = canvas.getContext("2d", { willReadFrequently: true })!;
+        on.drawImage(image, 0, 0);
+        out.push(spots.map(([x, y]) => [...on.getImageData(Math.round(x * image.width), Math.round(y * image.height), 1, 1).data.slice(0, 3)]));
+      }
+      return out;
+    },
+    { frames: frames.map((f) => f.data), spots },
+  );
+  // Every clip is a strong plain colour; black, white and the page's own greys aren't.
+  const without = colours.flatMap((at, i) => (at.some((c) => Math.max(...c) - Math.min(...c) < 80) ? [`${frames[i]!.at - start} ms: ${at.map((c) => c.join(" ")).join(", ")}`] : []));
+  return { frames: frames.length, without };
+}
+
+it("the picture never goes black in the 3 seconds after an edit, whatever the edit", async () => {
+  const hand = await open("black", 9);
+  const context = await browser.newContext();
+  const reader = await context.newPage();
+  const { clips } = await hand.rows();
+  // In the third clip: what is before the playhead, at it and after it changes under it.
+  const middle = async (i: number) => {
+    const c = (await hand.rows()).clips[i]!;
+    await hand.goTo((c.from + c.to) / 2);
+  };
+  const ready: Record<string, () => Promise<unknown>> = {
+    "a delete": () => hand.pick(1),
+    "a speed": async () => (await hand.pick(2), await hand.typeSpeed(2)),
+    "a move": () => hand.pick(2),
+    "a sound's delete": async () => hand.page.locator("[data-clip-button]").nth(3).click(),
+    "a delete of the clip at the end, the playhead in it": async () => {
+      const i = (await hand.rows()).clips.length - 1;
+      await middle(i);
+      await hand.pick(i);
+    },
+  };
+  const edits: [string, () => Promise<unknown>][] = [
+    ["a trim of the end", () => hand.trim(2, "end", -1)],
+    ["a trim of the start", () => hand.trim(2, "start", 1)],
+    ["a split", () => hand.press("s")],
+    ["a delete", () => hand.tool("Delete")],
+    ["a speed", () => hand.press("Enter")],
+    ["a move", () => hand.tool("Later")],
+    ["a new text", () => hand.press("t")],
+    ["a sound's delete", () => hand.press("Delete")],
+    ["an Undo", () => hand.undo()],
+    ["a Redo", () => hand.press(REDO)],
+    ["three quick edits", async () => (await hand.trim(0, "end", -0.5), await hand.trim(1, "end", -0.5), await hand.undo())],
+    ["a delete of the clip at the end, the playhead in it", () => hand.tool("Delete")],
+    ["the Undo of that", () => hand.undo()],
+  ];
+  expect(clips).toHaveLength(9);
+  await middle(2);
+  const black: string[] = [];
+  for (const [what, edit] of edits) {
+    await ready[what]?.();
+    await hand.saved();
+    const sent = hand.sent.length;
+    const { frames, without } = await picture(hand, reader, edit);
+    await hand.saved();
+    expect(hand.sent.length, `${what} was sent`).toBeGreaterThan(sent);
+    expect(frames, what).toBeGreaterThan(1);
+    say(`hand: after ${what}, ${frames} frames, ${without.length} of them without the picture (${machineLoad()})`);
+    black.push(...without.map((f) => `${what}, ${f}`));
+  }
+  await context.close();
+  expect(black).toEqual([]);
+}, limit(180_000));

@@ -157,7 +157,7 @@ export function StudioTimeline({
   animation: boolean;
   setAnimation: (on: boolean) => void;
 }) {
-  const { name, detail, edit, run, busy, fps, playhead, seek, say: setSaid, simpleShow } = useStudio();
+  const { name, detail, edit, run, busy, fps, playhead, seek, say: setSaid, refuse, locked, simpleShow } = useStudio();
   const zoom = useLiveSelect(zoom$, (z) => z);
   // What the stable range handlers below read: the range and the composition as they are now.
   const latest = useRef({ range, detail });
@@ -370,7 +370,7 @@ export function StudioTimeline({
 
   const splitTool: Tool = { id: "split", label: "Split", icon: Scissors, tip: "Split the scene under the playhead there, into two playing the same shot", keys: "S / ⌘B", run: runSplit };
   // The toolbar keeps Split; what else acts on the cut acts on what's picked, in the bar over the picture.
-  const tools: Tool[] = detail.source ? [] : [splitTool];
+  const tools: Tool[] = [splitTool];
   const cutRangeTool: Tool = {
     id: "cut-range",
     label: simpleShow ? "Remove this part" : "Cut range",
@@ -405,7 +405,7 @@ export function StudioTimeline({
   const runTrim = useStable(() => {
     const c = pick?.kind === "scene" ? clips.find((x) => x.key === pick.slot) : undefined;
     const at = playheadFrame.get();
-    if (!c || at <= c.from || at >= c.to) return setSaid("Put the playhead inside the scene to trim its start there");
+    if (!c || at <= c.from || at >= c.to) return refuse("Put the playhead inside the scene to trim its start there");
     return void retrimClipHead(c, at);
   });
   const barTools: Tool[] = [

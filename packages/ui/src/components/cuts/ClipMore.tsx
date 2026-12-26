@@ -87,7 +87,7 @@ function WholeRecording({ board, clip, playhead, seek, busy, acts }: { board: So
   const { source, seconds } = board;
   const studio = useMemo<Studio | null>(() => {
     if (!detail) return null;
-    return { name: source, detail, edit: async () => null, run: async (work) => ((await work().catch(() => null)) as CompositionDetail | null), busy: false, fps: FPS, playhead, seek: (frame: number) => seek(frame / FPS), say: () => {} };
+    return { name: source, detail, edit: async () => null, run: async (work) => ((await work().catch(() => null)) as CompositionDetail | null), busy: false, fps: FPS, playhead, seek: (frame: number) => seek(frame / FPS), say: () => {}, refuse: () => {}, locked: null };
   }, [source, detail, playhead, seek]);
   const timeline = (
     <SourceTimeline

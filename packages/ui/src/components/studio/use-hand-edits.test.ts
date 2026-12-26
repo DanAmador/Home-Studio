@@ -1,14 +1,24 @@
 // @vitest-environment jsdom
-import { QueryClient } from "@tanstack/react-query";
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CommentsAnswer, CompositionDetail } from "@homestudio/contract/api";
 import { applyEdit, commentsAfter, type HandEdit, playedIn, timelineOf } from "@homestudio/contract/hand-edits";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import recorded from "./fixtures/hand.details.json";
-import { drawOn, type HandQueue, named, queueOf } from "./use-hand-edits";
+import turned from "./fixtures/hand.turns.json";
+import { drawOn, type HandQueue, named, queueOf, useHandEdits } from "./use-hand-edits";
 
 /** What the engine really answered: an edit of recordings, and after each of a run of edits by hand (recorded by the engine's `hand-edits-agree.test.ts`). */
 const STEPS = recorded as unknown as { edit?: HandEdit; detail: CompositionDetail; comments: CommentsAnswer }[];
+/** The same, another window's edits among the page's, one the engine refuses, then two Undos and two Redos: its real answers. */
+const [START, TRIM, OTHERS, HEAD, GONE, SECOND, REFUSED, LAST, UNDONE, UNDONE_TWICE] = turned as unknown as [Turn, Turn, Turn, Turn, Turn, Turn, Turn, Turn, Turn, Turn];
+interface Turn {
+  edit?: HandEdit;
+  detail: CompositionDetail;
+  refused?: { status: number; error: string; message: string };
+}
 const FRAME = 1 / 30;
 
 /** Where the drawn composition isn't the engine's by more than a frame, over everything the page draws; empty when it is. */
@@ -175,7 +185,7 @@ describe("the queue", () => {
     const paste = vi.spyOn(api, "pasteItems").mockReturnValue(one.promise);
     const sent = queue.edit({ do: "paste", source: timelineOf(before.detail), from: "other", clips: [{ slot: a }] });
     expect(paste).toHaveBeenCalledWith("edit", { from: "other", clips: [{ slot: a }] });
-    expect(queue.now().detail).toBe(before.detail);
+    expect(queue.now().detail!.shotsInOrder).toBe(before.detail.shotsInOrder);
     one.give(headed.detail);
     await sent;
     expect(read()).toEqual(headed.detail);
@@ -241,5 +251,154 @@ describe("the queue", () => {
     answers[0]!.give(before.detail);
     await new Promise((r) => setTimeout(r, 20));
     expect(lengthOf(read(), a)).toBe(2);
+  });
+});
+
+/** Undo, Redo, a refusal and another window: through the page's own hold on the queue, so what it says is held to as well. */
+describe("the page", () => {
+  const KEY = ["composition", "edit"];
+  let client: QueryClient;
+  let root: Root;
+  let page: ReturnType<typeof useHandEdits>;
+  /** What it says by the timeline now, and all it ever said. */
+  let why: string | null;
+  const said: (string | null)[] = [];
+  const refused = (x: string | null) => void said.push((why = x));
+  const landed = () => {};
+  function Page() {
+    page = useHandEdits({ name: "edit", outer: null, landed, refused });
+    return null;
+  }
+  const open = (detail: CompositionDetail) => {
+    client.setQueryData(KEY, detail);
+    act(() => root.render(createElement(QueryClientProvider, { client }, createElement(Page))));
+  };
+  beforeEach(() => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    client = new QueryClient();
+    root = createRoot(document.createElement("div"));
+    why = null;
+    said.length = 0;
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    vi.restoreAllMocks();
+  });
+  /** The engine's answers, each given when the test says so, whichever call asks. */
+  function engine() {
+    const asked: { call: string; give: (d: CompositionDetail) => Promise<void>; refuse: (e: unknown) => Promise<void> }[] = [];
+    const wait = (call: string) =>
+      new Promise<CompositionDetail>((give, no) => {
+        const then = (settle: () => void) => act(async () => (settle(), void (await new Promise((r) => setTimeout(r, 5)))));
+        asked.push({ call, give: (d) => then(() => give(d)), refuse: (e) => then(() => no(e)) });
+      });
+    for (const call of ["setSceneLength", "setHead", "setSpeed"] as const) vi.spyOn(api, call).mockImplementation(() => wait(call));
+    return { asked, step: (way: "undo" | "redo") => act(() => void page.step(way, () => wait(way))) };
+  }
+  const make = (turn: Turn) => act(() => void page.edit(turn.edit!));
+  /** The timeline as the page shows it: the drawn one, or the composition as read. */
+  const shown = () => page.drawn.detail ?? client.getQueryData<CompositionDetail>(KEY)!;
+  const sameAs = (d: CompositionDetail) => expect(differences(shownOf(shown()), shownOf(d))).toEqual([]);
+
+  it("has the second of three edits refused: the timeline is the other two's, and the reason stays said", async () => {
+    // The page hasn't read that another window deleted the clip its second edit speeds up.
+    open(HEAD.detail);
+    const { asked } = engine();
+    make(SECOND);
+    make(REFUSED);
+    make(LAST);
+    const fast = (REFUSED.edit as { slot: string }).slot;
+    expect(shown().shotsInOrder.find((s) => s.slot === fast)!.rate).toBe(1.5);
+    expect(asked.map((x) => x.call)).toEqual(["setSceneLength"]);
+    await asked[0]!.give(SECOND.detail);
+    expect(why).toBeNull();
+    const { status, message, error } = REFUSED.refused!;
+    await asked[1]!.refuse(new ApiError(status, message, error));
+    expect(why).toBe(message);
+    // The third is still drawn, on what the engine last said.
+    sameAs(LAST.detail);
+    await asked[2]!.give(LAST.detail);
+    expect(page.drawn.waiting).toBe(0);
+    sameAs(LAST.detail);
+    expect(why).toBe(message);
+    expect(asked.map((x) => x.call)).toEqual(["setSceneLength", "setSpeed", "setSceneLength"]);
+    // The next edit lets go of it.
+    make(TRIM);
+    expect(why).toBeNull();
+  });
+
+  it("has another window change the edit between two of its own: all three are there", async () => {
+    open(START.detail);
+    const { asked } = engine();
+    make(TRIM);
+    make(HEAD);
+    const block = (OTHERS.edit as { slot: string }).slot;
+    const length = () => shown().shotsInOrder.find((s) => s.slot === block)!.seconds;
+    await asked[0]!.give(TRIM.detail);
+    expect(length()).toBe(START.detail.shotsInOrder.find((s) => s.slot === block)!.seconds);
+    // The other window's edit reached the engine now; the page hears of files changed and reads, while its second is on its way.
+    client.setQueryData(KEY, OTHERS.detail);
+    expect(asked).toHaveLength(2);
+    await asked[1]!.give(HEAD.detail);
+    expect(page.drawn).toMatchObject({ detail: null, waiting: 0 });
+    sameAs(HEAD.detail);
+    const at = (slot: string) => shown().shotsInOrder.find((s) => s.slot === slot)!;
+    expect(at((TRIM.edit as { slot: string }).slot).seconds).toBe(2);
+    expect(length()).toBe(3);
+    expect(at((HEAD.edit as { slot: string }).slot).head).toBe(9);
+    expect(said.filter(Boolean)).toEqual([]);
+  });
+
+  it("shows what Undo and Redo bring at once, and sends them after the edits still to send", async () => {
+    open(GONE.detail);
+    const { asked, step } = engine();
+    make(SECOND);
+    make(LAST);
+    step("undo");
+    sameAs(SECOND.detail);
+    step("undo");
+    sameAs(GONE.detail);
+    step("redo");
+    sameAs(SECOND.detail);
+    expect(asked.map((x) => x.call)).toEqual(["setSceneLength"]);
+    for (const [i, turn] of [SECOND, LAST, UNDONE, UNDONE_TWICE, UNDONE].entries()) {
+      expect(asked).toHaveLength(i + 1);
+      await asked[i]!.give(turn.detail);
+      // Never anything else on the way there.
+      sameAs(SECOND.detail);
+    }
+    expect(asked.map((x) => x.call)).toEqual(["setSceneLength", "setSceneLength", "undo", "undo", "redo"]);
+    expect(page.drawn.waiting).toBe(0);
+    // Answered long since, both are known still: by the engine's names for them.
+    step("redo");
+    sameAs(LAST.detail);
+    step("undo");
+    step("undo");
+    sameAs(GONE.detail);
+    expect(shown().history).toMatchObject({ undo: GONE.detail.history!.undo, redo: SECOND.detail.history!.undo });
+  });
+
+  it("doesn't send the Undo of an edit that was refused: it would take back the one before", async () => {
+    open(SECOND.detail);
+    const { asked, step } = engine();
+    make(LAST);
+    step("undo");
+    await asked[0]!.refuse(new ApiError(409, "no", "conflict"));
+    expect(asked).toHaveLength(1);
+    expect(page.drawn.waiting).toBe(0);
+    sameAs(SECOND.detail);
+    expect(why).toBe("no");
+  });
+
+  it("sends an Undo of a change it never saw made, and shows its answer", async () => {
+    open(LAST.detail);
+    const { asked, step } = engine();
+    step("undo");
+    sameAs(LAST.detail);
+    await asked[0]!.give(UNDONE.detail);
+    sameAs(UNDONE.detail);
+    // Seen now, so its Redo is drawn at once.
+    step("redo");
+    sameAs(LAST.detail);
   });
 });

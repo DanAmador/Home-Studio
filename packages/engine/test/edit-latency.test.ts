@@ -186,5 +186,7 @@ describe("an edit's answer", () => {
     expect(moved.history!.undo).toBe(`${slot} moved`);
     const undone = (await json("POST", "/api/compositions/cut/undo")).composition!;
     expect(undone.history).toMatchObject({ undo: "1 cue moved", redo: `${slot} moved` });
+    // Each change by the id it had when it was made, so a page knows which of its own it takes back or brings again.
+    expect(undone.history).toMatchObject({ undoId: retimed.history!.undoId, redos: [{ id: moved.history!.undoId, label: `${slot} moved` }] });
   });
 });

@@ -81,6 +81,16 @@ export function usePlayhead({ fps, shift, outerSeconds, loop }: { fps: number; s
     [fps, time, teller],
   );
 
+  /** Puts it at a frame of a document still to load: its player starts there, and the one showing keeps its picture until then. */
+  const hold = useCallback(
+    (frame: number) => {
+      teller.stop();
+      startAt.current = frame / fps;
+      time.set(frame / fps);
+    },
+    [fps, time, teller],
+  );
+
   const onTime = useCallback(
     (at: number) => {
       if (teller.hasPending()) return;
@@ -136,5 +146,5 @@ export function usePlayhead({ fps, shift, outerSeconds, loop }: { fps: number; s
   );
 
   const playhead: Playhead = time;
-  return { playhead, seek, toggle, player: { startAt: playerStartAt, onTime, onPlayer } };
+  return { playhead, seek, hold, toggle, player: { startAt: playerStartAt, onTime, onPlayer } };
 }

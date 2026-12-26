@@ -29,6 +29,10 @@ export interface Studio {
   seek: (frame: number) => void;
   /** A passing line in the top bar ("Cut 1.00 s"), gone after a few seconds. */
   say: (words: string) => void;
+  /** Why an edit can't be made, in one line by the timeline until the next one. */
+  refuse: (why: string) => void;
+  /** An imported finished video: says by the timeline that its clips stay as they are, with the way on. Null for one made here. */
+  locked: (() => void) | null;
   /** A comedian's show (`isSimpleShow`): the studio has only its words, clips, captions, audio, Export and Claude. Unsaid, everything shows. */
   simpleShow?: boolean;
 }

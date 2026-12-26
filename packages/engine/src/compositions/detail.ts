@@ -19,7 +19,7 @@ import { cueElementOf, cueOfElement, jointOf } from "./cues";
 import { footageOf } from "./footage";
 import { caseReads, linksIn, namedRefs, withCases } from "./linked-footage";
 import { playerDocumentOf } from "./player";
-import { type CompositionFolders, type CompositionRecord, formatsOf, hashOf, playingOfRecord, r3, redoable, type ShotRecord, undoable } from "./record";
+import { type CompositionFolders, type CompositionRecord, formatsOf, hashOf, playingOfRecord, r3, type ShotRecord, undoable } from "./record";
 import { playOfHtml } from "./retime";
 import { footageEnd, sceneData } from "./scene-length";
 import { sceneRefOf } from "./scene-shots";
@@ -476,8 +476,9 @@ function secondsSaid(info: string | null): number | undefined {
 
 /** Where its edits stand, as Undo and Redo read them: the page asks for nothing more after an edit. */
 async function historyOf(io: CompositionFolders, name: string): Promise<NonNullable<CompositionDetail["history"]>> {
-  const [head, undo, redo] = await Promise.all([io.edits.head(name), undoable(io, name), redoable(io, name)]);
-  return { head, undo: undo?.subject ?? null, redo: redo?.subject ?? null };
+  const [head, undo] = await Promise.all([io.edits.head(name), undoable(io, name)]);
+  const redos = io.edits.redos(name);
+  return { head, undo: undo?.subject ?? null, redo: redos[0]?.label ?? null, ...(undo ? { undoId: undo.id } : {}), redos };
 }
 
 /** What a scene says of its clip over its shot's: `data-clip-title` and `data-clip-about` on its host. */

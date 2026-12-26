@@ -190,6 +190,8 @@ export function SourceTimeline({
       playhead: liveSec,
       seek: handleSeek,
       say: () => {},
+      refuse: () => {},
+      locked: null,
     };
   }, [contextStudio, compositionDetail, sourceName, playhead]);
 

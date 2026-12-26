@@ -3248,7 +3248,14 @@ export interface CompositionDetail extends CompositionSummary {
   /** What the studio's player plays, for the page to tell whether an edit changed its picture and how (`player.ts`); absent from an older engine. */
   player?: PlayerDocument;
   /** Where its history stands: the last change's commit, and the subjects of what Undo would take back and Redo bring back. */
-  history?: { head: string | null; undo: string | null; redo: string | null };
+  history?: {
+    head: string | null;
+    undo: string | null;
+    redo: string | null;
+    /** Which change Undo would take back, and those Redo would bring back, the next first: how the page knows its own edits among them (editor-by-hand 830). */
+    undoId?: string;
+    redos?: { id: string; label: string }[];
+  };
   /** What made it (352 R5): its edit log's first entry, read as a MadeBy; unsaid when its log doesn't go back to its making. */
   madeBy?: MadeBy;
 }

@@ -1,18 +1,19 @@
 import { useCallback, useLayoutEffect, useSyncExternalStore } from "react";
-import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, replaceEqualDeep, useQueryClient } from "@tanstack/react-query";
 import type { AboveShot, AudioClip, AudioTrack, CommentsAnswer, CompositionDetail, CompositionShot, CueElement, Footage } from "@homestudio/contract/api";
 import { applyEdit, commentsAfter, freeSlot, type HandEdit, playedIn, renamedId, type Timeline, type TimelineClip, timelineOf, type TimelineSound, type TimelineText } from "@homestudio/contract/hand-edits";
 import { findScene, isHolding, leafUnder, slotsOf } from "@homestudio/contract/scenes";
 import { cameraTrackOf } from "@homestudio/runtime/camera-track";
-import { api, explain } from "@/lib/api";
+import { api, explain, failedActions } from "@/lib/api";
 import { r3, type Run } from "./composition-helpers";
 
 /**
  * Editing by hand on the page (editor-by-hand 829): an edit is drawn the moment it is made, by the rules the engine is held
  * to (`@homestudio/contract/hand-edits`), then sent. A composition's edits go one at a time, in the order they were made,
  * whatever else changes it among them. The engine's answer is what the rest are drawn on, and what stays once nothing is
- * left to send; an edit it refuses is taken off again. The queue is the composition's, not the page's: leaving the studio
- * leaves nothing unsent, and closing the tab asks first.
+ * left to send; an edit it refuses is taken off again. Undo and Redo go the same way (editor-by-hand 830): the page keeps
+ * the composition from before and after each of its edits, and draws the one asked for. The queue is the composition's, not
+ * the page's: leaving the studio leaves nothing unsent, and closing the tab asks first.
  */
 
 // ---- an edit drawn --------------------------------------------------------------------------------------------------
@@ -218,6 +219,25 @@ export function named(t: Timeline, edit: HandEdit): HandEdit {
   return Object.keys(nextSounds).length ? { ...split, nextSounds } : split;
 }
 
+/** Whether an imported finished video has to be made editable first: its scenes stay as they came, and only their ends, its texts and its sound can be changed. */
+export function needsAdopting(edit: HandEdit): boolean {
+  switch (edit.do) {
+    case "delete":
+      return !!edit.slots?.length;
+    case "paste":
+      return !!edit.clips?.length;
+    case "trimEnd":
+    case "textTimes":
+    case "splitSound":
+    case "moveSound":
+    case "trimSound":
+    case "unlink":
+      return false;
+    default:
+      return true;
+  }
+}
+
 // ---- the queue ------------------------------------------------------------------------------------------------------
 
 /** What the page draws while edits are on their way; `detail` null once none are, and then the composition as read is the one. */
@@ -236,7 +256,13 @@ const NOTHING: Drawn = { detail: null, comments: null, head: null, waiting: 0, s
 /** How long edits are on their way before the page says "saving". */
 const SLOW = 1000;
 
+type Step = "undo" | "redo";
+
 interface Entry {
+  /** The change it makes, as Undo names it until the engine has. */
+  id: string;
+  /** An Undo or a Redo, and the change it was asked to take back or bring again: refused, there is nothing left of it to take back. */
+  step?: { way: Step; of: string | undefined };
   /** The edit as it is on this timeline; none for a change the page can't draw. */
   edit?: (on: Timeline) => HandEdit;
   send: (on: Timeline | null) => Promise<unknown>;
@@ -246,6 +272,19 @@ interface Entry {
   failed: (error: unknown) => void;
 }
 
+/** The composition as drawn after some of its changes. */
+interface At {
+  detail: CompositionDetail;
+  timeline: Timeline;
+  comments: CommentsAnswer | null;
+}
+/** How many of its last changes the page can take back or bring again at once. */
+const KNOWN = 50;
+/** The words for a change the engine hasn't named yet. */
+const UNNAMED = "the last change";
+
+let made = 0;
+
 /** One composition's changes, in order. */
 export class HandQueue {
   private entries: Entry[] = [];
@@ -254,9 +293,13 @@ export class HandQueue {
   private base: CompositionDetail | null = null;
   private baseTimeline: Timeline | null = null;
   private baseComments: CommentsAnswer | null = null;
-  private tip: { detail: CompositionDetail; timeline: Timeline } | null = null;
+  private tip: At | null = null;
+  /** The composition before and after each change the page saw made, by the engine's id for it. */
+  private known = new Map<string, { before: At; after: At }>();
   private answered = false;
   private broke = false;
+  /** The last thing answered was a change of the comments: what Undo takes back now has no name here. */
+  private unnamed = false;
   private slowly: ReturnType<typeof setTimeout> | undefined;
   private listeners = new Set<() => void>();
   private drawn = NOTHING;
@@ -302,6 +345,14 @@ export class HandQueue {
     return this.add({ send: work, beside: true }) as Promise<CommentsAnswer>;
   }
 
+  /** Undo or Redo, in its turn, drawn now when the page knows what was there; null when there is nothing to take back or bring again. */
+  step(way: Step, work: () => Promise<CompositionDetail>): Promise<CompositionDetail | null> {
+    const history = (this.tip?.detail ?? this.client.getQueryData<CompositionDetail>(this.detailKey))?.history;
+    if (!history?.[way]) return Promise.resolve(null);
+    this.begin();
+    return this.add({ step: { way, of: nextOf(history, way) }, send: work }) as Promise<CompositionDetail | null>;
+  }
+
   private get detailKey() {
     return ["composition", this.name];
   }
@@ -312,21 +363,26 @@ export class HandQueue {
   /** The first change after none: drawn on the composition as it was last read. */
   private begin(): void {
     if (this.base || this.entries.length) return;
-    this.rebase(this.client.getQueryData<CompositionDetail>(this.detailKey) ?? null);
     this.baseComments = this.client.getQueryData<CommentsAnswer>(this.commentsKey) ?? null;
-    this.answered = this.broke = false;
+    this.rebase(this.client.getQueryData<CompositionDetail>(this.detailKey) ?? null);
+    this.answered = this.broke = this.unnamed = false;
   }
 
   private rebase(detail: CompositionDetail | null): void {
     this.base = detail;
     this.baseTimeline = detail && timelineOf(detail);
-    this.tip = detail && { detail, timeline: this.baseTimeline! };
+    this.tip = this.at;
   }
 
-  private add(entry: Omit<Entry, "done" | "failed">): Promise<unknown> {
+  /** The composition as the engine last answered it. */
+  private get at(): At | null {
+    return this.base && { detail: this.base, timeline: this.baseTimeline!, comments: this.baseComments };
+  }
+
+  private add(entry: Omit<Entry, "id" | "done" | "failed">): Promise<unknown> {
     return new Promise((done, failed) => {
       const first = this.entries.length === 0;
-      this.entries.push({ ...entry, done, failed });
+      this.entries.push({ ...entry, id: `mine-${++made}`, done, failed });
       if (first) {
         window.addEventListener("beforeunload", ask);
         clearTimeout(this.slowly);
@@ -339,22 +395,78 @@ export class HandQueue {
 
   /** The edits still to be answered, drawn one after another on the last answer. */
   private draw(slow: boolean): void {
-    let comments = this.baseComments;
-    if (this.base) {
-      let at = { detail: this.base, timeline: this.baseTimeline! };
+    let at = this.at;
+    if (at) {
+      const steps = new Map(this.known);
       for (const e of this.entries) {
-        if (!e.edit) continue;
-        const edit = e.edit(at.timeline);
-        // What a paste copies isn't on a timeline whole (its film, its look): it is drawn with the engine's answer.
-        if (edit.do === "paste") continue;
-        const timeline = applyEdit(at.timeline, edit);
-        if (timeline === at.timeline) continue;
-        comments = follow(comments, at.timeline, timeline);
-        at = { detail: drawOn(at.detail, timeline), timeline };
+        if (e.step) {
+          at = this.stepped(at, e.step.way, steps);
+          continue;
+        }
+        const before: At = at;
+        const drawn = this.edited(before, e);
+        // What Undo would take back is this now, and there is nothing to bring again.
+        at = { ...drawn, detail: { ...drawn.detail, history: { head: headOf(before.detail), undo: UNNAMED, undoId: e.id, redo: null, redos: [] } } };
+        steps.set(e.id, { before, after: at });
       }
       this.tip = at;
     }
+    const comments = at ? at.comments : this.baseComments;
     this.show({ detail: this.tip?.detail ?? null, comments, head: this.drawn.waiting ? this.drawn.head : headOf(this.base), waiting: this.entries.length, slow });
+  }
+
+  /** An edit made to it, by the rules; the same when the page can't tell what it makes. */
+  private edited(at: At, e: Entry): At {
+    const edit = e.edit?.(at.timeline);
+    // What a paste copies isn't on a timeline whole (its film, its look): it is drawn with the engine's answer.
+    if (!edit || edit.do === "paste") return at;
+    const timeline = applyEdit(at.timeline, edit);
+    return timeline === at.timeline ? at : { detail: drawOn(at.detail, timeline), timeline, comments: follow(at.comments, at.timeline, timeline) };
+  }
+
+  /** Its last change taken back, or brought again; the same when the page doesn't know what was there. */
+  private stepped(at: At, way: Step, steps: ReadonlyMap<string, { before: At; after: At }>): At {
+    const { history, player } = at.detail;
+    if (!history?.[way]) return at;
+    const id = nextOf(history, way);
+    const redos = history.redos ?? [];
+    const to = steps.get(id ?? "")?.[way === "undo" ? "before" : "after"];
+    const left = way === "undo" ? [{ id: id ?? "", label: history.undo! }, ...redos] : redos.slice(1);
+    const next = way === "redo" ? { undo: history.redo, undoId: id } : { undo: to ? (to.detail.history?.undo ?? null) : history.undo, undoId: to?.detail.history?.undoId };
+    // What the player plays, and the change the panels last read, stay the last answer's.
+    return { ...(to ?? at), comments: to?.comments ?? at.comments, detail: { ...(to ?? at).detail, player, history: { head: history.head, ...next, redo: left[0]?.label ?? null, redos: left } } };
+  }
+
+  /** An answer taken as the composition: what the change it answers left behind is kept for Undo and Redo. */
+  private take(answer: CompositionDetail, entry: Entry): void {
+    const was = this.at;
+    // What is the same in both stays the same object: less to draw again, and less to keep.
+    this.rebase(replaceEqualDeep(was?.detail, answer));
+    if (!was) return;
+    const [before, after] = [was.detail.history, answer.history];
+    const undone = !!before?.undoId && after?.redos?.[0]?.id === before.undoId;
+    if (entry.edit) this.baseComments = follow(was.comments, was.timeline, this.baseTimeline!);
+    else if (undone) this.baseComments = this.known.get(before.undoId!)?.before.comments ?? was.comments;
+    else this.baseComments = this.known.get(after?.undoId ?? "")?.after.comments ?? was.comments;
+    const now = (this.tip = this.at!);
+    if (undone) this.know(before.undoId!, { before: now, after: was });
+    else if (after?.undoId && after.undoId !== before?.undoId && (!after.redos?.length || before?.redos?.[0]?.id === after.undoId)) this.know(after.undoId, { before: was, after: now });
+    // It changed nothing, so the engine kept nothing of it.
+    else if (!entry.step && after?.undoId && after.undoId === before?.undoId) this.forget(entry.id);
+  }
+
+  private know(id: string, states: { before: At; after: At }): void {
+    this.known.delete(id);
+    this.known.set(id, states);
+    if (this.known.size > KNOWN) this.known.delete(this.known.keys().next().value!);
+  }
+
+  /** The Undos and Redos asked of a change that wasn't made aren't sent: they would take back the one before it. */
+  private forget(id: string | undefined): void {
+    if (id === undefined) return;
+    const idle = this.entries.filter((e, i) => i > 0 && e.step?.of === id);
+    this.entries = this.entries.filter((e) => !idle.includes(e));
+    for (const e of idle) e.done(null);
   }
 
   private show(drawn: Drawn): void {
@@ -369,16 +481,23 @@ export class HandQueue {
       let settle: () => void;
       try {
         const answer = await entry.send(this.baseTimeline);
-        if (entry.beside) this.baseComments = answer as CommentsAnswer;
-        else {
-          const was = this.baseTimeline;
-          this.rebase(answer as CompositionDetail);
-          if (entry.edit && was) this.baseComments = follow(this.baseComments, was, this.baseTimeline!);
+        if (entry.beside) {
+          this.baseComments = answer as CommentsAnswer;
+          // It is what Undo takes back now, under a name its answer doesn't say.
+          const history = this.base?.history;
+          if (history) this.rebase({ ...this.base!, history: { head: history.head, undo: UNNAMED, redo: null } });
+          this.unnamed = true;
+        } else {
+          this.take(answer as CompositionDetail, entry);
           this.answered = true;
+          this.unnamed = false;
         }
         settle = () => entry.done(answer);
       } catch (error) {
         this.broke = true;
+        // The page open on it says why by the timeline; with none open the app's own notice does.
+        if (this.landed && !entry.beside) failedActions.saidHere(error);
+        this.forget(entry.step ? entry.step.of : entry.id);
         settle = () => entry.failed(error);
       }
       this.entries.shift();
@@ -398,7 +517,7 @@ export class HandQueue {
     if (this.entries.length) return this.draw(this.drawn.slow);
     window.removeEventListener("beforeunload", ask);
     clearTimeout(this.slowly);
-    const { base, baseComments, answered, broke } = this;
+    const { base, baseComments, answered, broke, unnamed } = this;
     if (baseComments) this.client.setQueryData(this.commentsKey, baseComments);
     if (base && answered) {
       const before = this.client.getQueryData<CompositionDetail>(this.detailKey);
@@ -410,11 +529,11 @@ export class HandQueue {
       void this.client.invalidateQueries({ queryKey: ["transcript", this.name] });
       // The open composition holding this one followed the change (HomeStudio#115): its scene may be longer now.
       if (this.outer) void this.client.invalidateQueries({ queryKey: ["composition", this.outer], exact: true });
-    }
-    this.rebase(null);
+    } else if (base && unnamed) this.client.setQueryData(this.detailKey, base);
     this.baseComments = null;
+    this.rebase(null);
     this.show(NOTHING);
-    for (const queryKey of broke ? [this.detailKey, this.commentsKey] : reading) void this.client.invalidateQueries({ queryKey, exact: true });
+    for (const queryKey of broke ? [this.detailKey, this.commentsKey] : unnamed ? [this.detailKey, ...reading] : reading) void this.client.invalidateQueries({ queryKey, exact: true });
   }
 }
 
@@ -423,6 +542,9 @@ function ask(e: BeforeUnloadEvent): void {
   e.preventDefault();
   e.returnValue = "";
 }
+
+/** The change Undo would take back, or Redo bring again; undefined when it isn't known by an id. */
+const nextOf = (history: NonNullable<CompositionDetail["history"]>, way: Step) => (way === "undo" ? history.undoId : history.redos?.[0]?.id) || undefined;
 
 const headOf = (d: CompositionDetail | null) => d?.history?.head ?? null;
 
@@ -440,13 +562,14 @@ export function queueOf(client: QueryClient, name: string): HandQueue {
 // ---- the page's hold on it ------------------------------------------------------------------------------------------
 
 export type EditByHand = (edit: HandEdit) => Promise<CompositionDetail | null>;
+export type StepByHand = (way: Step, work: () => Promise<CompositionDetail>) => Promise<CompositionDetail | null>;
 export type Beside = (work: () => Promise<CommentsAnswer>) => Promise<CommentsAnswer>;
 
 /**
- * A composition's changes from the page: `edit` for one by hand, `run` for any other, both null when refused (`refused` is
- * told why; null as a new one is made). `landed` runs as the last answer takes the drawn one's place.
+ * A composition's changes from the page: `edit` for one by hand, `step` for Undo and Redo, `run` for any other, each null when
+ * refused (`refused` is told why; null as a new one is made). `landed` runs as the last answer takes the drawn one's place.
  */
-export function useHandEdits({ name, outer, landed, refused }: { name: string; outer: string | null; landed: () => void; refused: (why: string | null) => void }): { drawn: Drawn; edit: EditByHand; run: Run; beside: Beside } {
+export function useHandEdits({ name, outer, landed, refused }: { name: string; outer: string | null; landed: () => void; refused: (why: string | null) => void }): { drawn: Drawn; edit: EditByHand; step: StepByHand; run: Run; beside: Beside } {
   const queue = queueOf(useQueryClient(), name);
   const drawn = useSyncExternalStore(queue.subscribe, queue.now);
   useLayoutEffect(() => {
@@ -455,7 +578,7 @@ export function useHandEdits({ name, outer, landed, refused }: { name: string; o
     return () => void (queue.landed = null);
   }, [queue, outer, landed]);
   const said = useCallback(
-    (work: Promise<CompositionDetail>) => {
+    <T extends CompositionDetail | null>(work: Promise<T>) => {
       refused(null);
       return work.catch((e: unknown) => {
         refused(explain(e).detail);
@@ -465,7 +588,8 @@ export function useHandEdits({ name, outer, landed, refused }: { name: string; o
     [refused],
   );
   const edit = useCallback<EditByHand>((e) => said(queue.edit(e)), [queue, said]);
+  const step = useCallback<StepByHand>((way, work) => said(queue.step(way, work)), [queue, said]);
   const run = useCallback<Run>((work) => said(queue.work(work)), [queue, said]);
   const beside = useCallback<Beside>((work) => queue.beside(work), [queue]);
-  return { drawn, edit, run, beside };
+  return { drawn, edit, step, run, beside };
 }

@@ -177,7 +177,7 @@ export function StudioShell({ top, library, monitor, inspector, timeline, drawer
       >
         <span className="h-[3px] w-12 rounded-full bg-border transition-colors group-hover:bg-primary/70 group-focus-visible:bg-primary" />
       </div>
-      <section aria-label="Timeline" className={cn("order-2 flex min-h-[260px] min-w-0 flex-col overflow-hidden bg-background lg:order-none lg:min-h-0", drawer ? "lg:col-span-2" : "lg:col-span-3")}>
+      <section aria-label="Timeline" className={cn("relative order-2 flex min-h-[260px] min-w-0 flex-col overflow-hidden bg-background lg:order-none lg:min-h-0", drawer ? "lg:col-span-2" : "lg:col-span-3")}>
         {timeline}
       </section>
     </div>

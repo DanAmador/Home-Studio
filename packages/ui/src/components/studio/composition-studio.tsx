@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { orderAfterMove } from "@homestudio/contract/hand-edits";
 import { findScene, placedLeaves, sceneOf } from "@homestudio/contract/scenes";
 import { TryAgainNotice } from "@/components/Notice";
-import { api, explain, retryReach } from "@/lib/api";
+import { api, explain, failedActions, retryReach } from "@/lib/api";
 import { compositionHref } from "@/lib/route";
 import { liveValue, useLiveAtRest } from "@/lib/live-value";
 import { ClaudeDrawer, useConversation, withMentions } from "../composition/ClaudeDrawer";
@@ -53,7 +53,8 @@ import { type DeleteTarget, deleteTarget, type GroupAction, groupActions } from 
 import { trackUndos, useTrackUndo } from "./track-undo";
 import type { TrackCue } from "./tracks";
 import { command, type KeyBinding, plain, useStudioKeys } from "./use-studio-keys";
-import { useHandEdits } from "./use-hand-edits";
+import { needsAdopting, type EditByHand, useHandEdits } from "./use-hand-edits";
+import { RefusedLine } from "./refused-line";
 import { usePlayhead } from "./use-playhead";
 import { openLibrary } from "./library-events";
 import { useWordEditorState, WordEditorProvider } from "./word-editor";
@@ -132,15 +133,22 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   const query = useQuery({ queryKey: ["composition", name], queryFn: () => api.composition(name), retry: retryReach, refetchOnWindowFocus: false });
   /** What the next read of the composition follows: the inspector's own change (already on the live page), files changed some other way, or a reload asked for. */
   const told = useRef<"inspector" | "files" | "reload" | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  /** Why the last edit wasn't made, said by the timeline; `stays` once an imported video can't be made editable either. */
+  const [refusal, setRefusal] = useState<{ why: string; stays?: boolean } | null>(null);
+  const refuse = useCallback((why: string | null) => setRefusal(why === null ? null : { why }), []);
   // Every change of the composition goes through its queue: an edit by hand is drawn as it is made (use-hand-edits.ts).
   // The last answer is the change: whatever the inspector said before it doesn't speak for it (an Undo commits the inspector's pause first).
   const landed = useCallback(() => void (told.current = null), []);
-  const { drawn, edit, run, beside } = useHandEdits({ name, outer: outer?.name ?? null, landed, refused: setError });
+  const { drawn, edit: made, step, run, beside } = useHandEdits({ name, outer: outer?.name ?? null, landed, refused: refuse });
   const detail = drawn.detail ?? query.data;
+  // A finished video imported as it was: what it keeps as it is says so, whichever way it was tried.
+  const imported = !!detail?.source;
+  const locked = useMemo(() => (imported ? () => refuse(IMPORTED) : null), [imported, refuse]);
+  const edit = useCallback<EditByHand>((e) => (locked && needsAdopting(e) ? (locked(), Promise.resolve(null)) : made(e)), [locked, made]);
+  const adopt = () => void run(() => api.adopt(name)).then((d) => !d && setRefusal((r) => r && { ...r, stays: true }));
   const framing = useFraming(name);
   // What Undo would take back, and what Redo would bring back (the change the last Undo took back, while nothing else has changed since): the detail says, as of its last change.
-  const history = query.data?.history;
+  const history = detail?.history;
   // The composition's last change: what's read from what it's made of (its Script, its comments) is read again only when it moves.
   // While edits are on their way it waits for the last one.
   const head = drawn.head ?? (history ? history.head : query.data ? query.dataUpdatedAt : null);
@@ -220,14 +228,11 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   );
 
   // ---- what the player shows: the composition's document (`detail.player`), loaded again only when what it plays changed
-  /** The document the player shows now, loaded or patched; null until a read says it, and after a reload that loads whatever the files are then. */
+  /** The document the player shows now, loaded or patched, or is loading; null until a read says it. */
   const shown = useRef<PlayerDocument | null>(null);
   /** The src of the player showing: a reload still loading leaves the old one there, which isn't the one to patch. */
   const showing = useRef<string | null>(null);
-  const reload = useCallback(() => {
-    shown.current = null;
-    setRev((r) => r + 1);
-  }, []);
+  const reload = useCallback(() => setRev((r) => r + 1), []);
 
   // Claude (or anyone) changed the project's files: the player follows them once the composition is read again (useEngineEvents invalidates it).
   // The inspector's own change is on the live page already, unless it asked for a reload.
@@ -298,7 +303,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   // The playhead is a live value, not state: it moving renders only what shows it, not this page (`playhead.get()` where it's read when acting).
   // What the player goes round: the range marked, or else the scene gone into.
   const loop = useMemo(() => (range ? { from: range.start, to: range.end } : (inside ?? cropSeconds)), [range, inside, cropSeconds]);
-  const { playhead, seek, toggle: togglePlay, player: playerTime } = usePlayhead({ fps: FPS, shift: outer?.offset ?? 0, outerSeconds: outer?.seconds ?? null, loop });
+  const { playhead, seek, hold, toggle: togglePlay, player: playerTime } = usePlayhead({ fps: FPS, shift: outer?.offset ?? 0, outerSeconds: outer?.seconds ?? null, loop });
 
   /**
    * Into a scene of the level the studio is at, as a double-click on it does: one that holds scenes shows them as the
@@ -410,6 +415,22 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   });
   // While edits are on their way the player waits for the last one's answer.
   const settled = drawn.waiting === 0;
+  /** The playhead was taken back from past the end, and no player told yet. */
+  const heldEnd = useRef(false);
+  const load = () => {
+    heldEnd.current = false;
+    reload();
+  };
+  // An edit may leave the playhead past the end, where there is no picture: it goes to the last frame there is.
+  // The player showing isn't sent there: its film of that moment may not be loaded, and it would show black. The next one starts there.
+  const seconds = detail?.seconds;
+  useEffect(() => {
+    const last = Math.max(0, Math.round((seconds ?? 0) * FPS) - 1);
+    if (seconds !== undefined && arrived.current && Math.round(playhead.get() * FPS) > last) {
+      hold(last);
+      heldEnd.current = true;
+    }
+  }, [seconds, playhead, hold]);
   useEffect(() => {
     if (!settled) return;
     const next = query.data?.player;
@@ -418,16 +439,21 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
     if (!next) return;
     const was = shown.current;
     shown.current = next;
-    if (why === "reload") return reload();
-    // The first read, or the first after a reload: the player loads (or loaded) the files as they are.
+    // The player showing stays: it goes where an edit left the playhead.
+    const stays = () => {
+      if (heldEnd.current) seek(Math.round(playhead.get() * FPS));
+      heldEnd.current = false;
+    };
+    if (why === "reload") return load();
+    // The first read: the player loads the files as they are.
     if (!was) return;
     // The same document: files it doesn't hash (a script, a stylesheet, footage replaced in place) may still have changed.
-    if (was.version === next.version) return why === "files" ? reload() : undefined;
-    if (why === "inspector") return;
+    if (was.version === next.version) return why === "files" ? load() : stays();
+    if (why === "inspector") return stays();
     const now = livePlayer.current;
     const changes = outer ? null : timingChanges(was, next);
-    if (changes && now && showing.current === srcNow.current && patchTimes(now.iframeElement, changes, now.currentTime ?? 0)) return;
-    reload();
+    if (changes && now && showing.current === srcNow.current && patchTimes(now.iframeElement, changes, now.currentTime ?? 0)) return stays();
+    load();
     // Only a new read is followed; the rest it reads through refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query.dataUpdatedAt, settled]);
@@ -446,6 +472,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
     const at = atOrNow ?? playhead.get();
     const s = slot && detail ? sceneOf(detail.shotsInOrder, slot) : sceneNow();
     if (!s || !detail) return;
+    if (locked) return locked();
     const id = `${s.slot}-${kind}-${Date.now().toString(36)}`;
     const made: Cue = { id, kind, start: r3(Math.max(0, Math.min(s.seconds, at - s.start))), duration: 2, text: kind === "caption" ? "New caption" : "", target: null, crop: { x: 0.3, y: 0.25, w: 0.4, h: 0.5 }, pad: 0.25, textAt: kind === "caption" ? "bottom" : "above", mark: null };
     void run(() => api.setCue(name, s.slot, made)).then((d) => d && setPick({ kind: "cue", slot: s.slot, id }));
@@ -475,13 +502,14 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
    */
   const splitAt = useCallback(
     (at: number, missed: string) => {
-      if (!detail || detail.source || !level) return;
+      if (!detail || !level) return;
+      if (locked) return locked();
       const s = sceneAtTime(level, at);
       const leaf = placedLeaves(detail.shotsInOrder).find((x) => at > x.start + 1 / FPS - 1e-6 && at < x.start + x.seconds - 1 / FPS + 1e-6);
-      if (!s || !leaf) return setSaid(missed);
+      if (!s || !leaf) return refuse(missed);
       void edit({ do: "split", slot: s.slot, at: r3(at - s.start) });
     },
-    [detail, level, edit, setSaid],
+    [detail, level, edit, locked, refuse],
   );
   /** The scene under the playhead split there (S, ⌘B). */
   const split = useCallback(() => splitAt(playhead.get(), "Put the playhead inside a scene, a frame or more from its ends, to split it there"), [splitAt, playhead]);
@@ -521,14 +549,14 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   /** A range taken out, picture and sound, everything after it closing up: one change, the playhead where it was. */
   const cutSpan = useCallback((span: TimeRange) => {
     if (!detail) return;
-    if (detail.source) return setSaid("A brought-in composition's scenes keep their lengths: a range of it can't be cut");
+    if (locked) return locked();
     const cut = snapRange(span.start, span.end, detail.seconds, FPS);
     if (!cut) return;
     setMarked(null);
     seek(Math.round(cut.start * FPS));
     // Not cut: the range is marked again, to try again.
     void edit({ do: "cutRange", ...cut }).then((d) => (d ? setSaid(`Cut ${rangeWords(cut)}`) : setMarked(cut)));
-  }, [detail, edit, seek, setSaid]);
+  }, [detail, edit, locked, seek, setSaid]);
   /** The range marked taken out (⌫). */
   const cutRange = useCallback(() => range && !comments.holdsRange && cutSpan(range), [range, comments.holdsRange, cutSpan]);
   // The word editor (HomeStudio#73): the voice's words picked and edited from the running text and the word band alike.
@@ -540,9 +568,10 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   const { settle } = elementEditing;
   // The owner's last change may be a track edit (a bit's edges, a speaker's name): Undo takes that back while the composition itself hasn't changed since.
   const tracksUndone = useTrackUndo();
+  const waitingToSend = drawn.waiting > 0;
   useEffect(() => {
     trackUndos.clear();
-  }, [name, head]);
+  }, [name, head, waitingToSend]);
   const trackUndoNext = tracksUndone.done.at(-1) ?? null;
   const trackRedoNext = tracksUndone.undone.at(-1) ?? null;
   const undoNext = trackUndoNext ?? history?.undo;
@@ -562,34 +591,33 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
         }
       } catch (error) {
         trackUndos.clear();
-        setError(explain(error).detail);
+        failedActions.saidHere(error);
+        refuse(explain(error).detail);
       } finally {
         await queryClient.invalidateQueries({ queryKey: ["tracks", rec] });
       }
     },
-    [queryClient, setSaid],
+    [queryClient, setSaid, refuse],
   );
   const undo = useCallback(() => {
     if (trackUndoNext && tracksUndone.recording) return void trackStep(tracksUndone.recording, "undo");
-    if (!history?.undo) return;
-    void run(async () => {
+    void step("undo", async () => {
       // The inspector's writes still on their way are part of the change Undo takes back.
       await settle();
       const answer = await api.undo(name);
       setSaid(`Undid ${answer.undid}`);
       return answer.composition;
     });
-  }, [trackUndoNext, tracksUndone.recording, trackStep, history?.undo, run, name, settle, setSaid]);
+  }, [trackUndoNext, tracksUndone.recording, trackStep, step, name, settle, setSaid]);
   const redo = useCallback(() => {
     if (trackRedoNext && tracksUndone.recording) return void trackStep(tracksUndone.recording, "redo");
-    if (!history?.redo) return;
-    void run(async () => {
+    void step("redo", async () => {
       await settle();
       const answer = await api.redo(name);
       setSaid(`Redid ${answer.redid}`);
       return answer.composition;
     });
-  }, [trackRedoNext, tracksUndone.recording, trackStep, history?.redo, run, name, settle, setSaid]);
+  }, [trackRedoNext, tracksUndone.recording, trackStep, step, name, settle, setSaid]);
 
   /** What Delete would delete, given what's picked: the toolbar's Delete and its tooltip. */
   const toDelete = detail ? deleteTarget(pick, detail) : null;
@@ -614,7 +642,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   };
   // Space plays wherever the focus is (a button just clicked doesn't take it again), but an open menu or list keeps it.
   const inMenu = (e: KeyboardEvent) => e.target instanceof Element && !!e.target.closest("[role=menu], [role=listbox], [role=dialog]");
-  const step = (e: KeyboardEvent) => e.code === "Comma" || e.code === "Period" || e.key === "ArrowLeft" || e.key === "ArrowRight";
+  const steps = (e: KeyboardEvent) => e.code === "Comma" || e.code === "Period" || e.key === "ArrowLeft" || e.key === "ArrowRight";
   const keys: KeyBinding[] = !detail
     ? []
     : [
@@ -648,8 +676,9 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
         {
           id: "group",
           keys: "⌘G / ⇧⌘G",
-          takes: (e) => command(e) && e.key.toLowerCase() === "g" && groupActs.some((a) => a.kind === (e.shiftKey ? "ungroup" : "group")),
+          takes: (e) => command(e) && e.key.toLowerCase() === "g" && (locked ? pick?.kind === "scene" : groupActs.some((a) => a.kind === (e.shiftKey ? "ungroup" : "group"))),
           run: (e) => {
+            if (locked) return locked();
             const a = groupActs.find((x) => x.kind === (e.shiftKey ? "ungroup" : "group"));
             if (a) regroup(a);
           },
@@ -719,9 +748,9 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
           ],
           takes: (e) => !!wordEd.picked && plain(e) && (e.key === "ArrowLeft" || e.key === "ArrowRight"), run: (e) => wordEd.move(e.key === "ArrowLeft" ? -1 : 1, e.shiftKey) },
         // T, Z and H add HomeStudio's own cues at the playhead (H only with no words picked: then it hides them, above).
-        { id: "add-caption", keys: "T", label: "Add text and a caption at the playhead", group: "Cues", can: () => !detail.source && !!sceneNow(), takes: (e) => !detail.source && plain(e) && !e.shiftKey && e.key.toLowerCase() === "t", run: () => addNative("caption") },
-        { id: "add-zoom", keys: "Z", label: "Add a zoom at the playhead", group: "Cues", can: () => !detail.source && !!sceneNow(), takes: (e) => !detail.source && plain(e) && !e.shiftKey && e.key.toLowerCase() === "z", run: () => addNative("zoom") },
-        { id: "add-highlight", keys: "H", label: "Add a highlight at the playhead", group: "Cues", can: () => !detail.source && !!sceneNow() && !wordEd.picked, takes: (e) => !detail.source && !wordEd.picked && plain(e) && !e.shiftKey && e.key.toLowerCase() === "h", run: () => addNative("highlight") },
+        { id: "add-caption", keys: "T", label: "Add text and a caption at the playhead", group: "Cues", can: () => !detail.source && !!sceneNow(), takes: (e) => plain(e) && !e.shiftKey && e.key.toLowerCase() === "t", run: () => addNative("caption") },
+        { id: "add-zoom", keys: "Z", label: "Add a zoom at the playhead", group: "Cues", can: () => !detail.source && !!sceneNow(), takes: (e) => plain(e) && !e.shiftKey && e.key.toLowerCase() === "z", run: () => addNative("zoom") },
+        { id: "add-highlight", keys: "H", label: "Add a highlight at the playhead", group: "Cues", can: () => !detail.source && !!sceneNow() && !wordEd.picked, takes: (e) => !wordEd.picked && plain(e) && !e.shiftKey && e.key.toLowerCase() === "h", run: () => addNative("highlight") },
         // , and . (and ← → with no words picked) step the playhead a frame back and on, ⇧ ten. By the key's place, so ⇧ on any layout.
         {
           id: "step",
@@ -734,7 +763,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
             { keys: "⇧,", label: "Step ten frames back", event: { code: "Comma", key: "<", shiftKey: true } },
             { keys: "⇧.", label: "Step ten frames on", event: { code: "Period", key: ">", shiftKey: true } },
           ],
-          takes: (e) => plain(e) && step(e),
+          takes: (e) => plain(e) && steps(e),
           run: (e) => {
             const by = (e.code === "Comma" || e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 10 : 1);
             seek(Math.min(Math.round(detail.seconds * FPS), Math.max(0, Math.round(playhead.get() * FPS) + by)));
@@ -765,9 +794,10 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
           label: "Remove the audio clip",
           group: "Audio",
           can: () => pick?.kind === "audio" && !detail.source,
-          takes: (e) => pick?.kind === "audio" && !detail.source && isDelete(e),
+          takes: (e) => pick?.kind === "audio" && isDelete(e),
           run: () => {
             if (pick?.kind !== "audio") return;
+            if (locked) return locked();
             setPick(null);
             void edit({ do: "delete", sounds: [pick.id] });
           },
@@ -862,7 +892,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
 
   // What the panels and lanes read (useStudio), kept as it is while only the playhead moves: none of them is drawn again for it.
   const busy = drawn.slow;
-  const studio = useMemo<Studio | null>(() => (detail ? { name, detail, edit, run, busy, fps: FPS, playhead, seek, say: setSaid, simpleShow } : null), [name, detail, edit, run, busy, playhead, seek, setSaid, simpleShow]);
+  const studio = useMemo<Studio | null>(() => (detail ? { name, detail, edit, run, busy, fps: FPS, playhead, seek, say: setSaid, refuse, locked, simpleShow } : null), [name, detail, edit, run, busy, playhead, seek, setSaid, refuse, locked, simpleShow]);
 
   // What the side panels read beyond the studio (panels/state.tsx): they render themselves, the page passes no panel content.
   const panelState: PanelState = {
@@ -928,7 +958,6 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
             languages={detail.languages ?? []}
             language={language ?? detail.languages?.[0] ?? ""}
             setLanguage={(tag) => setLanguageId(tag === detail.languages?.[0] ? null : tag)}
-            error={error}
             said={said}
             undoNext={undoNext}
             undo={undo}
@@ -1127,6 +1156,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
             animation={animation}
             setAnimation={setAnimation}
           />
+          {refusal && <RefusedLine why={refusal.why} way={imported && !refusal.stays ? { label: "Make it editable", go: adopt } : undefined} onDismiss={() => setRefusal(null)} />}
           </>
         }
       />
@@ -1142,6 +1172,8 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
 }
 
 const NO_GROUP_ACTIONS: GroupAction[] = [];
+/** What an imported finished video says when someone tries to edit its clips. */
+const IMPORTED = "This video was imported finished, so its clips stay as they are.";
 
 /** What the page shows, told to the engine once it settles (usePublishStudio), with the playhead where it came to rest: a playing one draws it never. */
 function PublishStudio({ state }: { state: Omit<StudioPublish, "time"> | null }) {

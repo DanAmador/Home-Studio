@@ -47,7 +47,6 @@ export function StudioTopBar({
   languages,
   language,
   setLanguage,
-  error,
   said,
   undoNext,
   undo,
@@ -76,7 +75,6 @@ export function StudioTopBar({
   languages: string[];
   language: string;
   setLanguage: (tag: string) => void;
-  error: string | null;
   said: string | null;
   /** What Undo would take back, if anything. */
   undoNext: string | null | undefined;
@@ -147,7 +145,6 @@ export function StudioTopBar({
         goOut={goOutStable}
         levels={shownLevels}
         source={detail.source}
-        error={error}
         busy={busy}
         said={said}
         onSettings={settingsStable}
@@ -165,7 +162,6 @@ export function StudioTopBar({
         setLanguage={setLanguageStable}
         undoNext={undoNext}
         redoNext={redoNext}
-        busy={busy}
         undo={undoStable}
         redo={redoStable}
         safe={safe}
@@ -195,7 +191,6 @@ const TopLeft = memo(function TopLeft({
   goOut,
   levels,
   source,
-  error,
   busy,
   said,
   onSettings,
@@ -218,7 +213,6 @@ const TopLeft = memo(function TopLeft({
   goOut: (depth: number) => void;
   levels: Level[];
   source: CompositionDetail["source"];
-  error: string | null;
   busy: boolean;
   said: string | null;
   onSettings: (at?: string) => void;
@@ -268,7 +262,6 @@ const TopLeft = memo(function TopLeft({
           brought in from {source.producer}
         </span>
       )}
-      {error && <span className="min-w-0 max-w-md truncate text-xs text-destructive" title={error}>{error}</span>}
       {busy && <span className="legend shrink-0 animate-pulse motion-reduce:animate-none">saving</span>}
       {said && !busy && <span className="min-w-0 max-w-xs truncate text-xs text-muted-foreground" title={said}>{said}</span>}
     </div>
@@ -366,7 +359,6 @@ const TopRight = memo(function TopRight({
   setLanguage,
   undoNext,
   redoNext,
-  busy,
   undo,
   redo,
   safe,
@@ -390,7 +382,6 @@ const TopRight = memo(function TopRight({
   setLanguage: (tag: string) => void;
   undoNext: string | null | undefined;
   redoNext: string | null | undefined;
-  busy: boolean;
   undo: () => void;
   redo: () => void;
   safe: boolean;
@@ -403,7 +394,7 @@ const TopRight = memo(function TopRight({
 }) {
   return (
     <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-2 max-sm:w-full max-sm:justify-end">
-      <UndoRedo undoNext={undoNext} redoNext={redoNext} busy={busy} undo={undo} redo={redo} />
+      <UndoRedo undoNext={undoNext} redoNext={redoNext} undo={undo} redo={redo} />
       <Formats formats={formats} formatId={formatId} ownId={ownId} setFormatId={setFormatId} safe={safe} onSafe={onSafe} />
       <Languages languages={languages} language={language} setLanguage={setLanguage} />
       <FootageButton onSettings={onSettings} />
@@ -415,19 +406,19 @@ const TopRight = memo(function TopRight({
   );
 });
 
-const UndoRedo = memo(function UndoRedo({ undoNext, redoNext, busy, undo, redo }: { undoNext: string | null | undefined; redoNext: string | null | undefined; busy: boolean; undo: () => void; redo: () => void }) {
+const UndoRedo = memo(function UndoRedo({ undoNext, redoNext, undo, redo }: { undoNext: string | null | undefined; redoNext: string | null | undefined; undo: () => void; redo: () => void }) {
   return (
     <>
       <Tip label={undoNext ? `Undo ${undoNext}` : "Nothing to undo"} keys="⌘Z">
         <span>
-          <Button size="sm" variant="ghost" className="h-7 gap-1.5 text-xs" disabled={!undoNext || busy} onClick={undo} aria-label="Undo">
+          <Button size="sm" variant="ghost" className="h-7 gap-1.5 text-xs" disabled={!undoNext} onClick={undo} aria-label="Undo">
             <Undo2 className="size-3.5" /> <span className="hidden lg:inline">Undo</span>
           </Button>
         </span>
       </Tip>
       <Tip label={redoNext ? `Redo ${redoNext}` : "Nothing to redo"} keys="⇧⌘Z">
         <span>
-          <Button size="icon-sm" variant="ghost" className="-ml-1.5 size-7" disabled={!redoNext || busy} onClick={redo} aria-label="Redo">
+          <Button size="icon-sm" variant="ghost" className="-ml-1.5 size-7" disabled={!redoNext} onClick={redo} aria-label="Redo">
             <Redo2 className="size-3.5" />
           </Button>
         </span>
