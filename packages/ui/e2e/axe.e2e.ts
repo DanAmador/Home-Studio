@@ -1,13 +1,14 @@
-// axe-core over the show path (763): Projects, Library, the project page, Clips, the studio, Settings and Setup, as the full app
+// axe-core over the show path (763): Projects, Library, the project page, Clips, the studio, Workflows, Runs, a run, Settings and
+// Setup, as the full app
 // shows them and as a comedian's does. A serious or critical issue fails, naming its rule and the elements.
 import { createRequire } from "node:module";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import type { Browser, Page } from "playwright-core";
 import type { AxeResults } from "axe-core";
 import exported from "../src/lib/fixtures/exported-show-api.json";
-import { claudeHref, compositionHref, exportsHref, libraryHref, partsHref, projectClipsHref, projectHref, projectsHref } from "../src/lib/route";
+import { claudeHref, compositionHref, exportsHref, libraryHref, partsHref, projectClipsHref, projectHref, projectsHref, runHref, runsHref, workflowsHref } from "../src/lib/route";
 import { SETUP_PAGE } from "../../app/src/setup-page";
-import { SEED } from "./studio";
+import { call, SEED } from "./studio";
 import { launch, newScreen, openScreen } from "./screen";
 
 const { url } = inject("studio");
@@ -31,6 +32,21 @@ async function serious(page: Page): Promise<string[]> {
     .map((v) => `${v.id} (${v.impact}): ${v.nodes.slice(0, 6).map((n) => `${n.target.join(" ")} ${n.html.slice(0, 200)}`).join(" | ")}`);
 }
 
+// A run for the Runs pages: finishing a cut, started at its Review step, so it stops there and waits without asking Claude or
+// filming. It plays in a composition of its own, so the seed's studio shows no waiting run.
+const RUN_CUT = { composition: "e2e-run-cut", cut: "for-review" };
+await call(url, "POST", "compositions", { name: RUN_CUT.composition, title: "A cut to review", shots: [], width: 320, height: 180 });
+await call(url, "POST", `compositions/${RUN_CUT.composition}/recordings`, { recording: `${SEED.folder}/${SEED.file}` });
+await call(url, "POST", `compositions/${RUN_CUT.composition}/cuts/ranges`, { name: RUN_CUT.cut, from: 1, to: 3 });
+const RUN = await call<{ id: string }>(url, "POST", "workflows/finish-shorts/run", {
+  startFrom: "review",
+  input: { composition: { kind: "composition", id: RUN_CUT.composition }, cut: { kind: "cut", id: RUN_CUT.cut, data: { source: RUN_CUT.composition } } },
+  project: null,
+});
+afterAll(async () => {
+  await call(url, "POST", `workflow-runs/${RUN.id}/cancel`, {});
+});
+
 const PAGES: [name: string, href: string, mustShow: string | RegExp][] = [
   ["Projects", projectsHref, SEED.project],
   ["Library", libraryHref(), SEED.file],
@@ -40,6 +56,9 @@ const PAGES: [name: string, href: string, mustShow: string | RegExp][] = [
   ["Work with Claude", claudeHref(SEED.composition), "Take out the ums"],
   ["the shared parts", partsHref, "Who is on stage"],
   ["Exports", exportsHref(), "1 video exported"],
+  ["Workflows", workflowsHref("finish-shorts"), "Change steps"],
+  ["Runs", runsHref(), "Needs you"],
+  ["one Run", runHref(RUN.id), "Cancel run"],
   ["an opened export", exportsHref(exported["/api/exports?limit=500"].exports[0]!.id), "Export again"],
 ];
 

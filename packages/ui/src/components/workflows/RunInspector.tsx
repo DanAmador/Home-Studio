@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CompositionSummary, ShowsAs } from "@homestudio/contract/api";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/parts";
 import { api, explain, retryReach } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { barsPath, binPeaks, compositionToPicture, isSound, labelHue, laneOf, LANES, pictureToComposition, rawWords, renderOf, rulerLabel, ticks, transcriptLines, turns, type Lane, type LineWord, type SceneTimes } from "./run-media";
@@ -216,22 +216,22 @@ export function TimelineInspector({ span, shows, compositions }: { span: Inspect
               onPause={() => setPlaying(false)}
               onSeeked={(e) => setT(play.toT(e.currentTarget.currentTime))}
             />
-            <p className="tc text-[12px] text-muted-foreground">
+            <p className="type-small text-muted-foreground">
               {draftFile ? `Its draft${draft.done?.format ? `, ${draft.done.format}` : ""}` : camScene ? "The camera at this range, as filmed: no draft yet" : "The recording"}
             </p>
-            {cut?.cut && !draftFile && (draft.making ? <p className="tc text-[12px] text-primary">Making a draft{draft.making.progress ? ` · ${Math.round(draft.making.progress.percent)} %` : "…"}</p> : <Button size="xs" variant="outline" disabled={make.isPending} onClick={() => make.mutate()}>Make a draft</Button>)}
-            {make.error && <p className="text-[12px] text-destructive">{explain(make.error).detail}</p>}
+            {cut?.cut && !draftFile && (draft.making ? <p className="type-small text-primary">Making a draft{draft.making.progress ? ` · ${Math.round(draft.making.progress.percent)} %` : "…"}</p> : <Button disabled={make.isPending} onClick={() => make.mutate()}>Make a draft</Button>)}
+            {make.error && <p className="type-small text-destructive">{explain(make.error).detail}</p>}
           </div>
         ) : (
           play && <audio ref={media} key={play.src} src={play.src} preload="metadata" className="hidden" onLoadedMetadata={(e) => { e.currentTarget.currentTime = Math.max(0, play.toE(inside.from)); }} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onSeeked={(e) => setT(play.toT(e.currentTarget.currentTime))} />
         )}
         <div className="min-w-0 space-y-1">
-          <p className="legend">Transcript{span.kind === "recording" ? " · around the playhead" : ""}</p>
-          <div ref={textBox} className="relative max-h-[340px] space-y-1.5 overflow-y-auto rounded-md border bg-background/40 p-2 text-[13px] leading-relaxed">
-            {lines.length === 0 && <p className="text-xs text-muted-foreground">{loading || transcript.isLoading ? "Reading the words…" : "No words here."}</p>}
+          <p className="type-small font-semibold text-muted-foreground">Transcript{span.kind === "recording" ? " · around the playhead" : ""}</p>
+          <div ref={textBox} className="relative max-h-[340px] space-y-1.5 overflow-y-auto rounded-md border bg-background/40 p-2 type-small leading-relaxed">
+            {lines.length === 0 && <p className="type-small text-muted-foreground">{loading || transcript.isLoading ? "Reading the words…" : "No words here."}</p>}
             {lines.map((line, i) => (
               <p key={`${line.words[0]!.id}-${i}`} className="flex gap-2">
-                <span className="tc w-16 shrink-0 pt-0.5 text-[12px] text-muted-foreground" title={line.who ?? "nobody said"}>
+                <span className="w-16 shrink-0 pt-0.5 type-small text-muted-foreground" title={line.who ?? "nobody said"}>
                   {line.who && <span className="mr-1 inline-block size-2 rounded-full" style={{ background: `hsl(${labelHue(line.who, labels)} 70% 55%)` }} />}
                   {line.who && nameOf(line.who)}
                   <span className={cn(line.who && "block")}>{clock(line.words[0]!.start - inside.from)}</span>
@@ -250,24 +250,24 @@ export function TimelineInspector({ span, shows, compositions }: { span: Inspect
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="xs" variant="outline" onClick={toggle} disabled={!play}>
+        <Button onClick={toggle} disabled={!play}>
           {playing ? "Pause" : "Play"}
         </Button>
-        <span className="tc text-[12px] text-muted-foreground">
+        <span className="type-small text-muted-foreground">
           {clock(t - inside.from)} of {clock(inside.to - inside.from)}
           {cut ? " · 0:00 is the cut's start" : ""}
         </span>
         <span className="ml-auto flex items-center gap-1">
-          <Button size="xs" variant="ghost" onClick={() => setZoom((z) => Math.max(1, z / 2))} disabled={zoom <= 1} aria-label="Zoom out">−</Button>
-          <span className="tc w-10 text-center text-[12px] text-muted-foreground">{zoom === 1 ? "whole" : `${zoom}×`}</span>
-          <Button size="xs" variant="ghost" onClick={() => setZoom((z) => Math.min(span.kind === "recording" ? 256 : 16, z * 2))} aria-label="Zoom in">+</Button>
+          <Button look="bare" onClick={() => setZoom((z) => Math.max(1, z / 2))} disabled={zoom <= 1} aria-label="Zoom out">−</Button>
+          <span className="w-10 text-center type-small text-muted-foreground">{zoom === 1 ? "whole" : `${zoom}×`}</span>
+          <Button look="bare" onClick={() => setZoom((z) => Math.min(span.kind === "recording" ? 256 : 16, z * 2))} aria-label="Zoom in">+</Button>
         </span>
       </div>
 
       <div className="flex">
         <div className="relative w-16 shrink-0" style={{ height }}>
           {shown.map((l) => (
-            <span key={l} className={cn("tc absolute left-0 text-[12px] leading-[14px]", l === lit ? "font-medium text-primary" : "text-muted-foreground")} style={{ top: tops[l]! + ROW[l] / 2 - 7 }}>
+            <span key={l} className={cn("absolute left-0 type-small leading-[14px]", l === lit ? "font-medium text-primary" : "text-muted-foreground")} style={{ top: tops[l]! + ROW[l] / 2 - 7 }}>
               {LANE_WORD[l]}
             </span>
           ))}
@@ -276,7 +276,7 @@ export function TimelineInspector({ span, shows, compositions }: { span: Inspect
           <div className="relative cursor-crosshair select-none" style={{ width, height }} onClick={(e) => seek(view.from + (e.clientX - e.currentTarget.getBoundingClientRect().left) / pps)} role="presentation">
             {ticks(view.from - inside.from, view.to - inside.from, pps, 56).map((tc) => (
               <div key={tc} className="absolute top-0 h-full border-l border-border/50" style={{ left: x(tc + inside.from) }}>
-                <span className="tc absolute top-0 left-0.5 text-[12px] text-muted-foreground">{span.kind === "recording" ? clock(tc) : rulerLabel(tc)}</span>
+                <span className="tc absolute top-0 left-0.5 type-small text-muted-foreground">{span.kind === "recording" ? clock(tc) : rulerLabel(tc)}</span>
               </div>
             ))}
             {shown.map((l) => (
@@ -284,7 +284,7 @@ export function TimelineInspector({ span, shows, compositions }: { span: Inspect
             ))}
             {bands.map((b, i) => (
               <div key={i} className="absolute bg-sky-400/20" style={{ left: x(b.start), width: Math.max(1, (b.end - b.start) * pps), top: tops.sound, height: ROW.sound + (tops.words !== undefined ? ROW.words + 4 : 0) }} title={`${b.label}: ${clock(b.start - inside.from)} to ${clock(b.end - inside.from)}`}>
-                {(b.end - b.start) * pps > 30 && <span className="tc absolute bottom-0.5 left-1 text-[12px] text-sky-700 dark:text-sky-300">{b.label}</span>}
+                {(b.end - b.start) * pps > 30 && <span className="absolute bottom-0.5 left-1 type-small text-sky-700 dark:text-sky-300">{b.label}</span>}
               </div>
             ))}
             <div className={cn("absolute inset-x-0", lit && lit !== "sound" && "opacity-45")} style={{ top: tops.sound, height: ROW.sound }}>
@@ -293,7 +293,7 @@ export function TimelineInspector({ span, shows, compositions }: { span: Inspect
                   <path d={barsPath(bins, ROW.sound)} stroke="currentColor" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
                 </svg>
               ) : (
-                <span className="tc absolute top-3 left-2 text-[12px] text-muted-foreground">{peaks.isPending && voice ? "Reading its sound…" : "No waveform for this sound."}</span>
+                <span className="absolute top-3 left-2 type-small text-muted-foreground">{peaks.isPending && voice ? "Reading its sound…" : "No waveform for this sound."}</span>
               )}
             </div>
             {tops.words !== undefined && (
@@ -306,7 +306,7 @@ export function TimelineInspector({ span, shows, compositions }: { span: Inspect
                 {placed
                   .filter((w) => w.end > visible.from && w.start < visible.to && (w.end - w.start) * pps > w.text.length * 5.6 + 2)
                   .map((w) => (
-                    <span key={w.id} className="pointer-events-none absolute top-[14px] truncate px-0.5 text-[12px] leading-[14px]" style={{ left: x(w.start), width: (w.end - w.start) * pps }} title={w.text}>
+                    <span key={w.id} className="pointer-events-none absolute top-[14px] truncate px-0.5 type-small leading-[14px]" style={{ left: x(w.start), width: (w.end - w.start) * pps }} title={w.text}>
                       {w.text}
                     </span>
                   ))}
@@ -314,7 +314,7 @@ export function TimelineInspector({ span, shows, compositions }: { span: Inspect
                   placed
                     .filter((w) => w.was && Math.abs(w.was[0] - w.start) >= 0.05 && w.end > visible.from && w.start < visible.to)
                     .map((w) => (
-                      <span key={`${w.id}-d`} className="tc pointer-events-none absolute top-0 text-[12px] leading-[12px] text-destructive" style={{ left: x(w.start) }} title={`${w.text}: the transcriber had it at ${clock(w.was![0] - inside.from)}`}>
+                      <span key={`${w.id}-d`} className="pointer-events-none absolute top-0 type-small leading-[12px] text-destructive" style={{ left: x(w.start) }} title={`${w.text}: the transcriber had it at ${clock(w.was![0] - inside.from)}`}>
                         {w.start > w.was![0] ? "+" : "−"}
                         {Math.abs(w.start - w.was![0]).toFixed(1)} s
                       </span>
@@ -326,18 +326,18 @@ export function TimelineInspector({ span, shows, compositions }: { span: Inspect
                 {whoTurns.map((s, i) => (
                   <div key={i} className="absolute h-full rounded-sm" style={{ left: x(s.start), width: Math.max(1, (s.end - s.start) * pps), background: `hsl(${labelHue(s.label, labels)} 70% 55% / 0.8)` }} title={`${nameOf(s.label)}: ${clock(s.start - inside.from)} to ${clock(s.end - inside.from)}`} />
                 ))}
-                {!whoTrack && <span className="tc absolute left-2 text-[12px] text-muted-foreground">{who.isLoading ? "Reading who said it…" : "Not worked out for this sound."}</span>}
+                {!whoTrack && <span className="absolute left-2 type-small text-muted-foreground">{who.isLoading ? "Reading who said it…" : "Not worked out for this sound."}</span>}
               </div>
             )}
             {tops.shots !== undefined && (
               <div className={cn("absolute inset-x-0", lit && lit !== "shots" && "opacity-45")} style={{ top: tops.shots, height: ROW.shots }}>
                 {shots.map((s) => (
-                  <div key={s.id} className="absolute h-full overflow-hidden rounded-sm border border-amber-500/70 bg-amber-400/25 px-1 text-[12px] leading-[14px] whitespace-nowrap" style={{ left: x(s.start), width: Math.max(1, (s.end - s.start) * pps) }} title={`${s.label}${s.tags?.length ? ` · ${s.tags.join(", ")}` : ""}${s.title ? ` · ${s.title}` : ""}: ${clock(s.start - inside.from)} to ${clock(s.end - inside.from)}`}>
+                  <div key={s.id} className="absolute h-full overflow-hidden rounded-sm border border-amber-500/70 bg-amber-400/25 px-1 type-small leading-[14px] whitespace-nowrap" style={{ left: x(s.start), width: Math.max(1, (s.end - s.start) * pps) }} title={`${s.label}${s.tags?.length ? ` · ${s.tags.join(", ")}` : ""}${s.title ? ` · ${s.title}` : ""}: ${clock(s.start - inside.from)} to ${clock(s.end - inside.from)}`}>
                     {s.label}
                     {s.tags?.length ? ` · ${s.tags.join(", ")}` : ""}
                   </div>
                 ))}
-                {shots.length === 0 && <span className="tc absolute left-2 text-[12px] text-muted-foreground">{camScene ? "No shots planned here." : "No camera picture here."}</span>}
+                {shots.length === 0 && <span className="absolute left-2 type-small text-muted-foreground">{camScene ? "No shots planned here." : "No camera picture here."}</span>}
               </div>
             )}
             {tops.camera !== undefined && (
@@ -345,10 +345,10 @@ export function TimelineInspector({ span, shows, compositions }: { span: Inspect
                 {keys.map((k, i) => (
                   <div key={i} className="absolute h-full" style={{ left: x(k.at) }} title={`${k.do ?? "key"}${k.size ? ` · ${k.size}` : ""} at ${clock(k.at - inside.from)}`}>
                     <span className="absolute top-0 h-full w-px bg-emerald-500" />
-                    {(i === keys.length - 1 || (keys[i + 1]!.at - k.at) * pps > 40) && <span className="tc absolute top-0 left-1 text-[12px] leading-[14px] whitespace-nowrap text-emerald-700 dark:text-emerald-300">{k.size ?? k.do}</span>}
+                    {(i === keys.length - 1 || (keys[i + 1]!.at - k.at) * pps > 40) && <span className="absolute top-0 left-1 type-small leading-[14px] whitespace-nowrap text-emerald-700 dark:text-emerald-300">{k.size ?? k.do}</span>}
                   </div>
                 ))}
-                {keys.length === 0 && <span className="tc absolute left-2 text-[12px] text-muted-foreground">No camera keys here.</span>}
+                {keys.length === 0 && <span className="absolute left-2 type-small text-muted-foreground">No camera keys here.</span>}
               </div>
             )}
             {cut && [[view.from, cut.from], [cut.to, view.to]].map(([a, b]) => <div key={a} className="pointer-events-none absolute bg-background/55" style={{ left: x(a!), width: (b! - a!) * pps, top: ROW.ruler, bottom: 0 }} />)}
@@ -356,7 +356,7 @@ export function TimelineInspector({ span, shows, compositions }: { span: Inspect
           </div>
         </div>
       </div>
-      <p className="text-[12px] text-muted-foreground">
+      <p className="type-small text-muted-foreground">
         {lit ? `This step made the ${LANE_WORD[lit].toLowerCase()} lane (lit); the greyed lanes came before it. ` : ""}
         {moved ? "A first word moved to where its voice starts is solid, with how far; dashed is where the transcriber had it. " : ""}
         {bands.length > 0 ? `Shaded: ${[...new Set(bands.map((b) => b.label))].join(", ")}. ` : ""}

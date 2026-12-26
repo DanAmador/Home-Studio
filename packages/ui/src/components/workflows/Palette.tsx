@@ -1,5 +1,6 @@
 import { useState, type MouseEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button, Switch } from "@/components/parts";
 import type { Workflow, WorkflowNode } from "@homestudio/contract/api";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { api, explain, retryReach } from "@/lib/api";
@@ -38,13 +39,9 @@ export function StartFromCopyMenu({
     <div className="space-y-1">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            disabled={disabled || copy.isPending || groups.length === 0}
-            className="tc w-full rounded-md border border-dashed px-2 py-1.5 text-xs outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-          >
+          <Button disabled={disabled || copy.isPending || groups.length === 0} className="w-full border-dashed">
             {copy.isPending ? "Copying…" : "Start from a copy"}
-          </button>
+          </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="max-h-80 w-60 overflow-y-auto">
           {groups.map((g, gi) => (
@@ -66,7 +63,7 @@ export function StartFromCopyMenu({
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
-      {copy.isError && <p role="alert" className="text-xs text-destructive">{explain(copy.error).detail}</p>}
+      {copy.isError && <p role="alert" className="type-small text-destructive">{explain(copy.error).detail}</p>}
     </div>
   );
 }
@@ -78,7 +75,7 @@ const TABS = ["Library", "Nodes", "Workflows"] as const;
 function Row({ drop, title, about, onAdd, unavailable }: { drop: Drop; title: string; about?: string; onAdd: (d: Drop) => void; unavailable?: string }) {
   return (
     <li className="flex items-stretch gap-1">
-      <button
+      <Button
         draggable
         onDragStart={(e) => {
           e.dataTransfer.setData(DRAG_NODE, JSON.stringify(drop));
@@ -86,15 +83,15 @@ function Row({ drop, title, about, onAdd, unavailable }: { drop: Drop; title: st
         }}
         onClick={() => onAdd(drop)}
         title={unavailable ? `Can't run on this machine: ${unavailable}` : (about ?? title)}
-        className={cn(unavailable && "opacity-50", "min-w-0 flex-1 cursor-grab rounded-md border bg-card px-2 py-1.5 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring")}
+        className={cn(unavailable && "opacity-50", "block h-auto min-w-0 flex-1 cursor-grab py-1.5 text-left whitespace-normal")}
       >
-        <span className="tc block text-xs">{title}</span>
-        {about && <span className="line-clamp-2 text-[10px] leading-snug text-muted-foreground">{about}</span>}
-        {unavailable && <span className="tc block text-[10px] leading-snug text-destructive">Can't run here: {unavailable}</span>}
-      </button>
-      <button aria-label={`Add ${title}`} onClick={() => onAdd(drop)} className="rounded-md border px-2 text-xs outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
+        <span className="block type-small">{title}</span>
+        {about && <span className="line-clamp-2 type-small leading-snug text-muted-foreground">{about}</span>}
+        {unavailable && <span className="block type-small leading-snug text-destructive">Can't run here: {unavailable}</span>}
+      </Button>
+      <Button aria-label={`Add ${title}`} onClick={() => onAdd(drop)} className="h-auto px-2">
         +
-      </button>
+      </Button>
     </li>
   );
 }
@@ -109,7 +106,7 @@ function LibraryTab({ onAdd, project }: { onAdd: (d: Drop) => void; project: str
   const { mine, rest } = projectFirst((library.data?.folders ?? []).filter((f) => f.recordings.length > 0), project);
   const folder = (f: (typeof mine)[number]) => (
     <section key={f.name} className="space-y-1">
-      <h3 className="legend">{f.name}</h3>
+      <h3 className="type-small font-semibold text-muted-foreground">{f.name}</h3>
       <ul className="space-y-1">
         {f.recordings.map((r) => (
           <Row key={r.path} drop={clipsDrop(r.path)} title={r.file} about={`Clips · ${r.path}`} onAdd={onAdd} />
@@ -119,13 +116,13 @@ function LibraryTab({ onAdd, project }: { onAdd: (d: Drop) => void; project: str
   );
   return (
     <>
-      <input type="search" aria-label="Search the library" placeholder="Search recordings" value={q} onChange={(e) => setQ(e.target.value)} className="w-full rounded-md border bg-background px-2 py-1 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring" />
-      {library.isError && <p className="text-xs text-destructive">The library didn't load.</p>}
-      {project && <p className="tc text-[11px] text-muted-foreground">{mine.length > 0 || picked.length > 0 ? `Footage in ${project} first` : `No footage in ${project} yet`}</p>}
+      <input type="search" aria-label="Search the library" placeholder="Search recordings" value={q} onChange={(e) => setQ(e.target.value)} className="w-full rounded-md border bg-background px-2 py-1 type-small outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+      {library.isError && <p className="type-small text-destructive">The library didn't load.</p>}
+      {project && <p className="type-small text-muted-foreground">{mine.length > 0 || picked.length > 0 ? `Footage in ${project} first` : `No footage in ${project} yet`}</p>}
       {mine.map(folder)}
       {picked.length > 0 && (
         <section className="space-y-1">
-          <h3 className="legend">Picked for {project}</h3>
+          <h3 className="type-small font-semibold text-muted-foreground">Picked for {project}</h3>
           <ul className="space-y-1">
             {picked.map((path) => (
               <Row key={path} drop={clipsDrop(path)} title={path.split("/").slice(1).join("/")} about={`Clips · ${path}`} onAdd={onAdd} />
@@ -133,9 +130,9 @@ function LibraryTab({ onAdd, project }: { onAdd: (d: Drop) => void; project: str
           </ul>
         </section>
       )}
-      {project && (mine.length > 0 || picked.length > 0) && rest.length > 0 && <p className="legend border-t pt-2">Everything else</p>}
+      {project && (mine.length > 0 || picked.length > 0) && rest.length > 0 && <p className="type-small font-semibold text-muted-foreground border-t pt-2">Everything else</p>}
       {rest.map(folder)}
-      {library.data?.folders.every((f) => f.recordings.length === 0) && <p className="text-xs text-muted-foreground">No recordings.</p>}
+      {library.data?.folders.every((f) => f.recordings.length === 0) && <p className="type-small text-muted-foreground">No recordings.</p>}
     </>
   );
 }
@@ -149,7 +146,7 @@ function NodeGroups({ rows, onAdd }: { rows: readonly WorkflowNode[]; onAdd: (d:
       {kindGroups(rows).map((g) => (
         <section key={g.key} className="space-y-1">
           <h3 className="flex items-center gap-2">
-            <span className="legend">{g.label}</span>
+            <span className="type-small font-semibold text-muted-foreground">{g.label}</span>
             {g.kind && <KindBadge kind={g.kind} only />}
           </h3>
           <ul className="space-y-1">
@@ -173,12 +170,8 @@ export function Palette({ nodes, workflows, editing, project = null, onAdd, onNe
   const { suited, other } = bySuit(rows, projectKind);
   return (
     <aside aria-label="Palette" className={cn("flex max-h-[45vh] w-full shrink-0 flex-col border-b bg-card/30 md:max-h-none md:w-60 md:border-b-0 md:border-r", className)}>
-      <div role="tablist" className="flex gap-3 border-b px-3 py-2">
-        {tabs.map((t) => (
-          <button key={t} role="tab" aria-selected={t === tab} onClick={() => setTab(t)} className={t === tab ? "legend text-foreground" : "legend"}>
-            {t}
-          </button>
-        ))}
+      <div className="border-b px-3 py-2">
+        <Switch aria-label="What to add" items={tabs.map((t) => ({ id: t, label: t }))} value={tab} onChange={setTab} />
       </div>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
         {tab === "Library" && <LibraryTab onAdd={onAdd} project={project} />}
@@ -186,9 +179,9 @@ export function Palette({ nodes, workflows, editing, project = null, onAdd, onNe
           <>
             <div className="grid grid-cols-2 gap-1.5">
               {onNew && (
-                <button type="button" disabled={newPending} onClick={onNew} className="tc w-full rounded-md border border-dashed px-2 py-1.5 text-xs outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">
+                <Button disabled={newPending} onClick={onNew} className="w-full border-dashed">
                   + New workflow
-                </button>
+                </Button>
               )}
               <StartFromCopyMenu
                 workflows={workflows}
@@ -199,7 +192,7 @@ export function Palette({ nodes, workflows, editing, project = null, onAdd, onNe
             {/* Yours first, then built-ins by tag (580). Each card says its one-line summary and opens in the graph, where the long about is; the + puts it in the one being edited as a Workflow step (not itself). */}
             {workflowGroups(workflows).map((sec) => (
                 <section key={sec.key} aria-label={sec.title} className="space-y-1">
-                  <h3 className="legend">{sec.title}</h3>
+                  <h3 className="type-small font-semibold text-muted-foreground">{sec.title}</h3>
                   <ul className="space-y-1">
                     {sec.list.map((w) => (
                       <li key={w.id} className="flex items-stretch gap-1">
@@ -210,13 +203,13 @@ export function Palette({ nodes, workflows, editing, project = null, onAdd, onNe
                           title={w.about ? aboutParts(w.about).first : w.name}
                           className={cn("min-w-0 flex-1 rounded-md border bg-card px-2 py-1.5 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring", w.id === editing && "bg-accent")}
                         >
-                          <span className="tc block text-xs">{w.name}</span>
-                          <span className="line-clamp-2 text-[10px] leading-snug text-muted-foreground">{w.summary ?? (w.about ? aboutParts(w.about).first : `${w.nodes.length} steps`)}</span>
+                          <span className="block type-small">{w.name}</span>
+                          <span className="line-clamp-2 type-small leading-snug text-muted-foreground">{w.summary ?? (w.about ? aboutParts(w.about).first : `${w.nodes.length} steps`)}</span>
                         </a>
                         {w.id !== editing && !prep && (
-                          <button aria-label={`Add ${w.name} as a step`} onClick={() => onAdd(workflowDrop(w.id))} className="rounded-md border px-2 text-xs outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
+                          <Button aria-label={`Add ${w.name} as a step`} onClick={() => onAdd(workflowDrop(w.id))} className="h-auto px-2">
                             +
-                          </button>
+                          </Button>
                         )}
                       </li>
                     ))}
@@ -228,7 +221,7 @@ export function Palette({ nodes, workflows, editing, project = null, onAdd, onNe
         {tab === "Nodes" && <NodeGroups rows={suited} onAdd={onAdd} />}
         {tab === "Nodes" && other.length > 0 && (
           <details className="space-y-1">
-            <summary className="legend cursor-pointer">Other kinds</summary>
+            <summary className="type-small font-semibold text-muted-foreground cursor-pointer">Other kinds</summary>
             <div className="space-y-4 pt-2">
               <NodeGroups rows={other} onAdd={onAdd} />
             </div>

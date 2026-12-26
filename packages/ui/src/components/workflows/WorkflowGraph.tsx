@@ -1,3 +1,4 @@
+import { Button } from "@/components/parts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { applyNodeChanges, Background, Controls, Handle, type Edge, type Node, type NodeProps, Position, ReactFlow, type ReactFlowInstance } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
@@ -61,20 +62,20 @@ function StepNode({ data, selected }: NodeProps<Node<StepData, "step">>) {
     >
       <header className="space-y-0.5 px-3 pt-2">
         <div className="flex items-center justify-between gap-1.5">
-          {node ? (node.kind ? <KindBadge kind={node.kind} /> : <p className="legend">workflow</p>) : <span />}
-          {needs && <span className="tc shrink-0 rounded-full border border-amber-400/50 bg-amber-400/10 px-1.5 py-px text-[10px] leading-snug text-amber-300">needs an answer</span>}
+          {node ? (node.kind ? <KindBadge kind={node.kind} /> : <p className="type-small font-semibold text-muted-foreground">workflow</p>) : <span />}
+          {needs && <span className="shrink-0 rounded-full border border-amber-400/50 bg-amber-400/10 px-1.5 py-px type-small leading-snug text-amber-300">needs an answer</span>}
         </div>
-        <p className="tc truncate text-xs font-medium">{name}</p>
-        {step.id !== step.node && step.id !== name && <p className="tc truncate text-[10px] text-muted-foreground">{step.id}</p>}
-        <p className="line-clamp-2 text-[11px] leading-snug text-muted-foreground" title={summary}>
+        <p className="truncate type-small font-medium">{name}</p>
+        {step.id !== step.node && step.id !== name && <p className="truncate type-small text-muted-foreground">{step.id}</p>}
+        <p className="line-clamp-2 type-small leading-snug text-muted-foreground" title={summary}>
           {summary}
         </p>
-        {cannot && <p className="tc line-clamp-2 text-[10px] text-destructive">Can't run here: {cannot}</p>}
-        {off && <p className="tc truncate text-[10px] text-muted-foreground">switched off in this variation</p>}
-        {implicit && <p className="tc truncate text-[10px] text-primary">added by prep: a step reads it</p>}
-        {asked.length > 0 && <p className="tc truncate text-[10px] text-primary">ask at Run: {asked.join(", ")}</p>}
+        {cannot && <p className="line-clamp-2 type-small text-destructive">Can't run here: {cannot}</p>}
+        {off && <p className="truncate type-small text-muted-foreground">switched off in this variation</p>}
+        {implicit && <p className="truncate type-small text-primary">added by prep: a step reads it</p>}
+        {asked.length > 0 && <p className="truncate type-small text-primary">ask at Run: {asked.join(", ")}</p>}
         {params && (
-          <p className="tc truncate text-[10px] text-muted-foreground" title={params}>
+          <p className="truncate type-small text-muted-foreground" title={params}>
             {params}
           </p>
         )}
@@ -82,7 +83,7 @@ function StepNode({ data, selected }: NodeProps<Node<StepData, "step">>) {
       <div className="mt-1.5 grid grid-cols-2">
         <ul>
           {ports?.takes.map((p) => (
-            <li key={p.name} className="tc relative flex items-center text-[10px] text-muted-foreground" style={{ height: ROW }} title={p.description}>
+            <li key={p.name} className="relative flex items-center type-small text-muted-foreground" style={{ height: ROW }} title={p.description}>
               <Handle type="target" position={Position.Left} id={p.name} style={handleStyle(p)} />
               <span className="truncate pl-3">{p.name}</span>
             </li>
@@ -90,7 +91,7 @@ function StepNode({ data, selected }: NodeProps<Node<StepData, "step">>) {
         </ul>
         <ul>
           {ports?.makes.map((p) => (
-            <li key={p.name} className="tc relative flex items-center justify-end text-[10px] text-muted-foreground" style={{ height: ROW }} title={p.description}>
+            <li key={p.name} className="relative flex items-center justify-end type-small text-muted-foreground" style={{ height: ROW }} title={p.description}>
               <span className="truncate pr-3">
                 {p.name}
                 {p.list ? " []" : ""}
@@ -102,11 +103,11 @@ function StepNode({ data, selected }: NodeProps<Node<StepData, "step">>) {
       </div>
       <footer className="flex items-center justify-between gap-2 border-t px-3 py-1.5">
         <StateCounts counts={counts} />
-        {lit && <span className={cn("tc shrink-0 text-[10px]", LIT_TEXT[lit])}>{STEP_WORD[lit]}</span>}
+        {lit && <span className={cn("shrink-0 type-small", LIT_TEXT[lit])}>{STEP_WORD[lit]}</span>}
         {onOpen && (
-          <button onClick={onOpen} className="nodrag tc shrink-0 rounded border px-1.5 py-0.5 text-[10px] outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
+          <Button onClick={onOpen} className="nodrag h-6 shrink-0 px-1.5 type-small">
             open inside ▸
-          </button>
+          </Button>
         )}
       </footer>
     </div>
@@ -117,8 +118,8 @@ function StepNode({ data, selected }: NodeProps<Node<StepData, "step">>) {
 function InputNode({ data }: NodeProps<Node<InputData, "input">>) {
   return (
     <div className="relative w-[150px] rounded-full border border-dashed bg-background px-3 py-1.5 text-center">
-      <p className="tc truncate text-xs">{data.name}</p>
-      <p className="tc text-[10px] text-muted-foreground">{data.kind}</p>
+      <p className="truncate type-small">{data.name}</p>
+      <p className="type-small text-muted-foreground">{data.kind}</p>
       <Handle type="source" position={Position.Right} id={data.name} style={handleStyle({ kind: data.kind as ValueKind })} />
     </div>
   );

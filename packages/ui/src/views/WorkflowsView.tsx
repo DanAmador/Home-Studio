@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { insideOf, landingWorkflow, trailOf } from "@/components/workflows/graph";
-import { WorkflowEditor } from "@/components/workflows/WorkflowEditor";
-import { WorkflowsShell } from "@/components/workflows/WorkflowsShell";
+import { Button, Notice, Page } from "@/components/parts";
+import { mayLeave, leaving, WorkflowsShell } from "@/components/workflows/WorkflowsShell";
+import { Overview } from "@/components/workflows/Overview";
+import { dropDraft, hasDraft, WorkflowEditor } from "@/components/workflows/WorkflowEditor";
 import { api, explain, retryReach } from "@/lib/api";
 import { Skeleton } from "@/components/ui/skeleton";
 import { keepSeen, lastSeen } from "@/views/last-seen";
-import { useRoute, workflowsHref } from "@/lib/route";
+import { claudeHref, useRoute, workflowsHref } from "@/lib/route";
 import { projectWorkflowOf } from "@/views/ProjectView";
 
 const LAST = "homestudio:last-workflow";
@@ -19,8 +21,9 @@ const remembered = (): string | null => {
 };
 
 /**
- * The one Workflows page (499): the list by tag on the left (WorkflowsShell), the picked workflow's graph in the middle, its runs and the run on show on the right.
- * `#/:workflows` opens straight into a graph: the workflow last opened here (kept per browser), else the first built-in template. `#/:workflows/<id>` is one
+ * The one Workflows page (499): the list by tag on the left (WorkflowsShell), the picked workflow beside it: what it does and Run (Overview), its graph behind
+ * Change steps (`?steps=1`, or a link naming a step; an unsaved draft opens it too).
+ * `#/:workflows` opens straight into a workflow: the workflow last opened here (kept per browser), else the first built-in template. `#/:workflows/<id>` is one
  * as an editable graph, full screen, with each step lit by the run on show (`?run=<id>`); the side panel's Workflows tab opens the others and starts a new one.
  * `?project=<name>` (from a project) puts that project's footage first in the Library tab. Run sends it (482): the run is that project's.
  */
@@ -41,6 +44,21 @@ export function WorkflowsView() {
   // `?inside=<step>,<step>` opens the workflows held by those Workflow steps, in place: the last is the one on show, the breadcrumb runs back out.
   const { trail, broken } = outer ? trailOf(outer, insideOf(route.params.get("inside")), list.data ?? []) : { trail: [], broken: null };
   const workflow = trail.length > 0 ? trail[trail.length - 1]!.workflow : outer;
+
+  // The steps stay open while this workflow is on show, though the graph's own links drop the `steps` they came with.
+  const asksSteps = ["steps", "step", "field", "inside"].some((p) => route.params.has(p));
+  const [stepsOf, setStepsOf] = useState<string | null>(null);
+  useEffect(() => {
+    if (id) setStepsOf((was) => (asksSteps ? id : was === id ? was : null));
+  }, [id, asksSteps]);
+  const editing = !!outer && (asksSteps || stepsOf === outer.id || outer.nodes.length === 0 || (!outer.builtin && hasDraft(outer.id)));
+  const toOverview = () =>
+    void mayLeave(leaving.dirty).then((yes) => {
+      if (!yes) return;
+      dropDraft(outer!.id);
+      setStepsOf(null);
+      window.location.hash = workflowsHref(outer!.id) + (project ? `?project=${encodeURIComponent(project)}` : "");
+    });
 
   useEffect(() => {
     if (!id || asked) setProject(asked);
@@ -66,28 +84,32 @@ export function WorkflowsView() {
   if (workflow && outer)
     return (
       <WorkflowsShell current={outer.id} project={project}>
-        {broken && <p role="alert" className="border-b bg-destructive/5 px-4 py-1.5 text-xs text-destructive">{broken}</p>}
-        <WorkflowEditor key={`${outer.id}/${trail.map((c) => c.step).join("/")}`} saved={workflow} all={list.data ?? []} run={route.params.get("run")} root={outer} inside={trail} project={project} pick={{ step: route.params.get("step"), field: route.params.get("field") }} />
+        {!editing ? (
+          <Overview key={outer.id} workflow={outer} run={route.params.get("run")} project={project} onChangeSteps={() => setStepsOf(outer.id)} />
+        ) : (<>
+        {broken && <p role="alert" className="border-b bg-destructive/5 px-4 py-1.5 type-small text-destructive">{broken}</p>}
+        <WorkflowEditor onDone={toOverview} key={`${outer.id}/${trail.map((c) => c.step).join("/")}`} saved={workflow} all={list.data ?? []} run={route.params.get("run")} root={outer} inside={trail} project={project} pick={{ step: route.params.get("step"), field: route.params.get("field") }} />
+        </>)}
       </WorkflowsShell>
     );
 
   return (
     <WorkflowsShell current={id} project={project}>
-    <div className="mx-auto max-w-[1680px] space-y-3 px-5 pb-24 pt-6">
-      {!list.data && !list.isError && (
-        <div aria-hidden className="space-y-3">
-          <Skeleton className="h-9 w-64" />
-          <div className="grid gap-3 sm:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-28 rounded-xl" />)}</div>
-        </div>
-      )}
-      {list.isError && (
-        <p role="alert" className="text-sm text-destructive">
-          {explain(list.error).detail}
-        </p>
-      )}
-      {list.data && id && <p className="text-sm text-muted-foreground">There is no workflow "{id}". <a href={workflowsHref()} className="underline underline-offset-4">Open the graph</a></p>}
-      {list.data && !id && !landing && <p className="text-sm text-muted-foreground">No workflows yet. Claude can write one with the workflow tools.</p>}
-    </div>
+      <Page title="Workflows">
+        {!list.data && !list.isError && (
+          <div aria-hidden className="space-y-3">
+            <Skeleton className="h-9 w-64" />
+            <div className="grid gap-3 sm:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-28 rounded-xl" />)}</div>
+          </div>
+        )}
+        {list.isError && <Notice error title={explain(list.error).detail} action={<Button onClick={() => void list.refetch()}>Try again</Button>} />}
+        {list.data && id && (
+          <Notice title={`There is no workflow "${id}".`} action={<Button asChild><a href={workflowsHref()}>Open another</a></Button>} />
+        )}
+        {list.data && !id && !landing && (
+          <Notice title="No workflows yet. Claude can write one for you." action={<Button asChild><a href={claudeHref()}>Work with Claude</a></Button>} />
+        )}
+      </Page>
     </WorkflowsShell>
   );
 }

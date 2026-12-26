@@ -35,9 +35,9 @@ export function Row({ title, sub, picture, lead, time, status, actions, wrap, te
   return (
     <li data-row data-testid={testid} className={cn("flex flex-wrap items-center rounded-md type-body", opens.selected ? "bg-secondary" : pressable && "hover:bg-card")}>
       {lead && <span className="flex shrink-0 items-center pl-2.5">{lead}</span>}
-      <Opener {...opens} className={cn(FOCUS, "flex min-h-10 min-w-0 flex-[1_1_12rem] items-center gap-2.5 rounded-md px-2.5 text-left focus-visible:-outline-offset-2", (picture || wrap) && "py-1.5")}>
+      <Opener {...opens} className={cn(FOCUS, "flex min-h-10 min-w-0 flex-[1_1_12rem] items-center gap-2.5 rounded-md px-2.5 text-left focus-visible:-outline-offset-2", (picture || wrap) && "py-1.5", wrap && "flex-wrap")}>
         {picture}
-        <span className="min-w-0 flex-1">
+        <span className={cn("min-w-0", wrap ? "flex-[1_1_12rem]" : "flex-1")}>
           <span className={cn("block", wrap ? "wrap-break-word" : "truncate")}>{title}</span>
           {sub && <span className={cn("block type-small text-muted-foreground", wrap ? "wrap-anywhere" : "truncate")}>{sub}</span>}
         </span>

@@ -2,8 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormQuestion, type ValueKind, type Workflow, type WorkflowRun, type WorkflowValue, type WorkflowValues, withPreset } from "@homestudio/contract/api";
 import { AgentReason } from "@/components/AgentReason";
-import { Field, type FieldControl, Button as PartButton, Status } from "@/components/parts";
-import { Button } from "@/components/ui/button";
+import { Button, Field, type FieldControl, Status } from "@/components/parts";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -98,34 +97,34 @@ function CutPicker({ compositions, picked, onChange, error }: { compositions: { 
   return (
     <span className="block space-y-1.5">
       <Select value={source} onValueChange={(v) => { setSource(v); onChange([]); }}>
-        <SelectTrigger size="sm" className="tc w-full text-xs" aria-label="The composition the cut is of">
+        <SelectTrigger size="sm" className="w-full type-small" aria-label="The composition the cut is of">
           <SelectValue placeholder="Pick the composition first" />
         </SelectTrigger>
         <SelectContent>
           {compositions.map((o) => (
-            <SelectItem key={o.value} value={o.value} className="tc text-xs">
+            <SelectItem key={o.value} value={o.value} className="type-small">
               {o.label}
             </SelectItem>
           ))}
         </SelectContent>
       </Select>
-      {source && cuts.isPending && <span className="block text-xs text-muted-foreground">Reading its cuts…</span>}
-      {source && cuts.data && ranges.length === 0 && <span className="block rounded-md border p-1.5 text-xs text-muted-foreground">No cuts</span>}
+      {source && cuts.isPending && <span className="block type-small text-muted-foreground">Reading its cuts…</span>}
+      {source && cuts.data && ranges.length === 0 && <span className="block rounded-md border p-1.5 type-small text-muted-foreground">No cuts</span>}
       {ranges.length > 0 && (
         <span className="block max-h-48 space-y-0.5 overflow-y-auto rounded-md border p-1.5">
           {ranges.map((r) => {
             const on = picked.some((v) => v.id === r.id);
             return (
-              <label key={r.id} className="tc flex items-center gap-2 text-xs">
+              <label key={r.id} className="flex items-center gap-2 type-small">
                 <input type="checkbox" checked={on} onChange={() => onChange(on ? picked.filter((v) => v.id !== r.id) : [...picked, { kind: "cut", id: r.id, data: { source, name: r.name, from: r.from, to: r.to } }])} />
                 <span className="min-w-0 flex-1 truncate" title={r.name}>{r.name}</span>
-                <span className="shrink-0 text-[12px] text-muted-foreground">{clock(r.from)}–{clock(r.to)}</span>
+                <span className="shrink-0 type-small text-muted-foreground">{clock(r.from)}–{clock(r.to)}</span>
               </label>
             );
           })}
         </span>
       )}
-      {error && <span role="alert" className="block text-xs text-destructive">{error}</span>}
+      {error && <span role="alert" className="block type-small text-destructive">{error}</span>}
     </span>
   );
 }
@@ -335,21 +334,21 @@ export function RunForm({ workflow: whole, input: preset, project, startOn, onRu
 
   const presetSelect = (control?: FieldControl) => (
           <Select value={current?.id ?? ""} onValueChange={pickPreset}>
-            <SelectTrigger {...control} size="sm" className={control ? "w-full type-body" : "tc w-full text-xs"} aria-label={simple || control ? "Style" : "Preset"}>
+            <SelectTrigger {...control} size="sm" className={control ? "w-full type-body" : "w-full type-small"} aria-label={simple || control ? "Style" : "Preset"}>
               <SelectValue placeholder={simple ? "Pick a style" : "Pick a preset"} />
             </SelectTrigger>
             <SelectContent>
               {suitedPresets.map((p) => (
-                <SelectItem key={p.id} value={p.id} className="tc text-xs">
+                <SelectItem key={p.id} value={p.id} className="type-small">
                   {p.name}{p.by === "you" ? " (yours)" : ""}
                 </SelectItem>
               ))}
               {otherPresets.length > 0 && <SelectSeparator />}
               {otherPresets.length > 0 && (
                 <SelectGroup>
-                  <SelectLabel className="legend">Other kinds</SelectLabel>
+                  <SelectLabel className="type-small font-semibold text-muted-foreground">Other kinds</SelectLabel>
                   {otherPresets.map((p) => (
-                    <SelectItem key={p.id} value={p.id} className="tc text-xs">
+                    <SelectItem key={p.id} value={p.id} className="type-small">
                       {p.name}{p.by === "you" ? " (yours)" : ""}
                     </SelectItem>
                   ))}
@@ -374,7 +373,7 @@ export function RunForm({ workflow: whole, input: preset, project, startOn, onRu
           const all = paths.every((p) => (picked[name] ?? []).some((v) => v.id === p));
           if (plain && paths.length < 2) return null;
           return (
-            <label key={folder} className={plain ? "flex items-center gap-2 type-small text-muted-foreground" : "tc flex items-center gap-2 text-xs text-muted-foreground"}>
+            <label key={folder} className={plain ? "flex items-center gap-2 type-small text-muted-foreground" : "flex items-center gap-2 type-small text-muted-foreground"}>
               <input type="checkbox" aria-label={`All of ${folder}`} checked={all} onChange={() => set(name, all ? (picked[name] ?? []).filter((v) => !paths.includes(v.id)) : [...(picked[name] ?? []), ...paths.filter((p) => !(picked[name] ?? []).some((v) => v.id === p)).map((id) => ({ kind, id }))])} />
               all of {folder} ({paths.length})
             </label>
@@ -384,7 +383,7 @@ export function RunForm({ workflow: whole, input: preset, project, startOn, onRu
         {offered(name, kind).map((o) => {
           const on = (picked[name] ?? []).some((v) => v.id === o.value);
           return (
-            <label key={o.value} className={plain ? "flex items-center gap-2 break-all" : "tc flex items-center gap-2 text-xs"}>
+            <label key={o.value} className={plain ? "flex items-center gap-2 break-all" : "flex items-center gap-2 type-small"}>
               <input type="checkbox" aria-label={o.label} checked={on} onChange={() => set(name, on ? (picked[name] ?? []).filter((v) => v.id !== o.value) : [...(picked[name] ?? []), { kind, id: o.value }])} />
               {o.label}
             </label>
@@ -438,7 +437,9 @@ export function RunForm({ workflow: whole, input: preset, project, startOn, onRu
   const start = () => (complete ? run.mutate(undefined) : setTried(true));
   // Everything but the questions waits behind More in the plain window.
   const extras = !plain || more;
-  const shownQuestions = [...questions.filter((q) => !optional.has(q.id)), ...(more ? questions.filter((q) => optional.has(q.id)) : [])];
+  // With nothing required, the optional questions are all there is to pick from: hidden, Run would start on nothing.
+  const allOptional = questions.every((q) => optional.has(q.id));
+  const shownQuestions = [...questions.filter((q) => !optional.has(q.id)), ...(more || allOptional ? questions.filter((q) => optional.has(q.id)) : [])];
 
   return (
     <div ref={formRef} className={plain ? "min-w-0 space-y-4" : "min-w-0 space-y-3"}>
@@ -449,9 +450,9 @@ export function RunForm({ workflow: whole, input: preset, project, startOn, onRu
       )}
       {presets.length > 0 && !plain && (
         <div className="block space-y-1">
-          <span className="legend">{simple ? "Style" : "preset"}</span>
+          <span className="type-small font-semibold text-muted-foreground">{simple ? "Style" : "preset"}</span>
           {presetSelect()}
-          {current?.summary && <p className="text-xs text-muted-foreground">{current.summary}</p>}
+          {current?.summary && <p className="type-small text-muted-foreground">{current.summary}</p>}
         </div>
       )}
       {plain && shownQuestions.map(plainQuestion)}
@@ -478,15 +479,15 @@ export function RunForm({ workflow: whole, input: preset, project, startOn, onRu
             className="block space-y-1 rounded-md p-1 -m-1 transition-colors hover:bg-accent/30"
           >
             <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-              <span className="legend">
+              <span className="type-small font-semibold text-muted-foreground">
                 {words(q)}
                 {optional.has(name) && " · optional"}
               </span>
-              {feedNames.length > 0 && <span className="tc text-[12px] text-muted-foreground">feeds {feedNames.join(", ")}</span>}
+              {feedNames.length > 0 && <span className="type-small text-muted-foreground">feeds {feedNames.join(", ")}</span>}
             </div>
-            {help && kind !== "recording" && <p className="text-[12px] leading-snug text-muted-foreground">{help}</p>}
+            {help && kind !== "recording" && <p className="type-small leading-snug text-muted-foreground">{help}</p>}
             {kind === "text" ? (
-              <Textarea className="tc text-xs" aria-label={words(q)} placeholder={q.example ? `For example: ${q.example}` : optional.has(name) ? "Optional: the run goes without it when left empty." : undefined} value={picked[name]?.[0]?.id ?? ""} onChange={(e) => set(name, [{ kind, id: e.target.value }])} />
+              <Textarea className="type-small" aria-label={words(q)} placeholder={q.example ? `For example: ${q.example}` : optional.has(name) ? "Optional: the run goes without it when left empty." : undefined} value={picked[name]?.[0]?.id ?? ""} onChange={(e) => set(name, [{ kind, id: e.target.value }])} />
             ) : MANY.includes(kind) ? (
               checklist(name, kind)
             ) : kind === "cut" ? (
@@ -498,127 +499,109 @@ export function RunForm({ workflow: whole, input: preset, project, startOn, onRu
               />
             ) : PICKABLE.includes(kind) ? (
               <Select value={picked[name]?.[0]?.id ?? ""} onValueChange={(v) => set(name, [{ kind, id: v }])}>
-                <SelectTrigger size="sm" className="tc w-full text-xs" aria-label={words(q)}>
+                <SelectTrigger size="sm" className="w-full type-small" aria-label={words(q)}>
                   <SelectValue placeholder="Pick one" />
                 </SelectTrigger>
                 <SelectContent>
                   {options(kind).map((o) => (
-                    <SelectItem key={o.value} value={o.value} className="tc text-xs">
+                    <SelectItem key={o.value} value={o.value} className="type-small">
                       {o.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             ) : (
-              <p className="text-xs text-muted-foreground">{given(name) ? (picked[name]!.length > 1 ? `${picked[name]!.length} ${kind}s, one item each` : picked[name]![0]!.id.split("/").pop()) : `A ${kind} can't be picked here.`}</p>
+              <p className="type-small text-muted-foreground">{given(name) ? (picked[name]!.length > 1 ? `${picked[name]!.length} ${kind}s, one item each` : picked[name]![0]!.id.split("/").pop()) : `A ${kind} can't be picked here.`}</p>
             )}
-            {emptyRequired && !missing(name, kind) && <p className="tc text-[12px] text-amber-300/90">needs an answer</p>}
+            {emptyRequired && !missing(name, kind) && <p className="type-small text-amber-300/90">needs an answer</p>}
           </div>
         );
       })}
       {!plain && questions.some((q) => optional.has(q.id)) && (
-        <button type="button" className="tc mr-4 text-xs underline underline-offset-4 hover:text-foreground" aria-expanded={more} onClick={() => setMore(!more)}>
+        <Button look="bare" className="-ml-3.5" aria-expanded={more} onClick={() => setMore(!more)}>
           {more ? "Fewer options" : "More"}
-        </button>
+        </Button>
       )}
       {plain && !form.isPending && (
-        <PartButton look="bare" className="-ml-3.5" aria-expanded={more} onClick={() => setMore(!more)}>
+        <Button look="bare" className="-ml-3.5" aria-expanded={more} onClick={() => setMore(!more)}>
           {more ? "Fewer options" : "More"}
-        </PartButton>
+        </Button>
       )}
       {!plain && inputs.map(([name, kind]) => kind !== "cut" && missing(name, kind) && (
-        <p key={name} role="alert" className="text-xs text-destructive">{words(questions.find((q) => q.id === name)!)}: {missing(name, kind)}</p>
+        <p key={name} role="alert" className="type-small text-destructive">{words(questions.find((q) => q.id === name)!)}: {missing(name, kind)}</p>
       ))}
-      {form.isPending && <p className="text-xs text-muted-foreground">Reading the form…</p>}
+      {form.isPending && <p className="type-small text-muted-foreground">Reading the form…</p>}
       {extras && inputs.length > 0 && (
         saving === null ? (
-          <button type="button" className="tc text-xs underline underline-offset-4 hover:text-foreground disabled:opacity-50" disabled={!complete} onClick={() => setSaving("")}>
+          <Button look="bare" className="-ml-3.5" disabled={!complete} onClick={() => setSaving("")}>
             {simple ? "Remember these" : "Save these settings as…"}
-          </button>
+          </Button>
         ) : (
           <div className="flex flex-wrap items-center gap-2">
-            <Input className="tc h-7 text-xs" aria-label={simple ? "Style name" : "Name of the preset"} autoFocus placeholder={simple ? "Style name" : "Name of the preset"} value={saving} onChange={(e) => setSaving(e.target.value)} />
+            <Input className="h-7 type-small" aria-label={simple ? "Style name" : "Name of the preset"} autoFocus placeholder={simple ? "Style name" : "Name of the preset"} value={saving} onChange={(e) => setSaving(e.target.value)} />
             {!simple && (
               <select
                 aria-label="Preset save target"
                 value={saveWhere}
                 onChange={(e) => setSaveWhere(e.target.value as "store" | "configuration")}
-                className="h-7 rounded-md border bg-background px-1.5 text-xs text-foreground"
+                className="h-7 rounded-md border bg-background px-1.5 type-small text-foreground"
               >
                 <option value="store">Store only</option>
                 <option value="configuration">Configuration</option>
               </select>
             )}
-            <Button size="xs" disabled={!saving.trim() || save.isPending} onClick={() => save.mutate(saving.trim())}>Save</Button>
-            <Button size="xs" variant="outline" onClick={() => setSaving(null)}>Cancel</Button>
+            <Button disabled={!saving.trim() || save.isPending} onClick={() => save.mutate(saving.trim())}>Save</Button>
+            <Button look="bare" onClick={() => setSaving(null)}>Cancel</Button>
           </div>
         )
       )}
-      {save.isError && <p role="alert" className="text-xs text-destructive">{explain(save.error).detail}</p>}
-      {!form.isPending && inputs.length === 0 && <p className="text-xs text-muted-foreground">{simple ? "No inputs needed." : "This workflow takes no input."}</p>}
+      {save.isError && <p role="alert" className="type-small text-destructive">{explain(save.error).detail}</p>}
+      {!form.isPending && inputs.length === 0 && <p className="type-small text-muted-foreground">{simple ? "No inputs needed." : "This workflow takes no input."}</p>}
       {machine.data && machine.data.problems.some((p) => /can't run on this machine/.test(p)) && (
-        <ul role="alert" className="space-y-1 rounded-lg border border-destructive/50 p-3 text-xs text-destructive">
+        <ul role="alert" className="space-y-1 rounded-lg border border-destructive/50 p-3 type-small text-destructive">
           {machine.data.problems.filter((p) => /can't run on this machine/.test(p)).map((p) => <li key={p}>{p.replace(/^nodes\[\d+\]: /, "")}</li>)}
         </ul>
       )}
       {extras && machine.data && (machine.data.notes ?? []).length > 0 && (
-        <ul className="space-y-1 rounded-lg border p-3 text-xs text-muted-foreground">
-          <li className="legend">On this machine</li>
+        <ul className="space-y-1 rounded-lg border p-3 type-small text-muted-foreground">
+          <li className="type-small font-semibold text-muted-foreground">On this machine</li>
           {machine.data.notes!.map((n) => <li key={n}>{n.replace(/^(nodes\[\d+\]: )+/, "")}</li>)}
         </ul>
       )}
-      {extras && complete && !form.isPending && plan.isPending && <p className="text-xs text-muted-foreground">Planning…</p>}
+      {extras && complete && !form.isPending && plan.isPending && <p className="type-small text-muted-foreground">Planning…</p>}
       {plan.isError && (
-        <p role="alert" className="text-xs text-destructive">
+        <p role="alert" className="type-small text-destructive">
           {explain(plan.error).detail}
         </p>
       )}
       {extras && plan.data && (
         <div className="space-y-2 rounded-lg border p-3">
-          <p className="legend">{simple ? "This makes" : "A run would make"}</p>
+          <p className="type-small font-semibold text-muted-foreground">{simple ? "This makes" : "A run would make"}</p>
           {!simple && (
             <ul className="space-y-1">
               {workflow.nodes.map((s) => (
                 <li key={s.id} className="flex items-center gap-3">
-                  <span className="tc w-28 shrink-0 truncate text-xs">{s.id}</span>
-                  {!countsByStep(plan.data.items)[s.id] && waitsOn(plan.data.waiting, s.id) ? <span className="text-[12px] text-muted-foreground">known once the list above it is made</span> : <StateCounts counts={countsByStep(plan.data.items)[s.id] ?? {}} />}
+                  <span className="w-28 shrink-0 truncate type-small">{s.id}</span>
+                  {!countsByStep(plan.data.items)[s.id] && waitsOn(plan.data.waiting, s.id) ? <span className="type-small text-muted-foreground">known once the list above it is made</span> : <StateCounts counts={countsByStep(plan.data.items)[s.id] ?? {}} />}
                 </li>
               ))}
             </ul>
           )}
-          <p className="tc text-xs">
+          <p className="type-small">
             {simple ? `AI uses left: ${Math.max(0, plan.data.claude.cap - plan.data.claude.calls)} of ${plan.data.claude.cap}` : `Claude calls ${plan.data.claude.calls} of ${plan.data.claude.cap}`}
           </p>
         </div>
       )}
       {run.isError && (
-        <p role="alert" className="text-xs text-destructive">
+        <p role="alert" className="type-small text-destructive">
           {explain(run.error).detail}
         </p>
       )}
       {agentReason && <AgentReason reason={agentReason} />}
       <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-        {onCancel && (plain ? (
-          <PartButton look="bare" onClick={onCancel}>Not now</PartButton>
-        ) : (
-          <Button variant="outline" size="sm" onClick={onCancel}>
-            Not now
-          </Button>
-        ))}
-        {footage && !trying && (plain ? (
-          <PartButton disabled={run.isPending || !!agentReason} onClick={tryOne}>Try on one clip</PartButton>
-        ) : (
-          <Button variant="outline" size="sm" disabled={run.isPending || !!agentReason} onClick={tryOne}>
-            Try on one clip
-          </Button>
-        ))}
-        {plain ? (
-          <PartButton look="main" disabled={run.isPending || !!agentReason} title={agentReason ?? undefined} onClick={start}>Run</PartButton>
-        ) : (
-          <Button size="sm" disabled={run.isPending || !!agentReason} title={agentReason ?? undefined} onClick={start}>
-            Run
-          </Button>
-        )}
+        {onCancel && <Button look="bare" onClick={onCancel}>Not now</Button>}
+        {footage && !trying && <Button disabled={run.isPending || !!agentReason} onClick={tryOne}>Try on one clip</Button>}
+        <Button look="main" disabled={run.isPending || !!agentReason} title={agentReason ?? undefined} onClick={start}>Run</Button>
       </div>
       {trying && !agentReason && footageId && <TryOnOneClip key={footageId} recording={footageId} seconds={footageSeconds} pending={run.isPending} onTry={(stretch) => run.mutate(stretch)} onCancel={() => setTrying(false)} />}
     </div>
