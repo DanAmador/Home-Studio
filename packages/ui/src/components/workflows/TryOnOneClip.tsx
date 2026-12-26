@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type PointerEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { TRY_MOST_SECONDS } from "@homestudio/contract/api";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/parts";
 import { api } from "@/lib/api";
 import { lengthWords } from "@/lib/library";
 import { barsPath, binPeaks } from "./run-media";
@@ -53,18 +53,18 @@ export function TryOnOneClip({ recording, seconds, pending, onTry, onCancel }: {
   const x = (t: number) => (length > 0 ? (t / length) * BINS : 0);
   return (
     <div className="space-y-2 rounded-lg border p-3" aria-label="Try on one clip">
-      <p className="legend">Try on one clip</p>
-      <p className="text-xs text-muted-foreground">Press or drag on the sound to mark up to a minute. The steps read only that stretch; its cuts stay on the run, and nothing is dressed, reviewed or exported.</p>
+      <p className="type-small font-semibold text-muted-foreground">Try on one clip</p>
+      <p className="type-small text-muted-foreground">Press or drag on the sound to mark up to a minute. The steps read only that stretch; its cuts stay on the run, and nothing is dressed, reviewed or exported.</p>
       <svg viewBox={`0 0 ${BINS} ${HEIGHT}`} preserveAspectRatio="none" role="slider" aria-label="Stretch to try" aria-valuemin={0} aria-valuemax={Math.round(length)} aria-valuenow={Math.round(mark?.from ?? 0)} aria-valuetext={mark ? `${lengthWords(mark.from)} to ${lengthWords(mark.to)}` : "no stretch"} tabIndex={0} className="h-10 w-full cursor-crosshair touch-none rounded bg-muted/40" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
         {bins && <path d={barsPath(bins, HEIGHT)} className="stroke-muted-foreground/70" strokeWidth={0.6} fill="none" />}
         {mark && <rect x={x(mark.from)} width={Math.max(0.5, x(mark.to) - x(mark.from))} y={0} height={HEIGHT} className="fill-primary/25 stroke-primary" strokeWidth={0.4} vectorEffect="non-scaling-stroke" />}
       </svg>
-      <p className="tc text-xs">{mark ? `${lengthWords(mark.from)} to ${lengthWords(mark.to)} · ${Math.round(mark.to - mark.from)} s` : peaks.isPending ? "Reading the sound…" : "This recording's length isn't known yet."}</p>
+      <p className="type-small">{mark ? `${lengthWords(mark.from)} to ${lengthWords(mark.to)} · ${Math.round(mark.to - mark.from)} s` : peaks.isPending ? "Reading the sound…" : "This recording's length isn't known yet."}</p>
       <div className="flex items-center justify-end gap-2">
-        <Button variant="outline" size="sm" onClick={onCancel}>
+        <Button onClick={onCancel}>
           Not now
         </Button>
-        <Button size="sm" disabled={!mark || pending} onClick={() => mark && onTry(mark)}>
+        <Button look="main" disabled={!mark || pending} onClick={() => mark && onTry(mark)}>
           Try
         </Button>
       </div>

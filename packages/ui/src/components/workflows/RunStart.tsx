@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Workflow, WorkflowRun, WorkflowValues } from "@homestudio/contract/api";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/parts";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, retryReach } from "@/lib/api";
 import { useOwnerTools } from "@/lib/owner-tools";
@@ -75,19 +75,19 @@ export function RunStart({
         <div className="max-h-[60vh] space-y-3 overflow-y-auto">
           {groups.map((g) => (
             <section key={g.key} aria-label={g.title} className="space-y-1">
-              <p className="legend">{g.title}</p>
+              <p className="type-small font-semibold text-muted-foreground">{g.title}</p>
               {g.list.map((w) => (
-                <Button key={w.id} variant="outline" className="h-auto w-full flex-col items-start gap-0.5 whitespace-normal py-2 text-left" onClick={() => setWorkflow(w)}>
-                  <span className="text-sm">{w.name}</span>
-                  {(w.summary || w.about) && <span className="line-clamp-2 text-xs font-normal text-muted-foreground">{w.summary ?? aboutParts(w.about ?? "").first}</span>}
+                <Button key={w.id} className="h-auto w-full flex-col items-start gap-0.5 py-2 text-left whitespace-normal" onClick={() => setWorkflow(w)}>
+                  <span className="type-body">{w.name}</span>
+                  {(w.summary || w.about) && <span className="line-clamp-2 type-small font-normal text-muted-foreground">{w.summary ?? aboutParts(w.about ?? "").first}</span>}
                 </Button>
               ))}
             </section>
           ))}
-          {workflows.data && groups.length === 0 && <p className="text-xs text-muted-foreground">{empty}</p>}
-          {workflows.isPending && <p className="text-xs text-muted-foreground">Loading…</p>}
+          {workflows.data && groups.length === 0 && <p className="type-small text-muted-foreground">{empty}</p>}
+          {workflows.isPending && <p className="type-small text-muted-foreground">Loading…</p>}
         </div>
-        <a href={workflowsHref()} onClick={() => close(false)} className="tc text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+        <a href={workflowsHref()} onClick={() => close(false)} className="type-small text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
           See every workflow, its steps and its runs →
         </a>
       </DialogContent>

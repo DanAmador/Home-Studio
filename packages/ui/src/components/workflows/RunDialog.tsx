@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Workflow, WorkflowRun, WorkflowValues } from "@homestudio/contract/api";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/parts";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { api, retryReach } from "@/lib/api";
 import { useOwnerTools } from "@/lib/owner-tools";
@@ -67,10 +67,10 @@ function RunSheetBody({
     <>
       <SheetHeader className="border-b px-4 py-3 pr-12">
         <SheetTitle>{simple ? whole.name : `Run ${whole.name}`}</SheetTitle>
-        <SheetDescription className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+        <SheetDescription className="flex flex-wrap items-center gap-x-3 gap-y-1 type-small">
           <span>Pick what it runs on.</span>
           {!simple && !project && (
-            <a href={viewerHref} onClick={onClose} className="tc text-primary underline-offset-4 hover:underline">
+            <a href={viewerHref} onClick={onClose} className="text-primary underline-offset-4 hover:underline">
               Open in the workflow viewer
             </a>
           )}
@@ -100,7 +100,7 @@ function RunSheetBody({
               onRefuse={noop}
             />
           ) : (
-            <p className="p-3 text-xs text-muted-foreground">Loading the steps…</p>
+            <p className="p-3 type-small text-muted-foreground">Loading the steps…</p>
           )}
         </div>}
         <RunForm
@@ -141,7 +141,7 @@ export function RunSheet({ workflow, onRun, input, open: held, onOpenChange, pro
     <Sheet open={open} onOpenChange={setOpen}>
       {held === undefined && (
         <SheetTrigger asChild>
-          <Button size="sm">Run</Button>
+          <Button look="main">Run</Button>
         </SheetTrigger>
       )}
       <SheetContent side="right" className="flex w-[min(640px,100vw)] max-w-none flex-col gap-0 p-0 sm:max-w-none">

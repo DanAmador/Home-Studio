@@ -3,7 +3,7 @@ import { useShows } from "./shows";
 import { stillFinding, stretchOf, type CompositionSummary, type WorkflowItem, type WorkflowValue, type WorkflowValues, type WorkflowRun } from "@homestudio/contract/api";
 import { clipsProjectOf, rangeRef } from "@/components/cuts/board";
 import { MadeBy } from "@/components/MadeBy";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/parts";
 import { api, explain, retryReach } from "@/lib/api";
 import { lengthWords } from "@/lib/library";
 import { useOwnerTools } from "@/lib/owner-tools";
@@ -86,12 +86,12 @@ export function RunLinks({ run, compositions }: { run: Pick<WorkflowRun, "id"> &
   return (
     <>
       {sources.length > 0 && (
-        <a href={clipsHref} className="tc block break-words text-xs text-primary underline-offset-4 hover:underline">
+        <a href={clipsHref} className="block break-words type-small text-primary underline-offset-4 hover:underline">
           Review its clips{sources.length > 1 ? ` across ${sources.length} shows` : ""} →
         </a>
       )}
       {exported.data && exported.data.total > 0 && (
-        <a href={runExportsHref(run.id)} className="tc block break-words text-xs text-primary underline-offset-4 hover:underline">
+        <a href={runExportsHref(run.id)} className="block break-words type-small text-primary underline-offset-4 hover:underline">
           Its {exported.data.total === 1 ? "export" : `${exported.data.total} exports`} →
         </a>
       )}
@@ -124,31 +124,31 @@ export function RunPanel({ run, step, prefix = "", compositions }: { run: Workfl
   return (
     <section aria-label="Run" className="space-y-3 rounded-xl border bg-card/50 p-4">
       <header className="space-y-1">
-        <p className="legend">{simple ? "Progress" : `Run ${run.id}`}</p>
-        <p className="tc text-sm">{runWord}</p>
+        <p className="type-small font-semibold text-muted-foreground">{simple ? "Progress" : `Run ${run.id}`}</p>
+        <p className="type-body">{runWord}</p>
         {stretch && (
-          <p className="tc text-xs text-muted-foreground">
+          <p className="type-small text-muted-foreground">
             A try on {lengthWords(stretch.from)} to {lengthWords(stretch.to)} of {stretch.recording.split("/").pop()}: its cuts stay on this run, and nothing is dressed, reviewed or exported.
           </p>
         )}
         {run.notes?.map((note) => (
-          <p key={note} className="tc text-xs text-muted-foreground">
+          <p key={note} className="type-small text-muted-foreground">
             {note}
           </p>
         ))}
-        <MadeBy madeBy={run.madeBy} verb="Started" missing />
+        <MadeBy madeBy={run.madeBy} verb="Started" missing className="font-sans" />
         <RunLinks run={run} compositions={compositions} />
-        <a href={runHref(run.id)} className="tc block text-xs text-primary underline-offset-4 hover:underline">
+        <a href={runHref(run.id)} className="block type-small text-primary underline-offset-4 hover:underline">
           What each step got and made →
         </a>
-        <p className="tc text-[12px] text-muted-foreground">
+        <p className="type-small text-muted-foreground">
           {simple ? `AI uses left: ${Math.max(0, run.claude.cap - run.claude.used)} of ${run.claude.cap}` : `Claude calls ${run.claude.used} of ${run.claude.cap}`}
         </p>
       </header>
       <div className="flex flex-wrap gap-2">
         {parked.length > 1 && (
           <Button
-            size="sm"
+           
             disabled={cont.isPending}
             title={allClipNames.length > 0 ? `Approves ${allClipNames.join(", ")} and opens Clips` : undefined}
             onClick={() =>
@@ -168,43 +168,43 @@ export function RunPanel({ run, step, prefix = "", compositions }: { run: Workfl
           </Button>
         )}
         {!ended && (
-          <Button size="sm" variant="outline" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
+          <Button disabled={cancel.isPending} onClick={() => cancel.mutate()}>
             Cancel run
           </Button>
         )}
       </div>
       {error && (
-        <p role="alert" className="text-xs text-destructive">
+        <p role="alert" className="type-small text-destructive">
           {explain(error).detail}
         </p>
       )}
-      <p className="legend">{step ? `Items of ${step}` : "Items"}</p>
-      {rows.length === 0 && <p className="text-xs text-muted-foreground">None yet.</p>}
+      <p className="type-small font-semibold text-muted-foreground">{step ? `Items of ${step}` : "Items"}</p>
+      {rows.length === 0 && <p className="type-small text-muted-foreground">None yet.</p>}
       <ul className="max-h-[40vh] space-y-2 overflow-y-auto">
         {rows.map(({ id, name, item, items, step: now }) => (
           <li key={id} className="space-y-1 rounded-lg border bg-background/50 p-2">
-            <p className="tc flex flex-wrap items-baseline gap-x-2 text-xs">
+            <p className="flex flex-wrap items-baseline gap-x-2 type-small">
               <StateDot state={item.state} />
               <span className="min-w-0 break-words" title={items.map((i) => i.id).join("\n")}>
                 {name}
               </span>
-              <span className="ml-auto text-[12px] text-muted-foreground">{items.length > 1 && !["done", "cached", "parked"].includes(item.state) ? `${stateWord(item)} · ${now}` : stateWord(item)}</span>
+              <span className="ml-auto type-small text-muted-foreground">{items.length > 1 && !["done", "cached", "parked"].includes(item.state) ? `${stateWord(item)} · ${now}` : stateWord(item)}</span>
             </p>
             {item.error && (
-              <p className={item.state === "failed" ? "text-[12px] text-destructive" : "text-[12px] text-muted-foreground"} title={item.error}>
+              <p className={item.state === "failed" ? "type-small text-destructive" : "type-small text-muted-foreground"} title={item.error}>
                 {plainError(item.error).says}
               </p>
             )}
             {/* What made what it made (352): its node at its version, and the prompt it asked Claude with. */}
             {item.nodeVersion && (
-              <p className="tc text-[12px] text-muted-foreground" title={item.promptHash ? `prompt sha256 ${item.promptHash}` : undefined}>
+              <p className="type-small text-muted-foreground" title={item.promptHash ? `prompt sha256 ${item.promptHash}` : undefined}>
                 Ran as {run.nodes.find((n) => n.id === item.node)?.node ?? item.node}@{item.nodeVersion}
                 {item.promptHash && ` · prompt ${item.promptHash.slice(0, 6)}`}
               </p>
             )}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               {[...new Map(items.flatMap((i) => opensOf(i, compositions)).map((o) => [o.href, o])).values()].map((o) => (
-                <a key={o.href} href={o.href} className="tc max-w-full truncate text-[12px] text-primary underline-offset-4 hover:underline" title={`Open ${o.label}`}>
+                <a key={o.href} href={o.href} className="max-w-full truncate type-small text-primary underline-offset-4 hover:underline" title={`Open ${o.label}`}>
                   Open {o.label}
                 </a>
               ))}
@@ -215,7 +215,7 @@ export function RunPanel({ run, step, prefix = "", compositions }: { run: Workfl
                 const itemClipsHref = runClipsHref(run, compositions, { cut: cutId });
                 return (
                   <Button
-                    size="xs"
+                   
                     disabled={cont.isPending}
                     title={itemClips.length > 0 ? `Approves ${itemClips.join(", ")} and opens Clips` : undefined}
                     onClick={() =>

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/parts";
 import { api, explain, retryReach } from "@/lib/api";
 import { cutsHref, workflowsHref } from "@/lib/route";
 import { cn } from "@/lib/utils";
@@ -32,10 +32,10 @@ export function WaitingBar({ composition }: { composition: string }) {
   const name = shown ? (workflows.data?.find((w) => w.id === shown.workflow)?.name ?? shown.workflow) : null;
   const board = source ? `${cutsHref(source)}?cut=${encodeURIComponent(composition)}` : null;
   return (
-    <div role="status" className={cn("tc flex flex-wrap items-center gap-x-3 gap-y-1 border-t px-4 py-1.5 text-xs", shown && !went ? "bg-primary/10" : "bg-muted/40")}>
+    <div role="status" className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 border-t px-4 py-1.5 type-small", shown && !went ? "bg-primary/10" : "bg-muted/40")}>
       {shown ? <span>{went ? `Went on in ${name}` : `Waiting on your review in ${name}`}</span> : <span>A cut of {source}</span>}
       {!went && waiting && (
-        <Button size="xs" disabled={cont.isPending} onClick={() => cont.mutate({ run: waiting.run.id, item: waiting.item })}>
+        <Button disabled={cont.isPending} onClick={() => cont.mutate({ run: waiting.run.id, item: waiting.item })}>
           Continue
         </Button>
       )}

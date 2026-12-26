@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { CompositionSummary, ShowsAs, WorkflowItem, WorkflowRun, WorkflowStep, WorkflowValue, WorkflowValues } from "@homestudio/contract/api";
 import { MadeBy } from "@/components/MadeBy";
-import { Button } from "@/components/ui/button";
+import { Button, Notice, Page, Row, Rows, Status } from "@/components/parts";
 import { aboutParts, portMap, registryOf, type Counts } from "@/components/workflows/graph";
 import { RunLinks, runStatus, useRunActions } from "@/components/workflows/RunPanel";
 import { ShotFrames } from "@/components/workflows/RunMedia";
@@ -36,8 +36,8 @@ export function RunView({ id }: { id: string }) {
   const nodes = useQuery({ queryKey: ["workflow-nodes"], queryFn: api.workflowNodes, retry: retryReach, staleTime: Infinity });
   const compositions = useQuery({ queryKey: ["compositions"], queryFn: api.compositions, retry: retryReach });
   // On the one Workflows page (499): the run's workflow is lit in the list beside it.
-  if (run.isError) return <WorkflowsShell current="runs"><p role="alert" className="p-6 text-sm text-destructive">{explain(run.error).detail}</p></WorkflowsShell>;
-  if (!run.data) return <WorkflowsShell current="runs"><p className="p-6 text-sm text-muted-foreground">Loading the run…</p></WorkflowsShell>;
+  if (run.isError) return <WorkflowsShell current="runs"><Page title="Run"><Notice error title={explain(run.error).detail} action={<Button onClick={() => void run.refetch()}>Try again</Button>} /></Page></WorkflowsShell>;
+  if (!run.data) return <WorkflowsShell current="runs"><p className="p-6 type-body text-muted-foreground">Loading the run…</p></WorkflowsShell>;
   const name = runName(workflows.data, run.data);
   return (
     <WorkflowsShell current={run.data.workflow}>
@@ -58,9 +58,11 @@ export function runFailureReason(run: WorkflowRun, nameOf: (node: string) => str
 
 function RunPage({ run, name, registry: nodes, compositions, error }: { run: WorkflowRun; name: string; registry: Parameters<typeof registryOf>[0] | undefined; compositions: readonly CompositionSummary[]; error: unknown }) {
   const initialFailed = run.state === "failed" ? (run.items.find((i) => i.state === "failed" && i.error) ?? run.items.find((i) => i.state === "failed") ?? null) : null;
-  const [step, setStep] = useState<string | null>(() => initialFailed?.node ?? run.nodes[0]?.id ?? null);
+  // A run that waits on you opens on the step that waits, as a failed one opens on what failed.
+  const initialParked = initialFailed ? null : (run.items.find((i) => i.state === "parked") ?? null);
+  const [step, setStep] = useState<string | null>(() => (initialFailed ?? initialParked)?.node ?? run.nodes[0]?.id ?? null);
   const [itemId, setItemId] = useState<string | null>(() => {
-    if (initialFailed) return initialFailed.id;
+    if (initialFailed ?? initialParked) return (initialFailed ?? initialParked)!.id;
     const first = run.items.filter((i) => i.node === run.nodes[0]?.id);
     return first.length === 1 ? first[0]!.id : null;
   });
@@ -93,63 +95,65 @@ function RunPage({ run, name, registry: nodes, compositions, error }: { run: Wor
     setItemId(only(s));
   };
 
+  const state = parked.length > 0 && !ended ? "needs-you" : run.state === "failed" ? "failed" : run.state === "done" ? "ready" : "quiet";
+
   return (
-    <div className="flex flex-col md:h-full">
-      <header className="space-y-1.5 border-b px-4 py-3">
-        <a href={runsHref()} className="tc text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
-          ← All runs
-        </a>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <h1 className="font-display text-3xl leading-none">{name}</h1>
-          <span className={cn("tc text-sm", run.state === "failed" && "text-destructive", parked.length > 0 && !ended && "text-primary")}>{word}</span>
-          <div className="ml-auto flex flex-wrap gap-2">
-            {parked.length > 1 && (
-              <Button size="sm" disabled={cont.isPending} onClick={() => cont.mutate({ item: null })}>
-                Continue all {parked.length}
-              </Button>
-            )}
-            {!ended && (
-              <Button size="sm" variant="outline" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
-                Cancel run
-              </Button>
-            )}
-          </div>
-        </div>
-        <div className="tc flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted-foreground">
-          <MadeBy madeBy={run.madeBy} verb="Started" missing />
+    <Page
+      title={name}
+      action={
+        <>
+          {parked.length > 1 && (
+            <Button look="main" disabled={cont.isPending} onClick={() => cont.mutate({ item: null })}>
+              Continue all {parked.length}
+            </Button>
+          )}
+          {!ended && (
+            <Button disabled={cancel.isPending} onClick={() => cancel.mutate()}>
+              Cancel run
+            </Button>
+          )}
+        </>
+      }
+    >
+      <header className="space-y-2">
+        <Button asChild look="bare" className="-ml-3.5">
+          <a href={runsHref()}>← All runs</a>
+        </Button>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 type-small text-muted-foreground">
+          <Status is={state}>{word[0]!.toUpperCase() + word.slice(1)}</Status>
+          <MadeBy madeBy={run.madeBy} verb="Started" missing className="font-sans" />
           {/* Who started it says when; a run from before that was kept says only when. */}
-          {!run.madeBy && <span>Started {formatDateTime(run.startedAt)}</span>}
-          {run.endedAt && <span>Ended {formatDateTime(run.endedAt)}</span>}
-          {took && <span>{ended ? `Took ${took}` : `${took} so far`}</span>}
+          {!run.madeBy && <span className="tc">Started {formatDateTime(run.startedAt)}</span>}
+          {run.endedAt && <span className="tc">Ended {formatDateTime(run.endedAt)}</span>}
+          {took && <span className="tc">{ended ? `Took ${took}` : `${took} so far`}</span>}
           <span>
             {simple ? `AI uses left: ${Math.max(0, run.claude.cap - run.claude.used)} of ${run.claude.cap}` : `Claude calls ${run.claude.used} of ${run.claude.cap}`}
           </span>
         </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 type-small">
           {!simple && (
-            <a href={workflowsHref(run.workflow)} className="tc text-xs text-primary underline-offset-4 hover:underline">
+            <a href={workflowsHref(run.workflow)} className="text-primary underline-offset-4 hover:underline">
               Open the workflow →
             </a>
           )}
           <RunLinks run={run} compositions={compositions} />
         </div>
         {failure && (
-          <div role="alert" className="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+          <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 type-body text-destructive">
             <span className="font-medium">{failure.says}</span>
-            <button
-              type="button"
+            <Button
+              className="ml-auto"
               onClick={() => {
                 setStep(failure.step);
                 setItemId(failure.item);
               }}
-              className="tc ml-auto text-xs underline underline-offset-4 hover:text-foreground"
             >
               See {failure.stepName}
-            </button>
+            </Button>
           </div>
         )}
         {failed ? (
-          <p role="alert" className="text-xs text-destructive">
+          <p role="alert" className="type-small text-destructive">
             {explain(failed).detail}
           </p>
         ) : null}
@@ -157,20 +161,20 @@ function RunPage({ run, name, registry: nodes, compositions, error }: { run: Wor
       {/* The steps as a strip of chips in run order (473); the graph is there behind its toggle, and the picked step's result has the width. */}
       <StepStrip run={run} nameOf={shownName} counts={counts} picked={step} onPick={pick} graph={graph} onGraph={() => setGraph((g) => !g)} />
       {graph && (
-        <div className="relative h-[45vh] min-w-0 shrink-0 border-b">
-          {nodes ? <WorkflowGraph workflow={workflow} ports={ports} nodes={registry} counts={counts} lit={lit} selected={step} onSelect={pick} onOpen={noop} readOnly onChange={noop} onRefuse={noop} /> : <p className="p-4 text-sm text-muted-foreground">Loading the steps…</p>}
+        <div className="relative h-[45vh] min-w-0 border-b">
+          {nodes ? <WorkflowGraph workflow={workflow} ports={ports} nodes={registry} counts={counts} lit={lit} selected={step} onSelect={pick} onOpen={noop} readOnly onChange={noop} onRefuse={noop} /> : <p className="p-4 type-body text-muted-foreground">Loading the steps…</p>}
         </div>
       )}
-      <main aria-label="Step" className="min-w-0 flex-1 space-y-4 p-4 md:overflow-y-auto">
+      <main aria-label="Step" className="min-w-0 space-y-4 pt-4">
         {item && picked ? (
           <ItemDetail run={run} step={picked} stepName={shownName(picked.node)} item={item} compositions={compositions} onBack={only(picked.id) ? null : () => setItemId(null)} again={again} pending={retry.isPending} />
         ) : picked ? (
           <StepItems run={run} step={picked} stepName={shownName(picked.node)} about={registry.get(picked.node)?.about} counts={counts[picked.id] ?? {}} onPick={setItemId} again={again} pending={retry.isPending} />
         ) : (
-          <p className="text-sm text-muted-foreground">Pick a step above to see what it made.</p>
+          <p className="type-body text-muted-foreground">Pick a step above to see what it made.</p>
         )}
       </main>
-    </div>
+    </Page>
   );
 }
 
@@ -187,32 +191,32 @@ function StepStrip({ run, nameOf, counts, picked, onPick, graph, onGraph }: { ru
     else groups.push({ at, steps: [s] });
   }
   return (
-    <nav aria-label="Steps" className="flex flex-wrap items-center gap-x-1.5 gap-y-2 border-b px-4 py-2.5">
+    <nav aria-label="Steps" className="mt-4 flex flex-wrap items-center gap-x-1.5 gap-y-2 border-y py-2.5">
       {groups.map((g, gi) => (
         <span key={`${g.at}-${gi}`} className="flex flex-wrap items-center gap-1.5">
-          {g.at && <span className="tc text-[12px] text-muted-foreground">{g.at}:</span>}
+          {g.at && <span className="type-small text-muted-foreground">{g.at}:</span>}
           {g.steps.map((s) => {
             const state = stepState(counts[s.id]);
             const n = run.items.filter((i) => i.node === s.id).length;
             return (
-              <button
+              <Button
                 key={s.id}
-                type="button"
+                look={picked === s.id ? "plain" : "bare"}
                 onClick={() => onPick(s.id)}
                 aria-current={picked === s.id ? "step" : undefined}
                 title={`${s.id} · ${state ? STEP_WORD[state] : "no items"}`}
-                className={cn("tc flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring", picked === s.id ? "border-primary bg-primary/10 text-foreground" : "bg-background/40 text-muted-foreground")}
+                className={cn("gap-1.5", picked === s.id && "border-primary")}
               >
                 <StateDot state={state === "done" ? "done" : state === "failed" ? "failed" : state === "running" ? "running" : state === "waiting" ? "parked" : state === "skipped" ? "skipped" : state === "queued" ? "queued" : "planned"} />
                 {nameOf(s.node)}
-                {n > 1 && <span className="text-[12px] text-muted-foreground">{n}</span>}
-              </button>
+                {n > 1 && <span className="type-small text-muted-foreground">{n}</span>}
+              </Button>
             );
           })}
           {gi < groups.length - 1 && <span className="px-0.5 text-muted-foreground">›</span>}
         </span>
       ))}
-      <Button size="sm" variant={graph ? "secondary" : "ghost"} className="ml-auto h-7 text-[12px]" aria-pressed={graph} onClick={onGraph}>
+      <Button look={graph ? "plain" : "bare"} className="ml-auto" aria-pressed={graph} onClick={onGraph}>
         Graph
       </Button>
     </nav>
@@ -223,12 +227,12 @@ function StepHeading({ step, title, onBack, back }: { step: WorkflowStep; title:
   return (
     <header className="space-y-0.5">
       {onBack && (
-        <button type="button" onClick={onBack} className="tc text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+        <Button look="bare" className="-ml-3.5" onClick={onBack}>
           ← {back}
-        </button>
+        </Button>
       )}
-      <h2 className="text-base font-medium">{title}</h2>
-      <p className="tc text-[12px] text-muted-foreground">step {step.id}</p>
+      <h2 className="type-lead font-semibold">{title}</h2>
+      <p className="type-small text-muted-foreground">step {step.id}</p>
     </header>
   );
 }
@@ -246,35 +250,32 @@ function StepItems({ run, step, stepName, about, counts, onPick, again, pending 
       <StateCounts counts={counts} />
       {failed > 0 && again && (
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" disabled={pending} onClick={() => again({ step: step.id })}>
+          <Button disabled={pending} onClick={() => again({ step: step.id })}>
             {failed === 1 ? "Run the failed item again" : `Run the ${failed} failed items again`}
           </Button>
-          <span className="text-[12px] text-muted-foreground">The steps before it aren't run again.</span>
+          <span className="type-small text-muted-foreground">The steps before it aren't run again.</span>
         </div>
       )}
-      {items.length === 0 && <p className="text-xs text-muted-foreground">No items yet: nothing has reached this step.</p>}
-      <ul className="space-y-1.5">
+      {items.length === 0 && <p className="type-small text-muted-foreground">No items yet: nothing has reached this step.</p>}
+      <Rows aria-label={`Items of ${step.id}`} flush>
         {items.map((i) => {
           const took = tookWords(i.startedAt, i.endedAt);
           const made = madeWords(i);
+          const is = i.state === "failed" ? "failed" : i.state === "parked" ? "needs-you" : i.state === "done" || i.state === "cached" ? "ready" : "quiet";
+          const word = itemWord(i);
           return (
-            <li key={i.id}>
-              <button type="button" onClick={() => onPick(i.id)} className="w-full space-y-0.5 rounded-lg border bg-background/50 p-2 text-left outline-none hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring">
-                <span className="tc flex items-baseline gap-2 text-xs">
-                  <StateDot state={i.state} />
-                  <span className="min-w-0 flex-1 break-words">{itemName(i)}</span>
-                  <span className={cn("shrink-0 text-[12px] text-muted-foreground", i.state === "failed" && "text-destructive", i.state === "parked" && "text-primary")}>{itemWord(i)}</span>
-                </span>
-                <span className="tc flex gap-2 pl-4 text-[12px] text-muted-foreground">
-                  {made && <span className="min-w-0 flex-1 truncate">made {made}</span>}
-                  {took && <span className="ml-auto shrink-0">{took}</span>}
-                </span>
-                {i.error && <span className={cn("block truncate pl-4 text-[12px]", i.state === "failed" ? "text-destructive" : "text-muted-foreground")}>{plainError(i.error).says}</span>}
-              </button>
-            </li>
+            <Row
+              key={i.id}
+              title={itemName(i)}
+              sub={made ? `made ${made}` : undefined}
+              wrap
+              onSelect={() => onPick(i.id)}
+              status={<Status is={is}>{word[0]!.toUpperCase() + word.slice(1)}</Status>}
+              time={took ?? undefined}
+            />
           );
         })}
-      </ul>
+      </Rows>
     </section>
   );
 }
@@ -283,11 +284,11 @@ function StepItems({ run, step, stepName, about, counts, onPick, again, pending 
 function About({ about }: { about: string }) {
   const { first, more } = aboutParts(about);
   return (
-    <div className="text-xs text-muted-foreground">
+    <div className="type-small text-muted-foreground">
       <p>{first}</p>
       {more && (
         <details>
-          <summary className="cursor-pointer text-[12px] hover:text-foreground">More</summary>
+          <summary className="cursor-pointer type-small hover:text-foreground">More</summary>
           <p className="mt-1">{more}</p>
         </details>
       )}
@@ -350,41 +351,41 @@ function ItemDetail({ run, step, stepName, item, compositions, onBack, again, pe
     <section className="space-y-4">
       <StepHeading step={step} title={stepName} back={`All items of ${stepName}`} onBack={onBack} />
       <div className="space-y-1">
-        <p className="text-sm font-medium break-words">{itemName(item)}</p>
-        <p className="tc flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] text-muted-foreground">
+        <p className="type-body font-medium break-words">{itemName(item)}</p>
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 type-small text-muted-foreground">
           <span className="flex items-center gap-1.5">
             <StateDot state={item.state} />
             {itemWord(item)}
           </span>
-          {item.startedAt && <span>started {clock(item.startedAt)}</span>}
-          {item.endedAt && <span>ended {clock(item.endedAt)}</span>}
-          {took && <span>{item.endedAt ? `took ${took}` : `${took} so far`}</span>}
+          {item.startedAt && <span className="tc">started {clock(item.startedAt)}</span>}
+          {item.endedAt && <span className="tc">ended {clock(item.endedAt)}</span>}
+          {took && <span className="tc">{item.endedAt ? `took ${took}` : `${took} so far`}</span>}
         </p>
         {item.nodeVersion && (
-          <p className="tc text-[12px] text-muted-foreground">
+          <p className="type-small text-muted-foreground">
             Ran as {step.node} {item.nodeVersion}
           </p>
         )}
       </div>
       {item.error && plain && (
         <div className={cn("space-y-2 rounded-lg border p-2.5", item.state === "failed" ? "border-destructive/40 bg-destructive/5" : "bg-background/40")}>
-          <p className={cn("legend", item.state === "failed" && "text-destructive")}>{item.state === "failed" ? "Why it failed" : "Why it didn't run"}</p>
-          <p className="text-sm">{plain.says}</p>
-          {plain.next && <p className="text-xs text-muted-foreground">{plain.next}</p>}
+          <p className={cn("type-small font-semibold text-muted-foreground", item.state === "failed" && "text-destructive")}>{item.state === "failed" ? "Why it failed" : "Why it didn't run"}</p>
+          <p className="type-body">{plain.says}</p>
+          {plain.next && <p className="type-small text-muted-foreground">{plain.next}</p>}
           {item.state === "failed" && again && (
-            <Button size="sm" disabled={pending} onClick={() => again({ item: item.id })}>
+            <Button disabled={pending} onClick={() => again({ item: item.id })}>
               Run again from here
             </Button>
           )}
           <details>
-            <summary className="tc cursor-pointer text-[12px] text-muted-foreground hover:text-foreground">The full error</summary>
-            <pre className="tc mt-1 max-h-80 overflow-auto rounded-md border bg-background/70 p-2 text-[12px] whitespace-pre-wrap break-words">{item.error}</pre>
+            <summary className="cursor-pointer type-small text-muted-foreground hover:text-foreground">The full error</summary>
+            <pre className="mt-1 max-h-80 overflow-auto rounded-md border bg-background/70 p-2 type-small whitespace-pre-wrap break-words">{item.error}</pre>
           </details>
         </div>
       )}
       {item.leftOut && item.leftOut.length > 0 && (
-        <p className="text-xs text-muted-foreground">
-          Left out {item.leftOut.length} {item.leftOut.length === 1 ? "item" : "items"} that failed or made nothing: <span className="tc break-all">{item.leftOut.join(", ")}</span>
+        <p className="type-small text-muted-foreground">
+          Left out {item.leftOut.length} {item.leftOut.length === 1 ? "item" : "items"} that failed or made nothing: <span className="break-all">{item.leftOut.join(", ")}</span>
         </p>
       )}
       {offsets && <SyncView value={offsets} compositions={compositions} />}
@@ -392,9 +393,9 @@ function ItemDetail({ run, step, stepName, item, compositions, onBack, again, pe
       {/* What the step made first; a value it only passed on is one line, not a second player of the same thing (474). */}
       {lined.length > 0 && (
         <section className="space-y-1">
-          <p className="legend">What it made</p>
+          <p className="type-small font-semibold text-muted-foreground">What it made</p>
           {lined.map(([port, v]) => (
-            <p key={port} className="tc text-[12px] break-words">
+            <p key={port} className="type-small break-words">
               {passLine(v)}, on the timeline above
             </p>
           ))}
@@ -403,9 +404,9 @@ function ItemDetail({ run, step, stepName, item, compositions, onBack, again, pe
       {(lined.length === 0 || Object.keys(shownMade).length > 0) && <PortValues title={lined.length > 0 ? "And" : "What it made"} values={shownMade} compositions={compositions} empty={passed.length > 0 ? "Nothing new: it passed on what it got." : item.state === "done" || item.state === "cached" ? "Nothing: it made nothing." : item.state === "failed" ? "Nothing: it failed." : item.state === "planned" || item.state === "queued" ? "Nothing yet: the steps before it haven't reached it." : "Nothing yet."} />}
       {passed.length > 0 && (
         <section className="space-y-1">
-          <p className="legend">Passed on</p>
+          <p className="type-small font-semibold text-muted-foreground">Passed on</p>
           {passed.map(([port, v]) => (
-            <p key={port} className="tc text-[12px] text-muted-foreground break-words">
+            <p key={port} className="type-small text-muted-foreground break-words">
               {passLine(v)}, passed on to the next step
             </p>
           ))}
@@ -415,21 +416,21 @@ function ItemDetail({ run, step, stepName, item, compositions, onBack, again, pe
       {(shows(step) === "shots" || shows(step) === "camera") && <ShotFrames run={run} item={item} compositions={compositions} />}
       {item.asked && item.asked.length > 0 && (
         <section className="space-y-2">
-          <p className="legend">Claude</p>
+          <p className="type-small font-semibold text-muted-foreground">Claude</p>
           {item.asked.map((a, n) => (
             <div key={n} className="space-y-1.5 rounded-lg border bg-background/40 p-2.5">
-              <p className="tc text-[12px] text-muted-foreground">
-                Turn {n + 1} · {clock(a.startedAt)} · took {tookWords(a.startedAt, a.endedAt)}
+              <p className="type-small text-muted-foreground">
+                Turn {n + 1} · <span className="tc">{clock(a.startedAt)}</span> · took <span className="tc">{tookWords(a.startedAt, a.endedAt)}</span>
               </p>
               <details>
-                <summary className="tc cursor-pointer text-[12px] text-muted-foreground hover:text-foreground">What it was asked ({a.prompt.length.toLocaleString()} characters)</summary>
-                <pre className="tc mt-1 max-h-96 overflow-auto rounded-md border bg-background/70 p-2 text-[12px] leading-snug whitespace-pre-wrap break-words">{a.prompt}</pre>
+                <summary className="cursor-pointer type-small text-muted-foreground hover:text-foreground">What it was asked ({a.prompt.length.toLocaleString()} characters)</summary>
+                <pre className="mt-1 max-h-96 overflow-auto rounded-md border bg-background/70 p-2 type-small leading-snug whitespace-pre-wrap break-words">{a.prompt}</pre>
               </details>
-              {a.error && <pre className="tc text-[12px] whitespace-pre-wrap break-words text-destructive">{a.error}</pre>}
+              {a.error && <pre className="type-small whitespace-pre-wrap break-words text-destructive">{a.error}</pre>}
               {a.answer !== undefined && (
                 <div className="space-y-0.5">
-                  <p className="tc text-[12px] text-muted-foreground">What it answered</p>
-                  <pre className="tc max-h-96 overflow-auto rounded-md border bg-background/70 p-2 text-[12px] leading-snug whitespace-pre-wrap break-words">{JSON.stringify(a.answer, null, 2)}</pre>
+                  <p className="type-small text-muted-foreground">What it answered</p>
+                  <pre className="max-h-96 overflow-auto rounded-md border bg-background/70 p-2 type-small leading-snug whitespace-pre-wrap break-words">{JSON.stringify(a.answer, null, 2)}</pre>
                 </div>
               )}
             </div>

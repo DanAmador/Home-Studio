@@ -1,7 +1,7 @@
 import { type SyntheticEvent, useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { ValueKind, Workflow, WorkflowNode, WorkflowStep } from "@homestudio/contract/api";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/parts";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
@@ -26,15 +26,15 @@ const DEFAULT = "__default__";
 function Pick({ value, options, onChange, label }: { value: string | undefined; options: { value: string; label: string }[]; onChange: (v: string | undefined) => void; label: string }) {
   return (
     <Select value={value ?? DEFAULT} onValueChange={(v) => onChange(v === DEFAULT ? undefined : v)}>
-      <SelectTrigger size="sm" className="tc w-full text-xs" aria-label={label}>
+      <SelectTrigger size="sm" className="w-full type-small" aria-label={label}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value={DEFAULT} className="text-xs text-muted-foreground">
+        <SelectItem value={DEFAULT} className="type-small text-muted-foreground">
           not set
         </SelectItem>
         {options.map((o) => (
-          <SelectItem key={o.value} value={o.value} className="tc text-xs">
+          <SelectItem key={o.value} value={o.value} className="type-small">
             {o.label}
           </SelectItem>
         ))}
@@ -58,17 +58,17 @@ function ParamEditor({ workflow, step, name, schema, readOnly, onChange }: { wor
   if (schema.enum) return <Pick label={name} value={text || undefined} onChange={onChange} options={schema.enum.map((v) => ({ value: String(v), label: String(v) }))} />;
   if (schema.type === "boolean") return <Switch size="sm" aria-label={name} checked={value === undefined ? schema.default === true : value === true} onCheckedChange={onChange} />;
   if (schema.type === "integer" || schema.type === "number")
-    return <Input type="number" readOnly={readOnly} aria-label={name} className="tc h-8 text-xs" min={schema.minimum} max={schema.maximum} value={text} placeholder={placeholder} onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))} />;
+    return <Input type="number" readOnly={readOnly} aria-label={name} className="h-8 type-small" min={schema.minimum} max={schema.maximum} value={text} placeholder={placeholder} onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))} />;
   if (schema.type === "string") {
     const long = name === "prompt" || placeholder.length > 60 || (schema.description ?? "").toLowerCase().includes("prompt");
-    return long ? <Textarea readOnly={readOnly} aria-label={name} className={`tc text-xs ${name === "prompt" ? "max-h-96 min-h-80 overflow-y-auto" : "min-h-40"}`} value={text} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} /> : <Input readOnly={readOnly} aria-label={name} className="tc h-8 text-xs" value={text} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />;
+    return long ? <Textarea readOnly={readOnly} aria-label={name} className={`type-small ${name === "prompt" ? "max-h-96 min-h-80 overflow-y-auto" : "min-h-40"}`} value={text} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} /> : <Input readOnly={readOnly} aria-label={name} className="h-8 type-small" value={text} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />;
   }
   // ponytail: an object or a list is edited as JSON text and applied once it parses; a structured editor waits for a node that needs one.
   return (
     <Textarea
       readOnly={readOnly}
       aria-label={name}
-      className="tc min-h-20 text-xs"
+      className="min-h-20 type-small"
       key={text}
       defaultValue={text}
       placeholder={placeholder}
@@ -130,24 +130,24 @@ export function SidePanel({ workflow, step, node, ports, readOnly = false, focus
     return (
       <div key={name} data-param={name} className="space-y-1.5">
         <div className="flex items-center gap-2">
-          <span className="tc min-w-0 flex-1 truncate text-xs">
+          <span className="min-w-0 flex-1 truncate type-small">
             {name}
             {required.includes(name) && <span className="text-destructive"> *</span>}
           </span>
           {!workflow.prep && (
             <>
-              <span className="text-[10px] text-muted-foreground">Ask when run</span>
+              <span className="type-small text-muted-foreground">Ask when run</span>
               <Switch size="sm" aria-label={`Ask ${name} when run`} checked={open} onCheckedChange={(on) => change(on ? askParam(workflow, step.id, name, kind) : pinParam(workflow, step.id, name, ports))} />
             </>
           )}
         </div>
         {open ? (
           <div className="space-y-1.5">
-            <p className="tc text-[11px] text-primary">Ask when run: the run input "{asked[name]}" ({workflow.inputs?.[asked[name]!] ?? kind})</p>
+            <p className="type-small text-primary">Ask when run: the run input "{asked[name]}" ({workflow.inputs?.[asked[name]!] ?? kind})</p>
             {(["label", "example"] as const).map((field) => (
               <label key={field} className="block space-y-0.5">
-                <span className="legend">{field}</span>
-                <Input className="h-7 text-xs" aria-label={`${field} of ${name}`} readOnly={readOnly} placeholder={field === "label" ? asked[name] : "e.g. a value"} value={workflow.form?.[asked[name]!]?.[field] ?? ""} onChange={(e) => change({ ...workflow, form: { ...workflow.form, [asked[name]!]: { ...workflow.form?.[asked[name]!], [field]: e.target.value || undefined } } })} />
+                <span className="type-small font-semibold text-muted-foreground">{field}</span>
+                <Input className="h-7 type-small" aria-label={`${field} of ${name}`} readOnly={readOnly} placeholder={field === "label" ? asked[name] : "e.g. a value"} value={workflow.form?.[asked[name]!]?.[field] ?? ""} onChange={(e) => change({ ...workflow, form: { ...workflow.form, [asked[name]!]: { ...workflow.form?.[asked[name]!], [field]: e.target.value || undefined } } })} />
               </label>
             ))}
           </div>
@@ -160,24 +160,24 @@ export function SidePanel({ workflow, step, node, ports, readOnly = false, focus
     <section aria-label={`Step ${step.id}`} className="space-y-4">
       <header className="space-y-1">
         <div className="flex items-center gap-2">
-          {node?.kind ? <KindBadge kind={node.kind} /> : <p className="legend">workflow</p>}
+          {node?.kind ? <KindBadge kind={node.kind} /> : <p className="type-small font-semibold text-muted-foreground">workflow</p>}
           {readOnly && (
-            <Button size="xs" variant="outline" className="ml-auto" onClick={onEditCopy}>
+            <Button className="ml-auto" onClick={onEditCopy}>
               Edit a copy
             </Button>
           )}
         </div>
-        <h3 className="tc text-sm">{shownName}</h3>
-        {step.id !== step.node && step.id !== shownName && <p className="tc text-[10px] text-muted-foreground">{step.id}</p>}
-        <p className="text-xs leading-snug text-muted-foreground">{summary}</p>
+        <h3 className="type-body">{shownName}</h3>
+        {step.id !== step.node && step.id !== shownName && <p className="type-small text-muted-foreground">{step.id}</p>}
+        <p className="type-small leading-snug text-muted-foreground">{summary}</p>
         {step.node === "prep" && typeof step.params?.recipe === "string" && (
-          <a href={workflowsHref(`prep-${step.params.recipe}`)} className="tc inline-block text-xs underline underline-offset-4 hover:text-foreground">
+          <a href={workflowsHref(`prep-${step.params.recipe}`)} className="inline-block type-small underline underline-offset-4 hover:text-foreground">
             Open its steps ▸
           </a>
         )}
         {about?.more && (
-          <details className="text-xs leading-snug text-muted-foreground">
-            <summary className="legend cursor-pointer">More</summary>
+          <details className="type-small leading-snug text-muted-foreground">
+            <summary className="type-small font-semibold text-muted-foreground cursor-pointer">More</summary>
             <p className="mt-1">{about.more}</p>
           </details>
         )}
@@ -186,10 +186,10 @@ export function SidePanel({ workflow, step, node, ports, readOnly = false, focus
         {prompt && param(prompt)}
         {prompt && placeholderRows(step.node, promptText).length > 0 && (
           <section aria-label="Placeholders" className="space-y-1">
-            <p className="legend">What each {"{placeholder}"} becomes</p>
+            <p className="type-small font-semibold text-muted-foreground">What each {"{placeholder}"} becomes</p>
             {placeholderRows(step.node, promptText).map((r) => (
-              <div key={r.name} className="flex gap-2 border-b py-1 text-[11px] leading-snug">
-                <span className={`tc w-28 shrink-0 break-words ${r.unknown ? "text-destructive" : "text-chart-5"}`}>{`{${r.name}}`}</span>
+              <div key={r.name} className="flex gap-2 border-b py-1 type-small leading-snug">
+                <span className={`w-28 shrink-0 break-words ${r.unknown ? "text-destructive" : "text-chart-5"}`}>{`{${r.name}}`}</span>
                 <span className={r.unknown ? "text-destructive" : "text-muted-foreground"}>{r.becomes}</span>
               </div>
             ))}
@@ -197,27 +197,27 @@ export function SidePanel({ workflow, step, node, ports, readOnly = false, focus
         )}
         {marks.length > 0 && (
           <section aria-label="Preset words" className="space-y-1">
-            <p className="legend">Preset words</p>
+            <p className="type-small font-semibold text-muted-foreground">Preset words</p>
             {marks.map((m) => (
-              <div key={m.name} className="flex gap-2 border-b py-1 text-[11px] leading-snug">
-                <span className="tc w-28 shrink-0 break-words">{m.name}</span>
+              <div key={m.name} className="flex gap-2 border-b py-1 type-small leading-snug">
+                <span className="w-28 shrink-0 break-words">{m.name}</span>
                 <span className="line-clamp-2 text-muted-foreground" title={m.says}>{m.says}</span>
               </div>
             ))}
           </section>
         )}
-        {calls && <p className="tc text-[11px] text-muted-foreground">Claude calls: {calls}</p>}
+        {calls && <p className="type-small text-muted-foreground">Claude calls: {calls}</p>}
         {fields.map(param)}
         
         {advanced.length > 0 && (
           <details open={focus && advanced.includes(focus) ? true : undefined} className="space-y-4 border-t pt-2">
-            <summary className="legend cursor-pointer">Advanced (JSON)</summary>
+            <summary className="type-small font-semibold text-muted-foreground cursor-pointer">Advanced (JSON)</summary>
             <div className="mt-3 space-y-4">{advanced.map(param)}</div>
           </details>
         )}
       </div>
       {!readOnly && (
-        <Button variant="outline" size="sm" onClick={onRemove}>
+        <Button onClick={onRemove}>
           Remove step
         </Button>
       )}

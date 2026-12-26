@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type MouseEvent } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Workflow } from "@homestudio/contract/api";
-import { Button } from "@/components/ui/button";
+import { Button, Switch } from "@/components/parts";
 import { api, explain, retryReach } from "@/lib/api";
 import { copyOf, recipeOf, sourceOf, staleOffer } from "@/lib/prep";
 import { workflowsHref } from "@/lib/route";
@@ -37,12 +37,24 @@ const useDebounced = <T,>(value: T, ms: number): T => {
   return late;
 };
 
+/** Whether changes to this workflow wait unsaved, and dropping them. */
+export const hasDraft = (id: string): boolean => storedDraft(id) !== null;
+export const dropDraft = (id: string): void => {
+  try {
+    window.sessionStorage.removeItem(draftKey(id));
+  } catch {
+    /* no storage: there was no draft */
+  }
+};
+/** A copy made while changing steps opens on its steps too. */
+const onSteps = (href: string) => `${href}${href.includes("?") ? "&" : "?"}steps=1`;
+
 /**
  * One workflow, full screen below the app header: a palette on the left, the graph in the middle, the selected step's panel on the right (with the run
  * on show), and a bar with the check's state, Duplicate, Save and Run. A built-in has a strip instead of Save: Edit a copy, which a touch of its fields or a + offers (345). The draft is edited here; Save goes through the engine's check.
  * Below `md` the three stack (340): the palette folded away, the graph, then the step and run panel, each folding.
  */
-export function WorkflowEditor({ saved, all, run: runId, root, inside, pick, project = null }: { saved: Workflow; all: readonly Workflow[]; run: string | null; root: Workflow; inside: Crumb[]; project?: string | null; pick?: { step: string | null; field: string | null } }) {
+export function WorkflowEditor({ saved, all, run: runId, root, inside, pick, project = null, onDone }: { onDone: () => void; saved: Workflow; all: readonly Workflow[]; run: string | null; root: Workflow; inside: Crumb[]; project?: string | null; pick?: { step: string | null; field: string | null } }) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<Workflow>(() => (saved.builtin ? null : storedDraft(saved.id)) ?? saved);
   const [step, setStep] = useState<string | null>(saved.nodes.some((s) => s.id === pick?.step) ? pick!.step : null);
@@ -164,7 +176,7 @@ export function WorkflowEditor({ saved, all, run: runId, root, inside, pick, pro
     onSuccess: async (answer) => {
       await queryClient.invalidateQueries({ queryKey: ["prep"] });
       await queryClient.invalidateQueries({ queryKey: ["workflows"] });
-      window.location.hash = copyHref(`prep-${answer.prep.id}`, step, touched?.field);
+      window.location.hash = onSteps(copyHref(`prep-${answer.prep.id}`, step, touched?.field));
     },
   });
   // A built-in can't be saved over: its copy is saved under a new id and opened.
@@ -175,7 +187,7 @@ export function WorkflowEditor({ saved, all, run: runId, root, inside, pick, pro
     },
     onSuccess: async (made) => {
       await queryClient.invalidateQueries({ queryKey: ["workflows"] });
-      window.location.hash = copyHref(made.id, step, touched?.field, project);
+      window.location.hash = onSteps(copyHref(made.id, step, touched?.field, project));
     },
   });
   const createWorkflow = useMutation({
@@ -209,9 +221,10 @@ export function WorkflowEditor({ saved, all, run: runId, root, inside, pick, pro
   return (
     <div className="flex flex-col md:h-full">
       <header className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-2">
-        {project && <span className="legend">Project {project}</span>}
+        <Button look="bare" className="-ml-3.5" onClick={onDone}>← Done changing</Button>
+        {project && <span className="type-small font-semibold text-muted-foreground">Project {project}</span>}
         {inside.length > 0 ? (
-          <nav aria-label="Inside" className="tc flex items-center gap-1.5 text-sm">
+          <nav aria-label="Inside" className="flex items-center gap-1.5 type-body">
             {crumbs.map((c, i) => (
               <span key={i} className="flex items-center gap-1.5">
                 {i > 0 && <span className="text-muted-foreground">/</span>}
@@ -224,14 +237,14 @@ export function WorkflowEditor({ saved, all, run: runId, root, inside, pick, pro
                 )}
               </span>
             ))}
-            <span className="legend">a workflow, used inside</span>
+            <span className="type-small font-semibold text-muted-foreground">a workflow, used inside</span>
           </nav>
         ) : (
-          <h1 className="tc text-sm">{draft.name}</h1>
+          <h1 className="type-body">{draft.name}</h1>
         )}
-        {dirty && <span className="text-[11px] text-muted-foreground">unsaved changes</span>}
-        {prep && !dirty && said && <span role="status" className="tc text-[11px] text-muted-foreground">{said}</span>}
-        <p role="status" className={problems.length > 0 && !waiting ? "tc text-xs text-destructive" : "tc text-xs text-muted-foreground"}>
+        {dirty && <span className="type-small text-muted-foreground">unsaved changes</span>}
+        {prep && !dirty && said && <span role="status" className="type-small text-muted-foreground">{said}</span>}
+        <p role="status" className={problems.length > 0 && !waiting ? "type-small text-destructive" : "type-small text-muted-foreground"}>
           {!prep && (check.data == null || waiting) ? "Checking…" : problems.length === 0 ? (prep ? "✓ prep plans every step" : "✓ every wire checks out") : `${problems.length} ${problems.length === 1 ? "problem" : "problems"}`}
         </p>
         <div className="ml-auto flex items-center gap-2">
@@ -241,22 +254,22 @@ export function WorkflowEditor({ saved, all, run: runId, root, inside, pick, pro
                 aria-label="Save target"
                 value={saveWhere}
                 onChange={(e) => setSaveWhere(e.target.value as "store" | "configuration")}
-                className="h-7 rounded-md border bg-background px-2 text-xs text-foreground"
+                className="h-7 rounded-md border bg-background px-2 type-small text-foreground"
               >
                 <option value="store">Store only</option>
                 <option value="configuration">Configuration</option>
               </select>
-              <Button size="sm" variant="outline" disabled={copying.isPending} onClick={() => copying.mutate()}>
+              <Button disabled={copying.isPending} onClick={() => copying.mutate()}>
                 Duplicate
               </Button>
-              <Button size="sm" variant="secondary" disabled={!dirty || (prep ? savePrep.isPending : save.isPending)} onClick={() => (prep ? savePrep.mutate() : save.mutate(draft))}>
+              <Button disabled={!dirty || (prep ? savePrep.isPending : save.isPending)} onClick={() => (prep ? savePrep.mutate() : save.mutate(draft))}>
                 Save
               </Button>
             </>
           )}
           <Button
-            size="sm"
-            variant={runOpen ? "secondary" : "default"}
+           
+            look={runOpen ? "plain" : "main"}
             aria-expanded={runOpen}
             onClick={() => {
               setRunOpen((open) => {
@@ -277,8 +290,8 @@ export function WorkflowEditor({ saved, all, run: runId, root, inside, pick, pro
       </header>
       {/* The one-line summary under the name, the long about only when opened (493). */}
       {(saved.summary || saved.about) && (
-        <details className="group border-b bg-card/30 px-4 py-1.5 text-xs">
-          <summary className="tc cursor-pointer list-none text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+        <details className="group border-b bg-card/30 px-4 py-1.5 type-small">
+          <summary className="cursor-pointer list-none text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
             {saved.summary ?? aboutParts(saved.about ?? "").first}
             {saved.summary && saved.about && <span className="ml-2 underline underline-offset-4">More</span>}
           </summary>
@@ -287,16 +300,9 @@ export function WorkflowEditor({ saved, all, run: runId, root, inside, pick, pro
       )}
       {variations && variation && (
         <section aria-label="Variations" className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b bg-card/30 px-4 py-2">
-          <span className="legend">{variations.length} variations</span>
-          <div role="radiogroup" aria-label="Variation" className="flex flex-wrap gap-1.5">
-            {variations.map((v) => (
-              <button key={v.id} type="button" role="radio" aria-checked={v.id === variation.id} onClick={() => setVariationId(v.id)} className={`tc rounded-md border px-2 py-1 text-xs outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring ${v.id === variation.id ? "border-primary/60 bg-accent" : "bg-card"}`}>
-                {v.name}
-                {v.own && <span className="ml-1 text-[10px] text-muted-foreground">yours</span>}
-              </button>
-            ))}
-          </div>
-          <p role="status" className="tc min-w-0 flex-1 basis-60 text-xs text-muted-foreground">
+          <span className="type-small font-semibold text-muted-foreground">{variations.length} variations</span>
+          <Switch aria-label="Variation" items={variations.map((v) => ({ id: v.id, label: v.own ? `${v.name} · yours` : v.name }))} value={variation.id} onChange={setVariationId} />
+          <p role="status" className="min-w-0 flex-1 basis-60 type-small text-muted-foreground">
             {saved.presets?.find((p) => p.id === variation.id)?.summary} Runs {variation.steps.length} of {draft.nodes.length} steps.{" "}
             <a href={workflowsHref(`prep-${variation.recipe}`)} onClick={leave} className="underline underline-offset-4 hover:text-foreground">Open its recipe</a>
           </p>
@@ -304,20 +310,20 @@ export function WorkflowEditor({ saved, all, run: runId, root, inside, pick, pro
       )}
       {saved.builtin && !variations && (
         <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-2 ${touched ? "bg-primary/10" : "bg-card/30"}`}>
-          <span className="legend">Built-in</span>
-          <p role="status" className="tc min-w-0 flex-1 text-xs">
+          <span className="type-small font-semibold text-muted-foreground">Built-in</span>
+          <p role="status" className="min-w-0 flex-1 type-small">
             {builtinNote(touched, step)}
           </p>
-          <Button size="sm" disabled={copying.isPending} onClick={() => copying.mutate()}>
+          <Button disabled={copying.isPending} onClick={() => copying.mutate()}>
             Edit a copy
           </Button>
         </div>
       )}
       {(problems.length > 0 || save.isError || savePrep.isError || copyPrep.isError || duplicate.isError || createWorkflow.isError || nodes.isError || run.isError) && (
-        <ul role="alert" className="max-h-28 shrink-0 space-y-0.5 overflow-y-auto border-b bg-destructive/5 px-4 py-1.5 text-xs text-destructive">
+        <ul role="alert" className="max-h-28 shrink-0 space-y-0.5 overflow-y-auto border-b bg-destructive/5 px-4 py-1.5 type-small text-destructive">
           {[save.error, savePrep.error, copyPrep.error, duplicate.error, createWorkflow.error, nodes.error, run.error].flatMap((e) => (e ? [<li key={`e${explain(e).detail}`}>{explain(e).detail}</li>] : []))}
           {problems.map((p) => (
-            <li key={p} className="tc break-words">
+            <li key={p} className="break-words">
               {p}
             </li>
           ))}
@@ -326,12 +332,12 @@ export function WorkflowEditor({ saved, all, run: runId, root, inside, pick, pro
       <div className="relative flex flex-col md:min-h-0 md:flex-1 md:flex-row">
         {/* The list of workflows is the page's left column (499), so the step shelf is a drawer over the graph at every width, opened from here. */}
         <div className="flex border-b md:pointer-events-none md:absolute md:inset-x-0 md:top-0 md:z-30 md:justify-between md:border-b-0">
-          <button type="button" aria-expanded={paletteOpen} onClick={() => setPaletteOpen((o) => !o)} className="tc flex-1 px-4 py-2 text-left text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:pointer-events-auto md:m-2 md:flex-none md:rounded-md md:border md:bg-background md:px-2.5 md:py-1 md:shadow-sm">
+          <Button look="bare" aria-expanded={paletteOpen} onClick={() => setPaletteOpen((o) => !o)} className="flex-1 justify-start md:pointer-events-auto md:m-2 md:flex-none md:border md:border-border md:bg-background md:shadow-sm">
             {paletteOpen ? "▾" : "▸"} Add a step
-          </button>
-          <button type="button" aria-expanded={panelOpen} onClick={() => setPanelOpen((o) => !o)} className="tc flex-1 border-l px-4 py-2 text-left text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:pointer-events-auto md:m-2 md:flex-none md:rounded-md md:border md:bg-background md:px-2.5 md:py-1 md:shadow-sm min-[1200px]:hidden">
+          </Button>
+          <Button look="bare" aria-expanded={panelOpen} onClick={() => setPanelOpen((o) => !o)} className="flex-1 justify-start border-l md:pointer-events-auto md:m-2 md:flex-none md:border md:border-border md:bg-background md:shadow-sm min-[1200px]:hidden">
             {panelOpen ? "▾" : "▸"} {runOpen ? "Run" : step ? "Step and runs" : "Runs"}
-          </button>
+          </Button>
         </div>
         <Palette
           className={paletteOpen ? "md:absolute md:bottom-0 md:left-0 md:top-12 md:z-20 md:bg-background md:shadow-lg" : "hidden"}
@@ -378,10 +384,10 @@ export function WorkflowEditor({ saved, all, run: runId, root, inside, pick, pro
               onRefuse={setRefused}
             />
           ) : (
-            <p className="p-4 text-sm text-muted-foreground">Loading the nodes…</p>
+            <p className="p-4 type-body text-muted-foreground">Loading the nodes…</p>
           )}
           {refused && (
-            <p role="alert" className="tc absolute bottom-3 left-1/2 -translate-x-1/2 rounded-md border border-destructive/50 bg-background px-3 py-1.5 text-xs text-destructive shadow">
+            <p role="alert" className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-md border border-destructive/50 bg-background px-3 py-1.5 type-small text-destructive shadow">
               {refused}
             </p>
           )}
@@ -409,13 +415,13 @@ export function WorkflowEditor({ saved, all, run: runId, root, inside, pick, pro
           ) : (() => {
             const list = (
               <section aria-label="Runs" className="space-y-1">
-                <p className="legend">Runs of {root.name}{project ? ` in ${project}` : ""}</p>
+                <p className="type-small font-semibold text-muted-foreground">Runs of {root.name}{project ? ` in ${project}` : ""}</p>
                 {runs.isError ? (
-                  <p role="alert" className="text-xs text-destructive">{explain(runs.error).detail}</p>
+                  <p role="alert" className="type-small text-destructive">{explain(runs.error).detail}</p>
                 ) : !runs.data ? (
-                  <p className="text-xs text-muted-foreground">Loading the runs…</p>
+                  <p className="type-small text-muted-foreground">Loading the runs…</p>
                 ) : runs.data.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">No runs yet. Run, above, starts one.</p>
+                  <p className="type-small text-muted-foreground">No runs yet. Run, above, starts one.</p>
                 ) : (
                   <RunsList runs={runs.data} current={runId} href={(r) => insideHref(root.id, inside.map((c) => c.step), r.id)} onClick={leave} />
                 )}
@@ -447,7 +453,7 @@ export function WorkflowEditor({ saved, all, run: runId, root, inside, pick, pro
               <>
                 {list}
                 {panel}
-                <p className="text-xs text-muted-foreground">{prep ? "Pick a step to see what it does and its params. Prep wires the steps itself, so only the params and the steps can change." : saved.builtin ? "Pick a step to see what it does and its params." : "Pick a step to edit it. Drag from a port to another to wire them; Delete takes a wire or a step away."}</p>
+                <p className="type-small text-muted-foreground">{prep ? "Pick a step to see what it does and its params. Prep wires the steps itself, so only the params and the steps can change." : saved.builtin ? "Pick a step to see what it does and its params." : "Pick a step to edit it. Drag from a port to another to wire them; Delete takes a wire or a step away."}</p>
               </>
             );
           })()}
