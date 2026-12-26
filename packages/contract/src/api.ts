@@ -2320,6 +2320,25 @@ export interface RemoveItems {
   texts?: CueElementRef[];
 }
 
+/**
+ * `POST /api/compositions/:name/paste` and the MCP tool `paste_items`: copies of clips, sounds and cue elements put into
+ * the composition as one change. What is copied must still be there. A new thing's name is used as asked, refused (409)
+ * when taken, a free one when left out.
+ */
+export interface PasteItems {
+  /** The composition they are copied from; this one when left out. From another, a clip must play recordings alone. */
+  from?: string;
+  /** The clip of the main row the clips go before, or after; at the end when neither is said. */
+  before?: string;
+  after?: string;
+  /** In the order they will play. `names` calls what comes with one, by the name it has: its linked sounds, and the clips a block holds. */
+  clips?: { slot: string; as?: string; names?: Record<string, string> }[];
+  /** Each by itself, at `start` seconds of the composition with the clips in, on its own track or `track`. */
+  sounds?: { id: string; as?: string; start: number; track?: number }[];
+  /** Each at `start` seconds of the composition with the clips in, on the clip that plays then. */
+  texts?: { slot: string; id: string; as?: string; start: number }[];
+}
+
 /** `POST /api/compositions/:name/elements/copy`: a cue element copied beside itself under a new id, at `start` (its own when unsaid). */
 export interface CueElementCopy {
   slot: string;

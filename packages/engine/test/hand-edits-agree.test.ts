@@ -121,6 +121,10 @@ function ask(edit: HandEdit): Parameters<typeof send> {
       return ["PATCH", `${EDIT}/elements/times`, { edits: edit.edits }];
     case "cutRange":
       return ["POST", `${EDIT}/range/cut`, { start: edit.start, end: edit.end }];
+    case "paste": {
+      const { do: _, source: __, ...items } = edit;
+      return ["POST", `${EDIT}/paste`, items];
+    }
   }
 }
 
@@ -193,6 +197,7 @@ async function agree(edit: HandEdit, before?: Timeline): Promise<{ after: Timeli
   return { after, mine };
 }
 
+const r3 = (n: number) => Math.round(n * 1000) / 1000;
 const slots = (t: Timeline) => t.clips.map((c) => c.slot);
 const leaves = (t: Timeline) => leavesOf(t.clips).map((l) => l.scene);
 const own = (t: Timeline, slot: string) => t.sounds.find((s) => s.clip === slot)!;
@@ -299,12 +304,63 @@ describe("the page's timeline after an edit by hand is the engine's", () => {
     await agree({ do: "cutRange", start: 0, end: 500 });
   }, LIMIT);
 
+  it("for a paste, of clips, sounds and texts, under names given and without", async () => {
+    const t = await now();
+    const [a, block, long, fast, held] = slots(t) as [string, string, string, string, string];
+    const music = t.sounds.find((s) => s.clip === null)!.id;
+    // A clip's text held to the music lets go; one held to its own voice stays held to the copy's.
+    await ok("PUT", `${EDIT}/anchors`, { slot: a, id: "hello", word: `${own(t, a).id}:w0`, edge: "start" });
+    const { after } = await agree({ do: "paste", before: long, clips: [{ slot: long, as: "again", names: { [own(t, long).id]: "again-voice" } }, { slot: a }], texts: [{ slot: fast, id: "quick", as: "put", start: 0.5 }] });
+    const other = slots(after)[3]!;
+    expect(slots(after)).toEqual([a, block, "again", other, long, fast, held]);
+    expect(leaves(after).find((c) => c.slot === other)!.texts[0]!.pin!.ref).toBe(`${own(after, other).wordsOf}:w0/start+0`);
+    expect(leaves(after)[0]!.texts.map((x) => x.id)).toContain("put");
+    expect(leaves(after).find((c) => c.slot === "again")!.texts[0]!.pin).toBeUndefined();
+    await agree({ do: "paste", after: a, clips: [{ slot: block }, { slot: "second-b", as: "lone" }, { slot: held }], sounds: [{ id: music, start: 60, as: "music-again" }, { id: own(t, fast).id, start: 2, track: 5 }] });
+    await agree({ do: "paste", texts: [{ slot: fast, id: "quick", start: 1 }, { slot: fast, id: "quick", start: 1.2 }] });
+    await agree({ do: "split", slot: "again", at: 2 });
+    // The second piece of a split voice, whose words are the first's, and both together.
+    await agree({ do: "paste", clips: [{ slot: "again-2" }] });
+    await agree({ do: "splitSound", id: "again-voice", at: r3(leaves(await now()).find((c) => c.slot === "again")!.start + 1) });
+    await agree({ do: "paste", clips: [{ slot: "again" }] });
+    await agree({ do: "paste", sounds: [{ id: music, start: 3 }] });
+    await agree({ do: "paste", clips: [{ slot: a, as: long }] });
+    await agree({ do: "paste", clips: [{ slot: a, as: "one" }, { slot: a, as: "one" }] });
+    await agree({ do: "paste", clips: [{ slot: a, names: { [music]: "not-its-own" } }] });
+    await agree({ do: "paste", clips: [{ slot: a }], before: "second-b" });
+    await agree({ do: "paste", clips: [{ slot: "nothing-there" }] });
+    await agree({ do: "paste", texts: [{ slot: fast, id: "quick", start: 900 }] });
+    await agree({ do: "paste" });
+  }, LIMIT);
+
+  it("for a paste from another composition", async () => {
+    await ok("POST", "/api/compositions", { name: "other", shots: [], width: 90, height: 160 });
+    await ok("POST", "/api/compositions/other/audio/files?name=music.wav&track=1&start=0", media.get("music.wav"), { "content-type": "audio/wav" });
+    let d = await ok("POST", "/api/compositions/other/recordings", { recording: "clips/long.mp4", span: { from: 2, to: 6 } });
+    const slot = d.shotsInOrder[0]!.slot;
+    await ok("PUT", "/api/compositions/other/cues", { slot, cue: caption("far", 0.5, 1) });
+    d = await ok("PUT", `/api/compositions/other/scenes/${slot}/speed`, { rate: 2 });
+    const source = timelineOf(d);
+    const music = source.sounds.find((s) => s.clip === null)!.id;
+    const { after } = await agree({ do: "paste", from: "other", source, after: "first", clips: [{ slot }], sounds: [{ id: music, start: 70, as: "theirs" }], texts: [{ slot, id: "far", start: 0.2 }] });
+    const brought = slots(after)[1]!;
+    expect(brought).toMatch(new RegExp(`^${slot}-\\d$`));
+    // Its voice is on the voice track here, whatever track it was on there.
+    expect(after.tracks.find((x) => x.n === own(after, brought).track)!.voice).toBe(true);
+    // A film of this composition's own can't go to another.
+    await ok("POST", "/api/compositions", { name: "filmed", shots: [{ producer: "t", shot: "alpha" }] });
+    const filmed = timelineOf(await ok("GET", "/api/compositions/filmed"));
+    await agree({ do: "paste", from: "filmed", source: filmed, clips: [{ slot: filmed.clips[0]!.slot }] });
+  }, LIMIT);
+
   it("for an edit made before sounds were linked to clips", async () => {
     await writeFile(file("index.html"), (await readFile(file("index.html"), "utf8")).replace(/ data-hs-clip="[^"]*"/g, ""));
     const [a, block, long, fast, held] = slots(await now()) as [string, string, string, string, string];
     await agree({ do: "textTimes", edits: [{ slot: a, id: "hello", start: 0.3 }] });
     await agree({ do: "trimStart", slot: long, head: 1 });
     await agree({ do: "move", order: [long, held, a, block, fast] });
+    await writeFile(file("index.html"), (await readFile(file("index.html"), "utf8")).replace(/ data-hs-clip="[^"]*"/g, ""));
+    await agree({ do: "paste", after: a, clips: [{ slot: a }, { slot: held }] });
   }, LIMIT);
 
   it("for a brought-in project, whose clips start where the one before ends", async () => {
@@ -347,7 +403,7 @@ describe("200 edits in a row", () => {
       const s = one(t.sounds);
       const texts = all.flatMap((x) => x.texts.map((y) => ({ slot: x.slot, id: y.id, at: y.start, long: y.duration })));
       const few = all.length < 5;
-      const kinds: HandEdit["do"][] = ["move", "move", "trimStart", "trimStart", "trimEnd", "trimEnd", "trimEnd", "split", "speed", "textTimes", ...(few ? (["split", "split", "trimEnd"] as const) : (["delete", "delete", "cutRange"] as const)), ...(s ? (["splitSound", "moveSound", "trimSound", "unlink", "link"] as const) : [])];
+      const kinds: HandEdit["do"][] = ["move", "move", "trimStart", "trimStart", "trimEnd", "trimEnd", "trimEnd", "split", "speed", "textTimes", ...(all.length < 9 ? (["paste"] as const) : []), ...(few ? (["split", "split", "trimEnd"] as const) : (["delete", "delete", "cutRange"] as const)), ...(s ? (["splitSound", "moveSound", "trimSound", "unlink", "link"] as const) : [])];
       const kind = one(kinds);
       switch (kind) {
         case "move": {
@@ -381,6 +437,17 @@ describe("200 edits in a row", () => {
           const start = upTo(t.clips.at(-1)!.start);
           return { do: "cutRange", start, end: Math.round((start + 0.1 + upTo(1.5)) * 1000) / 1000 };
         }
+        case "paste": {
+          const x = texts.length && next() < 0.4 ? one(texts) : null;
+          const beside = one(t.clips).slot;
+          return {
+            do: "paste",
+            ...(next() < 0.5 ? { before: beside } : { after: beside }),
+            clips: [{ slot: one([...all, ...t.clips]).slot, ...(next() < 0.7 ? { as: `pasted-${made}` } : {}) }],
+            ...(s && next() < 0.3 ? { sounds: [{ id: s.id, start: 50 + upTo(100), track: 6 }] } : {}),
+            ...(x ? { texts: [{ slot: x.slot, id: x.id, start: upTo(5) }] } : {}),
+          };
+        }
         case "textTimes": {
           if (texts.length === 0) return { do: "trimEnd", slot: c.slot, seconds: 1 };
           const x = one(texts);
@@ -397,6 +464,6 @@ describe("200 edits in a row", () => {
       if (mine !== was) done.set(edit.do, (done.get(edit.do) ?? 0) + 1);
     }
     // Every kind was really made, not refused each time.
-    expect([...done.keys()].sort()).toEqual(["cutRange", "delete", "link", "move", "moveSound", "speed", "split", "splitSound", "textTimes", "trimEnd", "trimSound", "trimStart", "unlink"]);
+    expect([...done.keys()].sort()).toEqual(["cutRange", "delete", "link", "move", "moveSound", "paste", "speed", "split", "splitSound", "textTimes", "trimEnd", "trimSound", "trimStart", "unlink"]);
   }, LIMIT);
 });

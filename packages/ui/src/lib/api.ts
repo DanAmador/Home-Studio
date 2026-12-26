@@ -32,6 +32,7 @@ import type {
   SetSceneJoint,
   ElementTimes,
   AudioClipEdit,
+  PasteItems,
   RemoveItems,
   AudioPeaks,
   Transcript,
@@ -658,6 +659,8 @@ export const api = {
   removeShot: (name: string, slot: string) => request<CompositionDetail>(`compositions/${encodeURIComponent(name)}/shots/${encodeURIComponent(slot)}`, { method: "DELETE" }),
   /** Scenes, sounds and cue elements deleted together: one Undo. */
   removeItems: (name: string, items: RemoveItems) => post<CompositionDetail>(`compositions/${encodeURIComponent(name)}/delete`, items),
+  /** Copies of clips, sounds and cue elements put in together: one Undo. */
+  pasteItems: (name: string, items: PasteItems) => post<CompositionDetail>(`compositions/${encodeURIComponent(name)}/paste`, items),
   moveShot: (name: string, slot: string, to: number) => post<CompositionDetail>(`compositions/${encodeURIComponent(name)}/shots/${encodeURIComponent(slot)}/move`, { to }),
   refreshMarks: (name: string, slot: string, spans?: NewComposition["spans"]) => post<CompositionDetail>(`compositions/${encodeURIComponent(name)}/shots/${encodeURIComponent(slot)}/marks`, { spans }),
   /** A cue; with `format`, only that format's own box and words of it, `cue.formats[format]` (none: it plays the shared ones). */

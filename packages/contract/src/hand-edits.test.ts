@@ -144,6 +144,47 @@ describe("an edit that can't be made", () => {
   });
 });
 
+describe("a paste", () => {
+  const text = (id: string, start: number) => ({ id, start, duration: 0.5 }) as Timeline["clips"][number]["texts"][number];
+
+  it("puts copies in in the order asked, their sounds with them, and the later clips after them", () => {
+    const t = made(timeline(), { do: "paste", after: "a", clips: [{ slot: "c", as: "c-copy", names: { "c-voice": "c-copy-voice" } }, { slot: "a" }] });
+    expect(clipsOf(t)).toEqual([["a", 0, 3], ["c-copy", 3, 2], ["a-2", 5, 3], ["b", 8, 4], ["c", 12, 2]]);
+    expectInStep(t);
+    expect(t.sounds.map((s) => s.id).sort()).toEqual(["a-voice", "a-voice-2", "b-voice", "c-copy-voice", "c-voice"]);
+  });
+
+  it("goes at the end when no place is said, and before the clip it names", () => {
+    expect(clipsOf(made(timeline(), { do: "paste", clips: [{ slot: "a" }] })).at(-1)).toEqual(["a-2", 9, 3]);
+    expect(clipsOf(made(timeline(), { do: "paste", before: "a", clips: [{ slot: "b" }] }))[0]).toEqual(["b-2", 0, 4]);
+  });
+
+  it("puts a text on the clip that plays then, a new one too", () => {
+    const t = made(timeline([clip("a", 0, 3, { texts: [text("hi", 1)] }), clip("b", 3, 4)]), { do: "paste", after: "a", clips: [{ slot: "b", as: "new" }], texts: [{ slot: "a", id: "hi", start: 4 }, { slot: "a", id: "hi", as: "again", start: 0 }] });
+    expect(t.clips.map((c) => c.texts.map((x) => [x.id, x.start]))).toEqual([[["hi", 1], ["again", 0]], [["new-hi", 1]], []]);
+  });
+
+  it("from another composition takes only what plays a recording", () => {
+    const source = timeline([clip("x", 0, 3, { copies: "anywhere" }), clip("y", 3, 2)]);
+    expect(clipsOf(made(timeline(), { do: "paste", source, clips: [{ slot: "x" }] })).at(-1)).toEqual(["x", 9, 3]);
+    const t = timeline();
+    expect(applyEdit(t, { do: "paste", source, clips: [{ slot: "x" }, { slot: "y" }] })).toBe(t);
+  });
+
+  it("is refused under a name that is taken, over another sound, or past the end", () => {
+    const t = timeline([clip("a", 0, 3, { texts: [text("hi", 1)] }), clip("b", 3, 4)]);
+    const refused: HandEdit[] = [
+      { do: "paste" },
+      { do: "paste", clips: [{ slot: "a", as: "b" }] },
+      { do: "paste", clips: [{ slot: "a", as: "b-voice" }] },
+      { do: "paste", clips: [{ slot: "a", names: { "b-voice": "mine" } }] },
+      { do: "paste", sounds: [{ id: "a-voice", start: 2 }] },
+      { do: "paste", texts: [{ slot: "a", id: "hi", start: 7 }] },
+    ];
+    for (const edit of refused) expect(applyEdit(t, edit), JSON.stringify(edit)).toBe(t);
+  });
+});
+
 describe("orderAfterMove", () => {
   const order = ["a", "b", "c", "d"];
   const none = new Set<string>();

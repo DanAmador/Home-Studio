@@ -1,4 +1,4 @@
-import type { AnchorState, AudioClip, CompositionDetail, CompositionShot, CueElement, CueElementRef, ElementTimes, RangeCut, RemoveItems, SceneSplit, SoundSplit } from "./api";
+import type { AnchorState, AudioClip, CompositionDetail, CompositionShot, CueElement, CueElementRef, ElementTimes, PasteItems, RangeCut, RemoveItems, SceneSplit, SoundSplit } from "./api";
 import { findScene, isHolding, leafUnder, leavesOf, type SceneSpan, slotsOf, spansOf, sumUp, withoutEmpty } from "./scenes";
 import { soundPlay } from "./sound";
 
@@ -45,6 +45,8 @@ export interface TimelineClip {
   plays?: string;
   /** It plays no footage of its own: nothing to split, speed up or trim the start of. */
   noFootage?: boolean;
+  /** Where a copy of it can go: into any composition when it plays a recording alone, nowhere when it can play only once. Absent: into its own. */
+  copies?: "anywhere" | "nowhere";
   /** What its start is held to; dropped by an edit of it when that is a word of its own sound. */
   pin?: Pin;
   /** Its texts and the marks drawn as cues. */
@@ -121,7 +123,9 @@ export type HandEdit =
   | { do: "link"; id: string; clip: string }
   | { do: "unlink"; id: string }
   | { do: "textTimes"; edits: ElementTimes["edits"] }
-  | ({ do: "cutRange" } & RangeCut);
+  | ({ do: "cutRange" } & RangeCut)
+  /** Copies put in; `source` is the timeline they come from, when that is another composition's (`from`). */
+  | ({ do: "paste"; source?: Timeline } & PasteItems);
 
 /** Seconds rounded as the engine writes them. */
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
@@ -158,6 +162,7 @@ export function timelineOf(detail: Pick<CompositionDetail, "shotsInOrder" | "aud
       ...(s.recording ? { recording: s.recording } : {}),
       ...(plays ? { plays } : {}),
       ...(s.noFootage ? { noFootage: true } : {}),
+      ...(copiesOf(s, !!s.overlays?.length) ? { copies: copiesOf(s, !!s.overlays?.length) } : {}),
       ...(s.anchor ? { pin: pinFrom(s.anchor, sounds) } : {}),
       texts: s.elements.map((e) => textFrom(e, sounds)),
       ...(s.scenes ? { scenes: s.scenes.map((k) => clipFrom(k, start)) } : {}),
@@ -263,6 +268,8 @@ function change(t: Timeline, edit: HandEdit): void {
       return textTimes(t, edit.edits);
     case "cutRange":
       return cutRange(t, edit.start, edit.end);
+    case "paste":
+      return paste(t, edit, edit.source);
   }
 }
 
@@ -446,7 +453,7 @@ function editSound(t: Timeline, id: string, to: { start?: number; duration?: num
   const start = r3(to.start ?? s.start);
   const track = to.track ?? s.track;
   if (!(Number.isInteger(track) && track >= 1 && track <= 99)) refuse("a track is 1 to 99");
-  if (t.sounds.some((x) => x !== s && x.track === track && start < x.start + x.duration - 0.001 && x.start < start + duration - 0.001)) refuse("another sound is there");
+  if (t.sounds.some((x) => x !== s && overlaps(x, track, start, duration))) refuse("another sound is there");
   if (!t.tracks.some((x) => x.n === track)) t.tracks = [...t.tracks, { n: track, voice: false }].sort((a, b) => a.n - b.n);
   Object.assign(s, { track, start, duration, from: r3(s.holds.from + from) });
 }
@@ -502,6 +509,84 @@ function cutRange(t: Timeline, startAt: number, endAt: number): void {
   dropOwnWordPins(t);
 }
 
+function paste(t: Timeline, { before, after, clips = [], sounds = [], texts = [] }: PasteItems, other?: Timeline): void {
+  if (clips.length + sounds.length + texts.length === 0) refuse("nothing to paste");
+  if (before !== undefined && after !== undefined) refuse("before one clip or after one, not both");
+  for (const { start } of [...sounds, ...texts]) if (!(Number.isFinite(start) && start >= 0)) refuse("a paste is at 0 or later");
+  if (clips.length && (t.broughtIn || other?.broughtIn)) refuse("a brought-in project's clips are its own");
+  const beside = before ?? after;
+  const index = beside === undefined ? t.clips.length : t.clips.findIndex((c) => c.slot === beside) + (after === undefined ? 0 : 1);
+  if (beside !== undefined && !t.clips.some((c) => c.slot === beside)) refuse(`no clip ${beside} on the main row`);
+
+  const spans = spansIn(t);
+  if (clips.length + sounds.length) matchSounds(t);
+  const from = structuredClone(other ?? t);
+  matchSounds(from);
+  const taken = [...namesIn(t), ...t.sounds.map((s) => s.wordsOf)];
+  const asked = pasteAsked({ clips, sounds });
+  asked.forEach((name, i) => freeName(name, [...taken, ...asked.slice(0, i)]));
+  const originals = clips.map(({ slot }) => found(from, slot).scene);
+  for (const { scene } of leavesOf(originals)) if (scene.copies === "nowhere" || (other && scene.copies !== "anywhere")) refuse(`${scene.slot} can't be copied there`);
+  const alone = sounds.map(({ id }) => soundIn(from, id));
+  const names = pasteNames({ clips, sounds }, from, taken) ?? refuse("a name for something that isn't copied");
+
+  const voice = (s: TimelineSound) => from.tracks.some((x) => x.n === s.track && x.voice);
+  const onTrack = (s: TimelineSound, asked?: number): number => {
+    const n = asked ?? (other ? pasteTrack(t.tracks, { n: s.track, voice: voice(s) }) : s.track);
+    if (!(Number.isInteger(n) && n >= 1 && n <= 99)) refuse("a track is 1 to 99");
+    if (!t.tracks.some((x) => x.n === n)) t.tracks = [...t.tracks, { n, voice: !!other && voice(s) }].sort((a, b) => a.n - b.n);
+    return n;
+  };
+  const came = originals.map((scene, i) => copyOf(scene, names.clips[i]!, names.linked[i]!, from.sounds));
+  t.clips.splice(index, 0, ...came);
+  layOut(t, spans);
+  if (clips.length) followClips(t, spans);
+  originals.forEach((scene, i) => {
+    const { clips: slots, linked } = { clips: names.clips[i]!, linked: names.linked[i]! };
+    const now = new Map([scene, ...inside(scene)].map((s) => [s.slot, { was: s.start, now: found(t, slots.get(s.slot)!).scene.start }]));
+    for (const s of from.sounds) {
+      const id = linked.get(s.id);
+      if (id === undefined) continue;
+      const at = now.get(s.clip!)!;
+      t.sounds.push({ ...s, id, track: onTrack(s), start: r3(Math.max(0, at.now + s.start - at.was)), clip: slots.get(s.clip!)!, wordsOf: pastedWords(from.sounds, linked, s) });
+    }
+  });
+  sounds.forEach(({ start: at, track }, i) => {
+    const s = alone[i]!;
+    const [id, start, n] = [names.sounds[i]!, r3(at), onTrack(s, track)];
+    if (t.sounds.some((x) => overlaps(x, n, start, s.duration))) refuse("another sound is there");
+    t.sounds.push({ ...s, id, track: n, start, clip: null, wordsOf: id });
+  });
+  for (const x of texts) {
+    const clip = playingAt(leavesOf(t.clips).map((l) => l.scene), x.start) ?? refuse("no clip plays then");
+    const { pin: _, pinEnd: __, trimmedFrom: ___, hidden, ...kept } = textIn(from, x);
+    const ids = clip.texts.map((y) => y.id);
+    const id = x.as === undefined ? freeSlot(pastedText(x, clip.slot), ids) : freeName(x.as, ids);
+    clip.texts.push({ ...kept, ...(hidden !== undefined && hidden !== "trimmed" ? { hidden } : {}), id, start: r3(x.start - clip.start) });
+  }
+  if (clips.length + sounds.length) dropOwnWordPins(t);
+}
+
+/** A copy of a clip and of what it holds under its new names, held to nothing; its texts stay held to its own sound and footage alone. */
+function copyOf({ pin: _, ...clip }: TimelineClip, slots: ReadonlyMap<string, string>, linked: ReadonlyMap<string, string>, sounds: readonly TimelineSound[]): TimelineClip {
+  const slot = slots.get(clip.slot)!;
+  const pinned = (p: Pin | undefined) => {
+    const to = p && pastedPin({ clip: p.clip, moment: p.moment }, slots, linked, sounds);
+    if (!p || !to) return undefined;
+    const was = p.clip ?? `moment:${p.moment}`;
+    return { ...p, ...to, ref: `${to.clip ?? `moment:${to.moment}`}${p.ref.slice(was.length)}` };
+  };
+  return {
+    ...clip,
+    slot,
+    texts: clip.texts.map(({ pin, pinEnd, ...x }) => {
+      const [head, tail] = [pinned(pin), pinned(pinEnd)];
+      return { ...x, id: renamedId(x.id, clip.slot, slot), ...(head ? { pin: head } : {}), ...(tail ? { pinEnd: tail } : {}) };
+    }),
+    ...(clip.scenes ? { scenes: clip.scenes.map((s) => copyOf(s, slots, linked, sounds)) } : {}),
+  };
+}
+
 // ---- finding things -----------------------------------------------------------------------------------------------
 
 const frameOf = (c: TimelineClip) => 1 / (c.fps || FPS);
@@ -512,11 +597,13 @@ const textIn = (t: Timeline, { slot, id }: CueElementRef) => found(t, slot).scen
 const namesIn = (t: Timeline) => [...slotsOf(t.clips), ...t.sounds.map((s) => s.id)];
 const freeName = (name: string, taken: readonly string[]): string => (NAME.test(name) && name !== "captions" && !taken.includes(name) ? name : refuse(`${name} is taken`));
 
+const overlaps = (x: TimelineSound, track: number, start: number, duration: number) => x.track === track && start < x.start + x.duration - 0.001 && x.start < start + duration - 0.001;
+
 /** Sounds in the order the engine lists them, and names their pieces: by track, then by start. */
 const inOrder = (sounds: TimelineSound[]) => sounds.sort((a, b) => a.track - b.track || a.start - b.start);
 
 /** The sound named and the pieces cut from it, playing one file: what a word is looked for in. */
-function familyOf(sounds: readonly TimelineSound[], id: string): TimelineSound[] {
+function familyOf<T extends Pick<TimelineSound, "id" | "wordsOf" | "file" | "from">>(sounds: readonly T[], id: string): T[] {
   const named = sounds.find((s) => s.id === id) ?? sounds.find((s) => s.wordsOf === id);
   if (!named) return [];
   return sounds.filter((s) => s.file === named.file && (s.id === id || s.wordsOf === id || s.wordsOf === named.wordsOf)).sort((a, b) => a.from - b.from);
@@ -868,6 +955,77 @@ export function planCut(scenes: readonly { slot: string; start: number; seconds:
   }
   return cuts;
 }
+
+/** Where a copy of a clip can go (`TimelineClip.copies`): what its own film or a composition inside it plays is keyed by an id HyperFrames has once. */
+export function copiesOf(s: { recording?: string; shot: string; scene?: string; composition?: string }, overlaid: boolean): TimelineClip["copies"] {
+  if (s.scene || s.composition) return "nowhere";
+  return s.recording && !s.shot && !overlaid ? "anywhere" : undefined;
+}
+
+type Holding = { slot: string; scenes?: Holding[] };
+/** Every clip inside one, at any depth. */
+const inside = <T extends { slot: string; scenes?: T[] }>(s: T): T[] => (s.scenes ?? []).flatMap((k) => [k, ...inside(k)]);
+type Pasted = Pick<PasteItems, "clips" | "sounds">;
+
+/** The names a paste asks for its clips and sounds, those of what comes with a clip among them. */
+export const pasteAsked = ({ clips = [], sounds = [] }: Pasted): string[] => [...clips.flatMap((c) => [...(c.as !== undefined ? [c.as] : []), ...Object.values(c.names ?? {})]), ...sounds.flatMap((s) => s.as ?? [])];
+
+/**
+ * What everything a paste makes is called: as asked, else the name it has, or a free one like it. For each clip, the names
+ * of it and the clips it holds (`clips`) and of the sounds linked to them (`linked`), by those they have. `sounds` as the
+ * engine lists them. Null when a clip's `names` has one that doesn't come with it.
+ */
+export function pasteNames(
+  { clips = [], sounds = [] }: Pasted,
+  from: { clips: Holding[]; sounds: readonly { id: string; clip?: string | null }[] },
+  taken: readonly string[],
+): { clips: Map<string, string>[]; linked: Map<string, string>[]; sounds: string[] } | null {
+  const used = [...taken, ...pasteAsked({ clips, sounds })];
+  const name = (was: string, as: string | undefined): string => {
+    const now = as ?? freeSlot(was, used);
+    used.push(now);
+    return now;
+  };
+  const slots = clips.map(({ slot, as, names }) => {
+    const { scene } = findScene(from.clips, slot)!;
+    return new Map([scene, ...inside(scene)].map((s) => [s.slot, name(s.slot, s === scene ? as : names?.[s.slot])]));
+  });
+  const linked = clips.map(({ names }, i) => new Map(from.sounds.filter((s) => s.clip && slots[i]!.has(s.clip)).map((s) => [s.id, name(s.id, names?.[s.id])])));
+  if (clips.some(({ slot, names }, i) => Object.keys(names ?? {}).some((k) => k === slot || (!slots[i]!.has(k) && !linked[i]!.has(k))))) return null;
+  return { clips: slots, linked, sounds: sounds.map((s) => name(s.id, s.as)) };
+}
+
+/** Whose words a copied sound's are: its own, or those of the first piece copied with it of the sound both were cut from. */
+export const pastedWords = (sounds: readonly { id: string; wordsOf: string }[], linked: ReadonlyMap<string, string>, s: { wordsOf: string }): string => linked.get(sounds.find((x) => x.wordsOf === s.wordsOf && linked.has(x.id))!.id)!;
+
+/** What a copied text is held to: the same word of the sound copied with its clip, or the same moment of a clip copied with it; null when neither came along. */
+export function pastedPin(
+  { clip, moment }: { clip?: string; moment?: string },
+  slots: ReadonlyMap<string, string>,
+  linked: ReadonlyMap<string, string>,
+  sounds: readonly Pick<TimelineSound, "id" | "wordsOf" | "file" | "from">[],
+): { clip?: string; moment?: string } | null {
+  if (moment) {
+    const home = moment.split("/")[0]!;
+    return slots.has(home) ? { moment: `${slots.get(home)}${moment.slice(home.length)}` } : null;
+  }
+  const own = clip === undefined ? undefined : familyOf(sounds, clip).find((s) => linked.has(s.id));
+  return own ? { clip: pastedWords(sounds, linked, own) } : null;
+}
+
+/** The track a sound of another composition goes on: its own when that is one of its kind or, for music, a new one; a voice on the first voice track; else a new one after the rest. */
+export function pasteTrack(tracks: readonly { n: number; voice: boolean }[], { n, voice }: { n: number; voice: boolean }): number {
+  const same = tracks.find((t) => t.n === n);
+  if (same ? same.voice === voice : !voice) return n;
+  const first = voice ? tracks.find((t) => t.voice) : undefined;
+  return first?.n ?? (same ? Math.max(...tracks.map((t) => t.n)) + 1 : n);
+}
+
+/** A copied text's id on the clip it lands on, before one is found that is free there. */
+export const pastedText = ({ slot, id }: CueElementRef, to: string): string => (slot === to ? id : renamedId(id, slot, to));
+
+/** The clip (none of them holding others) that plays at a second of the timeline. */
+export const playingAt = <T extends SceneSpan>(clips: readonly T[], at: number): T | undefined => clips.filter((c) => c.start <= at + 1e-6 && at < c.start + c.seconds - 1e-6).at(-1);
 
 /** An id of a scene's file as it is once the file is another slot's. */
 export const renamedId = (id: string, from: string, to: string): string => (id === from ? to : id.startsWith(`${from}-`) ? `${to}${id.slice(from.length)}` : `${to}-${id}`);

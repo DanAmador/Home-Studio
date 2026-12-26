@@ -321,6 +321,29 @@ describe("a block tagged as an overlay goes over the scene playing", () => {
     expect(await read("index.html")).toMatch(/data-composition-id="long-card-over"[^>]*data-duration="2"/);
   }, 120_000);
 
+  it("is copied with the scene it is over when that is pasted, a mount and a file of its own, and one Undo takes both", async () => {
+    const { start } = await withLongScene();
+    expect((await drop("follow-badge", start + 5)).statusCode).toBe(201);
+    const was = await read("index.html");
+    const pasted = await call("POST", "/api/compositions/devlog/paste", { clips: [{ slot: "long-card", as: "twin" }] });
+    expect(pasted.statusCode, pasted.body).toBe(200);
+    expect(slots(pasted.json())).toEqual(["alpha", "long-card", "twin"]);
+    const index = await read("index.html");
+    expect(index).toMatch(new RegExp(`data-composition-id="twin-over"[^>]*data-start="${start + 25}" data-duration="4.5"`));
+    expect(index).toMatch(new RegExp(`data-composition-id="long-card-over"[^>]*data-start="${start + 5}" data-duration="4.5"`));
+    // Both files name themselves everywhere: in their style, their script and their timeline.
+    for (const [slot, from] of [["twin", "long-card"], ["twin-over", "long-card-over"]]) {
+      // The block it is made of (`data-block`) keeps its name.
+      const copy = (await read(`compositions/${slot}.html`)).replace(/ data-block="[^"]*"/, "");
+      expect(copy).toContain(`__timelines["${slot}"]`);
+      expect(copy).toContain(`[data-composition-id='${slot}'] .pill`);
+      expect(copy).not.toContain(`"${from}"`);
+      expect(copy).not.toContain(`'${from}'`);
+    }
+    expect((await call("POST", "/api/compositions/devlog/undo")).statusCode).toBe(200);
+    expect(await read("index.html")).toBe(was);
+  }, 120_000);
+
   it("goes when the scene it is over goes, rather than being left pinned to nothing, and its file stays for Undo", async () => {
     const { start } = await withLongScene();
     expect((await drop("follow-badge", start + 5)).statusCode).toBe(201);

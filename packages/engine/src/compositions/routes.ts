@@ -2,7 +2,7 @@ import { readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import * as z from "zod/v4";
-import type { RemoveItems, AudioClipEdit, AudioTrackEdit, CaptionEdit, CutRecut, ClipCopyEdit, SetAnchor, WordCut, WordEdit, ElementTimes, GroupScenes, NewAudioClip, SceneOrder, Within, RangeCut, SceneSplit, SoundSplit, CompositionAboutEdit, CompositionDeliveryEdit, CompositionHistory, LineEdit, CueElementCopy, CueElementEdit, FramingEdit, ImportComposition, NewComposition, SceneVariables, SetCamera, SetCue, SetSceneJoint } from "@homestudio/contract/api";
+import type { PasteItems, RemoveItems, AudioClipEdit, AudioTrackEdit, CaptionEdit, CutRecut, ClipCopyEdit, SetAnchor, WordCut, WordEdit, ElementTimes, GroupScenes, NewAudioClip, SceneOrder, Within, RangeCut, SceneSplit, SoundSplit, CompositionAboutEdit, CompositionDeliveryEdit, CompositionHistory, LineEdit, CueElementCopy, CueElementEdit, FramingEdit, ImportComposition, NewComposition, SceneVariables, SetCamera, SetCue, SetSceneJoint } from "@homestudio/contract/api";
 import { MetaError, scriptForMeta, writeMeta, type MetaTurn } from "../agent/delivery-meta";
 import type { AgentSessions } from "../agent/session";
 import { sendFile } from "../files";
@@ -314,6 +314,21 @@ export function registerCompositions(app: FastifyInstance, compositions: Composi
   } as const;
   app.post<Named & { Body: RemoveItems }>("/api/compositions/:name/delete", { schema: { body: removeBody }, config: { tool: TOOLS.removeItems } }, async (req, reply) =>
     run(reply, () => compositions.removeItems(req.params.name, req.body)),
+  );
+  const pasteBody = {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      from: { type: "string" },
+      before: { type: "string" },
+      after: { type: "string" },
+      clips: { type: "array", items: { type: "object", required: ["slot"], additionalProperties: false, properties: { slot: { type: "string" }, as: { type: "string" }, names: { type: "object", additionalProperties: { type: "string" } } } } },
+      sounds: { type: "array", items: { type: "object", required: ["id", "start"], additionalProperties: false, properties: { id: { type: "string" }, as: { type: "string" }, start: { type: "number", minimum: 0 }, track: { type: "integer", minimum: 1, maximum: 99 } } } },
+      texts: { type: "array", items: { type: "object", required: ["slot", "id", "start"], additionalProperties: false, properties: { slot: { type: "string" }, id: { type: "string" }, as: { type: "string" }, start: { type: "number", minimum: 0 } } } },
+    },
+  } as const;
+  app.post<Named & { Body: PasteItems }>("/api/compositions/:name/paste", { schema: { body: pasteBody }, config: { tool: TOOLS.pasteItems } }, async (req, reply) =>
+    run(reply, () => compositions.pasteItems(req.params.name, req.body)),
   );
   const moveBody = { type: "object", required: ["to"], additionalProperties: false, properties: { to: { type: "integer", minimum: 0 } } } as const;
   app.post<Slotted & { Body: { to: number } }>("/api/compositions/:name/shots/:slot/move", { schema: { body: moveBody } }, async (req, reply) =>
@@ -820,6 +835,19 @@ const TOOLS = {
     description: `Destructive: deletes scenes (each with its linked sound), sounds and cue elements together, all or none. ${UNDO}`,
     effect: "destroy",
     args: { slots: "Scenes' slots.", sounds: "Audio clips' ids.", texts: "Cue elements of any kind." },
+  },
+  pasteItems: {
+    name: "paste_items", set: "scenes",
+    title: "Copy and paste several things",
+    description: `Puts copies of scenes (each with its trim, speed, cues, look and linked sound), sounds and cue elements in together, all or none. Times are seconds of the composition with the scenes in. \`as\` names a copy; a free name when left out. ${UNDO}`,
+    args: {
+      from: "The composition to copy from, when another: only scenes of recordings.",
+      before: "The top-level scene to put the scenes before.",
+      after: "Or after; at the end when neither is said.",
+      clips: "Scenes, in order. `names`: names for its linked sounds and the scenes it holds, by the ones they have.",
+      sounds: "Audio clips by themselves.",
+      texts: "Cue elements, each put on the scene that plays at `start`.",
+    },
   },
   setCue: {
     name: "set_cue", set: "cues",

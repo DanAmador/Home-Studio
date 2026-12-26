@@ -6,7 +6,7 @@ import { Remembered } from "../remembered";
 import { type VoiceWordsAnswer, voiceWordsIn } from "./voice-words";
 import type { CameraAction, RecipeSpec } from "@homestudio/contract";
 import type { AddAlternative, ChooseAlternative, FootageCandidates, GroupScenes, LinkedChoice, LinkedFootage, ProjectTake, SceneChoices, SwapAnswer, SwapFootage, CompositionDelivery, CompositionDeliveryEdit, SentVideo } from "@homestudio/contract/api";
-import type { CommentEdit, CommentWho, RemoveItems, NewComment, AudioClipEdit, AudioPeaks, AudioTrackEdit, CaptionEdit, CaseRef, SetAnchor, WordCut, WordEdit, ClipCopyEdit, ElementTimes, NewAudioClip, NarrationBrief, Transcript, TranscriptState, CompositionAboutEdit, CompositionDetail, CompositionFormat, CutRecut, CutRange, CompositionSource, CompositionSummary, Cue, CueElementCopy, CueElementEdit, FramingEdit, FramingScene, NewComposition, RangeCut, RecordingSpan, SceneData, SceneSplit, SceneVariables, SoundSplit, SetSceneJoint } from "@homestudio/contract/api";
+import type { CommentEdit, CommentWho, PasteItems, RemoveItems, NewComment, AudioClipEdit, AudioPeaks, AudioTrackEdit, CaptionEdit, CaseRef, SetAnchor, WordCut, WordEdit, ClipCopyEdit, ElementTimes, NewAudioClip, NarrationBrief, Transcript, TranscriptState, CompositionAboutEdit, CompositionDetail, CompositionFormat, CutRecut, CutRange, CompositionSource, CompositionSummary, Cue, CueElementCopy, CueElementEdit, FramingEdit, FramingScene, NewComposition, RangeCut, RecordingSpan, SceneData, SceneSplit, SceneVariables, SoundSplit, SetSceneJoint } from "@homestudio/contract/api";
 import type { CompositionLines, LineEdit, Script, StudioState } from "@homestudio/contract/api";
 import type { ResolvedProducer } from "../config";
 import type { Where } from "./timeline";
@@ -33,6 +33,7 @@ import * as linkedFootage from "./linked-footage";
 import * as formats from "./formats";
 import * as languages from "./languages";
 import * as nesting from "./nesting";
+import * as pasting from "./paste";
 import * as player from "./player";
 import * as range from "./range";
 import * as record from "./record";
@@ -512,6 +513,11 @@ export class Compositions {
   /** Scenes, sounds and cue elements deleted together: one change. */
   removeItems(name: string, items: RemoveItems): Promise<CompositionDetail> {
     return scenes.removeItems(this.io, name, items);
+  }
+
+  /** Copies of clips, sounds and cue elements put in, from this composition or another (`paste.ts`): one change. */
+  pasteItems(name: string, items: PasteItems): Promise<CompositionDetail> {
+    return this.voiced(name, pasting.pasteItems(this.io, name, items));
   }
 
   moveShot(name: string, slot: string, to: number): Promise<CompositionDetail> {

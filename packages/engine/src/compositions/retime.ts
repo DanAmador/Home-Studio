@@ -222,9 +222,9 @@ export function renamedScene(html: string, from: string, to: string): string {
 }
 
 /** A scene's copied footage data (`shots/<slot>/`, git-ignored) copied for another slot, never moved, its data keyed by that slot. */
-async function copyFootageData(io: CompositionFolders, name: string, slot: string, to: string): Promise<void> {
+export async function copyFootageData(io: CompositionFolders, name: string, slot: string, to: string, into = name): Promise<void> {
   const dir = io.store.path(io.rel(name, `shots/${slot}`));
-  const toDir = io.store.path(io.rel(name, `shots/${to}`));
+  const toDir = io.store.path(io.rel(into, `shots/${to}`));
   if (!existsSync(dir)) return;
   await cp(dir, toDir, { recursive: true });
   for (const f of await readdir(toDir)) {
@@ -234,8 +234,8 @@ async function copyFootageData(io: CompositionFolders, name: string, slot: strin
   }
 }
 
-/** What a scene's host says of it beyond where it is that a half of it says too: its title, its variables, how it fits each format. Its anchor and its joint with the scene before are its start's, so the first half's alone. */
-const SAID = /^data-(clip-title|clip-about|variable-values|fit(-.+)?)$/;
+/** What a scene's host says of it beyond where it is that a half of it, or a copy, says too: its title, its variables, how it fits each format. Its anchor and its joint with the scene before are its start's, so the first half's alone. */
+export const SAID = /^data-(clip-title|clip-about|variable-values|fit(-.+)?)$/;
 
 /** What an edit that makes something is told to call it: `next` the second half of a clip or a sound, `nextSounds` the second piece of each sound cut with a clip, by the sound's id. */
 export type SplitNames = Omit<SceneSplit, "at">;

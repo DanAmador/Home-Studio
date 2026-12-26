@@ -225,12 +225,7 @@ export async function placeVoice(
     const groups = root.doc.getElements().filter((e) => e.tag === "hf-audio-group" && trackOf(e.attributes.id) !== null);
     const voice = groups.find((g) => has(g.attributes, "data-hs-voice"));
     const n = voice ? trackOf(voice.attributes.id)! : Math.max(0, ...groups.map((g) => trackOf(g.attributes.id)!)) + 1;
-    ensureTrack(root, n);
-    if (!voice) {
-      const g = groupOf(root.doc, n)!;
-      root.doc.setAttribute(g.id, "data-hs-voice", "");
-      root.doc.setAttribute(g.id, "data-label", "Voice");
-    }
+    ensureTrack(root, n, true);
     placeClip(root, { file, track: n, start, ...(from?.mediaStart !== undefined ? { mediaStart: from.mediaStart } : {}), ...(from?.duration !== undefined ? { duration: from.duration } : {}) }, peaks.seconds, from?.recording, true, from?.fileFrom, from?.clip ?? "");
   });
   return { detail, file };
@@ -278,10 +273,10 @@ async function editIn(io: CompositionFolders, name: string, change: (root: Root)
 const groupOf = (doc: Doc, n: number) => doc.getElements().find((e) => e.tag === "hf-audio-group" && e.attributes.id === trackId(n));
 const clipOf = (doc: Doc, id: string) => doc.getElements().find((e) => e.tag === "audio" && e.attributes.id === id);
 
-/** Track `n`'s bus, made if it's new. */
-function ensureTrack(root: Root, n: number): void {
+/** Track `n`'s bus, made if it's new; `voice` makes a new one a voice. */
+function ensureTrack(root: Root, n: number, voice = false): void {
   if (!Number.isInteger(n) || n < 1 || n > 99) throw new CompositionError(400, "A track is A1 to A99.");
-  if (!groupOf(root.doc, n)) root.doc.addElement(root.rootId, 999, `<hf-audio-group id="${trackId(n)}" data-label="A${n}"></hf-audio-group>`);
+  if (!groupOf(root.doc, n)) root.doc.addElement(root.rootId, 999, `<hf-audio-group id="${trackId(n)}" data-label="${voice ? "Voice" : `A${n}`}"${voice ? ' data-hs-voice=""' : ""}></hf-audio-group>`);
 }
 
 /**
@@ -594,11 +589,56 @@ export async function cutRangeIn(io: CompositionFolders, name: string, start: nu
         taken.add(next);
         const kept = Object.entries(a).filter(([k]) => !["id", "data-hf-id", "data-start", "data-duration", "data-media-start", "data-fade-in", "data-fade-out", "data-hs-words-of"].includes(k));
         const attrs: [string, string][] = [["id", next], ...kept, ["data-start", String(r3(start))], ["data-duration", String(tail)], ["data-media-start", String(r3(playOf(a).second(end)))], ...(join ? [["data-fade-in", "0.01"] as [string, string]] : []), ...(fadeOut > 0 ? [["data-fade-out", String(Math.min(fadeOut, tail))] as [string, string]] : []), ["data-hs-words-of", family]];
-        root.doc.addElement(root.rootId, 999, `<audio ${attrs.map(([k, v]) => `${k}="${escapeAttr(v)}"`).join(" ")}></audio>`);
+        addAudio(root, attrs);
       }
     }
   });
   return touched;
+}
+
+/** An `<audio>` with these attributes put in the root. */
+const addAudio = (root: Root, attributes: readonly [string, string][]) => root.doc.addElement(root.rootId, 999, `<audio ${attributes.map(([k, v]) => `${k}="${escapeAttr(v)}"`).join(" ")}></audio>`);
+
+/** A sound to copy in: another's attributes under its own id, moment, track and clip. */
+export interface PastedSound {
+  id: string;
+  /** The sound its words are named by, itself or one copied with it. */
+  wordsOf: string;
+  start: number;
+  track: number;
+  /** Whether its track, when it is new, is a voice. */
+  voice: boolean;
+  /** The clip it goes with; null for one put down by itself, which another sound may be in the way of. */
+  clip: string | null;
+  attributes: Readonly<Record<string, string>>;
+  /** Its file in `audio/`, when that isn't the one the attributes name. */
+  file: string | null;
+}
+
+/** Copies of sounds put on the timeline, left for the change they are part of to commit: each plays what its original does, at its speed, gain and fades. */
+export async function pasteSoundsIn(io: CompositionFolders, name: string, sounds: readonly PastedSound[]): Promise<void> {
+  if (sounds.length === 0) return;
+  await editIn(io, name, (root) => {
+    for (const { id, wordsOf, start, track, voice, clip, attributes: a, file } of sounds) {
+      ensureTrack(root, track, voice);
+      if (clip === null) mustBeFree(root.doc, track, start, span(a).duration);
+      const own: Record<string, string> = { id, "data-start": String(start), "data-track-index": String(9 + track), "data-audio-group": trackId(track), "data-hs-clip": clip ?? "", ...(file !== null ? { src: `${AUDIO_DIR}/${file}` } : {}), ...(wordsOf !== id ? { "data-hs-words-of": wordsOf } : {}) };
+      addAudio(root, Object.entries({ ...Object.fromEntries(Object.entries(a).filter(([k]) => k !== "data-hf-id" && k !== "data-hs-words-of")), ...own }));
+    }
+  });
+}
+
+/** A sound file of another composition kept in this one's `audio/` too, with its peaks and its words: the name it has here. */
+export async function bringSound(io: CompositionFolders, from: string, name: string, given: string): Promise<string> {
+  const source = fileIn(io, from, given);
+  if (!existsSync(source)) throw new CompositionError(404, `"${from}" has no sound file "${given}".`);
+  const file = (await keepFile(io, name, given, await readFile(source))).file;
+  const at = fileIn(io, name, file);
+  const peaks = existsSync(`${at}.peaks.json`) ? null : await readFile(`${source}.peaks.json`, "utf8").then((t) => JSON.parse(t) as AudioPeaks, () => null);
+  if (peaks) await writeAtomic(`${at}.peaks.json`, JSON.stringify({ ...peaks, file }));
+  const words = await readTranscript(io, from, given);
+  if (words && !existsSync(`${at}.transcript.json`)) await writeAtomic(`${at}.transcript.json`, JSON.stringify({ ...words, file }, null, 1));
+  return file;
 }
 
 /** Every id in the composition's root: what a new clip's or sound's is none of. */
@@ -699,6 +739,25 @@ export function sceneSpansOf(shots: readonly CompositionShot[]): Map<string, Sce
 
 type LeafLike = Pick<CompositionShot, "slot" | "start" | "seconds" | "head" | "rate" | "recording">;
 
+/** The leaf a sound with no `data-hs-clip` yet is in step with: same recording, normal speed, less than one frame apart, the longest over it; "" for none. */
+export function stepOf(a: Readonly<Record<string, string>>, leaves: readonly LeafLike[]): string {
+  const rec = a["data-hs-recording"];
+  if (!rec) return "";
+  const p = span(a);
+  const base = num(a["data-hs-file-from"], 0);
+  let best: { slot: string; overlap: number } | null = null;
+  for (const leaf of leaves) {
+    if (leaf.recording !== rec) continue;
+    if (Math.abs((leaf.rate || 1) - 1) > 1e-6) continue;
+    const overlap = Math.min(p.start + p.duration, leaf.start + leaf.seconds) - Math.max(p.start, leaf.start);
+    if (overlap <= 1e-6) continue;
+    const off = Math.abs((leaf.start - leaf.head) - (p.start - (p.from + base)));
+    if (off >= 1 / 30) continue;
+    if (!best || overlap > best.overlap) best = { slot: leaf.slot, overlap };
+  }
+  return best?.slot ?? "";
+}
+
 /**
  * Adopts legacy audio clips that have no `data-hs-clip` attribute at all, once, before the edit mutates
  * the timeline: same recording, normal speed, less than one frame apart, and overlapping -> linked to that
@@ -713,24 +772,7 @@ export async function adoptIfNeeded(io: CompositionFolders, name: string, leaves
   await editIn(io, name, (root) => {
     for (const c of root.doc.getElements()) {
       if (c.tag !== "audio" || c.attributes["data-start"] === undefined || c.attributes["data-hs-clip"] !== undefined) continue;
-      const rec = c.attributes["data-hs-recording"];
-      if (!rec) {
-        root.doc.setAttribute(c.id, "data-hs-clip", "");
-        continue;
-      }
-      const p = span(c.attributes);
-      const base = num(c.attributes["data-hs-file-from"], 0);
-      let best: { slot: string; overlap: number } | null = null;
-      for (const leaf of list) {
-        if (leaf.recording !== rec) continue;
-        if (Math.abs((leaf.rate || 1) - 1) > 1e-6) continue;
-        const overlap = Math.min(p.start + p.duration, leaf.start + leaf.seconds) - Math.max(p.start, leaf.start);
-        if (overlap <= 1e-6) continue;
-        const off = Math.abs((leaf.start - leaf.head) - (p.start - (p.from + base)));
-        if (off >= 1 / 30) continue;
-        if (!best || overlap > best.overlap) best = { slot: leaf.slot, overlap };
-      }
-      root.doc.setAttribute(c.id, "data-hs-clip", best ? best.slot : "");
+      root.doc.setAttribute(c.id, "data-hs-clip", stepOf(c.attributes, list));
     }
   });
 }
