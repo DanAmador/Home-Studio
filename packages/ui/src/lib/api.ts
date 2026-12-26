@@ -8,6 +8,7 @@ import type {
   SaveRunPresetRequest,
   WorkflowForm,
   AddAlternative,
+  AddRecordings,
   LinkedChoice,
   FootageCandidates,
   SwapAnswer,
@@ -547,6 +548,8 @@ export const api = {
   bringFolder: (request: BringFolder) => post<FolderBrought>("library/folders/from-path", { ...request, requestedBy: "ui" }),
   removeRecording: (path: string) => request<void>(`library/recordings/${path.split("/").map(encodeURIComponent).join("/")}`, { method: "DELETE" }),
   addRecording: (name: string, recording: string, within?: string) => post<CompositionDetail>(`compositions/${encodeURIComponent(name)}/recordings`, { recording, ...inside(within) }),
+  /** Library recordings put in at a place, or at the end, as one change; answers the composition. */
+  addRecordings: (name: string, add: AddRecordings) => post<CompositionDetail>(`compositions/${encodeURIComponent(name)}/recordings`, add),
   /**
    * A recording's tracks (prep-recipes#160, #161): the listing, one track as read (its body with the owner's edits laid over),
    * a curve channel's bytes (or its max per bin, for a sketch), a saved or ad-hoc query read now, the owner's edits, letting

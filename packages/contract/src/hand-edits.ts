@@ -1,4 +1,4 @@
-import type { AnchorState, AudioClip, CompositionDetail, CompositionShot, CueElement, CueElementRef, ElementTimes, LiftClips, LowerClips, MoveAbove, PasteItems, RangeCut, RemoveItems, SceneSplit, SoundSplit } from "./api";
+import type { AddedRecording, AddRecordings, AnchorState, AudioClip, CompositionDetail, CompositionShot, CueElement, CueElementRef, ElementTimes, LiftClips, LowerClips, MoveAbove, PasteItems, RangeCut, Recording, RecordingSpan, RemoveItems, SceneSplit, SoundSplit } from "./api";
 import { type Above, closeAbove, findScene, headAbove, isHolding, keepAbove, leafUnder, leavesOf, liftedStarts, overAt, raiseAbove, ROWS, ROWS_FULL, rowTaken, type SceneSpan, slotsOf, spansOf, spansWithAbove, splitsAbove, sumUp, trackWithRoom, withoutEmpty } from "./scenes";
 import { soundPlay } from "./sound";
 
@@ -138,7 +138,15 @@ export type HandEdit =
   | { do: "textTimes"; edits: ElementTimes["edits"] }
   | ({ do: "cutRange" } & RangeCut)
   /** Copies put in; `source` is the timeline they come from, when that is another composition's (`from`). */
-  | ({ do: "paste"; source?: Timeline } & PasteItems);
+  | ({ do: "paste"; source?: Timeline } & PasteItems)
+  /** Library recordings put in, every one named; `library` is what the library says of them, which the engine isn't sent. */
+  | ({ do: "add"; recordings: NamedRecording[]; library: readonly LibraryFacts[] } & Omit<AddRecordings, "recordings">);
+
+/** A recording to put in with the names of what it makes, as the page always sends it. */
+type NamedRecording = AddedRecording & Required<Pick<AddedRecording, "as" | "sound">>;
+
+/** What an add must know of a recording: how long it is, and whether it has a picture and sound. */
+export type LibraryFacts = Pick<Recording, "path" | "kind" | "seconds" | "voice" | "missing" | "linked">;
 
 /** Seconds rounded as the engine writes them. */
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
@@ -147,7 +155,7 @@ const FPS = 30;
 const FRAME = 1 / FPS;
 /** The shortest piece of a sound a cut leaves. */
 const SLIVER = 0.01;
-/** The longest a clip's sound may stop before its picture, and what a voice cut again keeps either side of what plays (the engine's `recordings.ts`). */
+/** The longest a clip's sound may stop before its picture, and what the voice cut for a part of a recording keeps either side of it, so a trim or a word cut has a little to move into (ponytail: 2 s is a guess). */
 const END_SLACK = 0.5;
 const VOICE_MARGIN = 2;
 const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -302,6 +310,8 @@ function change(t: Timeline, edit: HandEdit): void {
       return cutRange(t, edit.start, edit.end);
     case "paste":
       return paste(t, edit, edit.source);
+    case "add":
+      return add(t, edit, edit.library);
   }
 }
 
@@ -717,6 +727,59 @@ function paste(t: Timeline, { before, after, clips = [], sounds = [], texts = []
   if (clips.length + sounds.length) dropOwnWordPins(t);
 }
 
+/** Recordings put in, each a clip with its sound, or in a sound row its sound alone. */
+function add(t: Timeline, { recordings, before, after, start, row, track }: Omit<AddRecordings, "recordings"> & { recordings: NamedRecording[] }, library: readonly LibraryFacts[]): void {
+  if (addAsks({ recordings, before, after, start, row, track })) refuse("no such place, or nothing to add");
+  const taken = [...namesIn(t), ...t.sounds.map((s) => s.wordsOf)];
+  const name = (as: string) => {
+    taken.push(freeName(as, taken));
+    return as;
+  };
+  const kept = structuredClone(t.sounds);
+  const came = recordings.map(({ recording, span, as, sound }) => {
+    const rec = library.find((r) => r.path === recording) ?? refuse(`no recording ${recording}`);
+    if (addRefusal(rec, span, track !== undefined)) refuse(`${recording} can't go there`);
+    const [from, seconds] = [span?.from ?? 0, r3(span ? span.to - span.from : rec.seconds!)];
+    const clip: TimelineClip | null = track !== undefined ? null : { slot: name(as), start: 0, seconds, head: r3(from), rate: 1, footageSeconds: r3(rec.seconds!), recording, plays: recording, copies: "anywhere", texts: [] };
+    if (!rec.voice) return { clip, seconds, sound: null };
+    const id = name(sound);
+    const holds = span ? (keptVoice(kept.filter((s) => s.recording === recording).map((s) => s.holds), span) ?? voiceWindow(span, rec.seconds)) : { from: 0, to: rec.seconds! };
+    return { clip, seconds, sound: { id, start: 0, duration: r3(Math.min(seconds, holds.to - from)), from: r3(from), rate: 1, clip: clip && clip.slot, recording, file: `${id}.m4a`, wordsOf: id, holds, footageSeconds: rec.seconds! } };
+  });
+  const onTrack = (n: number) => {
+    if (!t.tracks.some((x) => x.n === n)) t.tracks = [...t.tracks, { n, voice: true }].sort((a, b) => a.n - b.n);
+    return n;
+  };
+  const were = spansIn(t);
+  if (track !== undefined) {
+    let at = r3(start!);
+    for (const { sound, seconds } of came) {
+      if (t.sounds.some((x) => overlaps(x, track, at, seconds))) refuse("another sound is there");
+      t.sounds.push({ ...sound!, start: at, track: onTrack(track) });
+      at = r3(at + seconds);
+    }
+    return;
+  }
+  if (t.broughtIn) refuse("a brought-in project's clips are its own");
+  const beside = before ?? after;
+  const index = beside === undefined ? t.clips.length : t.clips.findIndex((c) => c.slot === beside) + (after === undefined ? 0 : 1);
+  if (beside !== undefined && !t.clips.some((c) => c.slot === beside)) refuse(`no clip ${beside} on the main row`);
+  matchSounds(t);
+  const clips = came.map((c) => c.clip!);
+  if (start === undefined) t.clips.splice(index, 0, ...clips);
+  layOut(t, were);
+  if (start !== undefined) {
+    if (t.clips.length === 0) refuse("nothing on the main row to lie over");
+    const places = placesAbove(clips.map((c) => c.seconds), { start, row }, endOf(t), [...spansIn(t).values()]);
+    if (typeof places === "string") refuse(places);
+    t.above = [...(t.above ?? []), ...clips.map((c, i) => ({ ...c, start: places.starts[i]!, row: places.row, ...overAt(t.clips, places.starts[i]!, c.seconds) }))];
+  }
+  followClips(t, were);
+  for (const { sound } of came) if (sound) t.sounds.push({ ...sound, start: r3(found(t, sound.clip!).scene.start), track: onTrack(voiceTrack(t.tracks)) });
+  if (start !== undefined) makeRoom(t, clips.map((c) => c.slot));
+  dropOwnWordPins(t);
+}
+
 /** A copy of a clip and of what it holds under its new names, held to nothing; its texts stay held to its own sound and footage alone. */
 function copyOf({ pin: _, row: __, over: ___, at: ____, ...clip }: TimelineClip & Partial<Above>, slots: ReadonlyMap<string, string>, linked: ReadonlyMap<string, string>, sounds: readonly TimelineSound[]): TimelineClip {
   const slot = slots.get(clip.slot)!;
@@ -903,7 +966,8 @@ function reachSound(t: Timeline, spans: ReadonlyMap<string, SceneSpan>, slots: R
     const late = to > holds.to + (to > length - 0.05 ? END_SLACK : 0.05);
     if (!early && !late) continue;
     if (recordingGone) refuse("its recording is gone, and so is the sound past what was kept");
-    const wider = { from: early ? r3(Math.max(0, from - VOICE_MARGIN)) : holds.from, to: late ? r3(Math.min(length, to + VOICE_MARGIN)) : holds.to };
+    const wide = voiceWindow({ from, to }, length);
+    const wider = { from: early ? wide.from : holds.from, to: late ? wide.to : holds.to };
     for (const s of t.sounds) if (s.file === file && s.recording === recording) s.holds = wider;
   }
 }
@@ -1181,6 +1245,57 @@ export function pasteTrack(tracks: readonly { n: number; voice: boolean }[], { n
   if (same ? same.voice === voice : !voice) return n;
   const first = voice ? tracks.find((t) => t.voice) : undefined;
   return first?.n ?? (same ? Math.max(...tracks.map((t) => t.n)) + 1 : n);
+}
+
+/** Why recordings can't be put in as asked, whatever they are; null when they can. The engine says it to who asked. */
+export function addAsks({ recordings, before, after, start, row, track }: AddRecordings): string | null {
+  if (recordings.length === 0) return "Say which recordings to put in.";
+  if (before !== undefined && after !== undefined) return "Clips go before one clip or after one: say `before` or `after`, not both.";
+  if (start === undefined ? row !== undefined || track !== undefined : before !== undefined || after !== undefined) return "A place is `before` or `after` a clip of the main row, or a `start` with a `row` above or a sound `track`.";
+  if (row !== undefined && track !== undefined) return "Recordings go in a `row` above or on a sound `track`, not both.";
+  if (start !== undefined && !(Number.isFinite(start) && start >= 0)) return "Recordings go in at 0 s or later.";
+  if (row !== undefined && !(Number.isInteger(row) && row >= 1 && row <= ROWS)) return `The rows above the main one are 1 to ${ROWS}.`;
+  if (track !== undefined && !(Number.isInteger(track) && track >= 1 && track <= 99)) return "A track is A1 to A99.";
+  return null;
+}
+
+/**
+ * Why a recording, or this part of it, can't be put on a composition; null when it can. `soundOnly` says where: in a sound
+ * row, or (false) as a clip. Unsaid is the end of the composition, where a sound alone goes on the voice track.
+ */
+export function addRefusal(rec: LibraryFacts, span?: RecordingSpan, soundOnly?: boolean): string | null {
+  const { path, seconds } = rec;
+  if (rec.missing) return `${path} is linked to ${rec.linked}, which isn't there now.`;
+  if (rec.kind === "image") return `${path} is a picture: only recordings that play (video, sound) can be put on a composition yet.`;
+  if (soundOnly && !rec.voice) return `${path} has no sound to put in a sound row.`;
+  if (soundOnly === false && rec.kind !== "video") return `${path} is sound alone: it goes in a sound row, with \`start\` and \`track\`.`;
+  if (!(seconds && seconds > 0) && (rec.kind === "video" || soundOnly !== undefined)) return `${path} has no length to play.`;
+  if (!span) return null;
+  if (!Number.isFinite(span.from) || !Number.isFinite(span.to) || span.from < 0 || span.to <= span.from) return `${path}: a span runs from a second of the recording to a later one, 0 or more.`;
+  return seconds && span.to > seconds + 0.05 ? `${path} is ${r3(seconds)} s long: a span ends within it.` : null;
+}
+
+/** The stretch cut from a recording for the sound of a part of it: a little more at either end, for a trim to let out. */
+export const voiceWindow = ({ from, to }: RecordingSpan, seconds: number | null): RecordingSpan => ({ from: r3(Math.max(0, from - VOICE_MARGIN)), to: r3(Math.min(seconds ?? Infinity, to + VOICE_MARGIN)) });
+
+/** Of the stretches of a recording a composition has sound files of, the one a new part of it plays: the first to begin that holds it all, the shortest of those. */
+export const keptVoice = <T extends RecordingSpan>(held: readonly T[], { from, to }: RecordingSpan): T | null => held.filter((h) => from >= h.from - 0.001 && to <= h.to + 0.05).sort((a, b) => a.from - b.from || a.to - b.to)[0] ?? null;
+
+/** The track the sound of a new clip goes on: the first voice track, else a new one after the rest. */
+export const voiceTrack = (tracks: readonly { n: number; voice: boolean }[]): number => pasteTrack(tracks, { n: Math.max(0, ...tracks.map((t) => t.n)) + 1, voice: true });
+
+/** Where clips of these lengths go in a row above, one after another from `start`: when each starts, and the lowest row from `row` with room for them all; else why not. */
+export function placesAbove(lengths: readonly number[], { start, row }: { start: number; row?: number }, end: number, others: readonly (SceneSpan & { row?: number })[]): { starts: number[]; row: number } | string {
+  let at = start;
+  const clips = lengths.map((seconds) => {
+    const c = { start: r3(at), seconds };
+    at += seconds;
+    return c;
+  });
+  const starts = liftedStarts(clips, end);
+  if (!starts) return "they would start past the end of the main row";
+  const free = Array.from({ length: ROWS }, (_, n) => n + 1).find((n) => n >= (row ?? 1) && !clips.some((c, i) => rowTaken(n, starts[i]!, c.seconds, others)));
+  return free === undefined ? ROWS_FULL : { starts, row: free };
 }
 
 /** A copied text's id on the clip it lands on, before one is found that is free there. */

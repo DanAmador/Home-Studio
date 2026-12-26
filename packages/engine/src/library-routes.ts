@@ -1,7 +1,8 @@
 import { readdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import type { FastifyInstance, FastifyReply } from "fastify";
-import type { BringFolder, BringIn, FilesPicked, NewRecordingScene, ProjectRequest, RecordingMove, Requester } from "@homestudio/contract/api";
+import type { AddRecordings, BringFolder, BringIn, FilesPicked, NewRecordingScene, ProjectRequest, RecordingMove, Requester } from "@homestudio/contract/api";
+import { ROWS } from "@homestudio/contract/scenes";
 import { CompositionError, type Compositions } from "./compositions/compositions";
 import { browseOf } from "./browse";
 import { sendFile } from "./files";
@@ -154,10 +155,33 @@ export function registerLibrary(app: FastifyInstance, library: Library, composit
     run(reply, () => library.setFolderProject(req.params.folder, req.body.project)),
   );
 
-  // A recording put on a composition, by reference.
-  const sceneBody = { type: "object", required: ["recording"], additionalProperties: false, properties: { recording: { type: "string", minLength: 3 }, in: { type: "string", minLength: 1 }, slot: { type: "string", minLength: 1, maxLength: 200 }, span: { type: "object", required: ["from", "to"], additionalProperties: false, properties: { from: { type: "number", minimum: 0 }, to: { type: "number", minimum: 0 } } } } } as const;
-  app.post<{ Params: { name: string }; Body: NewRecordingScene }>("/api/compositions/:name/recordings", { schema: { body: sceneBody }, config: { tool: TOOLS.addRecording } }, async (req, reply) =>
-    run(reply, async () => reply.code(201).send(await compositions.addRecording(req.params.name, req.body.recording, req.body.in, req.body.span, req.body.slot))),
+  // A recording put on a composition, by reference: one at the end, or with `recordings` or a place, a list there (828).
+  const recording = { type: "string", minLength: 3 } as const;
+  const span = { type: "object", required: ["from", "to"], additionalProperties: false, properties: { from: { type: "number", minimum: 0 }, to: { type: "number", minimum: 0 } } } as const;
+  const sceneBody = {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      recording,
+      in: { type: "string", minLength: 1 },
+      slot: { type: "string", minLength: 1, maxLength: 200 },
+      span,
+      recordings: { type: "array", minItems: 1, items: { type: "object", required: ["recording"], additionalProperties: false, properties: { recording, span, as: { type: "string" }, sound: { type: "string" } } } },
+      before: { type: "string" },
+      after: { type: "string" },
+      start: { type: "number", minimum: 0 },
+      row: { type: "integer", minimum: 1, maximum: ROWS },
+      track: { type: "integer", minimum: 1, maximum: 99 },
+    },
+  } as const;
+  app.post<{ Params: { name: string }; Body: Partial<NewRecordingScene & AddRecordings> }>("/api/compositions/:name/recordings", { schema: { body: sceneBody }, config: { tool: TOOLS.addRecording } }, async (req, reply) =>
+    run(reply, async () => {
+      const { recording: one, in: within, slot, span: part, recordings, ...place } = req.body;
+      if ((one === undefined) === (recordings === undefined)) throw new CompositionError(400, "Say which: one `recording`, or a list of `recordings`.");
+      if (one !== undefined && Object.keys(place).length === 0) return reply.code(201).send(await compositions.addRecording(req.params.name, one, within, part, slot));
+      if (within !== undefined || (recordings && (slot !== undefined || part !== undefined))) throw new CompositionError(400, "`in` takes one recording and no place, and each of `recordings` says its own `span` and name.");
+      return reply.code(201).send(await compositions.addRecordings(req.params.name, { ...place, recordings: recordings ?? [{ recording: one!, span: part, called: slot }] }));
+    }),
   );
 }
 
@@ -220,7 +244,7 @@ const TOOLS = {
     description:
       "Puts a library recording on the composition as a scene at its end (or, with `in`, at the end of a holding scene), playing it by reference (nothing is copied), as long as it is. A recording with a voice also puts its voice on a voice track (made if there is none) under the scene, " +
       "with its words: transcribed already when it came in, else heard now; its clip says which recording it is the voice of, so `cut_words` cuts the picture with the words. A voiceover (sound alone) goes on the voice track from 0 s. A picture can't be put on yet. " +
-      "With `span` only that slice of the recording is put on, the scene starting `from` seconds into it and lasting to `to`, its voice over the same slice, cut as a small sound file of the span and 2 s either side, with its words (a bit of a set; a later span that file covers plays it). One change Undo takes back. Answers the composition.",
-    args: { recording: "`<folder>/<file>`, from `library`.", in: "The holding scene to put it last inside (a scene made of scenes); the top level when left out.", span: "A slice of the recording, `{ from, to }` in the recording's own seconds; the whole recording when left out.", slot: "What to call the scene (a bit's title): slugged, and made unique among the composition's slots; the recording's file name when left out." },
+      "With `span` only that slice of the recording is put on, the scene starting `from` seconds into it and lasting to `to`, its voice over the same slice, cut as a small sound file of the span and 2 s either side, with its words (a bit of a set; a later span that file covers plays it). Several at once or a place: `recordings`, `before`, `after`, `start`, `row`, `track`. One change Undo takes back. Answers the composition.",
+    args: { recording: "`<folder>/<file>`, from `library`.", in: "The holding scene to put it last inside (a scene made of scenes); the top level when left out.", span: "A slice of the recording, `{ from, to }` in the recording's own seconds; the whole recording when left out.", slot: "What to call the scene (a bit's title): slugged, and made unique among the composition's slots; the recording's file name when left out.", recordings: "Instead of `recording`: several, one after another, all or none. `as` and `sound` name its scene and its sound.", before: "The top-level scene to put them before.", after: "Or after; at the end when no place is said.", start: "Or a second of the composition, in a row above or on a sound track.", row: "The row above, 1 to 3; the lowest with room when left out.", track: "The sound track to put only their sound on." },
   },
 } satisfies Record<string, ToolDeclaration>;

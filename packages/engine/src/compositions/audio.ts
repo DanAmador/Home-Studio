@@ -3,6 +3,7 @@ import { writeAtomic } from "./atomic";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { AudioClip, AudioClipEdit, AudioFile, AudioPeaks, AudioTrack, AudioTrackEdit, CompositionAudio, CompositionDetail, CompositionShot, NewAudioClip, SoundSplit, Transcript } from "@homestudio/contract/api";
+import { keptVoice, voiceTrack } from "@homestudio/contract/hand-edits";
 import { findScene, isHolding, placedLeaves, placedScenes, type SceneSpan, spansWithAbove, trackWithRoom } from "@homestudio/contract/scenes";
 import { soundPlay } from "@homestudio/contract/sound";
 import { analyseCarveBands, analyseCarveDuck, analyseCarveDynamics, carveBandsToChain, carveProfile, mixCarveSources } from "@hyperframes/core/audio-carve";
@@ -217,20 +218,22 @@ export async function placeVoice(
   what: string,
   from?: { recording: string; clip?: string; mediaStart?: number; duration?: number; fileFrom?: number },
 ): Promise<{ detail: CompositionDetail; file: string }> {
-  let file = given;
-  if (bytes) file = (await keepFile(io, name, given, bytes)).file;
-  else if (!existsSync(fileIn(io, name, given))) throw new CompositionError(404, `"${name}" has no sound file "${given}" to put a voice on.`);
-  const at = fileIn(io, name, file);
-  if (words && !existsSync(`${at}.transcript.json`)) await writeAtomic(`${at}.transcript.json`, JSON.stringify({ ...words, file }, null, 1));
-  const peaks = await peaksOf(io, name, file);
+  const { file, seconds } = await keepVoice(io, name, given, bytes, words);
   const detail = await edit(io, name, what, (root) => {
-    const groups = root.doc.getElements().filter((e) => e.tag === "hf-audio-group" && trackOf(e.attributes.id) !== null);
-    const voice = groups.find((g) => has(g.attributes, "data-hs-voice"));
-    const n = voice ? trackOf(voice.attributes.id)! : Math.max(0, ...groups.map((g) => trackOf(g.attributes.id)!)) + 1;
+    const n = voiceTrack(root.doc.getElements().flatMap((e) => (e.tag === "hf-audio-group" && trackOf(e.attributes.id) !== null ? [{ n: trackOf(e.attributes.id)!, voice: has(e.attributes, "data-hs-voice") }] : [])));
     ensureTrack(root, n, true);
-    placeClip(root, { file, track: n, start, ...(from?.mediaStart !== undefined ? { mediaStart: from.mediaStart } : {}), ...(from?.duration !== undefined ? { duration: from.duration } : {}) }, peaks.seconds, from?.recording, true, from?.fileFrom, from?.clip ?? "");
+    placeClip(root, { file, track: n, start, ...(from?.mediaStart !== undefined ? { mediaStart: from.mediaStart } : {}), ...(from?.duration !== undefined ? { duration: from.duration } : {}) }, seconds, from?.recording, true, from?.fileFrom, from?.clip ?? "");
   });
   return { detail, file };
+}
+
+/** A voice's file kept with its words, or with no `bytes` the one that is there already: what it is called, and how long it is. */
+export async function keepVoice(io: CompositionFolders, name: string, given: string, bytes: Buffer | null, words: Transcript | null): Promise<{ file: string; seconds: number }> {
+  if (!bytes && !existsSync(fileIn(io, name, given))) throw new CompositionError(404, `"${name}" has no sound file "${given}" to put a voice on.`);
+  const file = bytes ? (await keepFile(io, name, given, bytes)).file : given;
+  const heard = `${fileIn(io, name, file)}.transcript.json`;
+  if (words && !existsSync(heard)) await writeAtomic(heard, JSON.stringify({ ...words, file }, null, 1));
+  return { file, seconds: (await peaksOf(io, name, file)).seconds };
 }
 
 /**
@@ -238,14 +241,18 @@ export async function placeVoice(
  * so another slice of it reuses the file. `base` is the recording's second the file's own 0 is (`data-hs-file-from`; 0 for a whole voice).
  */
 export async function voiceFileOf(io: CompositionFolders, name: string, recording: string, need: { from: number; to: number }): Promise<{ file: string; base: number } | null> {
+  const held = new Map<string, { file: string; from: number; to: number }>();
   for (const e of (await io.openIndex(name)).getElements()) {
     const src = e.attributes.src ?? "";
     if (e.tag !== "audio" || e.attributes["data-hs-recording"] !== recording || !src.startsWith(`${AUDIO_DIR}/`)) continue;
     const file = src.slice(AUDIO_DIR.length + 1);
-    const base = num(e.attributes["data-hs-file-from"], 0);
-    if (need.from >= base - 0.001 && need.to <= base + (await peaksOf(io, name, file)).seconds + 0.05) return { file, base };
+    const from = num(e.attributes["data-hs-file-from"], 0);
+    // A file somebody took away can't be played again.
+    const peaks = held.has(file) ? null : await peaksOf(io, name, file).catch(() => null);
+    if (peaks) held.set(file, { file, from, to: r3(from + peaks.seconds) });
   }
-  return null;
+  const kept = keptVoice([...held.values()], need);
+  return kept && { file: kept.file, base: kept.from };
 }
 
 type Doc = Awaited<ReturnType<typeof openComposition>>;
@@ -294,7 +301,7 @@ function inTheWay(doc: Doc, n: number, start: number, duration: number, self?: s
   });
 }
 
-function mustBeFree(doc: Doc, n: number, start: number, duration: number, self?: string): void {
+export function mustBeFree(doc: Doc, n: number, start: number, duration: number, self?: string): void {
   const other = inTheWay(doc, n, start, duration, self);
   if (!other) return;
   const s = span(other.attributes);

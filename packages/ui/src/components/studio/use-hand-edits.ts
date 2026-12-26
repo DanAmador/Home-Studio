@@ -176,6 +176,10 @@ export function send(name: string, edit: HandEdit): Promise<CompositionDetail> {
       const { do: _, source: _s, ...items } = edit;
       return api.pasteItems(name, items);
     }
+    case "add": {
+      const { do: _, library: _l, ...add } = edit;
+      return api.addRecordings(name, add);
+    }
     case "moveSound":
     case "trimSound": {
       const { do: _, id, ...to } = edit;
@@ -226,6 +230,8 @@ export function needsAdopting(edit: HandEdit): boolean {
       return !!edit.slots?.length;
     case "paste":
       return !!edit.clips?.length;
+    case "add":
+      return edit.track === undefined;
     case "trimEnd":
     case "textTimes":
     case "splitSound":
@@ -418,8 +424,8 @@ export class HandQueue {
   /** An edit made to it, by the rules; the same when the page can't tell what it makes. */
   private edited(at: At, e: Entry): At {
     const edit = e.edit?.(at.timeline);
-    // What a paste copies isn't on a timeline whole (its film, its look): it is drawn with the engine's answer.
-    if (!edit || edit.do === "paste") return at;
+    // What a paste copies or an add brings isn't on a timeline whole (its film, its look): it is drawn with the engine's answer.
+    if (!edit || edit.do === "paste" || edit.do === "add") return at;
     const timeline = applyEdit(at.timeline, edit);
     return timeline === at.timeline ? at : { detail: drawOn(at.detail, timeline), timeline, comments: follow(at.comments, at.timeline, timeline) };
   }
