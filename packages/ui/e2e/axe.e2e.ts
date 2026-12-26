@@ -1,11 +1,11 @@
-// axe-core over the show path (763): Projects, the project page, Clips, the studio, Settings and Setup, as the full app
+// axe-core over the show path (763): Projects, Library, the project page, Clips, the studio, Settings and Setup, as the full app
 // shows them and as a comedian's does. A serious or critical issue fails, naming its rule and the elements.
 import { createRequire } from "node:module";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import type { Browser, Page } from "playwright-core";
 import type { AxeResults } from "axe-core";
 import exported from "../src/lib/fixtures/exported-show-api.json";
-import { claudeHref, compositionHref, exportsHref, partsHref, projectClipsHref, projectHref, projectsHref } from "../src/lib/route";
+import { claudeHref, compositionHref, exportsHref, libraryHref, partsHref, projectClipsHref, projectHref, projectsHref } from "../src/lib/route";
 import { SETUP_PAGE } from "../../app/src/setup-page";
 import { SEED } from "./studio";
 import { launch, newScreen, openScreen } from "./screen";
@@ -33,6 +33,7 @@ async function serious(page: Page): Promise<string[]> {
 
 const PAGES: [name: string, href: string, mustShow: string | RegExp][] = [
   ["Projects", projectsHref, SEED.project],
+  ["Library", libraryHref(), SEED.file],
   ["the project page", projectHref(SEED.project), SEED.title],
   ["Clips", projectClipsHref(SEED.project), "To review"],
   ["the studio", compositionHref(SEED.composition, SEED.project), SEED.words[1]],
@@ -67,6 +68,7 @@ describe.each(["everything", "comedian"])("no serious or critical axe issue (%s)
     const page = await open(projectsHref, SEED.project, "settings");
     await page.locator("header button[title^='Settings']").click();
     await page.getByRole("dialog").getByText("Storage", { exact: true }).first().waitFor();
+    await page.getByRole("dialog").locator("details").evaluateAll((all) => all.forEach((d) => ((d as HTMLDetailsElement).open = true)));
     expect(await serious(page)).toEqual([]);
   });
 });

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Button } from "@/components/ui/button";
+import { Button, Row, Rows } from "@/components/parts";
 import { api } from "@/lib/api";
 import { formatDuration } from "@/lib/format";
 
@@ -16,36 +16,21 @@ export function FolderPicker({ from, onChoose, start = "Where footage usually is
   const browse = useQuery({ queryKey: ["browse", at], queryFn: () => api.browseFolders(at || undefined), retry: false });
   const here = browse.data;
   return (
-    <div role="group" aria-label="Folders" className="min-w-0 rounded-md border bg-card/60 p-1.5">
-      <p className="tc truncate px-1 pb-1 text-[12px] text-muted-foreground">{here ? here.path || start : "…"}</p>
-      <p className="px-1 text-[12px] text-muted-foreground">Example: {here?.platform === "win32" ? "C:\\Users\\you\\Videos" : "/Users/you/Movies"}</p>
-      <ul className="max-h-48 space-y-0.5 overflow-y-auto">
-        {here && here.parent !== null && (
-          <li>
-            <button type="button" onClick={() => setAt(here.parent!)} className="w-full rounded px-1.5 py-1 text-left text-muted-foreground hover:bg-muted">
-              ↑ Up
-            </button>
-          </li>
-        )}
-        {browse.isError && (
-          <li className="px-1.5 py-1 text-destructive">
-            That is not a folder.{" "}
-            <button type="button" className="underline" onClick={() => setAt("")}>
-              Start again
-            </button>
-          </li>
-        )}
-        {here?.entries.map((e) => (
-          <li key={e.path}>
-            <button type="button" onClick={() => setAt(e.path)} className="w-full truncate rounded px-1.5 py-1 text-left hover:bg-muted">
-              {e.name}
-            </button>
-          </li>
-        ))}
-        {here?.videos?.map((v) => <li key={v.name} className="flex justify-between gap-4 px-1.5 py-1"><span className="truncate">{v.name}</span><span className="shrink-0 text-muted-foreground">{v.seconds == null ? "Length unavailable" : formatDuration(v.seconds)}</span></li>)}
-        {here && here.entries.length === 0 && !here.videos?.length && <li className="px-1.5 py-1 text-muted-foreground">No folders or videos inside.</li>}
-      </ul>
-      <Button type="button" size="sm" className="mt-1.5" disabled={!here?.path} onClick={() => here?.path && onChoose(here.path)}>
+    <div role="group" aria-label="Folders" className="min-w-0 rounded-md border bg-background p-1.5 type-body">
+      <p className="tc wrap-anywhere px-2.5 type-small text-muted-foreground">{here ? here.path || start : "…"}</p>
+      <p className="px-2.5 pb-1 type-small text-muted-foreground">Example: {here?.platform === "win32" ? "C:\\Users\\you\\Videos" : "/Users/you/Movies"}</p>
+      <div className="max-h-48 overflow-y-auto">
+        <Rows aria-label="In this folder">
+          {here && here.parent !== null && <Row title="↑ Up" onSelect={() => setAt(here.parent!)} />}
+          {browse.isError && <Row title="That is not a folder." wrap actions={<Button look="bare" onClick={() => setAt("")}>Start again</Button>} />}
+          {here?.entries.map((e) => (
+            <Row key={e.path} title={e.name} onSelect={() => setAt(e.path)} />
+          ))}
+          {here?.videos?.map((v) => <Row key={v.name} title={v.name} time={v.seconds == null ? "Length unavailable" : formatDuration(v.seconds)} />)}
+          {here && here.entries.length === 0 && !here.videos?.length && <Row title="No folders or videos inside." />}
+        </Rows>
+      </div>
+      <Button className="mt-1.5" disabled={!here?.path} onClick={() => here?.path && onChoose(here.path)}>
         Choose this folder
       </Button>
     </div>

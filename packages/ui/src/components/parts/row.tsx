@@ -21,25 +21,25 @@ function move(e: KeyboardEvent<HTMLUListElement>) {
 }
 
 /** A list of `Row`s. Up, Down, Home and End move between them; Enter opens the one in focus. */
-export function Rows({ children, ...props }: { children: ReactNode; "aria-label": string }) {
+export function Rows({ children, flush, ...props }: { children: ReactNode; "aria-label": string; /** The text of its rows lines up with the text around the list. */ flush?: boolean }) {
   return (
-    <ul aria-label={props["aria-label"]} onKeyDown={move} className="min-w-0">
+    <ul aria-label={props["aria-label"]} onKeyDown={move} className={cn("min-w-0", flush && "-ml-2.5 -mr-1")}>
       {children}
     </ul>
   );
 }
 
 /** One line of a list, 40 px high: a clip, a run, an export or a file. It stands in `Rows`. With a `picture` or a second line it is as high as they are. */
-export function Row({ title, sub, picture, lead, time, status, actions, ...opens }: Opens & { title: string; /** A second, quieter line under the title. */ sub?: string; /** What it is known by, before the title; opening it opens the row. */ picture?: ReactNode; /** A tick box, outside what opens the row. */ lead?: ReactNode; /** Its length or its hour, already written out. */ time?: string; /** A `Status`. */ status?: ReactNode; /** Its own buttons, beside what opens it; under it where there is no room. */ actions?: ReactNode }) {
+export function Row({ title, sub, picture, lead, time, status, actions, wrap, testid, ...opens }: Opens & { title: string; /** A second, quieter line under the title. */ sub?: ReactNode; /** Its lines wrap instead of being cut: for a hint someone has to read. */ wrap?: boolean; testid?: string; /** What it is known by, before the title; opening it opens the row. */ picture?: ReactNode; /** A tick box, outside what opens the row. */ lead?: ReactNode; /** Its length or its hour, already written out. */ time?: string; /** A `Status`. */ status?: ReactNode; /** Its own buttons, beside what opens it; under it where there is no room. */ actions?: ReactNode }) {
   const pressable = opens.href !== undefined || !!opens.onSelect;
   return (
-    <li data-row className={cn("flex flex-wrap items-center rounded-md type-body", opens.selected ? "bg-secondary" : pressable && "hover:bg-card")}>
+    <li data-row data-testid={testid} className={cn("flex flex-wrap items-center rounded-md type-body", opens.selected ? "bg-secondary" : pressable && "hover:bg-card")}>
       {lead && <span className="flex shrink-0 items-center pl-2.5">{lead}</span>}
-      <Opener {...opens} className={cn(FOCUS, "flex min-h-10 min-w-0 flex-[1_1_12rem] items-center gap-2.5 rounded-md px-2.5 text-left focus-visible:-outline-offset-2", picture && "py-1.5")}>
+      <Opener {...opens} className={cn(FOCUS, "flex min-h-10 min-w-0 flex-[1_1_12rem] items-center gap-2.5 rounded-md px-2.5 text-left focus-visible:-outline-offset-2", (picture || wrap) && "py-1.5")}>
         {picture}
         <span className="min-w-0 flex-1">
-          <span className="block truncate">{title}</span>
-          {sub && <span className="block truncate type-small text-muted-foreground">{sub}</span>}
+          <span className={cn("block", wrap ? "wrap-break-word" : "truncate")}>{title}</span>
+          {sub && <span className={cn("block type-small text-muted-foreground", wrap ? "wrap-anywhere" : "truncate")}>{sub}</span>}
         </span>
         {status}
         {time && <span className={cn(TIME, "shrink-0 text-muted-foreground")}>{time}</span>}

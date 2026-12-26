@@ -1,12 +1,11 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button } from "@/components/ui/button";
+import { Button, Row, Rows } from "@/components/parts";
 import { YOUTUBE_CONNECT_URL, api, retryReach } from "@/lib/api";
 import type { Connections } from "@homestudio/contract/api";
 import { useConfiguration } from "@/lib/configuration";
 import { useOwnerTools } from "@/lib/owner-tools";
 import { destinationsOffered, auditWord, connectedCount, connectionsShown, destinationWord, disconnectedWord } from "@/lib/deliveries";
-import { cn } from "@/lib/utils";
 
 const CONNECTIONS = ["connections"] as const;
 
@@ -35,39 +34,31 @@ export function DestinationRows() {
   const connected = shown ? connectedCount(shown) : 0;
   const line = shown ? `${connected} of ${destinations.length} connected` : connections.isError ? "Can't read the connections" : "Checking…";
   return (
-    <div className="space-y-2">
-      <p className="tc flex items-center gap-2 text-xs text-muted-foreground">
-        <span className={cn("size-1.5 rounded-full", connections.isError ? "bg-destructive" : connected > 0 ? "bg-ok" : "bg-muted-foreground/40")} />
-        {line}
-      </p>
-      {connections.isError && <p role="alert" className="text-xs text-destructive">{connections.error instanceof Error ? connections.error.message : String(connections.error)}</p>}
-      {destinations.map((d) =>
-        d.id === "youtube" ? (
-          shown?.youtube ? (
-            <YouTubeRow key={d.id} state={shown.youtube} purpose={d.purpose} />
-          ) : shown ? (
-            <PlainRow key={d.id} name={d.name} purpose={d.purpose} word="Not enabled in this configuration" />
+    <div className="space-y-1">
+      <p className="type-small text-muted-foreground">{line}</p>
+      {connections.isError && <p role="alert" className="type-small text-destructive">{connections.error instanceof Error ? connections.error.message : String(connections.error)}</p>}
+      <Rows flush aria-label="Accounts">
+        {destinations.map((d) =>
+          d.id === "youtube" ? (
+            shown?.youtube ? (
+              <YouTubeRow key={d.id} state={shown.youtube} purpose={d.purpose} />
+            ) : shown ? (
+              <PlainRow key={d.id} name={d.name} purpose={d.purpose} word="Not enabled in this configuration" />
+            ) : (
+              <PlainRow key={d.id} name={d.name} purpose={d.purpose} word={connections.isError ? "Can't read its connection" : "Checking…"} />
+            )
           ) : (
-            <PlainRow key={d.id} name={d.name} purpose={d.purpose} word={connections.isError ? "Can't read its connection" : "Checking…"} />
-          )
-        ) : (
-          <PlainRow key={d.id} name={d.name} purpose={d.purpose} word="Can't be connected from the studio yet" />
-        ),
-      )}
+            <PlainRow key={d.id} name={d.name} purpose={d.purpose} word="Can't be connected from the studio yet" />
+          ),
+        )}
+      </Rows>
     </div>
   );
 }
 
 /** A destination with nothing to press yet: its name, what it is for and why there is no button. */
 function PlainRow({ name, purpose, word }: { name: string; purpose: string; word: string }) {
-  return (
-    <div className="rounded-md border px-3 py-2 text-xs">
-      <p>
-        <span className="font-medium text-foreground">{name}</span> <span className="text-muted-foreground">· {purpose}</span>
-      </p>
-      <p className="text-muted-foreground">{word}</p>
-    </div>
-  );
+  return <Row wrap title={name} sub={`${purpose} · ${word}`} />;
 }
 
 /**
@@ -112,37 +103,40 @@ function YouTubeRow({ state: { state, account, audited }, purpose }: { state: No
   };
 
   return (
-    <div className="space-y-1.5 rounded-md border px-3 py-2 text-xs">
-      <p>
-        <span className="font-medium text-foreground">YouTube</span> <span className="text-muted-foreground">· {purpose}</span>
-        <span className="block text-muted-foreground">{destinationWord(state, account)}</span>
-      </p>
-      {state === "connected" ? (
+    <Row
+      wrap
+      title="YouTube"
+      sub={
         <>
-          <label className="flex cursor-pointer items-start gap-2">
-            <input type="checkbox" checked={audited === true} disabled={busy} onChange={(ev) => void act(() => api.setYouTubeAudited(ev.target.checked))} className="mt-0.5 accent-primary" />
-            <span>
-              Google has audited this project
-              <span className="block text-muted-foreground">{auditWord(audited === true)}</span>
-            </span>
-          </label>
-          <Button type="button" size="sm" variant="ghost" className="h-7 text-muted-foreground hover:text-destructive" disabled={busy} onClick={() => void disconnect()}>
+          <span className="block">{purpose} · {destinationWord(state, account)}</span>
+          {state === "connected" && (
+            <label className="mt-1.5 flex cursor-pointer items-start gap-2">
+              <input type="checkbox" checked={audited === true} disabled={busy} onChange={(ev) => void act(() => api.setYouTubeAudited(ev.target.checked))} className="mt-0.5 accent-primary" />
+              <span>
+                <span className="block text-foreground">Google has audited this project</span>
+                {auditWord(audited === true)}
+              </span>
+            </label>
+          )}
+          {note && <span role="status" className="block">{note}</span>}
+          {error && <span role="alert" className="block text-destructive">{error}</span>}
+        </>
+      }
+      actions={
+        state === "connected" ? (
+          <Button look="bare" disabled={busy} onClick={() => void disconnect()}>
             Disconnect
           </Button>
-        </>
-      ) : state === "disconnected" ? (
-        <Button asChild size="sm" className="h-7">
-          <a href={YOUTUBE_CONNECT_URL} target="_blank" rel="noreferrer">
-            Connect
-          </a>
-        </Button>
-      ) : (
-        <Button type="button" size="sm" className="h-7" disabled>
-          Connect
-        </Button>
-      )}
-      {note && <p role="status" className="text-muted-foreground">{note}</p>}
-      {error && <p role="alert" className="text-destructive">{error}</p>}
-    </div>
+        ) : state === "disconnected" ? (
+          <Button asChild>
+            <a href={YOUTUBE_CONNECT_URL} target="_blank" rel="noreferrer">
+              Connect
+            </a>
+          </Button>
+        ) : (
+          <Button disabled>Connect</Button>
+        )
+      }
+    />
   );
 }

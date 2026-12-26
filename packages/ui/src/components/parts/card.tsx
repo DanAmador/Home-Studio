@@ -12,11 +12,11 @@ export function Cards({ children, ...props }: { children: ReactNode; "aria-label
 }
 
 /** One thing you know by its picture: a project, a recording or a composition. The whole card opens it. `children` is its one line below: a `Status` or a `Progress`. It stands in `Cards`. */
-export function Card({ title, picture, time, children, actions, ...opens }: Opens & { title: string; /** The picture's address. */ picture?: string; /** Its length, already written out. */ time?: string; children?: ReactNode; /** Its own buttons, under that line. */ actions?: ReactNode }) {
+export function Card({ title, picture, time, children, actions, ...opens }: Opens & { title: string; /** The picture's address, or what is drawn in its place (a sound's shape, a kit's colours). */ picture?: ReactNode; /** Its length, already written out. */ time?: string; children?: ReactNode; /** Its own buttons, under that line. */ actions?: ReactNode }) {
   return (
     <li className="relative min-w-0 type-body">
-      <div className="relative mb-2.5 aspect-video overflow-hidden rounded-lg bg-card">
-        {picture && <img src={picture} alt="" loading="lazy" className="size-full object-cover object-[center_20%]" />}
+      <div className={cn("relative mb-2.5 aspect-video overflow-hidden rounded-lg bg-card", opens.selected && "outline-2 outline-offset-2 outline-primary")}>
+        {typeof picture === "string" ? <img src={picture} alt="" loading="lazy" className="size-full object-cover object-[center_20%]" /> : picture}
         {time && <span className={cn(TIME, "absolute right-2 bottom-2 rounded-sm bg-black/72 px-1.5 py-0.5")}>{time}</span>}
       </div>
       {/* Its hit area and its focus ring are the card's. */}

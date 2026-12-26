@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AudioLines, FileImage, ListChecks, Palette, Play, Scissors, Search, Video, Clapperboard } from "lucide-react";
+import { AudioLines, FileImage, Palette, Play, Scissors, Video, Clapperboard } from "lucide-react";
 import type { ProjectPick, BrandKit, FolderBrought, CompositionSummary, LibraryFolder, ProducerSummary, Recording, ShotSummary } from "@homestudio/contract/api";
 import { placedLeaves } from "@homestudio/contract/scenes";
 import { PrepSheet } from "@/components/studio/prep-sheet";
@@ -10,9 +10,10 @@ import { useCutIntoBits } from "@/components/studio/recordings-tab";
 import { RunStart } from "@/components/workflows/RunStart";
 import { FolderPicker } from "@/components/FolderPicker";
 import { MadeBy } from "@/components/MadeBy";
-import { Button } from "@/components/ui/button";
+import { Button, Card, Cards, Field, Notice, Page, Row, Rows, Status, Switch } from "@/components/parts";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { capital } from "@/lib/films";
 import { api, explain, mediaUrl, retryReach } from "@/lib/api";
 import { relativeTime } from "@/lib/format";
 import { folderProjectName, pickOf, projectsOfRecording, projectsOfShot, readableFolderTitle } from "@/lib/projects";
@@ -24,15 +25,16 @@ import { ProducerHeader } from "./ProducerHeader";
 import { emptyProducerWords } from "./producer-header";
 
 /**
- * `#/` and `#/:library`, the home (homestudio/workflows#296): everything a composition can be cut from on one board. The rail picks a
- * source (one of the owner's footage folders or a producer), the chips a kind (recordings, shots, brand kits), and the grid shows each
- * with its prep; the side panel says what prep learned of the one picked, which compositions use it, and starts the work on it: a
- * workflow run, a new composition, its parts cut. Source, kind, search and pick ride in the address, so the back button works.
+ * `#/` and `#/:library`, the home (homestudio/workflows#296): everything a composition can be cut from on one page. The list on the
+ * left picks a source (one of the owner's footage folders or a producer), the switch a kind (recordings, shots, brand kits), and each
+ * is a card with its picture and how its prep stands; the side panel says what prep learned of the one picked, which compositions use
+ * it, and starts the work on it: a workflow run, a new composition, its parts cut. Source, kind, search and pick ride in the address,
+ * so the back button works.
  */
 
 type Kind = "recordings" | "shots" | "brands";
-const KINDS: { id: Kind | null; label: string }[] = [
-  { id: null, label: "All" },
+const KINDS: { id: Kind | "all"; label: string }[] = [
+  { id: "all", label: "All" },
   { id: "recordings", label: "Recordings" },
   { id: "shots", label: "Shots" },
   { id: "brands", label: "Brand kits" },
@@ -49,11 +51,11 @@ function MoreCards({ shown, total, onMore }: { shown: number; total: number; onM
     return () => seen.disconnect();
   }, [shown, onMore]);
   return (
-    <div ref={end} className="flex items-center justify-center gap-3 text-xs text-muted-foreground">
-      <span className="tc">
+    <div ref={end} className="flex items-center justify-center gap-3 type-small text-muted-foreground">
+      <span>
         {shown} of {total} shown
       </span>
-      <Button size="sm" variant="outline" onClick={onMore}>
+      <Button onClick={onMore}>
         Show more
       </Button>
     </div>
@@ -74,8 +76,6 @@ const freeName = (base: string, taken: ReadonlySet<string>) => {
   for (let i = 2; taken.has(name); i++) name = `${slug(base)}-${i}`;
   return name;
 };
-
-const TONE = { ok: "text-ok", warn: "text-amber-300/90", run: "text-sky-300/90", dim: "text-muted-foreground" } as const;
 
 const LAST_SOURCE_KEY = "homestudio.library.source";
 
@@ -125,6 +125,7 @@ export function LibraryView({ producers }: { producers: ProducerSummary[] }) {
 
   const { simple } = useOwnerTools();
   const [prepOpen, setPrepOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [chosen, setChosen] = useState<string[]>([]);
   const projects = useQuery({ queryKey: ["projects"], queryFn: api.projects, retry: retryReach, staleTime: 15_000 });
   const projectsFor = (a: Asset): string[] => (a.kind === "recording" ? projectsOfRecording(projects.data?.projects ?? [], a.recording.path) : a.kind === "shot" ? projectsOfShot(projects.data?.projects ?? [], a.shot.producer, a.shot.id) : []);
@@ -139,7 +140,10 @@ export function LibraryView({ producers }: { producers: ProducerSummary[] }) {
   const sourceFolder = source?.startsWith("folder:") ? source.slice(7) : null;
   const sourceProducer = source?.startsWith("producer:") ? source.slice(9) : null;
   const recipesOf = useQuery({ queryKey: ["recipes", sourceProducer], queryFn: () => api.recipes(sourceProducer!), retry: retryReach, staleTime: 60_000, enabled: !!sourceProducer });
-  const needle = q.trim().toLowerCase();
+  const [typed, setTyped] = useState(q);
+  useEffect(() => setTyped(q), [q]);
+  const needle = typed.trim().toLowerCase();
+  const keepSearch = () => typed.trim() !== q && go({ q: typed.trim() || null });
   const all: Asset[] = [
     ...(sourceProducer || (kind && kind !== "recordings")
       ? []
@@ -162,87 +166,124 @@ export function LibraryView({ producers }: { producers: ProducerSummary[] }) {
   // The pick is kept from the whole board, so a search that hides it doesn't close its panel.
   const picked = pick ? (all.find((a) => a.key === pick) ?? null) : null;
 
-  return (
-    <div className={cn("mx-auto grid max-w-[1680px] items-start gap-6 px-5 pb-24 pt-6", picked ? "lg:grid-cols-[220px_minmax(0,1fr)_360px]" : "lg:grid-cols-[220px_minmax(0,1fr)]")}>
-      <nav aria-label="Sources" className="space-y-5 text-sm lg:sticky lg:top-4">
-        <div className="space-y-0.5">
-          <p className="legend px-2 pb-1">Folders</p>
-          <RailRow on={!source} onClick={() => go({ source: null })} label="Everything" />
-          {folders.map((f) => {
-            const prep = prepName(bindings.data?.bindings.find((b) => b.folder === f.name)?.prep);
-            return <RailRow key={f.name} on={sourceFolder === f.name} onClick={() => go({ source: `folder:${f.name}`, kind: null })} label={f.name} sub={[folderProjectName(f), prep].filter(Boolean).join(" · ") || undefined} meta={String(f.recordings.length)} action={{ label: `Get ready for ${f.name}`, icon: <ListChecks className="size-3.5" />, onClick: () => setPrepOpen(true) }} />;
-          })}
-          {library.isError && <p className="px-2 text-xs text-destructive">The library didn't load.</p>}
-          <PrepSheet open={prepOpen} onOpenChange={setPrepOpen} />
-          <AddFolder startOpen={folders.length === 0 && !needle && !library.isPending && !library.isError} onAdded={(folder) => go({ source: `folder:${folder}`, kind: null })} />
-        </div>
-        {!simple && (
-          <div className="space-y-0.5">
-            <p className="legend px-2 pb-1">Producers</p>
-            {producers.map((p, i) => (
-              <RailRow key={p.id} on={sourceProducer === p.id} onClick={() => go({ source: `producer:${p.id}`, kind: null })} label={p.name} meta={shots[i]?.data ? String(shots[i].data.shots.length) : shots[i]?.isError ? "—" : "…"} />
-            ))}
-          </div>
-        )}
-      </nav>
+  const pending = library.isPending;
+  const everything = () => {
+    setTyped("");
+    go({ source: null, kind: null, q: null });
+  };
+  // With no folder yet, the one Add is in the middle of the page, where the next step is read.
+  const firstAdd = !pending && !library.isError && folders.length === 0 && !needle && !source && (!kind || kind === "recordings");
+  const add = (
+    <Button look="main" onClick={() => setAdding(true)}>
+      Add footage
+    </Button>
+  );
+  const projectNames = (projects.data?.projects ?? []).flatMap((p) => p.name ?? []);
 
-      <section aria-label="Library" className="min-w-0 space-y-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="mr-2 font-display text-5xl leading-none tracking-tight">Library</h1>
-          {!simple && (
-            <div role="radiogroup" aria-label="Kind" className="flex flex-wrap gap-1.5">
-              {KINDS.map((k) => (
-                <button
-                  key={k.label}
-                  type="button"
-                  role="radio"
-                  aria-checked={kind === k.id}
-                  onClick={() => go({ kind: k.id })}
-                  className={cn("rounded-full border px-3 py-1 text-xs", kind === k.id ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
-                >
-                  {k.label}
-                </button>
-              ))}
+  return (
+    <Page title="Library" action={firstAdd ? undefined : add}>
+      <div className={cn("grid items-start gap-6 pb-24", picked ? "lg:grid-cols-[230px_minmax(0,1fr)_360px]" : "lg:grid-cols-[230px_minmax(0,1fr)]")}>
+        <nav aria-label="Sources" className="min-w-0 space-y-4 lg:sticky lg:top-4">
+          <div className="space-y-1">
+            <h2 className="px-2.5 type-small font-medium text-muted-foreground">Folders</h2>
+            <Rows aria-label="Folders">
+              <Row title="Everything" selected={!source} onSelect={() => go({ source: null })} />
+              {folders.map((f) => {
+                const prep = prepName(bindings.data?.bindings.find((b) => b.folder === f.name)?.prep);
+                const count = `${f.recordings.length} ${f.recordings.length === 1 ? "recording" : "recordings"}`;
+                return <Row key={f.name} wrap title={f.name} sub={[count, folderProjectName(f), prep].filter(Boolean).join(" · ")} selected={sourceFolder === f.name} onSelect={() => go({ source: `folder:${f.name}`, kind: null })} />;
+              })}
+            </Rows>
+            {folders.length > 0 && (
+              <Button look="bare" className="h-auto min-h-8 whitespace-normal" onClick={() => setPrepOpen(true)}>
+                Get recordings ready…
+              </Button>
+            )}
+            <PrepSheet open={prepOpen} onOpenChange={setPrepOpen} />
+          </div>
+          {!simple && producers.length > 0 && (
+            <div className="space-y-1">
+              <h2 className="px-2.5 type-small font-medium text-muted-foreground">Producers</h2>
+              <Rows aria-label="Producers">
+                {producers.map((p, i) => {
+                  const n = shots[i]?.data?.shots.length;
+                  return <Row key={p.id} title={p.name} sub={n !== undefined ? `${n} ${n === 1 ? "shot" : "shots"}` : shots[i]?.isError ? "Its shots didn't load" : "Reading…"} selected={sourceProducer === p.id} onSelect={() => go({ source: `producer:${p.id}`, kind: null })} />;
+                })}
+              </Rows>
             </div>
           )}
-          <label className="relative ml-auto block w-64">
-            <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input defaultValue={q} key={q} onKeyDown={(e) => e.key === "Enter" && go({ q: e.currentTarget.value.trim() || null })} onBlur={(e) => e.target.value.trim() !== q && go({ q: e.target.value.trim() || null })} placeholder="Find by name" aria-label="Find by name" className="h-8 pl-7 text-xs md:text-xs" />
-          </label>
-        </div>
-        {sourceProducer && producers.some((p) => p.id === sourceProducer) && <ProducerHeader producer={producers.find((p) => p.id === sourceProducer)!} />}
-        {sourceFolder && folders.some((f) => f.name === sourceFolder) && <FolderProject key={sourceFolder} folder={folders.find((f) => f.name === sourceFolder)!} />}
-        {found.length === 0 && !library.isPending && <p className="text-sm text-muted-foreground">{needle ? "Nothing here is called that." : sourceProducer ? emptyProducerWords(recipesOf.data?.recipes.length ?? 0) : folders.length === 0 ? "Add a folder to begin." : "Nothing here yet: pick another folder, or add one."}</p>}
-        {chosen.length > 0 && (
-          <div className="flex items-center gap-2 text-sm">
-            <span className="text-muted-foreground">{chosen.length} chosen</span>
-            <AddToProject picks={all.filter((a) => chosen.includes(a.key)).flatMap((a) => pickOf(a) ?? [])} projects={(projects.data?.projects ?? []).flatMap((p) => p.name ?? [])} onAdded={() => setChosen([])} />
-            <Button size="sm" variant="ghost" onClick={() => setChosen([])}>
-              Clear
-            </Button>
+        </nav>
+
+        <section aria-label="Library" className="min-w-0 space-y-4">
+          <div className="flex flex-wrap items-end gap-3">
+            <Field label="Find by name" type="search" value={typed} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.key === "Enter" && keepSearch()} onBlur={keepSearch} className="w-full sm:w-72" />
+            {!simple && <Switch aria-label="Kind" items={KINDS} value={kind ?? "all"} onChange={(id) => go({ kind: id === "all" ? null : id })} />}
           </div>
-        )}
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-          {found.slice(0, shown).map((a) => (
-            <li key={a.key}>
+          {sourceProducer && producers.some((p) => p.id === sourceProducer) && <ProducerHeader producer={producers.find((p) => p.id === sourceProducer)!} />}
+          {sourceFolder && folders.some((f) => f.name === sourceFolder) && <FolderProject key={sourceFolder} folder={folders.find((f) => f.name === sourceFolder)!} />}
+          {pending && <p className="text-muted-foreground">Reading your library…</p>}
+          {library.isError && (
+            <Notice error title="The library didn't load." action={<Button onClick={() => void library.refetch()}>Try again</Button>} />
+          )}
+          {firstAdd && (
+            <Notice title="No footage yet." action={add}>
+              Add the folder that holds your recordings. The files stay where they are.
+            </Notice>
+          )}
+          {found.length === 0 && !firstAdd && !pending && !library.isError && (
+            <Notice
+              title={needle ? "Nothing here is called that." : sourceProducer ? emptyProducerWords(recipesOf.data?.recipes.length ?? 0) : "Nothing here yet."}
+              action={<Button onClick={everything}>{needle ? "Clear search" : "Show everything"}</Button>}
+            />
+          )}
+          {chosen.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-muted-foreground">{chosen.length} chosen</span>
+              <AddToProject picks={all.filter((a) => chosen.includes(a.key)).flatMap((a) => pickOf(a) ?? [])} projects={projectNames} onAdded={() => setChosen([])} />
+              <Button look="bare" onClick={() => setChosen([])}>
+                Clear
+              </Button>
+            </div>
+          ) : (
+            found.length > 1 && <p className="type-small text-muted-foreground">Open a card for what you can do with it. Hold ⌘ or Ctrl to choose several for a project.</p>
+          )}
+          <Cards aria-label="In the library">
+            {found.slice(0, shown).map((a) => (
               <AssetCard
+                key={a.key}
                 asset={a}
                 on={a.key === pick || chosen.includes(a.key)}
                 projects={projectsFor(a)}
-                onPick={(e) => (a.kind !== "brand" && (e.metaKey || e.ctrlKey) ? setChosen((c) => (c.includes(a.key) ? c.filter((k) => k !== a.key) : [...c, a.key])) : go({ pick: a.key === pick ? null : a.key }))}
+                onPick={(e) => (a.kind !== "brand" && (e?.metaKey || e?.ctrlKey) ? setChosen((c) => (c.includes(a.key) ? c.filter((k) => k !== a.key) : [...c, a.key])) : go({ pick: a.key === pick ? null : a.key }))}
               />
-            </li>
-          ))}
-        </ul>
-        {found.length > shown && <MoreCards shown={shown} total={found.length} onMore={() => setShown((n) => n + SHOWN)} />}
-      </section>
+            ))}
+          </Cards>
+          {found.length > shown && <MoreCards shown={shown} total={found.length} onMore={() => setShown((n) => n + SHOWN)} />}
+        </section>
 
-      {picked && (
-        <aside aria-label="Picked" className="space-y-4 rounded-xl border bg-card/40 p-4 lg:sticky lg:top-4 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
-          <Panel key={picked.key} asset={picked} projectNames={(projects.data?.projects ?? []).flatMap((p) => p.name ?? [])} />
-        </aside>
-      )}
-    </div>
+        {picked && (
+          // Under 1024 px it lies over the bottom of the screen: below the grid it would open out of sight.
+          <aside aria-label="Picked" className="space-y-4 rounded-xl border bg-popover p-4 max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-30 max-lg:max-h-[75vh] max-lg:overflow-y-auto max-lg:rounded-b-none lg:sticky lg:top-4 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
+            <div className="float-right -mt-1.5 -mr-1.5 ml-2">
+              <Button look="bare" onClick={() => go({ pick: null })}>
+                Close
+              </Button>
+            </div>
+            <Panel key={picked.key} asset={picked} projectNames={projectNames} />
+          </aside>
+        )}
+      </div>
+
+      <Dialog open={adding} onOpenChange={setAdding}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Add a folder from disk</DialogTitle>
+            <DialogDescription>Browse to it, or paste its path. The files are linked where they are, not copied, and copies of one file are skipped.</DialogDescription>
+          </DialogHeader>
+          <AddFolder onAdded={(folder) => go({ source: `folder:${folder}`, kind: null })} />
+        </DialogContent>
+      </Dialog>
+    </Page>
   );
 }
 
@@ -251,12 +292,8 @@ export function LibraryView({ producers }: { producers: ProducerSummary[] }) {
  * are linked where they are into one folder, so a gig's 11 GB never crosses the browser. A browser never gives a page a dropped folder's path,
  * so the path is typed or picked from the engine's own list of folders (Browse, 555).
  */
-function AddFolder({ onAdded, startOpen = false }: { onAdded: (folder: string) => void; startOpen?: boolean }) {
+function AddFolder({ onAdded }: { onAdded: (folder: string) => void }) {
   const queryClient = useQueryClient();
-  const [opened, setOpened] = useState<boolean | null>(null);
-  // An empty Library opens it by itself; a person's own click on it wins either way.
-  const open = opened ?? startOpen;
-  const setOpen = setOpened;
   const [browsing, setBrowsing] = useState(false);
   const { simple } = useOwnerTools();
   const [path, setPath] = useState("");
@@ -288,67 +325,56 @@ function AddFolder({ onAdded, startOpen = false }: { onAdded: (folder: string) =
     }
   };
   return (
-    <div className="px-2 pt-1 text-xs">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="text-muted-foreground hover:text-foreground">
-        Add a folder from disk
-      </button>
-      {open && (
-        <form
-          className="mt-1.5 space-y-1.5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (path.trim() && !busy) void add();
+    <form
+      className="min-w-0 space-y-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (path.trim() && !busy) void add();
+      }}
+    >
+      <div className="flex items-end gap-2">
+        <Field label="Path of a folder on this computer" value={path} onChange={(e) => choose(e.target.value)} placeholder="/Users/you/Movies/Footage" spellCheck={false} />
+        <Button aria-expanded={browsing} onClick={() => setBrowsing(!browsing)}>
+          Browse
+        </Button>
+      </div>
+      {browsing && (
+        <FolderPicker
+          from={path.trim()}
+          onChoose={(p) => {
+            choose(p);
+            setBrowsing(false);
           }}
-        >
-          {startOpen && <p className="text-sm text-foreground">Add the folder that holds your recordings.</p>}
-          <div className="flex gap-1.5">
-            <Input value={path} onChange={(e) => choose(e.target.value)} placeholder="/Users/you/Movies/Footage" aria-label="Path of a folder on this computer" spellCheck={false} className="tc h-8 min-w-0 flex-1 text-xs md:text-xs" />
-            <Button type="button" size="sm" variant="outline" aria-expanded={browsing} onClick={() => setBrowsing(!browsing)}>
-              Browse
-            </Button>
-          </div>
-          {browsing && (
-            <FolderPicker
-              from={path.trim()}
-              onChoose={(p) => {
-                choose(p);
-                setBrowsing(false);
-              }}
-            />
-          )}
-          {!simple && <Input value={project} onChange={(e) => setProject(e.target.value)} placeholder="Its project (its own name if empty)" aria-label="Project it is for" maxLength={100} className="h-8 text-xs md:text-xs" />}
-          <label className="flex items-center gap-1.5 text-muted-foreground">
-            <input type="checkbox" checked={deep} onChange={(e) => setDeep(e.target.checked)} /> Folders inside too
-          </label>
-          <Button type="submit" size="sm" disabled={busy || !path.trim()}>
-            {busy ? "Adding…" : "Add the folder"}
-          </Button>
-          <p className="text-[11px] leading-snug text-muted-foreground">
-            Browse to it, or paste its path. The files are linked where they are, not copied, and copies of one file are skipped. A browser never gives a page a folder's path, so a drop can't fill this.
-          </p>
-          {error && (
-            <p role="alert" className="text-destructive">
-              {error}
-            </p>
-          )}
-          {done && (
-            <div role="status" className="space-y-1">
-              <p>{broughtWords(done)}</p>
-              {done.refused.length > 0 && (
-                <ul className="space-y-0.5 text-destructive">
-                  {done.refused.slice(0, 6).map((r) => (
-                    <li key={r.file} className="break-words">
-                      {r.file}: {r.why}
-                    </li>
-                  ))}
-                  {done.refused.length > 6 && <li>and {done.refused.length - 6} more</li>}
-                </ul>
-              )}
-            </div>
-          )}
-        </form>
+        />
       )}
-    </div>
+      {!simple && <Field label="Project it is for" hint="Left empty, the folder's own name." value={project} onChange={(e) => setProject(e.target.value)} maxLength={100} />}
+      <label className="flex items-center gap-2 text-muted-foreground">
+        <input type="checkbox" checked={deep} onChange={(e) => setDeep(e.target.checked)} /> Folders inside too
+      </label>
+      <Button look="main" type="submit" disabled={busy || !path.trim()}>
+        {busy ? "Adding…" : "Add the folder"}
+      </Button>
+      {error && (
+        <p role="alert" className="text-destructive">
+          {error}
+        </p>
+      )}
+      {done && (
+        <div role="status" className="space-y-1">
+          <p>{broughtWords(done)}</p>
+          {done.refused.length > 0 && (
+            <ul className="space-y-0.5 type-small text-destructive">
+              {done.refused.slice(0, 6).map((r) => (
+                <li key={r.file} className="wrap-anywhere">
+                  {r.file}: {r.why}
+                </li>
+              ))}
+              {done.refused.length > 6 && <li>and {done.refused.length - 6} more</li>}
+            </ul>
+          )}
+        </div>
+      )}
+    </form>
   );
 }
 
@@ -369,28 +395,28 @@ function FolderProject({ folder }: { folder: LibraryFolder }) {
     },
   });
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card/40 px-3 py-2 text-sm">
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card/40 px-3 py-2">
       <span className="text-muted-foreground">
-        <span className="tc">{folder.name}</span> is in project
+        <span className="wrap-anywhere">{folder.name}</span> is in project
       </span>
       {editing ? (
         <form
-          className="flex flex-wrap items-center gap-2"
+          className="flex flex-wrap items-end gap-2"
           onSubmit={(e) => {
             e.preventDefault();
             if (name.trim()) save.mutate(name.trim() === folder.name ? null : name.trim());
           }}
         >
-          <Input value={name} onChange={(e) => setName(e.target.value)} onFocus={(e) => e.target.select()} aria-label="Project" maxLength={100} autoFocus className="h-8 w-56 text-sm" />
-          <Button type="submit" size="sm" disabled={!name.trim() || save.isPending}>
+          <Field label="Project" value={name} onChange={(e) => setName(e.target.value)} onFocus={(e) => e.target.select()} maxLength={100} autoFocus className="w-56" />
+          <Button type="submit" disabled={!name.trim() || save.isPending}>
             {save.isPending ? "Saving…" : "Save"}
           </Button>
           {folder.project && (
-            <Button type="button" size="sm" variant="ghost" disabled={save.isPending} onClick={() => save.mutate(null)}>
+            <Button look="bare" disabled={save.isPending} onClick={() => save.mutate(null)}>
               Use the folder’s name
             </Button>
           )}
-          <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>
+          <Button look="bare" onClick={() => setEditing(false)}>
             Cancel
           </Button>
         </form>
@@ -399,37 +425,13 @@ function FolderProject({ folder }: { folder: LibraryFolder }) {
           <a href={projectHref(project)} className="font-medium hover:text-primary">
             {project}
           </a>
-          {!folder.project && <span className="text-xs text-muted-foreground">(its own name)</span>}
-          <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
-            Change project…
-          </Button>
+          {!folder.project && <span className="type-small text-muted-foreground">(its own name)</span>}
+          <Button onClick={() => setEditing(true)}>Change project…</Button>
         </>
       )}
-      {save.isError && <span className="w-full text-xs text-destructive">{explain(save.error).detail}</span>}
+      {save.isError && <span className="w-full type-small text-destructive">{explain(save.error).detail}</span>}
       {/* What last set its project or prep (352). */}
       {folder.madeBy && <MadeBy madeBy={folder.madeBy} verb="Set" className="w-full" />}
-    </div>
-  );
-}
-
-function RailRow({ on, onClick, label, sub, meta, action }: { on: boolean; onClick: () => void; label: string; sub?: string; meta?: string; action?: { label: string; icon: ReactNode; onClick: () => void } }) {
-  const row = (
-    <button type="button" aria-pressed={on} onClick={onClick} className={cn("flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left", on ? "bg-accent text-foreground" : "text-foreground/90 hover:bg-accent/50")}>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate">{label}</span>
-        {sub && <span className="block truncate text-[11px] text-muted-foreground">{sub}</span>}
-      </span>
-      {meta && <span className="tc shrink-0 text-[11px] text-muted-foreground">{meta}</span>}
-    </button>
-  );
-  if (!action) return row;
-  // A button beside the row, not inside it: a folder's Prep opens its sheet.
-  return (
-    <div className="flex items-center gap-0.5">
-      {row}
-      <button type="button" onClick={action.onClick} aria-label={action.label} title={action.label} className="shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-accent/50 hover:text-foreground">
-        {action.icon}
-      </button>
     </div>
   );
 }
@@ -454,34 +456,34 @@ function AddToProject({ picks, projects, onAdded }: { picks: ProjectPick[]; proj
     },
   });
   return (
-    <div className="relative">
-      <Button size="sm" variant="outline" className="w-full" disabled={picks.length === 0 || add.isPending} onClick={() => setOpen(!open)}>
-        Add to project
-      </Button>
-      {open && (
-        <div role="menu" className="absolute z-10 mt-1 w-56 space-y-0.5 rounded-lg border bg-popover p-1 text-sm shadow-md">
+    <div className="min-w-0 space-y-2">
+      <DropdownMenu open={open} onOpenChange={setOpen}>
+        <DropdownMenuTrigger asChild>
+          <Button className="w-full" disabled={picks.length === 0 || add.isPending}>
+            Add to project
+          </Button>
+        </DropdownMenuTrigger>
+        {/* The name field takes the focus, not the button the menu came from. */}
+        <DropdownMenuContent align="start" className="w-56" onCloseAutoFocus={(e) => making && e.preventDefault()}>
           {projects.slice(0, 6).map((p) => (
-            <button key={p} type="button" role="menuitem" className="block w-full truncate rounded px-2 py-1 text-left hover:bg-accent" onClick={() => add.mutate({ to: p, create: false })}>
-              {p}
-            </button>
+            <DropdownMenuItem key={p} onSelect={() => add.mutate({ to: p, create: false })}>
+              <span className="truncate">{p}</span>
+            </DropdownMenuItem>
           ))}
-          {making ? (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (name.trim()) add.mutate({ to: name.trim(), create: true });
-              }}
-            >
-              <Input value={name} onChange={(e) => setName(e.target.value)} aria-label="New project" maxLength={100} autoFocus className="h-8 text-xs md:text-xs" />
-            </form>
-          ) : (
-            <button type="button" role="menuitem" className="block w-full rounded px-2 py-1 text-left text-muted-foreground hover:bg-accent" onClick={() => setMaking(true)}>
-              New project…
-            </button>
-          )}
-          {add.isError && <p role="alert" className="px-2 text-xs text-destructive">{explain(add.error).detail}</p>}
-        </div>
+          <DropdownMenuItem onSelect={() => setMaking(true)}>New project…</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {making && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (name.trim()) add.mutate({ to: name.trim(), create: true });
+          }}
+        >
+          <Field label="New project" hint="Press Enter to make it." value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setMaking(false)} maxLength={100} autoFocus />
+        </form>
       )}
+      {add.isError && <p role="alert" className="type-small text-destructive">{explain(add.error).detail}</p>}
     </div>
   );
 }
@@ -523,60 +525,50 @@ function Thumb({ src, brand, fallback }: { src: string; brand?: boolean; fallbac
         markThumbFailed(src);
         setFailed(true);
       }}
-      className={cn("size-full", brand ? "object-contain p-4" : "object-cover")}
+      className={cn("size-full", brand ? "object-contain p-4" : "object-cover object-[center_20%]")}
     />
   );
 }
 
-function AssetCard({ asset: a, on, onPick, projects }: { asset: Asset; on: boolean; onPick: (e: MouseEvent) => void; projects: string[] }) {
-  const picture =
+function AssetCard({ asset: a, on, onPick, projects }: { asset: Asset; on: boolean; onPick: (e?: MouseEvent) => void; projects: string[] }) {
+  const address =
     a.kind === "recording" ? thumbnailOf(a.recording) : a.kind === "shot" ? (a.shot.media !== "none" ? mediaUrl("thumb", a.shot.producer, a.shot.id, a.shot.filmedAt) : null) : a.brand.picture ? api.brandPicture(a.brand.id) : null;
   const seconds = a.kind === "recording" ? a.recording.seconds : a.kind === "shot" ? a.shot.durationSeconds : null;
   const Icon = a.kind === "brand" ? Palette : a.kind === "shot" ? Clapperboard : a.recording.kind === "audio" ? AudioLines : a.recording.kind === "image" ? FileImage : Video;
-  const status =
-    a.kind === "recording"
-      ? prepWords(a.recording)
-      : a.kind === "shot"
-        ? { text: `${a.shot.producer}${a.shot.recipeLabel ? ` · ${a.shot.recipeLabel}` : ""}${a.shot.filmedAt ? ` · ${relativeTime(a.shot.filmedAt)}` : ""}`, tone: "dim" as const }
-        : { text: a.brand.tagline ?? a.brand.fonts.display, tone: "dim" as const };
   const peaks = a.kind === "recording" && a.recording.kind === "audio" && !!a.recording.prep?.steps.some((st) => st.capability === "peaks" && st.state === "done");
-  const badge = "tc absolute rounded bg-black/60 px-1.5 py-0.5 text-[10px] text-white";
   const placeholder = (
     <div className="grid size-full place-items-center text-muted-foreground/60">
       <Icon className="size-7" strokeWidth={1.25} />
     </div>
   );
+  const picture = address ? <Thumb src={address} brand={a.kind === "brand"} fallback={placeholder} /> : peaks && a.kind === "recording" ? <Waveform rec={a.recording.path} glyph={<Icon className="size-7" strokeWidth={1.25} />} /> : placeholder;
+  let status: ReactNode;
+  if (a.kind === "recording") {
+    const { text, tone } = prepWords(a.recording);
+    status = tone === "ok" ? <Status is="ready" /> : tone === "warn" ? <Status is={text === "Needs a refresh" ? "needs-you" : "failed"}>{capital(text)}</Status> : <Status is="quiet">{capital(text)}</Status>;
+  } else {
+    const words = a.kind === "shot" ? [a.shot.producer, a.shot.recipeLabel, a.shot.filmedAt && relativeTime(a.shot.filmedAt)] : [KIND_WORD.brand, a.brand.tagline ?? a.brand.fonts.display];
+    status = <p className="truncate type-small text-muted-foreground">{words.filter(Boolean).join(" · ")}</p>;
+  }
   return (
-    <div className="space-y-1">
-    <button type="button" aria-pressed={on} onClick={onPick} className="group block w-full space-y-2 rounded-xl text-left outline-none ring-offset-2 ring-offset-background focus-visible:ring-2 focus-visible:ring-ring">
-      <div className={cn("relative aspect-video overflow-hidden rounded-xl border bg-muted/40 transition-colors group-hover:border-primary", on && "border-primary")} style={a.kind === "brand" ? { background: `linear-gradient(135deg, ${a.brand.colours.background}, ${a.brand.colours.backgroundTo ?? a.brand.colours.background})` } : undefined}>
-        {picture ? (
-          <Thumb src={picture} brand={a.kind === "brand"} fallback={placeholder} />
-        ) : peaks && a.kind === "recording" ? (
-          <Waveform rec={a.recording.path} glyph={<Icon className="size-7" strokeWidth={1.25} />} />
-        ) : (
-          placeholder
-        )}
-        <span className={cn(badge, "left-2 top-2")}>{KIND_WORD[a.kind]}</span>
-        {seconds !== null && seconds !== undefined && <span className={cn(badge, "bottom-2 right-2")}>{lengthWords(seconds)}</span>}
-      </div>
-      <div className="px-0.5">
-        <p className="truncate text-sm font-medium group-hover:text-primary" title={a.key.slice(a.key.indexOf(":") + 1)}>
-          {a.name}
-        </p>
-        <p className={cn("tc truncate text-[11px]", TONE[status.tone])}>{status.text}</p>
-      </div>
-    </button>
-    {projects.length > 0 && (
-      <div className="flex flex-wrap gap-1 px-0.5">
-        {projects.map((p) => (
-          <a key={p} href={projectHref(p)} className="tc rounded-full border px-2 py-0.5 text-[10px] text-muted-foreground hover:border-primary hover:text-foreground">
-            {p}
-          </a>
-        ))}
-      </div>
-    )}
-    </div>
+    <Card
+      title={a.name}
+      selected={on}
+      onSelect={onPick}
+      time={seconds !== null && seconds !== undefined ? lengthWords(seconds) : undefined}
+      picture={a.kind === "brand" ? <div className="size-full" style={{ background: `linear-gradient(135deg, ${a.brand.colours.background}, ${a.brand.colours.backgroundTo ?? a.brand.colours.background})` }}>{picture}</div> : picture}
+      actions={
+        projects.length > 0
+          ? projects.map((p) => (
+              <a key={p} href={projectHref(p)} className="max-w-full truncate rounded-full border px-2 py-0.5 type-small text-muted-foreground hover:border-primary hover:text-foreground">
+                {p}
+              </a>
+            ))
+          : undefined
+      }
+    >
+      <div>{status}</div>
+    </Card>
   );
 }
 
@@ -623,7 +615,7 @@ function PrepFound({ recording: r }: { recording: Recording }) {
   return (
     <div className="space-y-1">
       <RecordingTracksPreview recording={r.path} />
-      <Button variant="ghost" size="sm" className="h-6 w-full text-[11px] text-muted-foreground" onClick={() => setWide(true)}>
+      <Button look="bare" className="w-full" onClick={() => setWide(true)}>
         Open full width
       </Button>
       <Dialog open={wide} onOpenChange={setWide}>
@@ -680,9 +672,9 @@ function Panel({ asset: a, projectNames }: { asset: Asset; projectNames: string[
   return (
     <>
       <div>
-        <p className="legend">{KIND_WORD[a.kind]}</p>
-        <h2 className="break-words font-display text-2xl leading-tight tracking-tight">{a.name}</h2>
-        <p className="tc mt-1 text-[11px] text-muted-foreground">
+        <p className="type-small text-muted-foreground">{KIND_WORD[a.kind]}</p>
+        <h2 className="wrap-break-word type-heading font-semibold tracking-tight">{a.name}</h2>
+        <p className="mt-1 type-small text-muted-foreground">
           {a.kind === "recording" && [a.recording.folder, a.recording.seconds !== null && lengthWords(a.recording.seconds), a.recording.width && `${a.recording.width}×${a.recording.height}`, sizeWords(a.recording.size)].filter(Boolean).join(" · ")}
           {a.kind === "shot" && [a.shot.producer, a.shot.recipeLabel, a.shot.durationSeconds !== null && lengthWords(a.shot.durationSeconds), a.shot.filmedAt && `filmed ${relativeTime(a.shot.filmedAt)}`].filter(Boolean).join(" · ")}
           {a.kind === "brand" && a.brand.tagline}
@@ -690,10 +682,10 @@ function Panel({ asset: a, projectNames }: { asset: Asset; projectNames: string[
       </div>
 
       <section aria-label={simple ? "About this video" : "What HomeStudio learned"} className="space-y-2 rounded-lg border bg-background/40 p-3">
-        <p className="legend">{a.kind === "brand" ? "What it holds" : simple ? "About this video" : "What HomeStudio learned"}</p>
+        <p className="font-medium">{a.kind === "brand" ? "What it holds" : simple ? "About this video" : "What HomeStudio learned"}</p>
         {a.kind === "recording" &&
           (a.recording.missing ? (
-            <p className="text-xs text-destructive">Its original is gone.</p>
+            <p className="type-small text-destructive">Its original is gone.</p>
           ) : (
             <>
               <RecordingPrepSteps recording={a.recording} />
@@ -702,7 +694,7 @@ function Panel({ asset: a, projectNames }: { asset: Asset; projectNames: string[
             </>
           ))}
         {a.kind === "shot" && (
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 type-small">
             <dt className="text-muted-foreground">recipe</dt>
             <dd>{a.shot.recipeLabel ?? a.shot.recipe ?? "—"}</dd>
             <dt className="text-muted-foreground">tracking data</dt>
@@ -718,7 +710,7 @@ function Panel({ asset: a, projectNames }: { asset: Asset; projectNames: string[
           </dl>
         )}
         {a.kind === "brand" && (
-          <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 text-xs">
+          <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 type-small">
             <dt className="text-muted-foreground">colours</dt>
             <dd className="flex gap-1">
               {Object.entries(a.brand.colours).map(([k, c]) => (
@@ -736,38 +728,38 @@ function Panel({ asset: a, projectNames }: { asset: Asset; projectNames: string[
       </section>
 
       <section aria-label="Used in" className="space-y-1">
-        <p className="legend">Used in</p>
+        <p className="font-medium">Used in</p>
         {a.kind === "brand" ? (
           brandUsers.length > 0 ? (
             brandUsers.map((w) => (
-              <a key={w.id} href={workflowsHref(w.id)} className="block truncate text-sm text-primary underline-offset-4 hover:underline">
+              <a key={w.id} href={workflowsHref(w.id)} className="block truncate text-primary underline-offset-4 hover:underline">
                 {w.name} (workflow)
               </a>
             ))
           ) : (
-            <p className="text-xs text-muted-foreground">{workflows.data ? "No workflow names it yet." : "…"}</p>
+            <p className="type-small text-muted-foreground">{workflows.data ? "No workflow names it yet." : "…"}</p>
           )
         ) : used.list === null ? (
-          <p className="text-xs text-muted-foreground">{used.failed ? `The ${work[1]} didn't load.` : `Reading the ${work[1]}…`}</p>
+          <p className="type-small text-muted-foreground">{used.failed ? `The ${work[1]} didn't load.` : `Reading the ${work[1]}…`}</p>
         ) : used.list.length === 0 ? (
-          <p className="text-xs text-muted-foreground">{simple ? `Not used in any ${work[0]} yet.` : "No composition plays it yet."}</p>
+          <p className="type-small text-muted-foreground">{simple ? `Not used in any ${work[0]} yet.` : "No composition plays it yet."}</p>
         ) : (
           used.list.map((c) => (
-            <a key={c.name} href={compositionHref(c)} className="block truncate text-sm text-primary underline-offset-4 hover:underline">
+            <a key={c.name} href={compositionHref(c)} className="block truncate text-primary underline-offset-4 hover:underline">
               {c.title}
             </a>
           ))
         )}
-        {used.failed && used.list && <p className="text-[11px] text-muted-foreground">Some {work[1]} didn't load, so this may miss one.</p>}
+        {used.failed && used.list && <p className="type-small text-muted-foreground">Some {work[1]} didn't load, so this may miss one.</p>}
       </section>
 
       {a.kind !== "brand" && (
         <section aria-label="Actions" className="space-y-2">
           {a.kind === "recording" && !a.recording.missing && a.recording.kind !== "image" && (
             <div className="space-y-1.5 rounded-lg border p-3">
-              <p className="legend">{simple ? "Find clips" : "Run a workflow on it"}</p>
+              <p className="font-medium">{simple ? "Find clips" : "Run a workflow on it"}</p>
               {/* One Run button (499): the Run picker holds the workflows whose open input is one recording, by tag, and opens the picked one's Run sheet with this recording in. */}
-              <Button variant="outline" className="w-full" disabled={!workflows.data || runnable.length === 0} onClick={() => setRunning(true)}>
+              <Button className="w-full" disabled={!workflows.data || runnable.length === 0} onClick={() => setRunning(true)}>
                 <Play className="size-4" /> {simple ? "Find clips…" : "Run…"}
               </Button>
               <RunStart
@@ -779,29 +771,29 @@ function Panel({ asset: a, projectNames }: { asset: Asset; projectNames: string[
                 open={running}
                 onOpenChange={setRunning}
               />
-              {workflows.data && runnable.length === 0 && <p className="text-xs text-muted-foreground">{simple ? "Nothing to run on a video yet." : "No workflow takes a recording yet."}</p>}
-              {cuts.data && cuts.data.ranges.length === 0 && <p className="text-[11px] text-muted-foreground">{simple ? "No clips yet. Press Find clips." : "No cuts yet: Run… Find moments on it first, then Check a clip can use one."}</p>}
+              {workflows.data && runnable.length === 0 && <p className="type-small text-muted-foreground">{simple ? "Nothing to run on a video yet." : "No workflow takes a recording yet."}</p>}
+              {cuts.data && cuts.data.ranges.length === 0 && <p className="type-small text-muted-foreground">{simple ? "No clips yet. Press Find clips." : "No cuts yet: Run… Find moments on it first, then Check a clip can use one."}</p>}
             </div>
           )}
           {a.kind === "shot" && (
-            <Button asChild variant="outline" className="w-full">
+            <Button asChild className="w-full">
               <a href={hrefTo(a.shot.producer, a.shot.id)}>Open the shot</a>
             </Button>
           )}
           {(a.kind === "shot" || a.recording.kind !== "image") && (
-            <Button variant="outline" className="w-full" disabled={making} onClick={() => void make()}>
+            <Button className="w-full" disabled={making} onClick={() => void make()}>
               {making ? "Making…" : `New ${work[0]} from it`}
             </Button>
           )}
           {a.kind === "recording" && bitsStep(a.recording) && !a.recording.missing && (
-            <Button variant="outline" className="w-full" disabled={cutting !== null} onClick={() => void cut(a.recording, a.name)}>
+            <Button className="w-full" disabled={cutting !== null} onClick={() => void cut(a.recording, a.name)}>
               <Scissors className="size-4" /> {cutting ? "Cutting…" : "Cut into parts"}
             </Button>
           )}
           {pickOf(a) && <AddToProject picks={[pickOf(a)!]} projects={projectNames} />}
           {dialog}
           {note && (
-            <p role="alert" className="text-xs text-destructive">
+            <p role="alert" className="type-small text-destructive">
               {note}
             </p>
           )}

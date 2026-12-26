@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ConfigurationImportAnswer, ConfigurationSummary } from "@homestudio/contract/api";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/parts";
 import { api, explain, retryReach } from "@/lib/api";
 
 const INVALIDATED_KEYS = [["configuration"], ["producers"], ["workflows"], ["nodes"], ["brands"], ["connections"], ["preps"]] as const;
@@ -73,21 +73,21 @@ export function ConfigurationSectionBody() {
     }
   };
 
-  if (query.isPending) return <p className="text-xs text-muted-foreground">Reading the configuration…</p>;
-  if (query.isError) return <p className="text-xs text-destructive">{explain(query.error).detail}</p>;
+  if (query.isPending) return <p className="type-small text-muted-foreground">Reading the configuration…</p>;
+  if (query.isError) return <p className="type-small text-destructive">{explain(query.error).detail}</p>;
 
   const conf = query.data;
   const counts = conf.counts;
   const switchChoices = !conf.fixed && conf.available ? conf.available : [];
 
   return (
-    <div className="space-y-3 rounded-md border p-3 text-xs">
+    <div className="space-y-3 rounded-md border p-3 type-small">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium text-foreground">{conf.name}</span>
-        <span className="tc text-[12px] text-muted-foreground">{conf.id}</span>
-        {conf.fixed && <span className="tc text-[12px] text-muted-foreground">fixed</span>}
+        <span className="type-small text-muted-foreground">{conf.id}</span>
+        {conf.fixed && <span className="type-small text-muted-foreground">fixed</span>}
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
-          <Button size="xs" variant="outline" disabled={busy} onClick={() => void handleExport()}>
+          <Button disabled={busy} onClick={() => void handleExport()}>
             Export
           </Button>
           {!conf.fixed && (
@@ -105,12 +105,12 @@ export function ConfigurationSectionBody() {
                   void f.text().then((text) => handleImport(JSON.parse(text))).catch((err) => setError(explain(err).detail));
                 }}
               />
-              <Button size="xs" variant="outline" disabled={busy} onClick={() => fileRef.current?.click()}>
+              <Button disabled={busy} onClick={() => fileRef.current?.click()}>
                 Import
               </Button>
             </>
           )}
-          <Button size="xs" variant="outline" disabled={busy} onClick={() => void applyUpdate(api.reloadConfiguration)}>
+          <Button disabled={busy} onClick={() => void applyUpdate(api.reloadConfiguration)}>
             {busy ? "Reloading…" : "Reload"}
           </Button>
         </div>
@@ -131,10 +131,10 @@ export function ConfigurationSectionBody() {
             ))}
           </ul>
           <div className="flex items-center gap-2">
-            <Button size="xs" disabled={busy} onClick={() => void handleImport(pendingImport.bundle, true)}>
+            <Button disabled={busy} onClick={() => void handleImport(pendingImport.bundle, true)}>
               Trust & Import
             </Button>
-            <Button size="xs" variant="outline" disabled={busy} onClick={() => setPendingImport(null)}>
+            <Button disabled={busy} onClick={() => setPendingImport(null)}>
               Cancel
             </Button>
           </div>
@@ -146,8 +146,8 @@ export function ConfigurationSectionBody() {
           {switchChoices.map((choice) => (
             <Button
               key={choice.id}
-              size="xs"
-              variant={choice.id === conf.id ? "default" : "outline"}
+              look={choice.id === conf.id ? "bare" : "plain"}
+              aria-pressed={choice.id === conf.id}
               disabled={busy || choice.id === conf.id}
               onClick={() => void applyUpdate(() => api.switchConfiguration(choice.id))}
             >

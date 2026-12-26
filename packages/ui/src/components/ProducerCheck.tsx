@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { ProducerCheckResult, ProducerSummary } from "@homestudio/contract/api";
 import { Check, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button, Row } from "@/components/parts";
 import { api, explain } from "@/lib/api";
 import { compositionsListHref } from "@/lib/route";
 import { cn } from "@/lib/utils";
@@ -30,7 +30,7 @@ export function useProducerCheck(producerId: string) {
 
 export function ProducerCheckButton({ checking, onCheck }: { checking: boolean; onCheck: () => void }) {
   return (
-    <Button size="xs" variant="outline" disabled={checking} onClick={onCheck}>
+    <Button disabled={checking} onClick={onCheck}>
       {checking ? "Checking…" : "Check this producer"}
     </Button>
   );
@@ -38,23 +38,23 @@ export function ProducerCheckButton({ checking, onCheck }: { checking: boolean; 
 
 export function ProducerCheckLines({ result, error }: { result: ProducerCheckResult | null; error: string | null }) {
   if (!result && !error) return null;
-  if (error) return <p className="mt-1.5 text-[11px] text-destructive">{error}</p>;
+  if (error) return <span role="alert" className="mt-1.5 block type-small text-destructive">{error}</span>;
   return (
-    <ul className="mt-2 space-y-1 border-t pt-2 text-[11px]">
+    <span className="mt-2 block space-y-1 border-t pt-2 type-small">
       {result!.lines.map((line) => (
-        <li key={line.id} className="flex items-start gap-2">
+        <span key={line.id} className="flex items-start gap-2">
           {line.ok ? (
             <Check aria-label="Passed" className="mt-0.5 size-3.5 shrink-0 text-ok" />
           ) : (
             <X aria-label="Failed" className="mt-0.5 size-3.5 shrink-0 text-destructive" />
           )}
-          <div className="min-w-0">
+          <span className="min-w-0">
             <span className={cn("font-medium", line.ok ? "text-foreground" : "text-destructive")}>{line.label}: </span>
             <span className="text-muted-foreground">{line.detail}</span>
-          </div>
-        </li>
+          </span>
+        </span>
       ))}
-    </ul>
+    </span>
   );
 }
 
@@ -73,21 +73,24 @@ export function ProducerSettingsItem({
   const { checking, result, error, check } = useProducerCheck(p.id);
   const kindLabel = p.adapterLabel ?? p.adapter;
   return (
-    <li className="px-3 py-2 text-xs">
-      <div className="flex flex-wrap items-center gap-3">
-        <span className={cn("size-2 shrink-0 rounded-full", dotClass)} />
-        <span className="min-w-0 truncate font-medium">{p.name}</span>
-        {kindLabel && <span className="tc text-[10px] text-muted-foreground">{kindLabel}</span>}
-        {isOpen && <span className="tc text-[10px] text-muted-foreground">open</span>}
-        <span className="text-muted-foreground">{statusLabel}</span>
-        <div className="ml-auto flex shrink-0 items-center gap-3">
+    <Row
+      wrap
+      title={p.name}
+      picture={<span className={cn("size-2 shrink-0 rounded-full", dotClass)} />}
+      sub={
+        <>
+          <span className="block">{[statusLabel, kindLabel, isOpen && "open"].filter(Boolean).join(" · ")}</span>
+          <ProducerCheckLines result={result} error={error} />
+        </>
+      }
+      actions={
+        <>
           <ProducerCheckButton checking={checking} onCheck={() => void check()} />
-          <a href={compositionsListHref(p.id)} className="text-muted-foreground outline-none hover:text-foreground focus-visible:text-foreground">
-            Compositions →
-          </a>
-        </div>
-      </div>
-      <ProducerCheckLines result={result} error={error} />
-    </li>
+          <Button asChild look="bare">
+            <a href={compositionsListHref(p.id)}>Compositions →</a>
+          </Button>
+        </>
+      }
+    />
   );
 }

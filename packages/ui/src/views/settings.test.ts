@@ -58,7 +58,7 @@ describe("Settings", () => {
   });
 
   it("shows the version, the store version and the update note, with no notice asked for by default", () => {
-    expect(html).toContain(">Version</h3>");
+    expect(html).toContain(">Version</h4>");
     expect(html).toMatch(/data-testid="app-version">0\.1\.0</);
     expect(html).toContain("store version 1");
     expect(html).toContain("/guide/update.html");
@@ -79,7 +79,8 @@ describe("Settings", () => {
   });
 
   it("holds Accounts, Producers and Engine", () => {
-    for (const title of ["Accounts", "AI agent", "Models", "Producers", "Engine"]) expect(html).toContain(`>${title}</h3>`);
+    for (const title of ["Accounts", "Models", "Producers", "Engine"]) expect(html).toContain(`>${title}</h4>`);
+    expect(html).toContain(">Assistant</h3>");
   });
 
   it("shows YouTube's Connect on the page itself, nothing to open first", () => {
@@ -99,18 +100,18 @@ describe("Settings", () => {
   });
 
   it("holds Storage: the disk's free space, each row's size with Clear, an empty row's Clear off, and where the caches live (696)", () => {
-    expect(html).toContain(">Storage</h3>");
+    expect(html).toContain(">Storage</h4>");
     expect(html).toMatch(/data-testid="storage-free">42 GB</);
     expect(html).toMatch(/data-testid="storage-trash-size">3\.0 GB</);
     expect(html).toMatch(/data-testid="storage-snapshots-size">552 MB</);
     expect(html).toMatch(/data-testid="storage-models-size">0 B</);
     expect(html.match(/>Clear<\/button>/g)?.length).toBe(3);
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Clear<\/button><\/span><\/div><p[^>]*>Speech and vision models/);
+    expect(html).toMatch(/data-testid="storage-models"(?:(?!<\/li>).)*<button[^>]*disabled=""[^>]*>Clear<\/button>/);
     expect(html).toContain("Caches live in /Users/me/Library/Caches/HomeStudio/HomeStudio-1a2b3c4d");
   });
 
   it("lists Plug-ins: producers with the missing folder's reason, YouTube, and the steps with their source", () => {
-    expect(html).toContain(">Plug-ins</h3>");
+    expect(html).toContain(">Plug-ins</h4>");
     expect(html).toMatch(/data-testid="plug-producers-game"[^>]*>.*Not working.*Its shots folder isn&#x27;t there: \/g\/shots/);
     expect(html).toMatch(/data-testid="plug-producers-devlogs"[^>]*>.*Working/);
     expect(html).toMatch(/data-testid="plug-destinations-youtube"[^>]*>.*Not connected yet/);
@@ -143,7 +144,7 @@ describe("Settings", () => {
       });
 
     const openHtml = seedConf(false);
-    expect(openHtml).toContain(">Configuration</h3>");
+    expect(openHtml).toContain(">Configuration</h4>");
     expect(openHtml).toContain("36 steps · 7 workflows · 1 producers · 1 destinations · 1 looks");
     expect(openHtml).toContain(">Reload</button>");
     expect(openHtml).toContain("Switch:");
@@ -173,11 +174,13 @@ describe("Settings", () => {
     vi.unstubAllGlobals();
     return out;
   };
-  const sections = (out: string) => [...out.matchAll(/<h3[^>]*>([^<]+)<\/h3>/g)].map((m) => m[1]);
+  const headings = (out: string, level: "h3" | "h4") => [...out.matchAll(new RegExp(`<${level}[^>]*>([^<]+)</${level}>`, "g"))].map((m) => m[1]);
 
-  it("holds 6 sections for a comedian, with no ids, paths or developer links, and the owner tools switch off (759)", () => {
+  it("holds five groups in the order people need them, with the technical things under Advanced, for a comedian, with no ids, paths or developer links, and the owner tools switch off (759)", () => {
     const out = comedian(false);
-    expect(sections(out)).toEqual(["Post folder", "Accounts", "AI agent", "Models", "Storage", "Version"]);
+    expect(headings(out, "h3")).toEqual(["Assistant", "Folders", "Downloads", "Look", "Help"]);
+    expect(headings(out, "h4")).toEqual(["Post folder", "Accounts", "Models", "Storage", "Version"]);
+    expect(out).toMatch(/<details[^>]*settings-advanced[^>]*><summary[^>]*>Advanced<\/summary>/);
     expect(out).toContain("Owner tools");
     expect(out).not.toMatch(/ checked/);
     expect(out).not.toContain("HomeStudio-1a2b3c4d");
@@ -203,9 +206,9 @@ describe("Settings", () => {
     expect(comedian(true)).toContain("small-one · middle-one · big-one");
   });
 
-  it("holds 11 sections with owner tools on (759)", () => {
+  it("adds the technical sections under Advanced with owner tools on (759)", () => {
     const out = comedian(true);
-    expect(sections(out)).toEqual(["Post folder", "Accounts", "AI agent", "Models", "Producers", "Plug-ins", "Engine", "Configuration", "Storage", "Version", "Owner pages"]);
+    expect(headings(out, "h4")).toEqual(["Post folder", "Accounts", "Models", "Storage", "Version", "Owner pages", "Producers", "Plug-ins", "Engine", "Configuration"]);
     expect(out).toContain("HomeStudio-1a2b3c4d");
     expect(out).toContain('href="#/:runs"');
   });

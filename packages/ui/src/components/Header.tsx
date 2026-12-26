@@ -30,7 +30,6 @@ const SettingsView = lazy(() => import("@/views/SettingsView").then((m) => ({ de
  */
 export function SettingsSheet({ open, onOpenChange, producers, producer }: { open: boolean; onOpenChange: (open: boolean) => void; producers: ProducerSummary[]; producer: string | null }) {
   const live = useContext(LiveContext);
-  const { simple } = useOwnerTools();
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
@@ -42,11 +41,11 @@ export function SettingsSheet({ open, onOpenChange, producers, producer }: { ope
       >
         <SheetHeader className="border-b">
           <SheetTitle>Settings</SheetTitle>
-          <SheetDescription>{simple ? "Accounts, AI agent, models, storage and version." : "Accounts, producers and the engine."}</SheetDescription>
+          <SheetDescription>Assistant, folders, downloads, look and help.</SheetDescription>
         </SheetHeader>
         <div className="px-4 pb-6">
           {open && (
-            <Suspense fallback={<p className="text-xs text-muted-foreground">Opening…</p>}>
+            <Suspense fallback={<p className="type-small text-muted-foreground">Opening…</p>}>
               <SettingsView producers={producers} producer={producer} live={live} />
             </Suspense>
           )}

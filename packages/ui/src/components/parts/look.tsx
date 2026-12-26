@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 
 /** The one focus ring: yellow, 2 px, off the control. */
 export const FOCUS = "outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-primary";
@@ -7,7 +7,7 @@ export const FOCUS = "outline-none focus-visible:outline-2 focus-visible:outline
 export const TIME = "tc type-small font-medium";
 
 /** What opens a row or a card: a link when it has an address, a button when it only acts, plain text when it does neither. */
-export type Opens = { href?: string; onSelect?: () => void; selected?: boolean };
+export type Opens = { href?: string; onSelect?: (e?: MouseEvent) => void; selected?: boolean };
 
 export function Opener({ href, onSelect, selected, className, children }: Opens & { className: string; children: ReactNode }) {
   const current = selected ? "true" : undefined;

@@ -17,7 +17,7 @@ describe("laptop width", () => {
     expect(s).toContain("max-[1199px]:hidden");
     expect(s).not.toContain("max-md:hidden");
   });
-  it("a Library folder row's count is alone, the name first", () => {
-    expect(read("./LibraryView.tsx")).toContain("meta={String(f.recordings.length)}");
+  it("a Library folder row is its name first, its count written under it", () => {
+    expect(read("./LibraryView.tsx")).toContain("title={f.name} sub={[count,");
   });
 });

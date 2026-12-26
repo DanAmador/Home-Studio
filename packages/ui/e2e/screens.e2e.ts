@@ -79,7 +79,7 @@ describe("the six main pages open", () => {
   it("Library → Add a folder → Browse: the app's own picker starts at Home, on every system (640)", async () => {
     const screen = await newScreen(browser);
     await openScreen(screen, url, "#/:library", SEED.file);
-    await screen.page.getByRole("button", { name: "Add a folder from disk" }).click();
+    await screen.page.getByRole("button", { name: "Add footage" }).click();
     await screen.page.getByRole("button", { name: "Browse" }).click();
     const picker = screen.page.getByRole("group", { name: "Folders" });
     await picker.getByRole("button", { name: "Home", exact: true }).waitFor();
@@ -108,13 +108,14 @@ describe("the six main pages open", () => {
     const screen = await newScreen(browser);
     await openScreen(screen, url, "#/", SEED.project);
     await screen.page.locator("header button[title^='Settings']").click();
+    await screen.page.getByRole("dialog").getByText("Advanced", { exact: true }).click();
     await screen.page.getByRole("dialog").getByText("Producers", { exact: true }).first().waitFor();
     // The panel slides in from the right: it is judged (and saved) once it has stopped inside the window.
     await screen.page.waitForFunction(() => {
       const r = document.querySelector("[role=dialog]")?.getBoundingClientRect();
       return !!r && r.width > 0 && r.right <= window.innerWidth + 1 && r.left >= 0;
     });
-    await expectScreen(screen, "Accounts, producers and the engine.", "settings");
+    await expectScreen(screen, "Assistant, folders, downloads, look and help.", "settings");
   });
 
   it("Settings → Storage: lists what takes room, and Clear on a row frees what it said (696)", async () => {
