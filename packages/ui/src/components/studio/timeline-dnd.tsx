@@ -20,7 +20,7 @@ import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import type { Mention } from "@homestudio/contract/api";
 import type { LiveValue } from "@/lib/live-value";
 import { isTyping } from "../recipe-editor/controls";
-import { type Axis, useAxis } from "../recipe-editor/timeline";
+import { type Axis, useAxis, useAxisSource } from "../recipe-editor/timeline";
 import { pressed } from "./keys";
 import type { NewMoment } from "./moments";
 import { snapShift, type Snapped } from "./snap";
@@ -210,21 +210,22 @@ export const GLIDE = "transition-[left] duration-100 motion-reduce:transition-no
 
 /** Keeps `node` with the hand while it's among what is held (`carry`, null when it isn't), by its style alone. Its own style may say no transform. A clip (`rows`) goes to other rows too. */
 export function useCarried(carry: Carry | null, node: RefObject<HTMLElement | null>, rows = false): void {
-  const { pxPerFrame } = useAxis();
+  // Read as it goes, not drawn from: a block that isn't held has nothing to do with a zoom.
+  const axis$ = useAxisSource();
   useLayoutEffect(() => {
     const el = node.current;
     if (!carry || !el) return;
     const place = () => {
       const { frame, y, row = 0 } = carry.at.get();
-      el.style.transform = `translate(${(frame - carry.from) * pxPerFrame}px, ${rows && carry.toMain ? `calc(${y}px + var(--to-main, 0px))` : `${rows ? y + row : y}px`})`;
+      el.style.transform = `translate(${(frame - carry.from) * axis$.get().pxPerFrame}px, ${rows && carry.toMain ? `calc(${y}px + var(--to-main, 0px))` : `${rows ? y + row : y}px`})`;
     };
     place();
-    const off = carry.at.subscribe(place);
+    const off = [carry.at.subscribe(place), axis$.subscribe(place)];
     return () => {
-      off();
+      off.forEach((stop) => stop());
       el.style.transform = "";
     };
-  }, [carry, node, pxPerFrame, rows]);
+  }, [carry, node, axis$, rows]);
 }
 
 /** The hand that carries something, as it is now. */

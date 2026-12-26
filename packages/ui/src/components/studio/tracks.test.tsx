@@ -10,6 +10,12 @@ import { ClipRow, CueRows, type TrackClip, type TrackCue } from "./tracks";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+/** A clip's drawn width in pixels: its CSS worked out on the narrowest plot (320), which is what jsdom, measuring nothing, gives. */
+const widthOf = (el: HTMLElement) => {
+  const [, share, sign, px] = /([\d.]+)% ([+-]) ([\d.]+)px/.exec(el.style.width)!;
+  return (Number(share) / 100) * 320 + (sign === "-" ? -1 : 1) * Number(px);
+};
+
 let host: HTMLDivElement;
 let root: Root;
 
@@ -62,7 +68,7 @@ describe("ClipRow scene head trim (753)", () => {
     expect(sep).not.toBeNull();
     // Clip width in Timeline at zoom=1 with default plotW (fallback 900 - 148 - 24 = 728 px, or compute from clip's rendered width).
     const btn = host.querySelector<HTMLElement>('[data-clip="scene-1"]')!;
-    const clipWidth = parseFloat(btn.style.width) + 2;
+    const clipWidth = widthOf(btn) + 2;
     const pxPerFrame = clipWidth / frames;
     const deltaFrames = 14 * fps; // 420 frames = 14 s
     const dx = deltaFrames * pxPerFrame;
@@ -98,7 +104,7 @@ describe("an edge let go before its last move is drawn (829)", () => {
         </StudioDnd>,
       );
     });
-    const pxPerFrame = (parseFloat(host.querySelector<HTMLElement>('[data-clip="a"]')!.style.width) + 2) / 300;
+    const pxPerFrame = (widthOf(host.querySelector<HTMLElement>('[data-clip="a"]')!) + 2) / 300;
     for (const edge of ['[role="separator"][aria-label*="end ("]', '[data-cue-edge="end"]']) {
       const el = host.querySelector<HTMLElement>(edge)!;
       const at = (type: string, frames: number) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, clientX: 500 + frames * pxPerFrame, metaKey: true }));
@@ -123,7 +129,7 @@ describe("an edge held (831)", () => {
       );
     });
     // The clip is drawn 2 px short of its end.
-    return (parseFloat(host.querySelector<HTMLElement>('[data-clip="a"]')!.style.width) + 2) / (clip.to - clip.from);
+    return (widthOf(host.querySelector<HTMLElement>('[data-clip="a"]')!) + 2) / (clip.to - clip.from);
   };
   const cue = { key: "s:c", kind: "text", from: 30, to: 90, label: "Title" } as TrackCue;
   const ENDS = ['[role="separator"][aria-label*="end ("]', '[data-cue-edge="end"]'];

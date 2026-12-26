@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useRef, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { cn } from "@/lib/utils";
+import { useAxis } from "../recipe-editor/timeline";
 import { useStudioDnd } from "./timeline-dnd";
 
 /**
@@ -28,6 +29,16 @@ export function edgeZones(width: number, height: number): { start: EdgeZone; end
   // Too narrow for both: they meet in its middle and reach outside it.
   const out = Math.min(0, width / 2 - EDGE_PX);
   return { start: { ...down, left: out }, end: { ...down, left: width - EDGE_PX - out } };
+}
+
+/**
+ * `edgeZones` as CSS on the thing itself: the same words at every width, but for whether it is `narrow` (under NARROW_PX), so a
+ * zoom styles no edge again.
+ */
+export function edgeStyles(narrow: boolean, height: number): { start: CSSProperties; end: CSSProperties } {
+  const { top, width, height: down } = edgeZones(narrow ? 0 : NARROW_PX, height).start;
+  const out = `min(0px, calc(50% - ${EDGE_PX}px))`;
+  return { start: { top, width, height: down, left: out }, end: { top, width, height: down, right: out } };
 }
 
 /** An edge taken hold of, in frames of the axis as it was at the press. */
@@ -150,4 +161,10 @@ export function EdgeLabel({ says, fps, x, left, plot, className }: { says: EdgeS
       {says.stopped && <span className="text-amber-300">{says.stopped}</span>}
     </span>
   );
+}
+
+/** `EdgeLabel` by the edge at frame `at` of a thing that starts at `from`: it alone follows the axis, not the thing it is on. */
+export function EdgeLabelAt({ says, at, from }: { says: EdgeSays; at: number; from: number }) {
+  const a = useAxis();
+  return <EdgeLabel says={says} fps={a.fps} x={a.x(at)} left={a.x(from)} plot={a.plotW} />;
 }

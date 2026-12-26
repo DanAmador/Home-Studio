@@ -4,11 +4,11 @@ import { arrowFocus } from "./arrow-focus";
 import { useDndMonitor, useDraggable } from "@dnd-kit/core";
 import { Link2, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { inSpan, Row, useAxis, useViewSpan } from "../recipe-editor/timeline";
+import { inSpan, Row, useAxis, useAxisSource, useScale, useViewSpan } from "../recipe-editor/timeline";
 import { kindLook, packRows } from "./kinds";
 import { splitCueKey } from "./selection";
 import { ItemMenu, type MenuItem } from "./studio-toolbar";
-import { EdgeLabel, edgeZones, useEdgeDrag, type EdgeSays } from "./edge-drag";
+import { EdgeLabel, EdgeLabelAt, edgeStyles, edgeZones, NARROW_PX, useEdgeDrag, type EdgeSays } from "./edge-drag";
 import { type Carry, GLIDE, useCarried, useCarryNow, useDraggingId, useSnapPoints, useStudioDnd, type DragData } from "./timeline-dnd";
 import { usePoster } from "@/lib/poster";
 import type { SceneTransition } from "@homestudio/contract/api";
@@ -338,6 +338,7 @@ const CueBlock = memo(function CueBlock({
   menu?: (cue: TrackCue) => MenuItem[] | null;
   axisFrames: number;
 }) {
+  const scale = useScale();
   const a = useAxis();
   const { copying, justDragged } = useStudioDnd();
   const takeEdge = useEdgeDrag();
@@ -409,6 +410,7 @@ const CueBlock = memo(function CueBlock({
   const dx = transform?.x ?? follow;
   const seconds = (frame: number) => +(frame / a.fps).toFixed(2);
   const zones = edgeZones(width, 24);
+  const place = { left: scale.at(from), width: scale.wide(from, to, 0, 10) };
   // Each end beside the chip, not inside it (a control may hold no other): dragged, or moved by ← → a frame, ⇧ ten.
   const end = (mode: "start" | "end") => {
     const [now, min, max] = mode === "start" ? [from, 0, cue.to - 1] : [to, cue.from + 1, a.frames];
@@ -433,7 +435,7 @@ const CueBlock = memo(function CueBlock({
           if (next !== now) void onRetime?.(cue, mode === "start" ? next : cue.from, mode === "end" ? next : cue.to);
         }}
         className="absolute z-[11] cursor-ew-resize touch-none opacity-0 outline-none transition-opacity hover:bg-black/30 hover:opacity-100 focus-visible:bg-foreground focus-visible:opacity-100 peer-hover/cue:bg-black/20 peer-hover/cue:opacity-100"
-        style={{ ...zones[mode], left: left + dx + zones[mode].left, top: 3 + zones[mode].top }}
+        style={{ ...zones[mode], left: mode === "start" ? `calc(${place.left} + ${dx + zones.start.left}px)` : `calc(${place.left} + ${place.width} + ${dx + zones.end.left - width}px)`, top: 3 + zones[mode].top }}
       />
     );
   };
@@ -441,7 +443,7 @@ const CueBlock = memo(function CueBlock({
   const asCopy = isDragging && copying && !!onCopy;
   return (
     <>
-      {asCopy && <div className="pointer-events-none absolute top-[3px] h-6 rounded-[5px] border border-dashed border-foreground/50 opacity-60" style={{ left, width, background: look.color }} />}
+      {asCopy && <div className="pointer-events-none absolute top-[3px] h-6 rounded-[5px] border border-dashed border-foreground/50 opacity-60" style={{ ...place, background: look.color }} />}
       <ItemMenu items={menu && (() => menu(cue))}>
       <div
         ref={setNodeRef}
@@ -469,7 +471,7 @@ const CueBlock = memo(function CueBlock({
           glide && !carry && GLIDE,
           carry && "z-[18] opacity-85",
         )}
-        style={{ left, width, background: look.color, transform: dx ? `translateX(${dx}px)` : undefined }}
+        style={{ ...place, background: look.color, transform: dx ? `translateX(${dx}px)` : undefined }}
       >
         {cue.blend !== undefined && (
           <BlendSlope seconds={cue.blend} max={Math.max(0.1, len / a.fps)} pxPerSecond={a.pxPerFrame * a.fps} height={24} color="rgb(0 0 0 / 0.75)" title={`Blends in over ${cue.blend}s from the last one${onBlend ? "; drag its edge to change it" : ""}`} onCommit={onBlend && movable ? (v) => onBlend(cue, v) : undefined} />
@@ -568,6 +570,9 @@ export const ClipRow = memo(function ClipRow({
   const carry = useCarryNow();
   const moving = !!carry && (carry.room || carry.clips.size > 0);
   const shown = clips.flatMap((c, i) => (span.to === Infinity || inSpan(a, span, c.from, c.to) || selected === c.key || !!picked?.has(c.key) || !!carry?.clips.has(c.key) ? [{ c, i }] : []));
+  // The same set while the same clips are drawn: a zoom draws no cut again.
+  const shownKeys = shown.map(({ c }) => c.key).join("\n");
+  const shownNow = useMemo(() => new Set(shownKeys.split("\n")), [shownKeys]);
   return (
     <Row h={h} label={<TrackLabel icon={icon} switches={row && <RowSwitches row={row} />}>{title}</TrackLabel>}>
       <RowBody locked={locked} hidden={hidden}>
@@ -578,6 +583,7 @@ export const ClipRow = memo(function ClipRow({
             carry={carry?.clips.has(c.key) ? carry : null}
             glide={moving}
             h={h}
+            narrow={a.x(c.to) - a.x(c.from) - 4 < NARROW_PX}
             on={selected === c.key || !!picked?.has(c.key)}
             also={!!picked && picked.size > 1 && picked.has(c.key)}
             onPick={onPick}
@@ -593,7 +599,7 @@ export const ClipRow = memo(function ClipRow({
           />
         ))}
       {carry && carry.line !== null && !above && <div data-landing aria-hidden className="pointer-events-none absolute inset-y-0 z-[19] w-[3px] rounded-full bg-foreground shadow-[0_0_0_1px_var(--background)]" style={{ left: a.x(carry.line) - 2.5 }} />}
-      {!moving && !above && <Joints clips={clips} shown={new Set(shown.map(({ c }) => c.key))} selected={selected} picked={picked} onJoint={onJoint} />}
+      {!moving && !above && <Joints clips={clips} shown={shownNow} selected={selected} picked={picked} onJoint={onJoint} />}
       </RowBody>
     </Row>
   );
@@ -604,6 +610,7 @@ const ClipBlock = memo(function ClipBlock({
   carry,
   glide,
   h,
+  narrow,
   on,
   also,
   onPick,
@@ -623,6 +630,8 @@ const ClipBlock = memo(function ClipBlock({
   /** Something is held: this one glides to make room. */
   glide: boolean;
   h: number;
+  /** Too narrow for its edges to be grabbed all the way up (`edge-drag.tsx`). */
+  narrow: boolean;
   on: boolean;
   /** One of several picked. */
   also: boolean;
@@ -638,7 +647,8 @@ const ClipBlock = memo(function ClipBlock({
   onEnter?: (clip: TrackClip) => void;
   menu?: (clip: TrackClip, frame: number) => MenuItem[] | null;
 }) {
-  const a = useAxis();
+  const scale = useScale();
+  const axis$ = useAxisSource();
   const { justDragged } = useStudioDnd();
   const takeEdge = useEdgeDrag();
   // Where it was last right-clicked, for the menu's "Split here": a ref, as the menu is made in that same event.
@@ -655,9 +665,7 @@ const ClipBlock = memo(function ClipBlock({
   useCarried(carry, node, true);
   const from = (onTry ? null : edge?.from) ?? c.from;
   const to = (onTry ? null : edge?.to) ?? c.to;
-  const left = a.x(from);
-  const width = Math.max(4, a.x(to) - left - 2);
-  const zones = edgeZones(width - 2, h - 10);
+  const zones = edgeStyles(narrow, h - 10);
   const before = c.room?.before ?? Infinity;
   const after = c.room?.after ?? Infinity;
   // An edge taken hold of: the frame it's at, snapped (⌘ held: free), within the footage there is.
@@ -676,7 +684,7 @@ const ClipBlock = memo(function ClipBlock({
       min: { head: was.from - before, tail: was.from + 1, start: 1 }[end],
       max: { head: was.to - 1, tail: was.to + after, start: Math.min(was.to - 1, was.from + (startRoom ?? Infinity)) }[end],
       own: end === "start" ? [was.from] : [was.from, was.to],
-      pxPerFrame: a.pxPerFrame,
+      pxPerFrame: axis$.get().pxPerFrame,
       // Its head trimmed, a clip of the main row stays where it starts and what follows closes up: that's where the line is.
       guide: end === "head" && onTry && !above ? was.from : undefined,
       onMove: (f, past) => {
@@ -725,10 +733,10 @@ const ClipBlock = memo(function ClipBlock({
   const tail = onRetrim && handle("tail");
   // The separators as sliders in seconds: the head runs back as far as there is footage before it, the end out as far as there is after it.
   const headMin = Math.max(0, c.from - before);
-  const tailMax = after === Infinity ? Math.max(c.to, a.frames) : c.to + after;
-  const at = (frame: number) => +(frame / a.fps).toFixed(3);
-  const headValues = { tabIndex: 0, "aria-valuemin": at(headMin), "aria-valuemax": at(c.to - 1), "aria-valuenow": at(c.from), "aria-valuetext": `${+(c.from / a.fps).toFixed(2)} seconds` };
-  const tailValues = { tabIndex: 0, "aria-valuemin": at(c.from + 1), "aria-valuemax": at(tailMax), "aria-valuenow": at(c.to), "aria-valuetext": `${+(c.to / a.fps).toFixed(2)} seconds` };
+  const tailMax = after === Infinity ? Math.max(c.to, scale.frames) : c.to + after;
+  const at = (frame: number) => +(frame / scale.fps).toFixed(3);
+  const headValues = { tabIndex: 0, "aria-valuemin": at(headMin), "aria-valuemax": at(c.to - 1), "aria-valuenow": at(c.from), "aria-valuetext": `${+(c.from / scale.fps).toFixed(2)} seconds` };
+  const tailValues = { tabIndex: 0, "aria-valuemin": at(c.from + 1), "aria-valuemax": at(tailMax), "aria-valuenow": at(c.to), "aria-valuetext": `${+(c.to / scale.fps).toFixed(2)} seconds` };
   return (
     <ItemMenu items={menu && (() => menu(c, menuAt.current))}>
     <button
@@ -737,7 +745,7 @@ const ClipBlock = memo(function ClipBlock({
       {...attributes}
       {...listeners}
       onContextMenu={(e) => {
-        menuAt.current = Math.max(c.from, Math.min(c.to, c.from + Math.round((e.clientX - e.currentTarget.getBoundingClientRect().left) / Math.max(0.0001, a.pxPerFrame))));
+        menuAt.current = Math.max(c.from, Math.min(c.to, c.from + Math.round((e.clientX - e.currentTarget.getBoundingClientRect().left) / Math.max(0.0001, axis$.get().pxPerFrame))));
       }}
       onPointerDown={(e) => {
         e.stopPropagation();
@@ -767,12 +775,12 @@ const ClipBlock = memo(function ClipBlock({
         carry && "z-[18] opacity-85 ring-1 ring-foreground/80 shadow-[0_12px_30px_-8px_rgb(0_0_0/0.9)]",
         carry?.refused && "border-destructive ring-2 ring-destructive",
       )}
-      style={{ left, width, height: h - 8 }}
+      style={{ left: scale.at(from), width: scale.wide(from, to, 2, 4), height: h - 8 }}
     >
       <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
       <Filmstrip picture={c.picture} missing={c.missing} />
       {/* Where the scenes it holds meet. */}
-      {c.seams?.map((f) => <span key={f} data-seam aria-hidden className="pointer-events-none absolute inset-y-0 z-[1] w-[3px] -translate-x-1/2 bg-background shadow-[0_0_0_1px_rgb(255_255_255/0.45)]" style={{ left: a.x(f) - left }} />)}
+      {c.seams?.map((f) => <span key={f} data-seam aria-hidden className="pointer-events-none absolute inset-y-0 z-[1] w-[3px] -translate-x-1/2 bg-background shadow-[0_0_0_1px_rgb(255_255_255/0.45)]" style={{ left: `${+(((f - from) / Math.max(1, to - from)) * 100).toFixed(4)}%` }} />)}
       <span className="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-gradient-to-t from-black/85 to-transparent px-1.5 pb-1 pt-3">
         <span className="tc truncate text-[12px] text-white/95">{c.label}</span>
         {!!c.choices && (
@@ -784,7 +792,7 @@ const ClipBlock = memo(function ClipBlock({
         {c.tags}
       </span>
       </span>
-      {edge?.says && <EdgeLabel says={edge.says} fps={a.fps} x={a.x(edge.end === "tail" ? to : from)} left={left} plot={a.plotW} />}
+      {edge?.says && <EdgeLabelAt says={edge.says} at={edge.end === "tail" ? to : from} from={from} />}
       {head && (
         <span
           role="separator"
@@ -844,6 +852,7 @@ function ClipPoster({ src }: { src: string }) {
 
 /** What the data track says happened, as ticks a pick seeks to. */
 export function TickRow({ ticks, icon, title, onSeek }: { ticks: { frame: number; label: string; color?: string; minor?: boolean }[]; icon: LucideIcon; title: string; onSeek: (frame: number) => void }) {
+  const scale = useScale();
   const a = useAxis();
   const span = useViewSpan();
   // What happened (beats, actions) is where a drag snaps to.
@@ -860,7 +869,7 @@ export function TickRow({ ticks, icon, title, onSeek }: { ticks: { frame: number
           onClick={() => onSeek(t.frame)}
           title={`${t.label} · f${t.frame}`}
           className="group/tick absolute inset-y-0 w-2.5 -translate-x-1/2 outline-none"
-          style={{ left: a.x(t.frame) }}
+          style={{ left: scale.at(t.frame) }}
         >
           <span className={cn("absolute left-1/2 top-1.5 bottom-1.5 w-[2px] -translate-x-1/2 rounded-full transition-transform group-hover/tick:scale-y-125", t.minor && "top-3 opacity-60")} style={{ background: t.color ?? "var(--muted-foreground)" }} />
         </button>

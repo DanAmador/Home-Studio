@@ -68,6 +68,30 @@ export async function seedAbove(studio: Studio, name: string, start = 4.5): Prom
   await call(studio.url, "POST", `compositions/${name}/recordings`, { recording: recordingOf("red"), start, row: 1 });
 }
 
+/** The long show of `seedLong`: 40 minutes in 300 clips, with 6,000 words said over it. */
+export const LONG = { recording: `${FOLDER}/show.mp4`, seconds: 2400, clips: 300, words: 6000 } as const;
+const SAID = ["so", "I", "went", "to", "the", "doctor", "and", "he", "says", "you", "need", "to", "laugh", "more", "often"];
+
+/**
+ * An edit named `name` made as a recorded show is: one recording of 40 minutes, heard, cut into 300 clips of 8 s that play it from
+ * start to end, each with its sound and its words. The engine makes it, in three calls: the show brought in whole (so its sound is one
+ * file), its clips, and the whole one taken away.
+ */
+export async function seedLong(studio: Studio, name: string): Promise<void> {
+  const file = LONG.recording.slice(FOLDER.length + 1);
+  const made = path.join(studio.root, file);
+  const [picture, sound] = [`color=c=0x505090:size=320x180:rate=30:duration=${LONG.seconds}`, `sine=frequency=330:duration=${LONG.seconds}`];
+  run(ffmpeg(), ["-loglevel", "error", "-y", "-f", "lavfi", "-i", picture, "-f", "lavfi", "-i", sound, "-c:v", "libx264", "-preset", "ultrafast", "-g", "30", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", made], studio.root, `Making ${file}`);
+  await call(studio.url, "POST", `library/recordings?${new URLSearchParams({ folder: FOLDER, name: file })}`, new Blob([new Uint8Array(readFileSync(made))]), "video/mp4");
+  writeTranscript(studio.root, LONG.recording, LONG.seconds, Array.from({ length: LONG.words }, (_, i) => SAID[i % SAID.length]!));
+  await call(studio.url, "POST", "compositions", { name, title: name, shots: [], width: 320, height: 180 });
+  await call(studio.url, "POST", `compositions/${name}/recordings`, { recordings: [{ recording: LONG.recording, as: "whole" }] });
+  const each = LONG.seconds / LONG.clips;
+  const recordings = Array.from({ length: LONG.clips }, (_, i) => ({ recording: LONG.recording, span: { from: i * each, to: (i + 1) * each }, as: `bit-${i + 1}` }));
+  await call(studio.url, "POST", `compositions/${name}/recordings`, { recordings });
+  await call(studio.url, "POST", `compositions/${name}/delete`, { slots: ["whole"] });
+}
+
 /** A clip or a sound: when it plays, in seconds, and where it is drawn, in pixels of the page. */
 export interface Block {
   /** The clip's slot; a sound's file. */

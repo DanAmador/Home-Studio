@@ -123,6 +123,16 @@ export function rove(key: string, at: number, count: number): number | null {
   return null;
 }
 
+const PLACES = new WeakMap<readonly VoiceWord[], ReadonlyMap<string, number>>();
+/** Each word's place among the voice's, by its name: made once for the voice, however many sounds play it. */
+export function placesOf(words: readonly VoiceWord[]): ReadonlyMap<string, number> {
+  const known = PLACES.get(words);
+  if (known) return known;
+  const made = new Map(words.map((w, i) => [w.word, i] as const));
+  PLACES.set(words, made);
+  return made;
+}
+
 /** `t` moved onto the nearest of `targets` within `reach`, else left where it is. Pure. */
 export function snapTime(t: number, targets: readonly number[], reach: number): number {
   let best = t;

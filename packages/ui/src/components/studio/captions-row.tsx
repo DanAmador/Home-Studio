@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { Captions } from "lucide-react";
 import type { CaptionTrack } from "@homestudio/contract/api";
 import { cn } from "@/lib/utils";
-import { inSpan, Row, useAxis, useViewSpan } from "../recipe-editor/timeline";
+import { inSpan, Row, useAxis, useScale, useViewSpan } from "../recipe-editor/timeline";
 import { TrackLabel } from "./tracks";
 import { rove } from "./words";
 
@@ -16,18 +16,29 @@ export function CaptionRow({ captions, fps, seek }: { captions: CaptionTrack | n
   const a = useAxis();
   const span = useViewSpan();
   const groups = captions?.groups;
-  // Only the groups in view (a screen either side).
-  const shown = !groups ? [] : span.to === Infinity ? groups : groups.filter((g) => inSpan(a, span, Math.round(g.start * fps), Math.round(g.end * fps)));
-  // One tab stop for the band: the chip last focused (else the first in view); ←/→ walk the rest.
-  const [last, setLast] = useState<string>();
-  const stop = shown.some((g) => g.id === last) ? last : shown[0]?.id;
+  // Only the groups in view (a screen either side), which stand in the order they play: the same list while they are the same.
+  const inView = (g: CaptionTrack["groups"][number]) => span.to === Infinity || inSpan(a, span, Math.round(g.start * fps), Math.round(g.end * fps));
+  const first = groups?.findIndex(inView) ?? -1;
+  const end = first < 0 ? 0 : groups!.findLastIndex(inView) + 1;
+  const shown = useMemo(() => (groups && first >= 0 ? groups.slice(first, end) : []), [groups, first, end]);
   if (!captions || captions.groups.length === 0) return null;
   return (
     <Row h={26} group="Captions" label={<TrackLabel icon={Captions} hint="What the composition shows of its voice's words, on the rail: grouped from the words every time they change">{captions.hidden ? "Captions · hidden" : "Captions"}</TrackLabel>}>
-      {shown.map((g) => {
+      <Chips groups={shown} hidden={captions.hidden} fps={fps} seek={seek} />
+    </Row>
+  );
+}
+
+/** The groups drawn, apart from the row: a zoom widens the row and draws none of them again. */
+const Chips = memo(function Chips({ groups, hidden, fps, seek }: { groups: CaptionTrack["groups"]; hidden: boolean; fps: number; seek: (frame: number) => void }) {
+  const scale = useScale();
+  // One tab stop for the band: the chip last focused (else the first in view); ←/→ walk the rest.
+  const [last, setLast] = useState<string>();
+  const stop = groups.some((g) => g.id === last) ? last : groups[0]?.id;
+  return (
+    <>
+      {groups.map((g) => {
         const from = Math.round(g.start * fps);
-        const left = a.x(from);
-        const width = Math.max(8, a.x(Math.round(g.end * fps)) - left);
         return (
           <button
             key={g.id}
@@ -46,13 +57,13 @@ export function CaptionRow({ captions, fps, seek }: { captions: CaptionTrack | n
               chips[to]?.focus();
             }}
             title={`${g.text} · ${g.start.toFixed(2)}–${g.end.toFixed(2)}s`}
-            className={cn("tc absolute top-[3px] h-5 truncate rounded-[4px] border border-white/15 bg-white/[0.07] px-1.5 text-left text-[12px] leading-[18px] text-foreground/85 outline-none hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-ring", captions.hidden && "opacity-50")}
-            style={{ left, width }}
+            className={cn("tc absolute top-[3px] h-5 truncate rounded-[4px] border border-white/15 bg-white/[0.07] px-1.5 text-left text-[12px] leading-[18px] text-foreground/85 outline-none hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-ring", hidden && "opacity-50")}
+            style={{ left: scale.at(from), width: scale.wide(from, Math.round(g.end * fps), 0, 8) }}
           >
             {g.text}
           </button>
         );
       })}
-    </Row>
+    </>
   );
-}
+});

@@ -26,16 +26,23 @@ export const faster = (now: number, way: 1 | -1): number => (Math.sign(now) === 
  * Tells the player where to go at most once a frame (a scrub's pointer moves faster than it paints): the
  * first seek at once, then the latest of those that came while the frame passed. A timer stands in for
  * the frame, as a page in the background has none.
+ *
+ * `soon` lets the page paint first: a long show's player takes up to a quarter of a second to go somewhere, and the line is
+ * where it was clicked by then.
  */
 export function frameTeller(target: () => Seekable | null) {
   let pending: number | null = null;
   let waiting = false;
   let raf = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let painted: ReturnType<typeof setTimeout> | undefined;
+  /** Whether what's pending waits for the paint, not only for the frame. */
+  let afterPaint = false;
   const cancel = () => {
     cancelAnimationFrame(raf);
     clearTimeout(timer);
-    waiting = false;
+    clearTimeout(painted);
+    waiting = afterPaint = false;
   };
   const stop = () => {
     cancel();
@@ -47,15 +54,28 @@ export function frameTeller(target: () => Seekable | null) {
     const at = pending;
     pending = null;
     target()?.seek(at);
+    wait(50);
+  };
+  const wait = (atMost: number) => {
     waiting = true;
-    raf = requestAnimationFrame(flush);
-    timer = setTimeout(flush, 50);
+    raf = requestAnimationFrame(() => {
+      if (afterPaint) painted = setTimeout(flush);
+      else flush();
+    });
+    timer = setTimeout(flush, atMost);
   };
   return {
     tell(at: number) {
       pending = at;
       if (!waiting) flush();
     },
+    soon(at: number) {
+      pending = at;
+      afterPaint = true;
+      if (!waiting) wait(100);
+    },
+    /** Tells what's pending at once: before it plays, as a seek pauses it. */
+    flush: () => pending !== null && flush(),
     hasPending: () => pending !== null,
     stop,
   };
@@ -94,11 +114,11 @@ export function usePlayhead({ fps, shift, outerSeconds, loop }: { fps: number; s
   useEffect(() => stopBack, [stopBack]);
 
   const go = useCallback(
-    (frame: number) => {
+    (frame: number, how: "tell" | "soon" = "tell") => {
       const t = frame / fps;
       time.set(t);
       startAt.current = t;
-      teller.tell(t + bounds.current.shift);
+      teller[how](t + bounds.current.shift);
     },
     [fps, time, teller],
   );
@@ -107,7 +127,7 @@ export function usePlayhead({ fps, shift, outerSeconds, loop }: { fps: number; s
       stopBack();
       // HyperFrames' seek pauses the player without saying so.
       playing.set(false);
-      go(frame);
+      go(frame, "soon");
     },
     [stopBack, go, playing],
   );
@@ -184,8 +204,9 @@ export function usePlayhead({ fps, shift, outerSeconds, loop }: { fps: number; s
     const { loop } = bounds.current;
     const t = time.get();
     if (loop && (t < loop.from || t >= loop.to - 0.5 / fps)) go(Math.round(loop.from * fps));
+    teller.flush();
     p.play();
-  }, [fps, go, time, stopBack]);
+  }, [fps, go, time, stopBack, teller]);
 
   /** J, K and L: plays back (-1) or on (1), twice as fast on each press the same way, or stops (0). */
   const shuttle = useCallback(

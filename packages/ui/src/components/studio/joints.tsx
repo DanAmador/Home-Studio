@@ -1,10 +1,10 @@
 import { Blend } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { memo, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import type { SceneTransition, SetSceneJoint } from "@homestudio/contract/api";
 import { Button, Field } from "@/components/parts";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import { useAxis } from "../recipe-editor/timeline";
+import { useAxis, useScale } from "../recipe-editor/timeline";
 import { BlendSlope } from "./blend-slope";
 import { keysOf } from "./keys";
 import type { TrackClip } from "./tracks";
@@ -35,7 +35,7 @@ type Joint = NonNullable<TrackClip["joint"]>;
 /** Changes the joints of these clips, all in one; an answer of null says it wasn't made. */
 export type OnJoint = (clips: TrackClip[], change: SetSceneJoint) => void | Promise<unknown>;
 
-export function Joints({
+export const Joints = memo(function Joints({
   clips,
   shown,
   selected,
@@ -50,7 +50,7 @@ export function Joints({
   /** Unsaid, the joints are only shown. */
   onJoint?: OnJoint;
 }) {
-  const a = useAxis();
+  const scale = useScale();
   const [open, setOpen] = useState<string | null>(null);
   const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
   // What was chosen and isn't answered yet, drawn at once.
@@ -121,9 +121,8 @@ export function Joints({
             <Cut
               key={clip.key}
               clip={clip}
-              x={a.x(clip.from)}
-              pxPerSecond={a.pxPerFrame * a.fps}
-              max={Math.min(30, Math.max(0.1, (clip.to - clip.from) / a.fps))}
+              x={scale.at(clip.from)}
+              max={Math.min(30, Math.max(0.1, (clip.to - clip.from) / scale.fps))}
               kind={kindOf(clip)}
               seconds={jointOf(clip).blend ?? LENGTH}
               on={open === clip.key || pickedCuts.some((c) => c.key === clip.key)}
@@ -151,12 +150,17 @@ export function Joints({
       </div>
     </div>
   );
+});
+
+/** A transition's slope, as long as it plays on the axis as it is zoomed: it alone follows the zoom, not its cut. */
+function Slope({ from, ...props }: { from: number } & Omit<Parameters<typeof BlendSlope>[0], "pxPerSecond" | "left">) {
+  const a = useAxis();
+  return <BlendSlope {...props} left={a.x(from)} pxPerSecond={a.pxPerFrame * a.fps} />;
 }
 
 function Cut({
   clip,
   x,
-  pxPerSecond,
   max,
   kind,
   seconds,
@@ -172,8 +176,8 @@ function Cut({
   onRemove,
 }: {
   clip: TrackClip;
-  x: number;
-  pxPerSecond: number;
+  /** Its place on the plot, as CSS. */
+  x: string;
   max: number;
   kind: SceneTransition;
   seconds: number;
@@ -192,6 +196,9 @@ function Cut({
   const mark = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const escaped = useRef(false);
+  // Its menu is made the first time it opens: a long show has hundreds of cuts.
+  const [opened, setOpened] = useState(open);
+  if (open && !opened) setOpened(true);
   const set = kind !== "cut";
   const said = set ? `${labelOf(kind)}, ${seconds} s` : "Cut";
   const takes = (e: KeyboardEvent) => e.key === "Delete" || e.key === "Backspace";
@@ -202,11 +209,10 @@ function Cut({
   return (
     <>
       {set && (
-        <BlendSlope
+        <Slope
           seconds={seconds}
           max={max}
-          pxPerSecond={pxPerSecond}
-          left={x}
+          from={clip.from}
           top={3}
           height={16}
           // Its handle stays clear of the mark, however short the transition.
@@ -218,46 +224,47 @@ function Cut({
         />
       )}
       {live && (
+        <button
+          ref={mark}
+          type="button"
+          data-joint={clip.key}
+          aria-label={`Transition before ${clip.label}: ${said}`}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          title={`${said}. Click to change it (${keysOf("transition")})`}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (e.shiftKey || e.metaKey || e.ctrlKey) onMark();
+            else onOpen(!open);
+          }}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onOpen(true);
+          }}
+          onKeyDown={(e) => {
+            if (takes(e)) {
+              swallow(e);
+              onRemove();
+            } else if (e.key === "Escape" && onLetGo) {
+              swallow(e);
+              onLetGo();
+            }
+          }}
+          className={cn(
+            "pointer-events-auto absolute top-[2px] z-[3] flex size-[18px] -translate-x-1/2 cursor-pointer items-center justify-center rounded-full border shadow-sm outline-none transition-opacity focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring",
+            set ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-foreground opacity-0 hover:opacity-100 group-hover/cuts:opacity-80",
+            on && "opacity-100 ring-2 ring-foreground",
+          )}
+          style={{ left: x }}
+        >
+          <Blend aria-hidden className="size-3" />
+        </button>
+      )}
+      {live && opened && (
         <Popover open={open} onOpenChange={onOpen}>
-          <PopoverAnchor asChild>
-            <button
-              ref={mark}
-              type="button"
-              data-joint={clip.key}
-              aria-label={`Transition before ${clip.label}: ${said}`}
-              aria-haspopup="dialog"
-              aria-expanded={open}
-              title={`${said}. Click to change it (${keysOf("transition")})`}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                if (e.shiftKey || e.metaKey || e.ctrlKey) onMark();
-                else onOpen(!open);
-              }}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                onOpen(true);
-              }}
-              onKeyDown={(e) => {
-                if (takes(e)) {
-                  swallow(e);
-                  onRemove();
-                } else if (e.key === "Escape" && onLetGo) {
-                  swallow(e);
-                  onLetGo();
-                }
-              }}
-              className={cn(
-                "pointer-events-auto absolute top-[2px] z-[3] flex size-[18px] -translate-x-1/2 cursor-pointer items-center justify-center rounded-full border shadow-sm outline-none transition-opacity focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring",
-                set ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-foreground opacity-0 hover:opacity-100 group-hover/cuts:opacity-80",
-                on && "opacity-100 ring-2 ring-foreground",
-              )}
-              style={{ left: x }}
-            >
-              <Blend aria-hidden className="size-3" />
-            </button>
-          </PopoverAnchor>
+          <PopoverAnchor virtualRef={mark as RefObject<HTMLButtonElement>} />
           <PopoverContent
             ref={menu}
             data-joint-menu

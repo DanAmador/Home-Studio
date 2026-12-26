@@ -50,6 +50,25 @@ describe("frameTeller", () => {
     expect(a).toEqual([2]);
   });
 
+  it("lets the page paint before a seek told soon, and tells it at once when flushed", () => {
+    const told: number[] = [];
+    const teller = frameTeller(() => ({ seek: (t) => told.push(t) }));
+    teller.soon(1);
+    teller.soon(2);
+    expect(teller.hasPending()).toBe(true);
+    frame();
+    expect(told).toEqual([]);
+    vi.advanceTimersByTime(0);
+    expect(told).toEqual([2]);
+    teller.soon(3);
+    teller.flush();
+    expect(told).toEqual([2, 3]);
+    // Nothing is told twice.
+    frame();
+    vi.advanceTimersByTime(200);
+    expect(told).toEqual([2, 3]);
+  });
+
   it("reports when a newer seek is still waiting for the next frame, and clears it on flush or stop", () => {
     const told: number[] = [];
     const teller = frameTeller(() => ({ seek: (t) => told.push(t) }));

@@ -40,7 +40,23 @@ export interface Axis {
   origin: number;
 }
 
+/**
+ * What of the axis a zoom leaves as it is: how long it is, and where its frames are as CSS. Said as a share of the plot's width,
+ * a block's place stays the same words at every zoom: the plot alone gets wider, and nothing on it is drawn or styled again.
+ */
+export interface Scale {
+  frames: number;
+  fps: number;
+  origin: number;
+  /** A CSS `left` for a frame, on a row's plot. */
+  at: (frame: number) => string;
+  /** A CSS `width` for a span of frames, `less` pixels short and `least` pixels at the fewest. */
+  wide: (from: number, to: number, less?: number, least?: number) => string;
+}
+
 const AxisContext = createContext<Axis | null>(null);
+const ScaleContext = createContext<Scale | null>(null);
+const AxisSourceContext = createContext<LiveValue<Axis> | null>(null);
 // The playhead is apart from the axis so that it moving, every frame of a playing clip, doesn't redraw what only the axis shapes;
 // and a live value, not a number, so that it moving renders only what shows it, not every row of the timeline.
 const PlayheadContext = createContext<LiveValue<number>>(liveValue(0));
@@ -95,6 +111,32 @@ export const useAxis = (): Axis => {
   if (!a) throw new Error("useAxis outside a Timeline");
   return a;
 };
+
+/** The axis's scale: the component is not rendered again for a zoom. */
+export const useScale = (): Scale => {
+  const s = useContext(ScaleContext);
+  if (!s) throw new Error("useScale outside a Timeline");
+  return s;
+};
+/** The axis itself, for what reads it only when acting (`get()`), never as it zooms. */
+export const useAxisSource = (): LiveValue<Axis> => {
+  const s = useContext(AxisSourceContext);
+  if (!s) throw new Error("useAxisSource outside a Timeline");
+  return s;
+};
+
+/** The scale of an axis `span` frames long from `origin`: PAD of its pixels stay at either end, however wide it is. */
+export function scaleOf(frames: number, fps: number, origin: number, span: number): Scale {
+  const pct = (share: number) => +(share * 100).toFixed(6);
+  const calc = (share: number, px: number) => `calc(${pct(share)}% ${px < 0 ? "-" : "+"} ${+Math.abs(px).toFixed(3)}px)`;
+  return {
+    frames,
+    fps,
+    origin,
+    at: (frame) => calc((frame - origin) / span, PAD - ((frame - origin) / span) * PAD * 2),
+    wide: (from, to, less = 0, least = 0) => `max(${least}px, ${calc((to - from) / span, -((to - from) / span) * PAD * 2 - less)})`,
+  };
+}
 
 /** The scroller every row sits in: a sticky label column, a plot as wide as the zoom says, the playhead and guides through all. */
 export function Timeline({
@@ -309,9 +351,14 @@ export function Timeline({
       frameAt: (clientX, left) => clamp(Math.round(((clientX - left - PAD) / inner) * n) + origin, origin, frames),
     };
   }, [frames, fps, plotW, gutter, viewW, seek, guides, origin, span]);
+  const scale = useMemo(() => scaleOf(frames, fps, origin, span), [frames, fps, origin, span]);
+  const [axis$] = useState<SettableValue<Axis>>(() => liveValue(axis));
+  useLayoutEffect(() => axis$.set(axis), [axis$, axis]);
   const px = (f: number) => gutter + axis.x(f);
   return (
     <AxisContext.Provider value={axis}>
+      <ScaleContext.Provider value={scale}>
+      <AxisSourceContext.Provider value={axis$}>
       <PlayheadContext.Provider value={live$}>
       <ViewContext.Provider value={view$}>
       <div ref={scroller} data-timeline-scroller onPointerDown={onPointerDown} onPointerUp={onPointerUp} className={cn("relative overflow-x-auto overflow-y-hidden [scrollbar-gutter:stable] [scrollbar-width:thin]", className)}>
@@ -338,6 +385,8 @@ export function Timeline({
       </div>
       </ViewContext.Provider>
       </PlayheadContext.Provider>
+      </AxisSourceContext.Provider>
+      </ScaleContext.Provider>
     </AxisContext.Provider>
   );
 }
@@ -432,6 +481,7 @@ export function Ruler({
   canMark?: (e: React.PointerEvent) => boolean;
 }) {
   const a = useAxis();
+  const scale = useScale();
   const playhead = usePlayheadSource();
   const scrub = useScrub();
   // A press that may become a range: where it was, and whether it has moved far enough to be one.
@@ -495,10 +545,10 @@ export function Ruler({
         }}
       >
         {minors.map((t) => (
-          <span key={`m${t}`} className="absolute bottom-0 h-1 w-px bg-muted-foreground/30" style={{ left: a.x((t + base) * a.fps) }} />
+          <span key={`m${t}`} className="absolute bottom-0 h-1 w-px bg-muted-foreground/30" style={{ left: scale.at((t + base) * a.fps) }} />
         ))}
         {ticks.map((t) => (
-          <div key={t} className="absolute inset-y-0" style={{ left: a.x((t + base) * a.fps) }}>
+          <div key={t} className="absolute inset-y-0" style={{ left: scale.at((t + base) * a.fps) }}>
             <span className="absolute bottom-0 h-2 w-px bg-muted-foreground/60" />
             <span className="tc absolute bottom-2.5 left-1 text-[9.5px] text-muted-foreground">{+t.toFixed(2)}s</span>
           </div>

@@ -2,6 +2,7 @@ import type { FC } from "react";
 import type { AudioClip } from "@homestudio/contract/api";
 import { AudioLanes } from "../audio-lane";
 import { useStudio } from "../studio-context";
+import { useStable } from "../tracks";
 import { useLaneHost } from "./host";
 import { registerLane, showsWhole, type LaneContext, type LaneDef } from "../lanes";
 
@@ -11,12 +12,13 @@ export const AudioRows: FC<{ ctx: LaneContext }> = () => {
   const words = host.words;
   const pick = host.pick;
 
-  const pickAudioClip = (c: AudioClip, more: boolean) => {
+  // The same ones every render: a sound isn't drawn again for a clip carried along the timeline.
+  const pickAudioClip = useStable((c: AudioClip, more: boolean) => {
     if (more) return host.pickMore({ kind: "audio", id: c.id });
     host.setPick({ kind: "audio", id: c.id });
     seek(Math.round(c.start * fps));
-  };
-  const pickAudioTrack = (n: number) => host.setPick({ kind: "track", n });
+  });
+  const pickAudioTrack = useStable((n: number) => host.setPick({ kind: "track", n }));
   return (
     <AudioLanes
       detail={detail}
