@@ -245,6 +245,13 @@ export class Conductor {
 
   /** Takes up the runs the last engine left running or parked: each job they wait on is looked up, and followed, taken or failed. */
   async start(): Promise<void> {
+    // In the line every change of a run waits in, so a Continue that comes while the runs are still read finds them (856).
+    await this.serial(() => this.takeUp());
+    for (const run of [...this.runs.values()]) await this.serial(() => this.pickUp(run));
+  }
+
+  /** Reads the runs the last engine left going. */
+  private async takeUp(): Promise<void> {
     for (const file of await this.options.store.list("workflow-runs")) {
       if (!file.endsWith(".json")) continue;
       const run = await this.options.store.readJson<Run>(`workflow-runs/${file}`).catch((error: unknown) => {
@@ -253,7 +260,6 @@ export class Conductor {
       });
       if (run && (run.state === "running" || run.state === "parked")) this.runs.set(run.id, run);
     }
-    for (const run of this.runs.values()) await this.serial(() => this.pickUp(run));
   }
 
   /** Starts nothing more and writes nothing more once what is in hand is written; the lanes' jobs go on, for the next engine to follow. */

@@ -152,7 +152,7 @@ const guessKind = (_compositions: number, cuts: number, fromProducer: boolean): 
 /** Every project, the one with the latest work first, Loose last. */
 export async function projects(deps: ProjectsDeps): Promise<ProjectsAnswer> {
   // The three reads wait on nothing of one another.
-  const [listed, storedFile, library] = await Promise.all([deps.compositions.listed(), deps.picks.read(), deps.library ? deps.library.list() : null]);
+  const [listed, storedFile, library] = await Promise.all([deps.compositions.listed(), deps.picks.read(), deps.library ? deps.library.outline() : null]);
   const byName = new Map<string | null, { list: CompositionSummary[]; folders: ProjectSummary["folders"]; from: Set<ProjectSource> }>();
   const of = (name: string | null) => byName.get(name) ?? byName.set(name, { list: [], folders: [], from: new Set() }).get(name)!;
   const stored = storedFile.projects;
@@ -165,7 +165,7 @@ export async function projects(deps: ProjectsDeps): Promise<ProjectsAnswer> {
     p.list.push(c);
     if (c.projectFrom) p.from.add(c.projectFrom);
   }
-  for (const f of library?.folders ?? []) {
+  for (const f of library ?? []) {
     const p = of(f.project ?? f.name);
     for (const r of f.recordings) recordings.set(r.path, r.missing);
     p.folders.push({ name: f.name, recordings: f.recordings.length });
@@ -238,7 +238,7 @@ export function registerProjects(app: FastifyInstance, deps: ProjectsDeps): void
   };
   /** Whether a composition names it or a library folder is in it (set, else its own name): what a project is without an entry. */
   const named = async (name: string) =>
-    (await deps.compositions.list()).some((c) => c.project === name) || (deps.library ? (await deps.library.list()).folders.some((f) => (f.project ?? f.name) === name) : false);
+    (await deps.compositions.list()).some((c) => c.project === name) || (deps.library ? (await deps.library.outline()).some((f) => (f.project ?? f.name) === name) : false);
   const pickShape = { type: "object", required: ["kind"], properties: { kind: { enum: ["recording", "shot"] }, recording: { type: "string", minLength: 3 }, producer: { type: "string", minLength: 1 }, shot: { type: "string", minLength: 1 } }, additionalProperties: false } as const;
   app.post<{ Body: NewProjectRequest }>("/api/projects", { schema: { body: { type: "object", required: ["name"], additionalProperties: false, properties: { name: { type: "string", minLength: 1, maxLength: 100 }, kind: { enum: PROJECT_KINDS } } } }, config: { tool: TOOLS.newProject } }, async (req, reply) => {
     try {
@@ -266,7 +266,7 @@ export function registerProjects(app: FastifyInstance, deps: ProjectsDeps): void
         const known = (await named(name)) || Object.hasOwn((await deps.picks.read()).projects, name);
         if (!known && add.length === 0) throw new CompositionError(404, `There is no project "${name}".`);
         const inFolder = new Set<string>();
-        const folders = deps.library ? (await deps.library.list()).folders : [];
+        const folders = deps.library ? await deps.library.outline() : [];
         for (const f of folders) if ((f.project ?? f.name) === name) inFolder.add(f.name);
         const fresh: ProjectPick[] = [];
         for (const p of add) {

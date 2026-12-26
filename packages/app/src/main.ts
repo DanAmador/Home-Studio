@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { caffeinate, ConfigError, createEngine, StoreBusy, StoreError, type Config } from "@homestudio/engine";
-import { openLog, logProblem } from "../../engine/src/server";
+import { openLog, logProblem, timedPart } from "../../engine/src/server";
 import { loadOrCreateConfig, userConfigDir } from "../../engine/src/config";
 import { startProgram } from "../../engine/src/processes";
 import { isPackaged, programRoot } from "../../engine/src/program-root";
@@ -69,13 +69,16 @@ export function installShutdown(
 
 async function runEngine(config: Config) {
   // The config's prep (its module folders, its order per capability, which steps yield) is this machine's.
-  const engine = await createEngine({ config, adapters: await builtInAdapters(), keepAwake: process.platform === "darwin" ? caffeinate() : undefined, prep: config.prep });
+  const log = openLog(config.store, () => Object.values(config.agent?.env ?? {}));
+  // The page is served first and the rest follows behind it (856).
+  const engine = await timedPart(log, "parts", async () => createEngine({ startLater: true, config, adapters: await builtInAdapters(), keepAwake: process.platform === "darwin" ? caffeinate() : undefined, prep: config.prep }));
   try {
     await engine.app.listen({ host: config.host, port: config.port });
   } catch (error) {
     await engine.close().catch(() => undefined); // lets go of the store
     throw error;
   }
+  log.write("info", `start: page served ${Math.round(performance.now())} ms after the program began`);
   console.log(`HomeStudio engine on http://${config.host}:${config.port}`);
   for (const p of config.producers) console.log(`  producer ${p.id}: ${p.shotsDir}`);
   if (config.uiDist) console.log("  serving the built UI at /");
@@ -83,6 +86,12 @@ async function runEngine(config: Config) {
   // Ctrl+C, a stop, and on Windows closing the console window (SIGHUP, with a few seconds before Windows ends
   // the process) or Ctrl+Break (SIGBREAK): each lets go of the store and the producers once (764).
   installShutdown(() => engine.close());
+  try {
+    await engine.start();
+  } catch (error) {
+    await engine.close().catch(() => undefined);
+    throw error;
+  }
 }
 
 async function boot() {
@@ -113,9 +122,13 @@ async function boot() {
   process.on("unhandledRejection", crash("unhandled rejection"));
 
   try {
+    const loaded = performance.now();
     const { config, created } = await loadOrCreateConfig();
     started = config;
-    openLog(config.store, () => Object.values(started?.agent?.env ?? {})).write("info", "HomeStudio starting");
+    const log = openLog(config.store, () => Object.values(started?.agent?.env ?? {}));
+    log.write("info", "HomeStudio starting");
+    log.write("info", `start: program ${Math.round(loaded)} ms`);
+    log.write("info", `start: configuration ${Math.round(performance.now() - loaded)} ms`);
     // Setup may have written the agent to use: the engine starts with the settings as they then are.
     if (created) await setup(config, async () => runEngine((started = (await loadOrCreateConfig()).config)));
     else await runEngine(config);

@@ -10,7 +10,7 @@ import Fastify, { type FastifyInstance, type FastifyPluginAsync, type FastifyRep
 import type { CatalogResponse, CheckRequest, CheckResponse, DescribeResponse, Producer, ShotManifest } from "@homestudio/contract";
 import type { Problem, RecordRequest } from "@homestudio/contract";
 import { placedLeaves } from "@homestudio/contract/scenes";
-import type { ConfigurationBundle, ConfigurationImportAnswer, ConfigurationSummary, ProducerCheckLine, ProducerCheckResult, ModelsView, PostFolderView, ProgramsView, SaveToFolderResult, StorageRowId, StorageView, ConversationMessage, Export, ExportsView, FilmJob, FilmJobRequest, HoldRequest, Job, JobsView, ProducerSummary, RecordRun, RenderJob, RenderQuality, RenderRecord, RangeSetState, RenderRequest, Requester, ReviewRequest, ShotMarks, VerifyAllReport, VerifyAllStarted, Worker } from "@homestudio/contract/api";
+import type { ConfigurationBundle, ConfigurationImportAnswer, ConfigurationSummary, ProducerCheckLine, ProducerCheckResult, ModelsView, PostFolderView, ProgramsView, SaveToFolderResult, StorageRowId, StorageView, ConversationMessage, Export, ExportsView, FilmJob, FilmJobRequest, HoldRequest, Job, JobsView, LibraryReading, ProducerSummary, RecordRun, RenderJob, RenderQuality, RenderRecord, RangeSetState, RenderRequest, Requester, ReviewRequest, ShotMarks, VerifyAllReport, VerifyAllStarted, Worker } from "@homestudio/contract/api";
 import type { Adapters } from "./adapter";
 import type { KeepAwake } from "./awake";
 import { pluginFolders } from "./agent/claude-cli";
@@ -128,6 +128,9 @@ const CASES_WAIT_MS = 3_000;
 const CATALOG_TTL_MS = 60_000;
 
 const ERROR_OF = { 400: "bad_request", 404: "not_found", 409: "conflict", 507: "no_room" } as const;
+
+/** What is answered while the engine still takes up its queues (856): that it is there, and how far its start is. */
+const AT_ONCE: ReadonlySet<string> = new Set(["/api/health", "/api/version", "/api/diagnostics", "/api/library-reading"]);
 
 /** What a person is told when the engine hit something it didn't expect: no stack, no paths, no message of the failure's. */
 export const GENERAL_ERROR = "Something went wrong inside HomeStudio. It has been written to the log; Copy diagnostics (in Settings) gives the details to send along.";
@@ -270,13 +273,33 @@ export interface EngineOptions {
    * are preps the engine has of its own, whatever the store holds.
    */
   prep?: { moduleFolders?: string[]; prefer?: Record<string, string[]>; yield?: "heavy" | "all" | "none"; builtins?: Record<string, PrepBuiltin>; recipes?: Record<string, PrepRecipe> };
+  /**
+   * The caller listens first and then calls `start` (856): the page is served at once and what takes long goes on behind it.
+   * Without it `createEngine` answers an engine that has started.
+   */
+  startLater?: boolean;
 }
 
 export interface Engine {
   app: FastifyInstance;
   /** Its `/api` routes, and the MCP tools declared on them (HomeStudio#107). */
   operations: Operations;
+  /**
+   * Takes up what the last engine left (exports, films, preps, runs) and reads the library, once however often it is asked.
+   * Until the queues are taken up every API call waits; the library is read behind them. Rejects when a queue can't be taken up.
+   */
+  start(): Promise<void>;
   close(): Promise<void>;
+}
+
+/** Does one part of starting and writes how long it took to the log (856). */
+export async function timedPart<T>(log: EngineLog, part: string, work: () => Promise<T>): Promise<T> {
+  const from = performance.now();
+  try {
+    return await work();
+  } finally {
+    log.write("info", `start: ${part} ${Math.round(performance.now() - from)} ms`);
+  }
 }
 
 /** Remembers each key's answer for `ttlMs`. Callers who arrive while it loads share the one call, and a failure isn't remembered. */
@@ -331,7 +354,9 @@ export async function createEngine(options: EngineOptions): Promise<Engine> {
   const files = new QueueFiles(store, { port: options.config.port, waitMs: options.queueWaitMs, log: (m) => app.log.error(m) });
   await files.claim(); // a second engine on this store stops here with StoreBusy
   try {
-    return await assemble(options, app, store, files);
+    const engine = await assemble(options, app, store, files, log);
+    if (!options.startLater) await engine.start();
+    return engine;
   } catch (error) {
     // Whatever threw after the claim (a queue file to move aside, a shell's producerFor or plugin), the next engine may take the store.
     await files.release().catch(() => undefined);
@@ -348,11 +373,20 @@ function adapterOf(adapters: Adapters, producer: ResolvedProducer) {
 }
 
 /** Everything the engine runs once it holds the store. */
-async function assemble(options: EngineOptions, app: FastifyInstance, store: Store, files: QueueFiles): Promise<Engine> {
+async function assemble(options: EngineOptions, app: FastifyInstance, store: Store, files: QueueFiles, log: EngineLog): Promise<Engine> {
   const { config, routes = [], adapters: registered, commitOf = headCommit } = options;
   const saved = await files.load(KEPT_ENDED, KEPT_FAILED);
 
   guardHosts(app, config.port);
+  // The page is served at once; what it asks waits until the queues are taken up, so no answer leaves out a saved export and no new one is lost (856).
+  let opened!: () => void;
+  let refused!: (error: unknown) => void;
+  const open = new Promise<void>((yes, no) => ([opened, refused] = [yes, no]));
+  open.catch(() => undefined); // said by `start`
+  app.addHook("onRequest", async (req) => {
+    const at = req.url.split("?")[0]!;
+    if ((at.startsWith("/api/") && !AT_ONCE.has(at)) || at.startsWith("/mcp")) await open;
+  });
   // Before any route, so it sees each one and the tool it declares.
   const operations = new Operations(app);
   const hub = new EventHub();
@@ -508,7 +542,6 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
   // Preps: the analyser's lane, beside the films and renders. What learns things about a recording runs as modules the catalog finds;
   // a heavy step waits at a step boundary while a render or a film runs, and never the other way round.
   const prepCatalog = new PrepCatalog({ builtin: [BUILTIN_MODULES], folders: options.prep?.moduleFolders ?? [], log: (m) => app.log.warn(m) });
-  await prepCatalog.scan();
   const ffprobe = config.ffprobe;
   /** What the work nobody waits for (preps, the studying of faces) stands aside for: a render or a film running now. */
   const yieldTo = (): string | null => {
@@ -1053,6 +1086,8 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
   registerCompositions(app, compositions, { get sessions() { return live.sessions; }, cwd: store.root, mcpUrl: `http://${config.host}:${config.port}/mcp`, get timeoutMs() { return agentTimeout(); } }, (name) => conductor.dropComposition(name));
   registerConnections(app, { store, port: config.port, compositions, ...options.connections });
   registerLibrary(app, library, compositions, options.fileWindow);
+  // Before the engine has begun reading it is as far as nothing; without `startLater` nothing is read ahead.
+  app.get("/api/library-reading", async (): Promise<LibraryReading> => ({ reading: library.reading ?? (options.startLater && !reading ? { done: 0, total: null } : null) }));
   registerPrep(app, { lane: preps, recipes: prepRecipes, catalog: prepCatalog, library, files, commit: () => commitOf(config.root), recipeOf: (folder) => library.prepOfFolder(folder) });
   const recipeQueries = async (rec: string) => (await prepRecipes.get(await library.recipeOfRecording(rec)))?.queries ?? [];
   registerTrackRoutes(app, { library, store, recipeQueries, retitled: (rec, changes) => retitleShorts(compositions, rec, changes) });
@@ -1884,8 +1919,18 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
     await conductor.run(workflow, { input: { [into[0]![0]]: { kind: "recording", id: recording } } }, { by: "engine", at: new Date().toISOString() });
   });
 
+  const stopping = () => Object.assign(new Error("HomeStudio is closing."), { statusCode: 503 });
+  let closing = false;
+  let starting: Promise<void> | null = null;
+  let reading: Promise<void> | null = null;
+
   const close = async () => {
     clearInterval(beat);
+    // A start still going on is let finish what it is at: the queues are never half taken up.
+    closing = true;
+    library.stop();
+    if (starting) await Promise.race([open.catch(() => undefined), starting.catch(() => undefined)]);
+    else refused(stopping());
     await bridge.close();
     await conductor.stop();
     queue.stop();
@@ -1901,6 +1946,8 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
     board.stop();
     hub.closeAll();
     await app.close();
+    // The recordings being read now, but never a drive that doesn't answer.
+    if (reading) await Promise.race([reading, new Promise((yes) => setTimeout(yes, 2_000).unref())]);
     await agents.flush();
     await conversations.flush();
     // After the routes have closed, so a film queued while closing is written down too; then the next engine may take the store.
@@ -1937,19 +1984,39 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
     throw error;
   }
 
-  // Links in a composition's refs/ left by a run the last engine never ended (HomeStudio#116): no run holds any yet.
-  await compositions.clearLeftoverRefs();
-
-  // Last, so an engine that failed to start never films what the last one left.
-  queue.start(saved);
-  await renders.start(saved);
-  preps.start(saved);
-  busy();
-  // What an earlier start left queued waits for an agent, as the next job asked for takes it along.
-  if (live.sessions) agents.start();
-  // After the lanes, so the jobs a run waits on are theirs again when it looks them up.
-  await conductor.start().catch((error: unknown) => app.log.error(`Workflow runs weren't taken up: ${error instanceof Error ? error.message : String(error)}`));
-  return { app, close, operations };
+  const takeUp = async () => {
+    // What a recording's list and the preps ask which modules run here.
+    await timedPart(log, "prep", () => prepCatalog.scan());
+    // Links in a composition's refs/ left by a run the last engine never ended (HomeStudio#116): no run holds any yet.
+    await timedPart(log, "compositions", () => compositions.clearLeftoverRefs());
+    if (closing) return;
+    // Last, so an engine that failed to start never films what the last one left.
+    await timedPart(log, "renders", async () => {
+      queue.start(saved);
+      await renders.start(saved);
+      preps.start(saved);
+    });
+    busy();
+    // What an earlier start left queued waits for an agent, as the next job asked for takes it along.
+    if (live.sessions) agents.start();
+  };
+  const start = () =>
+    (starting ??= (async () => {
+      try {
+        await takeUp();
+      } catch (error) {
+        refused(error);
+        throw error;
+      }
+      // Closed before the queues were taken up: nothing is let in, or it would be written over what they hold.
+      if (closing) return refused(stopping());
+      opened();
+      // Behind the page, with nothing waiting on it: a list that needs a recording not read yet reads it itself.
+      if (options.startLater) reading = timedPart(log, "library", () => library.readAll()).then(() => undefined, (error: unknown) => log.write("warn", "The library wasn't read at start", error));
+      // After the lanes, so the jobs a run waits on are theirs again when it looks them up.
+      await timedPart(log, "runs", () => conductor.start()).catch((error: unknown) => app.log.error(`Workflow runs weren't taken up: ${error instanceof Error ? error.message : String(error)}`));
+    })());
+  return { app, close, operations, start };
 }
 
 /** 352: the Exports page's buttons and its list, as tools. Holds and run-next stay the owner's (parity.ts). */

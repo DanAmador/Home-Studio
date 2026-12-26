@@ -3746,6 +3746,11 @@ export interface LibraryListing {
   folders: LibraryFolder[];
 }
 
+/** `GET /api/library-reading`: how far the engine's first read of the library after it starts is; null once everything is read. `total` is null until the recordings are counted. */
+export interface LibraryReading {
+  reading: { done: number; total: number | null } | null;
+}
+
 /** `POST /api/library/recordings/from-path`: a file on the engine's machine, moved into the library, or linked where it is. */
 export interface BringIn {
   path: string;

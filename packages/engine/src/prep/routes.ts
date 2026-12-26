@@ -167,7 +167,7 @@ export function registerPrep(app: FastifyInstance, p: PrepRoutes): void {
   };
 
   // Every library folder and the prep it runs on arrival.
-  app.get("/api/prep/bindings", async (): Promise<FolderBindingsAnswer> => ({ bindings: await Promise.all((await library.list()).folders.map((f) => library.folderBinding(f.name))) }));
+  app.get("/api/prep/bindings", async (): Promise<FolderBindingsAnswer> => ({ bindings: await Promise.all((await library.outline()).map((f) => library.folderBinding(f.name))) }));
 
   /** A folder's binding, and the recordings already in it that its prep would run a step on. */
   const bindingOf = async (folder: string): Promise<FolderBindingAnswer> => {

@@ -2,6 +2,7 @@ import { Suspense, useEffect, useState, useSyncExternalStore, type CSSProperties
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Header, LiveContext } from "@/components/Header";
 import { Notice, TryAgainNotice } from "@/components/Notice";
+import { LibraryReading } from "@/components/LibraryReading";
 import { ModelsNotice } from "@/components/Models";
 import { PageBoundary } from "@/components/PageBoundary";
 import { Button } from "@/components/parts";
@@ -26,6 +27,7 @@ const Loading = () => {
   return (
     <div className="mx-auto max-w-[1680px] px-5 pt-20">
       <Skeleton className="h-12 w-72" />
+      <LibraryReading className="mt-4 max-w-sm" />
       {slow && (
         <p role="status" className="mt-4 text-sm text-muted-foreground">
           Still loading… the engine is taking longer than usual.
@@ -113,6 +115,7 @@ export function App() {
     <LiveContext.Provider value={live}>
       {studio ? silent && <EngineSilent onRetry={recover} /> : <Header producers={list} producer={def.producer && !devlogs ? open!.id : null}>{silent && <EngineSilent onRetry={recover} />}</Header>}
       {!studio && <ModelsNotice />}
+      {!studio && <LibraryReading className="mx-auto max-w-[1680px] px-6 pt-4" />}
       <main style={studio ? (silent ? ONLY_BAR : NO_HEADER) : undefined}>
         {/* Keyed by page, so leaving a failed one clears its message. */}
         <PageBoundary key={def.key?.(route) ?? def.page}>

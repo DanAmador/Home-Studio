@@ -99,6 +99,7 @@ import type {
   PostFolderView,
   SaveToFolderResult,
   LibraryListing,
+  LibraryReading,
   Recording,
   Script,
   FolderBindingAnswer,
@@ -537,7 +538,9 @@ export const api = {
   /** A composition off the list, its folder moved into the store’s .trash (204). */
   deleteComposition: (name: string) => request<void>(`compositions/${encodeURIComponent(name)}`, { method: "DELETE" }),
   /** The library of recordings (HomeStudio#112): its folders, a file dropped in (streamed as the body), one taken out, and one put on a composition by reference. */
-  library: (q?: string) => get<LibraryListing>("library", q ? { q } : {}),
+  /** No time limit: the first after a start waits until every recording is read, and `libraryReading` says how far that is. */
+  library: (q?: string) => request<LibraryListing>(`library${q ? `?${new URLSearchParams({ q })}` : ""}`, undefined, NO_LIMIT_MS),
+  libraryReading: () => get<LibraryReading>("library-reading"),
   uploadRecording: (folder: string, file: File, onProgress?: (sent: number) => void) => {
     const to = `library/recordings?${new URLSearchParams({ folder, name: file.name }).toString()}`;
     return onProgress ? upload<Recording>(to, file, onProgress) : request<Recording>(to, { method: "POST", headers: { "content-type": file.type || "application/octet-stream" }, body: file });

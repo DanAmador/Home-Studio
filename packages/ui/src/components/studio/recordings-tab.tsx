@@ -11,6 +11,7 @@ import { api, explain, retryReach } from "@/lib/api";
 import { asksMoreThanRecording, projectScope, bitsStep, cutWorkflowFor, distinctNames, folderFor, hasFiles, isRecordingFile, lengthWords, recordingInputs, searchFolders, sizeWords, staleSteps, thumbnailOf } from "@/lib/library";
 import { queuedWords } from "@/lib/prep";
 import { cn } from "@/lib/utils";
+import { LibraryReading } from "@/components/LibraryReading";
 import { RunSheet } from "@/components/workflows/RunDialog";
 import { useShows } from "@/components/workflows/shows";
 import { landingHref } from "@/components/workflows/runs";
@@ -254,6 +255,7 @@ export function RecordingsTab({ detail, putIn }: { detail: CompositionDetail | n
       )}
       {dialog}
       {library.isError && <p className="text-xs text-destructive">The library didn't load.</p>}
+      {library.isPending && <LibraryReading />}
       {summary && (
         <label className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
           <input type="checkbox" checked={whole} onChange={(e) => setWhole(e.target.checked)} aria-label="Whole library" />

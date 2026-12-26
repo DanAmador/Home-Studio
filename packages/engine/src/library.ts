@@ -5,7 +5,7 @@ import { noRoom } from "./disk";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import type { Readable } from "node:stream";
-import type { AudioPeaks, FolderBrought, LibraryFolder, MadeBy, LibraryListing, Recording, RecordingPrep, Requester, Transcript, TranscriptState } from "@homestudio/contract/api";
+import type { AudioPeaks, FolderBrought, LibraryFolder, MadeBy, LibraryListing, LibraryReading, Recording, RecordingPrep, Requester, Transcript, TranscriptState } from "@homestudio/contract/api";
 import type { PrepRecord, PrepRecipe } from "@homestudio/contract/prep";
 import { decode, peaksFrom } from "./compositions/audio";
 import { slug } from "./experiments";
@@ -306,17 +306,68 @@ export class Library {
 
   // ---- reading ----------------------------------------------------------------------------------------------
 
-  /** Every folder and its recordings, those whose folder or file name holds `q` (any case) when it's given. */
-  async list(q?: string): Promise<LibraryListing> {
+  private folderNames = async (): Promise<string[]> => (await readdir(this.root, { withFileTypes: true }).catch(() => [])).filter((d) => d.isDirectory() && !d.name.startsWith(".")).map((d) => d.name).sort();
+
+  /** How far the first read of everything after a start is (856); null when none goes on. */
+  reading: LibraryReading["reading"] = null;
+  private stopped = false;
+
+  /** Reads every recording once, so the first page that lists them finds them read; `reading` says how far it is. */
+  async readAll(): Promise<number> {
+    this.reading = { done: 0, total: null };
+    try {
+      let total = 0;
+      for (const name of await this.folderNames()) total += (await this.filesIn(name)).length;
+      this.reading = { done: 0, total };
+      await this.list(undefined, () => {
+        if (this.reading) this.reading = { done: Math.min(total, this.reading.done + 1), total };
+      });
+      return total;
+    } finally {
+      this.reading = null;
+    }
+  }
+
+  /** Begins reading no further recording for `readAll`: the engine is closing. */
+  stop(): void {
+    this.stopped = true;
+  }
+
+  /**
+   * Each folder, the project it is in and its recordings by name, each with whether its file is gone: all a list of projects
+   * needs, without reading (and probing) any recording, so it answers while `readAll` goes on (856).
+   */
+  async outline(): Promise<{ name: string; project: string | null; recordings: { path: string; missing: boolean }[] }[]> {
+    return mapLimit(await this.folderNames(), 4, async (name) => ({
+      name,
+      project: (await this.folderBinding(name)).project,
+      recordings: await mapLimit(await this.filesIn(name), 8, async (file) => {
+        const rec = `${name}/${file}`;
+        if (await exists(path.join(this.dir(name), file))) return { path: rec, missing: false };
+        const linked = (await this.infoFile(rec))?.linked;
+        return { path: rec, missing: !linked || !(await exists(linked)) };
+      }),
+    }));
+  }
+
+  /** Every folder and its recordings, those whose folder or file name holds `q` (any case) when it's given; `read` is told of each one read. */
+  async list(q?: string, read?: () => void): Promise<LibraryListing> {
     const want = q?.trim().toLowerCase();
     const folders: LibraryFolder[] = [];
     const there = new Set<string>();
-    const names = (await readdir(this.root, { withFileTypes: true }).catch(() => [])).filter((d) => d.isDirectory() && !d.name.startsWith(".")).map((d) => d.name).sort();
+    const names = await this.folderNames();
     for (const name of names) {
       const files = await this.filesIn(name);
       for (const file of files) there.add(`${name}/${file}`);
       const asked = files.map((file) => `${name}/${file}`).filter((rec) => !want || rec.toLowerCase().includes(want));
-      const recordings = (await mapLimit(asked, 4, (rec) => this.listed(rec).catch(() => null))).filter((r) => r !== null);
+      const recordings = (
+        await mapLimit(asked, 4, async (rec) => {
+          if (read && this.stopped) return null;
+          const found = await this.listed(rec).catch(() => null);
+          read?.();
+          return found;
+        })
+      ).filter((r) => r !== null);
       if (recordings.length > 0 || (!want && files.length === 0)) {
         const binding = await this.folderBinding(name);
         folders.push({ name, recordings, project: binding.project, ...(binding.madeBy ? { madeBy: binding.madeBy } : {}) });
@@ -358,7 +409,7 @@ export class Library {
   /** The linked recordings whose original can't be reached now, in `folder` or all of them, each with what it was linked to. */
   async missingRecordings(folder?: string): Promise<{ recording: string; linked: string; size?: number }[]> {
     const out: { recording: string; linked: string; size?: number }[] = [];
-    const names = folder ? [folder] : (await readdir(this.root, { withFileTypes: true }).catch(() => [])).filter((d) => d.isDirectory() && !d.name.startsWith(".")).map((d) => d.name).sort();
+    const names = folder ? [folder] : await this.folderNames();
     for (const name of names) {
       for (const file of await this.filesIn(name)) {
         const rec = `${name}/${file}`;
