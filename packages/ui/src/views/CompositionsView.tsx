@@ -193,9 +193,12 @@ function MovedNotice({ name, to, onDone }: { name: string; to: string | null; on
   );
 }
 
+/** Every finished export, the newest 500. */
+export const useDoneExports = () => useQuery({ queryKey: ["exports", "done"], queryFn: () => api.exports({ state: "done", limit: "500" }), retry: retryReach, staleTime: 60_000 });
+
 /** Each composition's newest finished render: its scenes' shots, and its file to take a frame from when they have no picture. */
 export function useLatestRenders(): Map<string, Export> {
-  const renders = useQuery({ queryKey: ["exports", "done"], queryFn: () => api.exports({ state: "done", limit: "500" }), retry: retryReach, staleTime: 60_000 });
+  const renders = useDoneExports();
   const latest = new Map<string, Export>();
   const ended = (e: Export) => e.endedAt ?? "";
   for (const e of renders.data?.exports ?? []) if (e.file && ended(e) >= ended(latest.get(e.composition) ?? e)) latest.set(e.composition, e);

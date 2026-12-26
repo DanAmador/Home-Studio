@@ -3,6 +3,24 @@ import { useQuery } from "@tanstack/react-query";
 import { type ConfigurationSummary, type DeliveryDestination, PROJECT_KINDS, type ProjectKind } from "@homestudio/contract/api";
 import { api, retryReach } from "./api";
 
+/** A step of the first page's list; what it links to and when it is ticked off is the page's to say (ProjectsView.tsx). */
+export type FirstStep = { id: "project" | "videos" | "find" | "review" | "edit" | "export"; name: string; line: string };
+
+/** What the first page says to do, until something is exported. */
+export interface FirstSteps {
+  title: string;
+  steps: readonly FirstStep[];
+}
+
+export const FIRST_STEPS: FirstSteps = {
+  title: "Three steps to your first video",
+  steps: [
+    { id: "videos", name: "Add your videos", line: "Make a project, then drop your videos in." },
+    { id: "edit", name: "Edit", line: "Press Start editing. Your videos are on the timeline, ready to cut." },
+    { id: "export", name: "Export", line: "Press Export in your edit to get the finished video." },
+  ],
+};
+
 /**
  * A configuration (637; "edition" is retired, 724): the app's shown name, the project kinds New project offers, the
  * destinations a video can go to and the wording of empty screens. The kinds and whether the owner's parts show come from
@@ -17,6 +35,8 @@ export interface Configuration {
   kinds: readonly ProjectKind[];
   /** The placeholder of the New project name field. */
   namePlaceholder: string;
+  /** The steps of its first page; the three of FIRST_STEPS when left out. */
+  firstSteps?: FirstSteps;
   /** The destinations a video can be sent to, in DESTINATIONS' order; left out, every one. */
   destinations?: readonly DeliveryDestination[];
   /** What a video being made is called while the owner's parts are hidden, one and many; an edit when left out. */
@@ -39,7 +59,24 @@ export function offerInFull(kind: ProjectKind): void {
 export const CONFIGURATIONS: Record<string, Configuration> = {
   full: FULL,
   editor: { id: "editor", name: "HomeStudio", kinds: ["blank", "trailer", "show"], namePlaceholder: "What it's for: a trip, a film, a talk", destinations: ["youtube", "tiktok"] },
-  comedian: { id: "comedian", name: "Comedian Studio", work: ["show", "shows"], kinds: ["show"], namePlaceholder: "What it's for: a gig, a set, a special", destinations: ["youtube", "tiktok"] },
+  comedian: {
+    id: "comedian",
+    name: "Comedian Studio",
+    work: ["show", "shows"],
+    kinds: ["show"],
+    namePlaceholder: "What it's for: a gig, a set, a special",
+    firstSteps: {
+      title: "Five steps to your first shorts",
+      steps: [
+        { id: "project", name: "New project", line: "A name. Then drop your videos in." },
+        { id: "videos", name: "Add your videos", line: "Add your videos; several cameras are lined up for you." },
+        { id: "find", name: "Find clips", line: "Press Find clips. Its clips land on your show." },
+        { id: "review", name: "Review the clips", line: "Play each one, move its edges, approve or reject." },
+        { id: "export", name: "Export the ones you like", line: "Exports show under the project and in Exports." },
+      ],
+    },
+    destinations: ["youtube", "tiktok"],
+  },
 };
 
 /** While the engine hasn't answered: no name and no kinds, so nothing shows that the engine may then take back. */

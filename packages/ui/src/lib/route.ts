@@ -101,6 +101,9 @@ export function compositionsListHref(source?: string | null): string {
 /** `#/:projects`: every project. */
 export const projectsHref = `#/${PROJECTS}`;
 
+/** `#/:projects?new=1`: every project, with New project open. */
+export const newProjectHref = `${projectsHref}?new=1`;
+
 /** What `?project=` says for Loose, the compositions no project holds. */
 export const LOOSE = ":loose";
 

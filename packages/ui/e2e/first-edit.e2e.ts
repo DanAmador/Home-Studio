@@ -45,7 +45,13 @@ it("goes from an empty store to an open edit with two clips, in at most four cli
   const screen = await newScreen(browser);
   const { page } = screen;
   await openScreen(screen, studio.url, "#/:projects", "New project");
-  await page.getByRole("button", { name: "New project" }).click();
+  // The first page's steps (872): the first opens New project; each is ticked off once it is done.
+  const steps = page.getByRole("region", { name: "First steps" });
+  const ticked = () => steps.getByRole("link", { name: "(done)" }).count();
+  await expectScreen(screen, "Add your videos", "first-steps-empty");
+  expect(await steps.getByRole("link").count()).toBe(3);
+  expect(await ticked()).toBe(0);
+  await steps.getByRole("link", { name: "Add your videos" }).click();
   await page.getByLabel("Project name").fill(PROJECT);
   // A studio that makes several kinds asks which; one that makes one kind says it.
   const blank = page.locator("input[name=kind][value=blank]");
@@ -83,4 +89,11 @@ it("goes from an empty store to an open edit with two clips, in at most four cli
 
   // Back on the project's page, the same button goes on with it.
   await openScreen(screen, studio.url, `#/:compositions?project=${encodeURIComponent(PROJECT)}`, "Continue editing", "first-edit-continue");
+
+  // The first page: two steps done, and the project's card has its video's picture and what is next.
+  await openScreen(screen, studio.url, "#/:projects", "Next: continue editing");
+  expect(await ticked()).toBe(2);
+  await page.getByRole("list", { name: "Projects" }).getByRole("listitem").filter({ hasText: PROJECT }).locator("img").waitFor();
+  await page.waitForLoadState("networkidle").catch(() => undefined);
+  await expectScreen(screen, PROJECT, "first-steps-edited");
 });
