@@ -52,10 +52,11 @@ export function WorkflowsView() {
     if (id) setStepsOf((was) => (asksSteps ? id : was === id ? was : null));
   }, [id, asksSteps]);
   const editing = !!outer && (asksSteps || stepsOf === outer.id || outer.nodes.length === 0 || (!outer.builtin && hasDraft(outer.id)));
+  // The draft let go is the one on show: inside a held workflow that is the inner one's, and changes waiting on the outer one stay (877).
   const toOverview = () =>
     void mayLeave(leaving.dirty).then((yes) => {
       if (!yes) return;
-      dropDraft(outer!.id);
+      dropDraft(workflow!.id);
       setStepsOf(null);
       window.location.hash = workflowsHref(outer!.id) + (project ? `?project=${encodeURIComponent(project)}` : "");
     });

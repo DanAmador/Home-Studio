@@ -1,0 +1,89 @@
+[
+  {
+    "id": "20261030-040000-cuts-and-sync-dddd",
+    "workflow": "cuts-and-sync",
+    "state": "parked",
+    "counts": {
+      "parked": 2
+    },
+    "claude": {
+      "cap": 10,
+      "used": 0
+    },
+    "startedAt": "2026-10-30T04:00:00Z",
+    "project": null,
+    "inputLabel": "",
+    "ranOn": "44136fa355b3",
+    "parked": 2,
+    "waiting": [
+      {
+        "item": "review@cut",
+        "composition": "show",
+        "cut": "opener"
+      }
+    ]
+  },
+  {
+    "id": "20261030-030000-edits-eeee",
+    "workflow": "edits",
+    "state": "parked",
+    "counts": {
+      "parked": 2
+    },
+    "claude": {
+      "cap": 10,
+      "used": 0
+    },
+    "startedAt": "2026-10-30T03:00:00Z",
+    "project": null,
+    "inputLabel": "",
+    "ranOn": "44136fa355b3",
+    "parked": 2,
+    "waiting": [
+      {
+        "item": "review@a",
+        "composition": "short-1"
+      },
+      {
+        "item": "review@b",
+        "composition": "short-2"
+      }
+    ]
+  },
+  {
+    "id": "20261030-020000-sync-only-ffff",
+    "workflow": "sync-only",
+    "state": "parked",
+    "counts": {
+      "parked": 1
+    },
+    "claude": {
+      "cap": 10,
+      "used": 0
+    },
+    "startedAt": "2026-10-30T02:00:00Z",
+    "project": null,
+    "inputLabel": "",
+    "ranOn": "44136fa355b3",
+    "parked": 1,
+    "waiting": []
+  },
+  {
+    "id": "20261030-010000-producer-held-9999",
+    "workflow": "producer-held",
+    "state": "parked",
+    "counts": {
+      "parked": 1
+    },
+    "claude": {
+      "cap": 10,
+      "used": 0
+    },
+    "startedAt": "2026-10-30T01:00:00Z",
+    "project": null,
+    "inputLabel": "",
+    "ranOn": "44136fa355b3",
+    "parked": 1,
+    "waiting": []
+  }
+]

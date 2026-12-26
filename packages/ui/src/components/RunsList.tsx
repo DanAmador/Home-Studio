@@ -3,7 +3,7 @@ import { emptyLine } from "@/lib/projects";
 import { useQuery } from "@tanstack/react-query";
 import type { WorkflowRunListing } from "@homestudio/contract/api";
 import { Button, Notice, Row, Rows, Status } from "@/components/parts";
-import { newestFirst, replacedBy, runName, runSentence } from "@/components/workflows/runs";
+import { newestFirst, replacedBy, runName, runSentence, waitsOnYou } from "@/components/workflows/runs";
 import { api, explain, retryReach } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { madeByWho } from "@/lib/made-by";
@@ -41,7 +41,7 @@ export function useSetAside(): { ids: ReadonlySet<string>; toggle: (id: string) 
 
 /** Where a run stands for the owner: it needs them (waiting, or failed), it is under way, or it is over. */
 const groupOf = (r: WorkflowRunListing): "needs-you" | "running" | "done" =>
-  r.parked > 0 || r.state === "parked" || r.state === "failed" ? "needs-you" : r.state === "running" ? "running" : "done";
+  waitsOnYou(r) || r.state === "failed" ? "needs-you" : r.state === "running" ? "running" : "done";
 const GROUPS = [
   { id: "needs-you", title: "Needs you" },
   { id: "running", title: "Running" },
@@ -126,10 +126,10 @@ export function RunsList({ project, workflow, runs: given, current, href, onClic
 }
 
 function RunRow({ run, name, showProject, current, href, onClick, tag, onToggleAside }: { run: WorkflowRunListing; name: string; showProject: boolean; current?: string | null; href?: (run: WorkflowRunListing) => string; onClick?: (e: MouseEvent) => void; tag?: "replaced" | "aside"; onToggleAside: () => void }) {
-  const waiting = (run.parked > 0 || run.state === "parked") && !tag;
+  const waiting = waitsOnYou(run) && !tag;
   const open = href ? href(run) : runHref(run.id);
   const clips = waiting && !href && run.waiting.some((w) => w.cut);
-  const next = waiting ? (clips ? "Review clips" : "Review") : run.state === "failed" ? "See what failed" : run.state === "running" ? "Watch" : run.state === "done" ? "See results" : "Open";
+  const next = waiting ? (clips ? "Review clips" : run.waiting.length > 0 ? "Review" : "See what waits") : run.state === "failed" ? "See what failed" : run.state === "running" ? "Watch" : run.state === "done" ? "See results" : "Open";
   const status = tag ? (
     <Status is="quiet">{tag === "replaced" ? "Replaced" : "Set aside"}</Status>
   ) : waiting ? (

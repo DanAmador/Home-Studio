@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { WorkflowNode, WorkflowRunListing, WorkflowStep } from "@homestudio/contract/api";
-import { askingRuns, landingHref, makesCuts, newestFirst, runName, runProgress, runSentence, runState, runWords, waitingOn } from "./runs";
+import { askingRuns, landingHref, makesCuts, newestFirst, runName, runProgress, runSentence, runState, runWords, waitingOn, waitsOnYou } from "./runs";
 import { showsFrom } from "./shows";
+import recorded from "@/views/fixtures/engine-waiting-runs.json";
+
+const engineRuns = recorded as WorkflowRunListing[];
 
 const run = (id: string, over: Partial<WorkflowRunListing> = {}): WorkflowRunListing => ({ id, workflow: "gig", state: "done", counts: {}, claude: { cap: 10, used: 0 }, startedAt: "2026-10-31T22:55:14", project: null, inputLabel: "", ranOn: id, parked: 0, waiting: [], ...over });
 
@@ -74,6 +77,17 @@ describe("what asks for a review (857)", () => {
   });
 });
 
+describe("runs parked for something else than a cut (877), as the engine lists them", () => {
+  const listed = (workflow: string) => engineRuns.find((r) => r.workflow === workflow)!;
+  it("each waits on you, and only a cut's review is called one", () => {
+    expect(engineRuns.every(waitsOnYou)).toBe(true);
+    expect(runSentence(listed("cuts-and-sync"))).toBe("1 cut waits for your review, 1 step waits for you");
+    expect(runSentence(listed("edits"))).toBe("2 edits wait for your review");
+    expect(runSentence(listed("sync-only"))).toBe("1 step waits for you");
+    expect(runSentence(listed("producer-held"))).toBe("1 step waits for you");
+  });
+});
+
 describe("runName (495)", () => {
   const workflows = [{ id: "find-moments", name: "Find moments", presets: [{ id: "stand-up", name: "Stand-up" }] }, { id: "comedian-set", name: "Comedian set" }];
   it("names the workflow and the preset it ran as; an old id by its own name; an unlisted one by its id", () => {
@@ -86,10 +100,10 @@ describe("runName (495)", () => {
 
 describe("runSentence (570)", () => {
   it("says what waits on the owner, how far along a running run is, or how it ended", () => {
-    expect(runSentence(run("a", { state: "parked", parked: 64, waiting: [{ item: "review@1", composition: "panel", cut: "r1" }, { item: "review@2", composition: "panel", cut: "r2" }] }))).toBe("2 cuts wait for your review");
-    expect(runSentence(run("b", { state: "parked", parked: 64, waiting: [] }))).toBe("64 cuts wait for your review");
+    expect(runSentence(run("a", { state: "parked", parked: 2, waiting: [{ item: "review@1", composition: "panel", cut: "r1" }, { item: "review@2", composition: "panel", cut: "r2" }] }))).toBe("2 cuts wait for your review");
+    expect(runSentence(run("b", { state: "parked", parked: 64, waiting: [] }))).toBe("64 steps wait for you");
     expect(runSentence(run("c", { state: "parked", parked: 1, waiting: [{ item: "review@1", composition: "panel", cut: "r1" }] }))).toBe("1 cut waits for your review");
-    expect(runSentence(run("c", { state: "running", parked: 1, finding: true }))).toBe("1 cut waits for your review, still finding more");
+    expect(runSentence(run("c", { state: "running", parked: 1, finding: true, waiting: [{ item: "review@1", composition: "panel", cut: "r1" }] }))).toBe("1 cut waits for your review, still finding more");
     expect(runSentence(run("d", { state: "running", counts: { done: 3, cached: 2, running: 1, planned: 3 } }))).toBe("Finding clips: 5 of 9 done");
     expect(runSentence(run("e", { state: "running", counts: { done: 2, running: 1 } }), "Find moments · Stand-up")).toBe("Find moments · Stand-up: 2 of 3 done");
     expect(runSentence(run("f", { state: "failed", counts: { done: 4, failed: 2 } }))).toBe("Failed: 2 items");

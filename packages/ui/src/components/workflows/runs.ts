@@ -27,9 +27,12 @@ export const makesCuts = (run: Pick<WorkflowRun, "nodes">, shows: Shows): boolea
 /** Where Run lands (gig-stress-test 340): a run that makes cuts on its Cuts board, any other on its steps in the workflow's page; a try (581) on its steps too, its cuts being on no board. */
 export const landingHref = (workflow: string, run: Pick<WorkflowRun, "id" | "nodes"> & Partial<Pick<WorkflowRun, "input">>, shows: Shows): string => (makesCuts(run, shows) && !stretchOf(run.input) ? runCutsHref(run.id) : workflowsHref(workflow, run.id));
 
+/** Whether a run waits on the owner: something in it is parked. The one rule for every count, group, state and next action. */
+export const waitsOnYou = (run: Pick<WorkflowRunListing, "state" | "parked">): boolean => run.parked > 0 || run.state === "parked";
+
 /** A run's state in plain words: one waiting on a Review says so. */
 export function runState(run: Pick<WorkflowRunListing, "state" | "parked">): string {
-  return run.state === "parked" || run.parked > 0 ? "waiting on you" : run.state;
+  return waitsOnYou(run) ? "waiting on you" : run.state;
 }
 
 /** How far a run is: the items finished (done or cached) of all it has, skipped ones left out. */
@@ -66,7 +69,7 @@ export const activeRuns = (runs: readonly WorkflowRunListing[], aside: ReadonlyS
 };
 
 /** The runs that ask for a review: every count of what waits on the owner reads this, so an older run of the same recording never adds to one. */
-export const askingRuns = (runs: readonly WorkflowRunListing[], aside: ReadonlySet<string>): WorkflowRunListing[] => activeRuns(runs, aside).filter((r) => r.parked > 0 || r.state === "parked");
+export const askingRuns = (runs: readonly WorkflowRunListing[], aside: ReadonlySet<string>): WorkflowRunListing[] => activeRuns(runs, aside).filter(waitsOnYou);
 
 /** A run's workflow by name, and the preset it ran as (495): "Find moments · Stand-up". Its id where the workflow isn't listed. */
 export function runName(workflows: readonly Pick<Workflow, "id" | "name" | "presets">[] | undefined, run: Pick<WorkflowRunListing, "workflow" | "preset">): string {
@@ -75,12 +78,23 @@ export function runName(workflows: readonly Pick<Workflow, "id" | "name" | "pres
   return `${w?.name ?? run.workflow}${preset ? ` · ${preset}` : ""}`;
 }
 
+/**
+ * What a run waits on the owner for. `parked` counts every parked item, but `waiting` names only the Reviews of cuts and edits: a sound sync to
+ * check, or a step held at the AI limit or for a producer, is in the count alone and is called a step, never a cut (877). An item can be in
+ * `waiting` more than once.
+ */
+function waitsFor(run: Pick<WorkflowRunListing, "parked" | "waiting">): string {
+  const cuts = new Set(run.waiting.filter((w) => w.cut).map((w) => w.item)).size;
+  const reviews = new Set(run.waiting.map((w) => w.item)).size;
+  const edits = reviews - cuts;
+  const steps = Math.max(run.parked, 1) - reviews;
+  const say = (n: number, what: string, after: string) => (n > 0 ? [`${n} ${what}${n === 1 ? " waits" : "s wait"} for ${after}`] : []);
+  return [...say(cuts, "cut", "your review"), ...say(edits, "edit", "your review"), ...say(steps, "step", "you")].join(", ");
+}
+
 /** One sentence for a run row: what waits on the owner, how far along it is, or how it ended. */
 export function runSentence(run: Pick<WorkflowRunListing, "state" | "parked" | "waiting" | "counts" | "finding">, workflowName?: string): string {
-  if (run.parked > 0 || run.state === "parked") {
-    const n = run.waiting.filter((w) => w.cut).length || run.parked || 1;
-    return `${n === 1 ? "1 cut waits for your review" : `${n} cuts wait for your review`}${run.finding ? `, ${FINDING}` : ""}`;
-  }
+  if (waitsOnYou(run)) return `${waitsFor(run)}${run.finding ? `, ${FINDING}` : ""}`;
   if (run.state === "failed") {
     const n = run.counts.failed ?? 0;
     return `Failed: ${n} ${n === 1 ? "item" : "items"}`;
