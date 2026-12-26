@@ -60,11 +60,12 @@ export function FootageCards({ project, recordings, folders, picks, main, onRemo
     };
     window.addEventListener("dragover", move);
     window.addEventListener("dragleave", leave);
-    window.addEventListener("drop", drop);
+    // Before the app's own (hooks/useFileDrop.ts), which says a file nobody took was refused.
+    window.addEventListener("drop", drop, true);
     return () => {
       window.removeEventListener("dragover", move);
       window.removeEventListener("dragleave", leave);
-      window.removeEventListener("drop", drop);
+      window.removeEventListener("drop", drop, true);
     };
   });
 

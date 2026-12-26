@@ -214,8 +214,14 @@ async function drain(url: string): Promise<void> {
   }
 }
 
+/**
+ * Another studio beside the suite's own, with nothing in its store: what a new person opens. It serves the screens `built` was
+ * given, so they aren't built twice; its config names no producer.
+ */
+export const startEmptyStudio = (built: Pick<Studio, "root">) => startStudio({ built });
+
 /** Starts it all; the answer's `stop` ends the engine and removes the throwaway folder (`HOMESTUDIO_E2E_KEEP=1` keeps it, to look at). */
-export async function startStudio(): Promise<Studio & { stop: () => Promise<void> }> {
+export async function startStudio(empty?: { built: Pick<Studio, "root"> }): Promise<Studio & { stop: () => Promise<void> }> {
   const root = mkdtempSync(path.join(tmpdir(), "homestudio-e2e-"));
   let child: ChildProcess | undefined;
   let url: string | undefined;
@@ -241,13 +247,14 @@ export async function startStudio(): Promise<Studio & { stop: () => Promise<void
     mkdirSync(path.join(root, "packages/ui"), { recursive: true });
     // The engine reads its version from the package.json beside its config, and serves packages/ui/dist from beside it too.
     cpSync(path.join(repo, "package.json"), path.join(root, "package.json"));
-    writeFileSync(path.join(root, "homestudio.config.json"), `${JSON.stringify({ store: "store", producers: pluginProducers(root), agent: {} }, null, 2)}\n`);
-    buildScreens(root);
+    writeFileSync(path.join(root, "homestudio.config.json"), `${JSON.stringify({ store: "store", producers: empty ? [] : pluginProducers(root), agent: {} }, null, 2)}\n`);
+    if (empty) cpSync(path.join(empty.built.root, "packages/ui/dist"), path.join(root, "packages/ui/dist"), { recursive: true });
+    else buildScreens(root);
     const port = await freePort();
     url = `http://127.0.0.1:${port}`;
     child = startEngine(root, port);
     await waitForEngine(url, child, root);
-    await seed(url, root);
+    if (!empty) await seed(url, root);
     return { url, root, stop };
   } catch (error) {
     await stop();

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, Clapperboard, ExternalLink, Film, History, Play, X } from "lucide-react";
-import { type Export, type LibraryFolder, type ProducerSummary, type Recording, type ProjectKind, type ProjectPick, type ProjectsAnswer, type ProjectSummary, type ProjectWorkflow, type ShotSummary, type SourceCuts, type ValueKind, type Workflow, type WorkflowValue, type WorkflowValues, withPreset } from "@homestudio/contract/api";
+import { type CompositionSummary, type Export, type LibraryFolder, type ProducerSummary, type Recording, type ProjectKind, type ProjectPick, type ProjectsAnswer, type ProjectSummary, type ProjectWorkflow, type ShotSummary, type SourceCuts, type ValueKind, type Workflow, type WorkflowValue, type WorkflowValues, withPreset } from "@homestudio/contract/api";
 import { cutRecordingsOf, laneSpans, runCutCounts } from "@/components/cuts/board";
 export { emptyLine } from "@/lib/projects";
 import { emptyLine, kindsOffered } from "@/lib/projects";
@@ -24,7 +24,9 @@ import { api, explain, retryReach } from "@/lib/api";
 import { cutNameOf, shapeOf, STATE_WORD, uploadsOf } from "@/lib/exports";
 import { formatDuration, relativeTime } from "@/lib/format";
 import { broughtWords, prepWords, recordingInputs } from "@/lib/library";
-import { exportsHref, libraryHref, parseHash, projectExportsHref, projectHref, projectTabOf, projectWorkflowsHref, useRoute, workflowsHref } from "@/lib/route";
+import { compositionHref, exportsHref, libraryHref, parseHash, projectExportsHref, projectHref, projectTabOf, projectWorkflowsHref, useRoute, workflowsHref } from "@/lib/route";
+import { startEdit } from "@/lib/start-edit";
+import { useAdding } from "@/components/footage/adding";
 import { capital } from "@/lib/films";
 import { cn } from "@/lib/utils";
 
@@ -50,6 +52,9 @@ export function notYetIn(p: Pick<ProjectSummary, "folders" | "picks">, folders: 
 
 export type { ProjectNext, ProjectState };
 
+/** Start editing, or Continue editing and where, once the project has an edit. */
+const editStep = (edit: string | null | undefined, project: string) => ({ word: edit ? "Continue editing" : "Start editing", href: edit ? compositionHref(edit, project) : projectHref(project) });
+
 /** What follows exporting: Upload when nothing is posted yet (one clip opens on its own row), else open the exports. */
 function afterExport(s: ProjectState, name: string): ProjectNext {
   const clips = s.uploads?.length ?? s.exports;
@@ -58,9 +63,16 @@ function afterExport(s: ProjectState, name: string): ProjectNext {
 }
 
 /**
- * The project's next step, worked out from its kind and what it holds. A show (and a blank project): clips waiting or kept come first,
- * whatever its footage says (its clips may be cut from footage no longer in it); then add videos, or find clips in the ones it has.
- * A trailer starts from its composition, then the same end; a kind a plug-in brings says its own (lib/extensions.ts).
+ * The edit of a project that Start editing goes on with: its newest, no cut or copy of one. In a show, the recording its clips are
+ * found in is no edit.
+ */
+export const editOf = (project: string, kind: ProjectKind, all: readonly CompositionSummary[]): CompositionSummary | undefined =>
+  all.filter((c) => c.project === project && !c.cut && c.role !== "copy" && !(kind === "show" && c.role === "show")).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+
+/**
+ * The project's next step, worked out from its kind and what it holds. Clips waiting or kept come first, whatever its footage says
+ * (its clips may be cut from footage no longer in it); then add videos; then find clips in a show, and edit in every other kind.
+ * A kind a plug-in brings says its own (lib/extensions.ts).
  */
 export function projectNext(s: ProjectState, name: string, kind: ProjectKind = "show"): ProjectNext {
   const review = (): ProjectNext | null => {
@@ -72,12 +84,10 @@ export function projectNext(s: ProjectState, name: string, kind: ProjectKind = "
   };
   const own = projectKindOf(kind)?.next;
   if (own) return own(s, name, review);
-  if (kind === "trailer") {
-    if (!s.compositions) return { key: "build", word: "Make the first cut", href: projectHref(name) };
-    return review() ?? { key: "build", word: "Edit the timeline", href: projectHref(name) };
-  }
   const footage = projectHref(name, "footage");
-  return review() ?? (s.recordings === 0 ? { key: "footage", word: "Add videos", href: footage } : { key: "find", word: "Find clips", href: footage });
+  const nothing = (kind === "show" ? s.recordings : (s.footage ?? s.recordings)) === 0;
+  const then: ProjectNext = kind === "show" ? { key: "find", word: "Find clips", href: footage } : { key: "edit", ...editStep(s.edit, name) };
+  return review() ?? (nothing && !(kind !== "show" && s.edit) ? { key: "footage", word: "Add videos", href: footage } : then);
 }
 
 /** Resolves the project's chosen workflow (`ProjectSummary.workflow`) from `workflows`, falling back to `id === "find-moments"` with its default preset. */
@@ -171,6 +181,7 @@ export function ProjectView({ name, producers, compositions, children }: { name:
   const deliveries = useQueries({ queries: doneNames.map((c) => ({ queryKey: ["delivery", c], queryFn: () => api.delivery(c), retry: retryReach, staleTime: 30_000 })) });
   const posted = doneNames.length && deliveries.every((q) => q.data) ? deliveries.filter((q) => q.data!.sent.length > 0).length : null;
   const known = settled && deliveries.every((q) => !q.isPending) && (!readsShots || shotLists.every((q) => !q.isPending));
+  const edit = editOf(name, kind, summaries.data ?? [])?.name;
   const next = projectNext(
     {
       recordings: recordingsCount,
@@ -185,6 +196,8 @@ export function ProjectView({ name, producers, compositions, children }: { name:
       unfilmed: allShots.filter((x) => x.media === "none").length,
       producer: filmProducers[0] ?? producers[0]?.id ?? null,
       compositions: p.compositions.length,
+      footage: recordingsCount + p.picks.filter((k) => k.kind === "shot").length + filmProducers.length,
+      edit,
       posted,
       uploads: uploadsOf(mine).map((e) => e.id),
     },
@@ -198,11 +211,20 @@ export function ProjectView({ name, producers, compositions, children }: { name:
   const effectiveWorkflow = activeWorkflow ? (withPreset(activeWorkflow, activePreset) ?? activeWorkflow) : undefined;
   const recordingPaths = library.data ? projectRecordings.map((r) => r.path) : p.picks.flatMap((k) => (k.kind === "recording" && !k.missing ? [k.recording] : []));
   const prefilledInput = effectiveWorkflow ? projectRecordingInputs(effectiveWorkflow.inputs, recordingPaths) : undefined;
-  const edit = useMutation({
-    mutationFn: (change: { workflow: ProjectWorkflow } | { kind: ProjectKind }) => api.editProject(name, change),
+  const change = useMutation({
+    mutationFn: (to: { workflow: ProjectWorkflow } | { kind: ProjectKind }) => api.editProject(name, to),
     onSuccess: (updated) => {
       queryClient.setQueryData<ProjectsAnswer>(["projects"], (old) => (old ? { projects: old.projects.map((x) => (x.name === name ? updated : x)) } : old));
       void queryClient.invalidateQueries({ queryKey: ["projects"] });
+    },
+  });
+  // Videos still being copied in would be left off the timeline: Start editing waits for them.
+  const copying = useAdding(name).filter((a) => !a.failed).length;
+  const start = useMutation({
+    mutationFn: () => startEdit(name, projectRecordings.filter((r) => r.kind === "video")),
+    onSuccess: (made) => {
+      for (const key of ["compositions", "projects"]) void queryClient.invalidateQueries({ queryKey: [key] });
+      go(compositionHref(made, name));
     },
   });
   const go = (to: string) => void (window.location.hash = to);
@@ -221,17 +243,29 @@ export function ProjectView({ name, producers, compositions, children }: { name:
   const finds = next.key === "find";
   const findWord = activeWorkflow?.name ?? "Find clips";
   // On the tab a step leads to, that tab's own buttons are the step: a link to where you are would do nothing.
-  const here = !finds && projectTabOf(parseHash(next.href).params) === tab;
+  const edits = next.key === "edit";
+  const here = !finds && !edits && projectTabOf(parseHash(next.href).params) === tab;
+  const editLook = edits ? "main" : "plain";
+  const editing = edit ? (
+    <Button look={editLook} asChild>
+      <a href={compositionHref(edit, name)}>Continue editing</a>
+    </Button>
+  ) : (
+    <Button look={editLook} disabled={!library.data || copying > 0 || start.isPending} onClick={() => start.mutate()}>
+      {start.isPending ? "Opening…" : "Start editing"}
+    </Button>
+  );
   const waiting = preparing || unprepared;
   return (
     <Page
       title={name}
       action={
         <>
+          {copying > 0 && <Status is="quiet">{`Copying ${n(copying, "file")} in`}</Status>}
           {known && waiting > 0 && <Status is="quiet">{`Getting ${n(waiting, "recording")} ready`}</Status>}
           {Actions ? (
             <Actions project={name} producer={producers.find((x) => x.id === (filmProducers[0] ?? producers[0]?.id)) ?? null} next={next} compositions={p.compositions} />
-          ) : !known || here ? null : finds ? (
+          ) : !known || here || edits ? null : finds ? (
             <Button look="main" disabled={!activeWorkflow} onClick={() => setRunning(true)}>
               {findWord}
             </Button>
@@ -240,6 +274,7 @@ export function ProjectView({ name, producers, compositions, children }: { name:
               <a href={next.href}>{next.word}</a>
             </Button>
           )}
+          {known && editing}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button>
@@ -269,9 +304,9 @@ export function ProjectView({ name, producers, compositions, children }: { name:
                     <>
                       <DropdownMenuSeparator />
                       <DropdownMenuLabel>What this project is</DropdownMenuLabel>
-                      <DropdownMenuRadioGroup value={kind} onValueChange={(k) => edit.mutate({ kind: k as ProjectKind })}>
+                      <DropdownMenuRadioGroup value={kind} onValueChange={(k) => change.mutate({ kind: k as ProjectKind })}>
                         {kinds.map((k) => (
-                          <DropdownMenuRadioItem key={k.id} value={k.id} disabled={!stored || edit.isPending}>
+                          <DropdownMenuRadioItem key={k.id} value={k.id} disabled={!stored || change.isPending}>
                             {k.label}
                             {stored?.kindGuessed && stored.kind === k.id ? " (guessed)" : ""}
                           </DropdownMenuRadioItem>
@@ -284,7 +319,7 @@ export function ProjectView({ name, producers, compositions, children }: { name:
                       <DropdownMenuSeparator />
                       <DropdownMenuLabel>Workflow: {g.title}</DropdownMenuLabel>
                       {g.list.map((w) => (
-                        <DropdownMenuItem key={w.id} disabled={edit.isPending} onSelect={() => edit.mutate({ workflow: { id: w.id, ...(w.defaultPreset ? { preset: w.defaultPreset } : {}) } })}>
+                        <DropdownMenuItem key={w.id} disabled={change.isPending} onSelect={() => change.mutate({ workflow: { id: w.id, ...(w.defaultPreset ? { preset: w.defaultPreset } : {}) } })}>
                           <Check className={cn("size-3.5", activeWorkflow?.id === w.id ? "opacity-100" : "opacity-0")} />
                           <span className="truncate">{w.name}</span>
                         </DropdownMenuItem>
@@ -298,7 +333,8 @@ export function ProjectView({ name, producers, compositions, children }: { name:
         </>
       }
     >
-      {edit.isError && <p role="alert" className="mb-4 text-destructive">{explain(edit.error).detail}</p>}
+      {change.isError && <p role="alert" className="mb-4 text-destructive">{explain(change.error).detail}</p>}
+      {start.isError && <p role="alert" className="mb-4 text-destructive">{explain(start.error).detail}</p>}
       {projects.isError && (
         <Notice error title="This project couldn't be read." action={<Button onClick={() => void projects.refetch()}>Try again</Button>}>
           {explain(projects.error).detail}

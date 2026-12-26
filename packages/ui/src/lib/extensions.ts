@@ -60,6 +60,8 @@ export const projectTabs = (): readonly ProjectTabDef[] => tabs;
 /** What a project holds that its kind's next step reads (the project page works it out). */
 export type ProjectState = {
   recordings: number;
+  /** Everything it holds to edit, a producer's shots too (unsaid: its recordings). */
+  footage?: number;
   preparing: number;
   unprepared: number;
   proposed: number;
@@ -74,6 +76,8 @@ export type ProjectState = {
   /** The producer the project is made with. */
   producer?: string | null;
   compositions?: number;
+  /** The edit Start editing goes on with, once there is one. */
+  edit?: string | null;
   /** How many of its compositions the studio has posted itself; null while unknown. */
   posted?: number | null;
   /** The newest export of each clip that can be uploaded (unsaid: every export counts as one). */

@@ -3553,6 +3553,8 @@ export interface NewComposition {
   language?: string;
   /** The producer it is made under: one made with no shots keeps it as `<meta name="meta:producer">`, so it lists under it until its footage says. */
   producer?: string;
+  /** The project it is made in, kept as its own (`meta:project`) whatever footage comes first; left out, its footage says. At most 100 characters. */
+  project?: string;
   /** Free facts it is made with (`<meta name="meta:<key>">`): a cut's `source` and `unit` (330 R2). */
   meta?: Record<string, string>;
 }

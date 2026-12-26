@@ -126,6 +126,7 @@ export function registerCompositions(app: FastifyInstance, compositions: Composi
       about: { type: "string" },
       language: { type: "string" },
       producer: { type: "string" },
+      project: { type: "string" },
       meta: { type: "object", additionalProperties: { type: "string" } },
     },
   } as const;
@@ -837,6 +838,7 @@ const TOOLS = {
       about: "\"What is this video for?\".",
       language: "Its words' language, a BCP 47 tag; `en` when left out.",
       producer: "A producer's id, from `producers`: an empty composition is made under it.",
+      project: "The project it is made in, by name (one from `projects`): it stays there whatever footage goes in first. Left out, its footage's folder or producer says.",
       meta: "Free facts it is made with, by key (`<meta name=\"meta:<key>\">`). Leave out: a cut's `source` and `unit` are written by the step that cuts it.",
     },
     editsComposition: (args: Record<string, unknown>) => (typeof args.name === "string" ? args.name : undefined),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Workflow } from "@homestudio/contract/api";
-import { emptyLine, footageCount, notYetIn, pickName, projectNext, projectRecordingInputs, projectWorkflowOf } from "./ProjectView";
+import type { CompositionSummary, Workflow } from "@homestudio/contract/api";
+import { editOf, emptyLine, footageCount, notYetIn, pickName, projectNext, projectRecordingInputs, projectWorkflowOf } from "./ProjectView";
 import { clipNamesOf, formatClipList, runClipsHref } from "@/components/workflows/RunPanel";
 
 const madeBy = { by: "person" as const, at: "2026-11-08T13:00:00Z" };
@@ -156,9 +156,21 @@ describe("projectNext by kind", () => {
     expect(projectNext({ ...t, compositions: 1, exports: 1, posted: 0 }, "mw", "trailer").key).toBe("post");
   });
 
-  it("trailer starts from a cut", () => {
-    expect(projectNext(t, "mw", "trailer").word).toBe("Make the first cut");
-    expect(projectNext({ ...t, compositions: 1 }, "mw", "trailer").word).toBe("Edit the timeline");
+  it.each(["trailer", "blank"] as const)("a %s starts with its videos, then its edit", (kind) => {
+    expect(projectNext(t, "mw", kind).word).toBe("Add videos");
+    expect(projectNext({ ...t, recordings: 2 }, "mw", kind)).toMatchObject({ key: "edit", word: "Start editing" });
+    // A producer's shots are something to edit too.
+    expect(projectNext({ ...t, footage: 1 }, "mw", kind).word).toBe("Start editing");
+    expect(projectNext({ ...t, edit: "holiday" }, "mw", kind)).toMatchObject({ key: "edit", word: "Continue editing" });
+    expect(projectNext({ ...t, recordings: 2, edit: "holiday", proposed: 1 }, "mw", kind).key).toBe("review");
+  });
+
+  it("Continue editing opens the newest edit of the project, never a cut, a copy, or a show's own recording", () => {
+    const c = (name: string, updatedAt: string, more: object = {}) => ({ name, project: "mw", updatedAt, ...more }) as unknown as CompositionSummary;
+    const all = [c("old", "2026-12-01"), c("new", "2026-12-03"), c("cut", "2026-12-04", { cut: {} }), c("copy", "2026-12-05", { role: "copy" }), c("night", "2026-12-06", { role: "show" }), c("other", "2026-12-07", { project: "x" })];
+    expect(editOf("mw", "show", all)?.name).toBe("new");
+    expect(editOf("mw", "blank", all)?.name).toBe("night");
+    expect(editOf("none", "blank", all)).toBeUndefined();
   });
 });
 

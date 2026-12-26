@@ -12,7 +12,7 @@ import { relativeTime } from "@/lib/format";
 import { thumbnailOf } from "@/lib/library";
 import { usePoster } from "@/lib/poster";
 import { devlogsHref, devlogsOf } from "@/lib/library";
-import { compositionsHref, cutsHref, LOOSE, producerProjectName, projectHref, useRoute } from "@/lib/route";
+import { compositionHref, compositionsHref, cutsHref, LOOSE, producerProjectName, projectHref, useRoute } from "@/lib/route";
 import { byProject, emptyLine, fromWords, LOOSE_NAME, projectNames } from "@/lib/projects";
 import { useOwnerTools } from "@/lib/owner-tools";
 import { countsLine, cutSourcesOf, stateCounts } from "@/components/cuts/board";
@@ -57,7 +57,7 @@ export function CompositionsView({ producers, source }: { producers: ProducerSum
   );
   const grid = (
     <>
-      {making && <NewComposition producer={activeProducer ?? undefined} onDone={() => setMaking(false)} />}
+      {making && <NewComposition producer={activeProducer ?? undefined} project={project ?? undefined} onDone={() => setMaking(false)} />}
       {list.isError && (
         <div className="flex flex-wrap items-center gap-3">
           <p className="text-sm text-destructive">{explain(list.error).detail}</p>
@@ -400,7 +400,7 @@ const START_FROM = { empty: "empty", recipe: "from a recipe", shots: "from shots
  * producer, from a recipe (its first scene, filmed from the recipe's defaults, to set up in the studio) or from shots
  * already filmed, picked in the order they play.
  */
-function NewComposition({ producer, onDone }: { producer?: ProducerSummary; onDone: () => void }) {
+function NewComposition({ producer, project, onDone }: { producer?: ProducerSummary; /** The project whose page it is made on: it is made in it. */ project?: string; onDone: () => void }) {
   const { simple, work } = useOwnerTools();
   const [from, setFrom] = useState<keyof typeof START_FROM>("empty");
   const [title, setTitle] = useState("");
@@ -429,29 +429,29 @@ function NewComposition({ producer, onDone }: { producer?: ProducerSummary; onDo
         <Textarea value={about} onChange={(e) => setAbout(e.target.value)} rows={2} placeholder="Who watches it, where, and what they should take away: it guides whoever composes it" className="min-h-12 text-xs md:text-xs" aria-label="What is this video for?" />
       </label>
       {activeFrom === "empty" || !producer ? (
-        <FromEmpty producer={producer} name={name} title={title.trim()} about={about} onDone={onDone} />
+        <FromEmpty producer={producer} project={project} name={name} title={title.trim()} about={about} onDone={onDone} />
       ) : activeFrom === "recipe" ? (
-        <FromRecipe producer={producer} name={name} title={title.trim()} about={about} onDone={onDone} />
+        <FromRecipe producer={producer} project={project} name={name} title={title.trim()} about={about} onDone={onDone} />
       ) : (
-        <FromShots producer={producer} name={name} title={title.trim()} about={about} onDone={onDone} />
+        <FromShots producer={producer} project={project} name={name} title={title.trim()} about={about} onDone={onDone} />
       )}
     </section>
   );
 }
 
 /** Nothing on it yet: made at the shape picked, and opened in the studio to take its scenes from there. */
-function FromEmpty({ producer, name, title, about, onDone }: { producer?: ProducerSummary; name: string; title: string; about: string; onDone: () => void }) {
+function FromEmpty({ producer, project, name, title, about, onDone }: { producer?: ProducerSummary; project?: string; name: string; title: string; about: string; onDone: () => void }) {
   const [shape, setShape] = useState<ShapeId>("16x9");
   const queryClient = useQueryClient();
   const make = useMutation({
     mutationFn: () => {
       const size = SHAPES.find((s) => s.id === shape)!;
-      return api.newComposition({ name, title, shots: [], width: size.width, height: size.height, about, ...(producer ? { producer: producer.id } : {}) });
+      return api.newComposition({ name, title, shots: [], width: size.width, height: size.height, about, project, ...(producer ? { producer: producer.id } : {}) });
     },
     onSuccess: (made) => {
       void queryClient.invalidateQueries({ queryKey: ["compositions"] });
       onDone();
-      window.location.hash = producer ? compositionsHref(producer.id, made.name) : devlogsHref(made.name);
+      window.location.hash = project ? compositionHref(made.name, project) : producer ? compositionsHref(producer.id, made.name) : devlogsHref(made.name);
     },
   });
   return (
@@ -469,7 +469,7 @@ function FromEmpty({ producer, name, title, about, onDone }: { producer?: Produc
 }
 
 /** Its first scene from a recipe: the composition is made empty at the shape picked, and the recipe filmed into it. */
-function FromRecipe({ producer, name, title, about, onDone }: { producer: ProducerSummary; name: string; title: string; about: string; onDone: () => void }) {
+function FromRecipe({ producer, project, name, title, about, onDone }: { producer: ProducerSummary; project?: string; name: string; title: string; about: string; onDone: () => void }) {
   const recipes = useQuery({ queryKey: ["recipes", producer.id], queryFn: () => api.recipes(producer.id), retry: retryReach, staleTime: 60_000 });
   const [recipe, setRecipe] = useState<string | null>(null);
   const [shape, setShape] = useState<ShapeId>("16x9");
@@ -477,7 +477,7 @@ function FromRecipe({ producer, name, title, about, onDone }: { producer: Produc
   const make = useMutation({
     mutationFn: async () => {
       const size = SHAPES.find((s) => s.id === shape)!;
-      await api.newComposition({ name, title, shots: [], width: size.width, height: size.height, about, producer: producer.id });
+      await api.newComposition({ name, title, shots: [], width: size.width, height: size.height, about, project, producer: producer.id });
       return api.addScene(name, { producer: producer.id, recipe: recipe! });
     },
     onSuccess: (made) => {
@@ -517,12 +517,12 @@ function FromRecipe({ producer, name, title, about, onDone }: { producer: Produc
 }
 
 /** Pick shots in the order they play, name it, make it. */
-function FromShots({ producer, name, title, about, onDone }: { producer: ProducerSummary; name: string; title: string; about: string; onDone: () => void }) {
+function FromShots({ producer, project, name, title, about, onDone }: { producer: ProducerSummary; project?: string; name: string; title: string; about: string; onDone: () => void }) {
   const shots = useQuery({ queryKey: ["shots", producer.id], queryFn: () => api.shots(producer.id), retry: retryReach });
   const [picked, setPicked] = useState<string[]>([]);
   const queryClient = useQueryClient();
   const make = useMutation({
-    mutationFn: () => api.newComposition({ name, title, shots: picked.map((shot) => ({ producer: producer.id, shot })), about }),
+    mutationFn: () => api.newComposition({ name, title, shots: picked.map((shot) => ({ producer: producer.id, shot })), about, project }),
     onSuccess: (made) => {
       void queryClient.invalidateQueries({ queryKey: ["compositions"] });
       onDone();

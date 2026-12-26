@@ -10,7 +10,7 @@ import { runtimeScript, threeScript } from "@homestudio/runtime/bundle";
 import { SHOT_SEGMENT, slug } from "../experiments";
 import { dropRefs, shotRef } from "../refs";
 import { shotFile } from "../shots";
-import { aboutOf, whyNotAbout, withAbout } from "./about";
+import { aboutOf, projectNamed, whyNotAbout, withAbout } from "./about";
 import { dropOwnWordPins } from "./anchors";
 import { adoptIfNeeded, followClipsIn, makeRoomIn, recordSpans, removeClipsIn, soundsIn } from "./audio";
 import { cuesOf, cursorHtml, pointerIsOverlay } from "./cues";
@@ -44,6 +44,7 @@ export async function create(io: CompositionFolders, request: NewComposition): P
   const told = { title: request.title, about: request.about, language: request.language, ...(request.meta ? { meta: request.meta } : {}) };
   const why = whyNotAbout(told);
   if (why) throw new CompositionError(400, why);
+  const project = projectNamed(request.project);
   if (request.producer !== undefined && !io.producerOf(request.producer)) throw new CompositionError(400, `No producer "${request.producer}" to make it under.`);
   await io.store.ensure();
   await io.ignoreCopies();
@@ -62,7 +63,7 @@ export async function create(io: CompositionFolders, request: NewComposition): P
     const made = aboutOf(html, name);
     // "What is this video for?", asked when it's made, is its about; its title and language as said.
     // One made with no footage keeps the producer it was made under, so it lists there until its scenes say (HomeStudio#93).
-    const meta = { ...made.meta, ...request.meta, ...(records.length === 0 && request.producer ? { producer: request.producer } : {}) };
+    const meta = { ...made.meta, ...request.meta, ...(records.length === 0 && request.producer ? { producer: request.producer } : {}), ...(project ? { project } : {}) };
     await io.store.writeText(io.rel(name, "index.html"), withAbout(html, { ...made, title: told.title?.trim() || made.title, about: told.about?.trim() ?? "", language: told.language ?? made.language, meta }, told.language !== undefined));
     await copyHyper(io, name);
     await io.store.writeJson(io.rel(name, "composition.json"), { version: 1, name, createdAt: new Date().toISOString(), shots: records, ...(request.role ? { role: request.role } : {}) } satisfies CompositionRecord);

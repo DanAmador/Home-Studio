@@ -22,7 +22,7 @@ export interface ProjectsDeps {
   rendersRoot: string;
   picks: ProjectPicks;
   /** A producer's shots folder and optional default brand kit, by its id; null for one the engine doesn't know. */
-  producerOf: (id: string) => { shotsDir: string; brand?: string | null } | null;
+  producerOf: (id: string) => { shotsDir: string; name?: string; brand?: string | null } | null;
   /** Async lookup for a producer's default brand (e.g. from its module), when config doesn't name one. */
   producerBrand?: (id: string) => Promise<string | null>;
 }
@@ -183,7 +183,9 @@ export async function projects(deps: ProjectsDeps): Promise<ProjectsAnswer> {
     const entry = name === null ? undefined : stored[name];
     // A cut is a range in a composition's cuts.json, or a composition cut from a span that no range made.
     const ranged = list.reduce((n, c) => n + whole.get(c.name)!.cuts.length, 0);
-    const producers = [...new Set(list.filter((c) => c.projectFrom === "producer").map((c) => c.producers[0]!))];
+    // A composition made in the producer's own project says that project itself; its producer still counts.
+    const ofProducer = (c: CompositionSummary) => c.projectFrom === "producer" || (c.projectFrom === "meta" && !!c.producers[0] && (deps.producerOf(c.producers[0])?.name ?? c.producers[0]) === name);
+    const producers = [...new Set(list.filter(ofProducer).map((c) => c.producers[0]!))];
     let defaultBrand = producers.map((id) => deps.producerOf(id)?.brand).find((b): b is string => !!b);
     if (!defaultBrand && deps.producerBrand) {
       for (const id of producers) {
@@ -198,7 +200,7 @@ export async function projects(deps: ProjectsDeps): Promise<ProjectsAnswer> {
     out.push({
       name,
       id: name,
-      ...(name === null ? {} : { kind: entry?.kind ?? guessKind(list.length, ranged + list.filter((c) => c.cut && !c.cut.source.cut).length, list.some((c) => c.projectFrom === "producer")), ...(entry?.kind ? {} : { kindGuessed: true }) }),
+      ...(name === null ? {} : { kind: entry?.kind ?? guessKind(list.length, ranged + list.filter((c) => c.cut && !c.cut.source.cut).length, list.some(ofProducer)), ...(entry?.kind ? {} : { kindGuessed: true }) }),
       title: name === null ? "Loose" : (entry?.title ?? titleFromName(name)),
       ...(brand ? { brand } : {}),
       ...(entry?.preset ? { preset: entry.preset } : {}),

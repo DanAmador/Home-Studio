@@ -118,6 +118,13 @@ export function setAbout(io: CompositionFolders, name: string, edit: Composition
   return io.one(name, () => writeAbout(io, name, edit));
 }
 
+/** A project's name as a composition keeps it, "" for none; refused when it is too long. */
+export function projectNamed(project: string | null | undefined): string {
+  const name = project?.trim() ?? "";
+  if (name.length > 100) throw new CompositionError(400, "A project's name is at most 100 characters.");
+  return name;
+}
+
 /**
  * Moves a composition into a project (gig-stress-test 347): its `meta:project` set, its other meta kept; null or "" takes it off,
  * and it is in its footage's project again (its library folder's, else its producer's), else Loose. One change Undo takes back,
@@ -126,8 +133,7 @@ export function setAbout(io: CompositionFolders, name: string, edit: Composition
 export function setProject(io: CompositionFolders, name: string, project: string | null): Promise<CompositionDetail> {
   return io.one(name, async () => {
     const { project: was, ...meta } = aboutOf((await io.store.readText(io.rel(name, "index.html"))) ?? "", name).meta;
-    const to = project?.trim() ?? "";
-    if (to.length > 100) throw new CompositionError(400, "A project's name is at most 100 characters.");
+    const to = projectNamed(project);
     // Already there: no change to undo.
     if ((was?.trim() ?? "") === to) return io.read(name);
     return writeAbout(io, name, { meta: to ? { ...meta, project: to } : meta });

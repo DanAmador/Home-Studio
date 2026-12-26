@@ -91,6 +91,6 @@ export function emptyLine(tab: BuiltInProjectTab, name: string, simple = false, 
     case "cuts":
       return "No clips yet: Find clips makes them.";
     case "compositions":
-      return simple ? `No ${works} yet.` : "No compositions yet: New composition above makes one.";
+      return simple ? `No ${works} yet: Start editing above makes one of your videos.` : "No compositions yet: New composition above makes one.";
   }
 }
