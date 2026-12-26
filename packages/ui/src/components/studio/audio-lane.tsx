@@ -6,9 +6,10 @@ import type { AudioClip, AudioFile, AudioTrack, CompositionDetail, Transcript } 
 import { applyEdit, timelineOf, type HandEdit } from "@homestudio/contract/hand-edits";
 import { placedLeaves, placedScenes } from "@homestudio/contract/scenes";
 import { api, retryReach } from "@/lib/api";
-import { hasFiles } from "@/lib/library";
+import { hasFiles, lengthWords } from "@/lib/library";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Button as Part, Notice } from "@/components/parts";
 import { EmptyRow } from "./empty-row";
 import { openLibrary } from "./library-events";
 import { useRowHeight } from "./row-height";
@@ -851,7 +852,6 @@ export function AudioTab({ detail, run }: { detail: CompositionDetail; run: (wor
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
-  const editable = true;
   const add = async (files: FileList | File[]) => {
     setBusy(true);
     try {
@@ -867,44 +867,45 @@ export function AudioTab({ detail, run }: { detail: CompositionDetail; run: (wor
     const free = detail.audio.tracks.find((t) => !t.voice && !detail.rows?.locked?.includes(`a${t.n}`) && fits(t.n))?.n ?? detail.audio.tracks.reduce((m, t) => Math.max(m, t.n), 0) + 1;
     void run(() => api.addAudioClip(detail.name, { file: file.file, track: free, start: Math.round(time * 1000) / 1000 }));
   };
+  const addButton = (
+    <Part className="self-start" disabled={busy} onClick={() => input.current?.click()}>
+      <Plus className="size-4" /> {busy ? "Adding…" : "Add sound"}
+    </Part>
+  );
   return (
     <div
-      className={cn("min-h-full space-y-3 p-3", over && "bg-primary/10 ring-1 ring-inset ring-primary/60")}
+      className={cn("flex min-h-full flex-col gap-3 p-3", over && "bg-primary/10 ring-1 ring-inset ring-primary/60")}
       onDragOver={(e) => {
-        if (!editable || !hasFiles(e)) return;
+        if (!hasFiles(e)) return;
         e.preventDefault();
         setOver(true);
       }}
       onDragLeave={() => setOver(false)}
       onDrop={(e) => {
-        if (!editable || !hasFiles(e)) return;
+        if (!hasFiles(e)) return;
         e.preventDefault();
         setOver(false);
         void add(e.dataTransfer.files);
       }}
     >
-      {editable && (
-        <>
-          <input ref={input} type="file" accept=".mp3,.wav,.m4a,.ogg,audio/*" multiple hidden onChange={(e) => e.target.files && void add(e.target.files).then(() => (e.target.value = ""))} />
-          <button type="button" disabled={busy} onClick={() => input.current?.click()} className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed px-2 py-2.5 text-[12px] text-muted-foreground transition-colors hover:border-white/25 hover:text-foreground disabled:opacity-50">
-            <Plus className="size-3.5" /> {busy ? "Adding…" : "Add sound"}
-          </button>
-        </>
-      )}
+      <input ref={input} type="file" accept=".mp3,.wav,.m4a,.ogg,audio/*" multiple hidden onChange={(e) => e.target.files && void add(e.target.files).then(() => (e.target.value = ""))} />
       {detail.audio.files.length === 0 ? (
-        <p className="text-xs text-muted-foreground">No sound yet.</p>
+        <Notice title="No music yet. Add a song, or drop one on the Music row." action={addButton} />
       ) : (
-        <ul className="space-y-1">
-          {detail.audio.files.map((f) => (
-            <AudioFileRow key={f.file} detail={detail} file={f} used={detail.audio.clips.filter((c) => c.file === f.file).length} onPlace={editable ? () => place(f) : undefined} />
-          ))}
-        </ul>
+        <>
+          {addButton}
+          <ul aria-label="Files" className="space-y-1">
+            {detail.audio.files.map((f) => (
+              <AudioFileRow key={f.file} detail={detail} file={f} used={detail.audio.clips.some((c) => c.file === f.file)} onPlace={() => place(f)} />
+            ))}
+          </ul>
+        </>
       )}
     </div>
   );
 }
 
-function AudioFileRow({ detail, file, used, onPlace }: { detail: CompositionDetail; file: AudioFile; used: number; onPlace?: () => void }) {
+function AudioFileRow({ detail, file, used, onPlace }: { detail: CompositionDetail; file: AudioFile; used: boolean; onPlace?: () => void }) {
   const peaks = usePeaks(detail.name, file.file);
   const chip = (
     <span className="flex items-center gap-1.5 rounded-md border bg-card px-2 py-1 text-[12px] shadow-lg" style={{ borderColor: MUSIC }}>
@@ -913,6 +914,7 @@ function AudioFileRow({ detail, file, used, onPlace }: { detail: CompositionDeta
   );
   const { setNodeRef, listeners, attributes } = useDraggable({ id: `audio-file:${file.file}`, disabled: !onPlace, data: { type: "audio", audioFile: file.file, overlay: chip } satisfies DragData & { audioFile: string } });
   const p = peaks.data;
+  const seconds = file.seconds ?? p?.seconds;
   const bars = useMemo(() => {
     if (!p) return [];
     const cols = 48;
@@ -925,25 +927,27 @@ function AudioFileRow({ detail, file, used, onPlace }: { detail: CompositionDeta
     });
   }, [p]);
   return (
-    <li className="flex items-center gap-2 rounded-lg border bg-card/60 p-1.5">
-      <div ref={setNodeRef} {...listeners} {...attributes} className={cn("min-w-0 flex-1 touch-none", onPlace && "cursor-grab active:cursor-grabbing")} title={onPlace ? file.file : undefined}>
-        <span className="block truncate text-[12px]">{file.file}</span>
-        <span className="flex items-center gap-2">
-          <svg width={96} height={14} aria-hidden className="shrink-0">
+    <li className="flex items-center gap-2 rounded-md p-1 hover:bg-card">
+      <div ref={setNodeRef} {...listeners} {...attributes} className={cn("flex min-w-0 flex-1 touch-none items-center gap-2", onPlace && "cursor-grab active:cursor-grabbing")}>
+        <span className="grid h-[45px] w-20 shrink-0 place-items-center overflow-hidden rounded bg-well">
+          <svg viewBox="0 0 96 14" preserveAspectRatio="none" aria-hidden className="h-6 w-[72px]">
             {bars.map((b, i) => (
               <rect key={i} x={i * 2} y={7 - Math.max(0.5, b * 7)} width={1.3} height={Math.max(1, b * 14)} fill={MUSIC} opacity={0.8} />
             ))}
           </svg>
-          <span className="tc text-[12px] text-muted-foreground">
-            {(file.seconds ?? p?.seconds) !== undefined && (file.seconds ?? p?.seconds) !== null ? `${(file.seconds ?? p!.seconds).toFixed(1)}s` : "…"}
-            {used > 0 && ` · on ${used}`}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block type-body [overflow-wrap:anywhere]" title={file.file}>{file.file}</span>
+          <span className="flex flex-wrap gap-x-1.5 type-small text-muted-foreground">
+            <span className="tc">{seconds !== undefined && seconds !== null ? lengthWords(seconds) : "…"}</span>
+            {used && <span>· in use</span>}
           </span>
         </span>
       </div>
       {onPlace && (
-        <button type="button" onClick={onPlace} className="grid size-6 shrink-0 place-items-center rounded-md border text-muted-foreground hover:border-primary hover:text-primary" title="Add at playhead" aria-label={`Put ${file.file} at the playhead`}>
+        <Part look="bare" className="size-6 p-0" onClick={onPlace} title="Add at the playhead" aria-label={`Put ${file.file} at the playhead`}>
           <Plus className="size-3.5" />
-        </button>
+        </Part>
       )}
     </li>
   );

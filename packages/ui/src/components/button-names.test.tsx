@@ -49,7 +49,7 @@ describe("the Media rail", () => {
     "/api/projects-list": { projects: answers["/api/projects-list"].projects.map((p) => (p.name === "e2e-show" ? { ...p, picks: ["clip.mp4", "laughs.wav"].map((f) => ({ kind: "recording", recording: `gig/${f}` })) } : p)) },
   };
 
-  /** The section headings and the recordings listed, once the library has answered. */
+  /** The files listed, and what the panel's ⋯ offers, once the library has answered. */
   async function media(change?: Answers) {
     studio = await openStudio(change);
     const { host, until } = studio;
@@ -57,17 +57,21 @@ describe("the Media rail", () => {
     await act(async () => (tab as HTMLElement).click());
     const rail = await until(() => host.querySelector("[aria-label=Library]"), "the rail");
     await until(() => rail.textContent?.includes("clip.mp4"), "the show's video");
-    return rail.textContent ?? "";
+    const more = controlsIn(host).find((c) => nameOf(c) === "More for Media")!;
+    await act(async () => void more.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    const menu = await until(() => document.querySelector("[role=menu]"), "the menu");
+    return { files: host.querySelector("[role=tabpanel]")!.textContent ?? "", menu: menu.textContent ?? "" };
   }
 
   it("lists videos only on a show", async () => {
-    const text = await media(withSound);
-    expect(text).toContain("Videos");
-    for (const gone of ["laughs.wav", "Recipes", "Scenes", "HyperFrames", "Compositions"]) expect(text).not.toContain(gone);
+    const { files, menu } = await media(withSound);
+    expect(files).toContain("clip.mp4");
+    for (const gone of ["laughs.wav", "Recipes", "Scenes", "HyperFrames", "Compositions", "Get files ready"]) expect(files + menu).not.toContain(gone);
   });
 
   it("still has the owner's sections in their configuration", async () => {
-    const text = await media({ ...ownerAnswers, ...withSound });
-    for (const kept of ["laughs.wav", "Scenes", "HyperFrames", "Compositions"]) expect(text).toContain(kept);
+    const { files, menu } = await media({ ...ownerAnswers, ...withSound });
+    expect(files).toContain("laughs.wav");
+    for (const kept of ["Scenes", "HyperFrames", "Compositions"]) expect(menu).toContain(kept);
   });
 });

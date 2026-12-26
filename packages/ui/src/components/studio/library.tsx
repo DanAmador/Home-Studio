@@ -1,7 +1,7 @@
 import { createContext, memo, useContext, useEffect, useMemo, useState, type FC, type ReactNode } from "react";
 import { LibraryFold, onOpenLibrary, takeAskedMedia, takeAskedTab } from "./library-events";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Clapperboard, Film, FlaskConical, FolderOpen, Image as ImageIcon, type LucideIcon, Plus, Search } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Film, FlaskConical, FolderOpen, Image as ImageIcon, type LucideIcon, Plus, Search } from "lucide-react";
 import type { RecipeSpec } from "@homestudio/contract";
 import type { ProducerSummary, ShotSummary } from "@homestudio/contract/api";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,8 @@ import { hintsFor } from "../recipe-editor/hints";
 import { matchesRecipe, recipeMedia } from "../recipe-editor/model";
 import { useOptionalPanelState, type PanelState } from "./panels/state";
 import { useStable } from "./tracks";
-import { Switch } from "@/components/parts";
+import { Button as Part } from "@/components/parts";
+import { PanelHeadSlot } from "./panel-menu";
 import "./panels";
 
 /**
@@ -61,6 +62,8 @@ export interface LibraryView {
   /** Puts another composition into the open one as a scene, by reference (HomeStudio#115). */
   onAddComposition?: (composition: string) => void;
   filter: MediaFilter;
+  /** Shows one of Media's lists in place of the one on show. */
+  show: (filter: MediaFilter) => void;
   /** A comedian's show is open (`Studio.simpleShow`): Media lists its videos only. */
   simpleShow?: boolean;
 }
@@ -154,6 +157,9 @@ export function tabOrder(defs: readonly PanelDef[], nodes?: Record<string, React
   return entries.sort((a, b) => a.order - b.order).map((e) => e.id);
 }
 
+/** The Media list a studio opens on: the files. */
+const FILES = "recordings";
+
 /** The store's scenes producer, whose recipes film scenes (CONTEXT.md, "Recipe"): listed under Scenes on every producer's page. */
 export const SCENES = "scenes";
 
@@ -215,20 +221,22 @@ export function Library({
   onAddComposition?: (composition: string) => void;
   initialTab?: LibraryTab;
 }) {
-  // A devlog has no producer: no recipes of its own to add, so it opens on Media's recordings.
+  // A devlog has no producer: no recipes of its own to add, so it opens on Media.
   const devlog = producer.id === DEVLOGS;
   const state = useOptionalPanelState();
   const inStudio = !!state;
   const defs = registeredPanels();
   const tabIds = tabOrder(defs, nodes, state);
   const [tab, setTab] = useState<LibraryTab>(() => takeAskedTab() ?? initialTab ?? (devlog && inStudio ? "media" : tabIds.includes("script") ? "script" : "media"));
-  const [asked, setFilter] = useState<MediaFilter>(() => takeAskedMedia() ?? (devlog && inStudio ? "recordings" : "all"));
-  // A comedian's show has one list, so there is nothing to filter, whatever kind was asked for.
+  const [asked, setFilter] = useState<MediaFilter>(() => takeAskedMedia() ?? (inStudio ? FILES : "all"));
+  // A comedian's show has its files only, whatever kind was asked for.
   const simpleShow = !!state?.simpleShow;
-  const filter = simpleShow ? "all" : asked;
-  const view: LibraryView = { producer, open, devlog, inStudio, onAddTake, onAddRecipe, onAddComposition, filter, simpleShow };
+  const filter = simpleShow && inStudio ? FILES : asked;
+  const view: LibraryView = { producer, open, devlog, inStudio, onAddTake, onAddRecipe, onAddComposition, filter, show: setFilter, simpleShow };
   const sections = registeredMediaSections().filter((s) => !s.visible || s.visible(view));
-  const filters = [{ id: "all", label: "All" }, ...sections.map((s) => ({ id: s.id, label: s.label }))];
+  // Media's other lists are reached from the files' ⋯, and lead back to them.
+  const other = tab === "media" && inStudio && filter !== FILES ? sections.find((s) => s.id === filter) : undefined;
+  const [headSlot, setHeadSlot] = useState<HTMLElement | null>(null);
   // Add ▾'s Footage…, Sound… and Component… open the library on their tab, and on one kind of Media (`openLibrary`).
   useEffect(() => {
     return onOpenLibrary((want, media) => {
@@ -237,7 +245,7 @@ export function Library({
       takeAskedMedia();
       setTab(want);
       // takeAskedItem is the registry list's own, read as it mounts; it is left for it.
-      if (media && filters.some((f) => f.id === media)) setFilter(media);
+      if (media && (media === "all" || sections.some((s) => s.id === media))) setFilter(media);
     });
   });
   const activeDef = defs.find((d) => d.id === tab);
@@ -253,14 +261,19 @@ export function Library({
         <TabStrip ids={tabIds.join(" ")} tab={fold.open ? tab : null} onTab={press} />
         {fold.open && (
           <div role="tabpanel" aria-label={activeDef?.label} className="flex min-w-0 flex-1 flex-col border-l">
-            <h2 className="shrink-0 px-3 pt-3 pb-1 type-lead font-semibold">{activeDef?.label}</h2>
-            {tab === "media" && !simpleShow && (
-              <div className="shrink-0 px-3 pt-1 pb-1">
-                <Switch aria-label="Show in Media" items={filters} value={filter} onChange={setFilter} />
-              </div>
-            )}
+            <div className="flex min-h-11 shrink-0 items-center gap-1 px-3 pt-2">
+              {other && (
+                <Part look="bare" className="-ml-2 size-8 p-0" onClick={() => setFilter(FILES)} aria-label="Back to the files" title="Back to the files">
+                  <ChevronLeft className="size-4" />
+                </Part>
+              )}
+              <h2 className="min-w-0 flex-1 truncate type-lead font-semibold">{other?.label ?? activeDef?.label}</h2>
+              <div ref={setHeadSlot} />
+            </div>
             <div className={cn("min-h-0 flex-1", tab === "script" ? "overflow-hidden" : "overflow-y-auto [scrollbar-width:thin]")}>
-              {activeDef && tabIds.includes(activeDef.id) && (nodes?.[activeDef.id] != null ? nodes[activeDef.id] : <activeDef.Panel />)}
+              <PanelHeadSlot.Provider value={headSlot}>
+                {activeDef && tabIds.includes(activeDef.id) && (nodes?.[activeDef.id] != null ? nodes[activeDef.id] : <activeDef.Panel />)}
+              </PanelHeadSlot.Provider>
             </div>
           </div>
         )}

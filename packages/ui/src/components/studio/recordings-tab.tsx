@@ -1,14 +1,13 @@
 import { useRef, useState, type DragEvent, type MouseEvent, type PointerEvent } from "react";
 import { useDraggable } from "@dnd-kit/core";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AudioLines, AudioWaveform, FileImage, Link2, ListChecks, Mic, MoreHorizontal, Plus, RotateCw, Scissors, Search, Trash2, Video } from "lucide-react";
+import { AudioLines, AudioWaveform, FileImage, Link2, ListChecks, MoreHorizontal, Plus, RotateCw, Scissors, Trash2, Video } from "lucide-react";
 import type { CompositionDetail, Recording, Workflow, WorkflowRun } from "@homestudio/contract/api";
 import { placedLeaves } from "@homestudio/contract/scenes";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ask, tell } from "@/lib/dialogs";
 import { api, explain, retryReach } from "@/lib/api";
-import { asksMoreThanRecording, projectScope, bitsStep, cutWorkflowFor, distinctNames, folderFor, hasFiles, isRecordingFile, lengthWords, recordingInputs, searchFolders, sizeWords, staleSteps, thumbnailOf } from "@/lib/library";
+import { asksMoreThanRecording, projectScope, bitsStep, cutWorkflowFor, folderFor, hasFiles, isRecordingFile, lengthWords, recordingInputs, searchFolders, sizeWords, staleSteps, thumbnailOf } from "@/lib/library";
 import { queuedWords } from "@/lib/prep";
 import { cn } from "@/lib/utils";
 import { LibraryReading } from "@/components/LibraryReading";
@@ -17,23 +16,22 @@ import { useShows } from "@/components/workflows/shows";
 import { landingHref } from "@/components/workflows/runs";
 import { PrepSheet } from "./prep-sheet";
 import { RecordingPrepSteps } from "./prep-steps";
-import { Button } from "@/components/parts";
+import { Button, Field, Notice } from "@/components/parts";
+import { PanelMenu } from "./panel-menu";
 import { useSimpleShow } from "./studio-context";
 import { type DragData, useStudioDnd } from "./timeline-dnd";
 import { hasTracks, RecordingTracksPreview } from "./track-bands";
 import { bringFiles, type PutIn } from "./use-put-in";
 
 /**
- * The library's Library tab (HomeStudio#112): the owner's recordings in folders, searched by name. Files
- * dragged onto it, or picked with Add, are filed in the folder named above (one named after the
- * composition unless another is typed). A recording drags to where it is wanted on the timeline, and + puts it in at the
- * playhead, by reference (editor-by-hand 837); a click picks one, ⌘ and ⇧ more, which go in together in the list's order.
- * A recording its prep made tracks of shows them under its row, the timeline's bands over its whole length
- * (prep-recipes#161), when its waveform button is pressed; its prep's steps, with a re-run for each, when its
- * steps button is. Prep opens the sheet where preps are made and folders bound to them (prep-recipes#163), and each
- * folder says the prep it runs. What tells a folder's files apart is the name a row shows; a recording whose prep is out
- * of date says so on its row and its folder offers to run it again; one whose prep cut bits has Cut into bits, which runs a cut workflow on it
- * and opens the run's Cuts board (Claude's `cut_bits` makes the old sections-only composition).
+ * Media's files (editor-by-hand 849): a search, one Add button for everything that comes in, and each file with its
+ * picture, full name and length. What is used rarely sits behind the panel's ⋯: the whole library, Media's other
+ * lists, preps and the folder files are brought into (one named after the composition unless another is typed). A file
+ * drags to where it is wanted on the timeline, and + puts it in at the playhead, by reference (editor-by-hand 837); a
+ * click picks one, ⌘ and ⇧ more, which go in together in the list's order. Files dropped on the list come in too.
+ * A recording's row ⋯ has Cut into parts, which runs a cut workflow on it and opens the run's Cuts board (Claude's
+ * `cut_bits` makes the old sections-only composition), its prep's steps with a re-run for each, and the tracks its
+ * prep made (prep-recipes#161).
  */
 
 /** Files brought into the library under a folder, one after the other. */
@@ -105,7 +103,7 @@ export const videosOf = <F extends { recordings: Recording[] }>(folders: readonl
 const isVideoFile = (f: File) => f.type.startsWith("video/") || /\.(mkv|mov|mp4|m4v|webm|avi)$/i.test(f.name);
 
 /** With no `detail` it is the library on its own (the Recordings page): nothing to add to, files filed in `inbox` unless another folder is typed. */
-export function RecordingsTab({ detail, putIn }: { detail: CompositionDetail | null; putIn?: PutIn }) {
+export function RecordingsTab({ detail, putIn, lists = [], onShow }: { detail: CompositionDetail | null; putIn?: PutIn; /** Media's other lists, offered in the ⋯. */ lists?: readonly { id: string; label: string }[]; onShow?: (list: string) => void }) {
   const library = useQuery({ queryKey: ["library"], queryFn: () => api.library(), retry: retryReach });
   const queryClient = useQueryClient();
   const [q, setQ] = useState("");
@@ -115,6 +113,7 @@ export function RecordingsTab({ detail, putIn }: { detail: CompositionDetail | n
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   const [stepsOpen, setStepsOpen] = useState<ReadonlySet<string>>(() => new Set());
   const [prepOpen, setPrepOpen] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const bindings = useQuery({ queryKey: ["prep", "bindings"], queryFn: api.prepBindings, retry: retryReach, staleTime: 30_000 });
   const preps = useQuery({ queryKey: ["prep", "preps"], queryFn: api.preps, retry: retryReach, staleTime: 30_000 });
   const input = useRef<HTMLInputElement>(null);
@@ -197,6 +196,26 @@ export function RecordingsTab({ detail, putIn }: { detail: CompositionDetail | n
     if (wanted.length < files.length) setNote("Only videos go here. Sounds go in Audio.");
     if (wanted.length > 0) void bring(wanted, folder);
   };
+  const browse = () => input.current?.click();
+  const clear = () => setQ("");
+  // Everything that comes in, behind one button; with nowhere else to take it from, it opens the file picker at once.
+  const addButton = (
+    <Button className="shrink-0" disabled={busy !== null} onClick={scoped ? undefined : browse}>
+      <Plus className="size-4" /> Add
+    </Button>
+  );
+  const add = scoped ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>{addButton}</DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-44">
+        <DropdownMenuItem onSelect={browse}>From this Mac</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => setWhole(true)}>From your library</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ) : (
+    addButton
+  );
+  const stale = listed.map((f) => ({ name: f.name, out: f.recordings.filter((r) => staleSteps(r).length > 0) })).filter((f) => f.out.length > 0);
   return (
     <div
       className={cn("min-h-full space-y-3 p-3", over && "bg-primary/10 ring-1 ring-inset ring-primary/60")}
@@ -208,129 +227,125 @@ export function RecordingsTab({ detail, putIn }: { detail: CompositionDetail | n
       onDragLeave={() => setOver(false)}
       onDrop={drop}
     >
-      <div className="flex items-center gap-1.5">
-        <label className="relative block min-w-0 flex-1">
-          <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={simpleShow ? "Find a video" : "Find a recording"} aria-label={simpleShow ? "Find a video" : "Find a recording"} className="h-8 pl-7 text-xs md:text-xs" />
-        </label>
-        {!simpleShow && <button
-          type="button"
-          onClick={() => setPrepOpen(true)}
-          className="flex h-8 shrink-0 items-center gap-1 rounded-md border px-2 text-[12px] text-muted-foreground hover:border-white/25 hover:text-foreground"
-          title="Prep"
-        >
-          <ListChecks className="size-3.5" /> Prep
-        </button>}
-      </div>
+      <PanelMenu label="More for Media">
+        {summary && (
+          <DropdownMenuCheckboxItem checked={whole} onCheckedChange={setWhole}>
+            Whole library
+          </DropdownMenuCheckboxItem>
+        )}
+        {lists.map((l) => (
+          <DropdownMenuItem key={l.id} inset={!!summary} onSelect={() => onShow?.(l.id)}>
+            {l.label}
+          </DropdownMenuItem>
+        ))}
+        {!simpleShow && (
+          <>
+            {(summary || lists.length > 0) && <DropdownMenuSeparator />}
+            <DropdownMenuItem onSelect={() => setPrepOpen(true)}>
+              <ListChecks /> Get files ready
+            </DropdownMenuItem>
+            <DropdownMenuCheckboxItem checked={choosing} onCheckedChange={setChoosing}>
+              Choose the folder
+            </DropdownMenuCheckboxItem>
+          </>
+        )}
+        {stale.map((f) => (
+          <DropdownMenuItem key={f.name} onSelect={() => void rerun(f.name, f.out)}>
+            <RotateCw /> {simpleShow ? `Update (${f.out.length} ${f.out.length === 1 ? "video" : "videos"})` : `Run the prep again (${f.name}, ${f.out.length})`}
+          </DropdownMenuItem>
+        ))}
+      </PanelMenu>
       <PrepSheet open={prepOpen} onOpenChange={setPrepOpen} />
-      <div className="space-y-1.5">
-        {!simpleShow && <label className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
-          Into
-          <Input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder={folderFor(home, null)} list="library-folders" aria-label="Folder to bring files into" className="tc h-7 flex-1 text-[12px] md:text-[12px]" />
+      <input ref={input} type="file" accept={simpleShow ? "video/*,.mkv,.mov" : "video/*,audio/*,image/*,.mkv,.mov"} multiple hidden onChange={(e) => e.target.files && void bring([...e.target.files], folder).then(() => (e.target.value = ""))} />
+      {total > 0 && (
+        <div className="flex items-end gap-2">
+          <Field label={simpleShow ? "Find a video" : "Find a file"} value={q} onChange={(e) => setQ(e.target.value)} />
+          {add}
+        </div>
+      )}
+      {choosing && (
+        <>
+          <Field label="Folder to bring files into" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder={folderFor(home, null)} list="library-folders" />
           <datalist id="library-folders">
-            {(library.data?.folders ?? []).map((f) => (
+            {all.map((f) => (
               <option key={f.name} value={f.name} />
             ))}
           </datalist>
-        </label>}
-        <input ref={input} type="file" accept={simpleShow ? "video/*,.mkv,.mov" : "video/*,audio/*,image/*,.mkv,.mov"} multiple hidden onChange={(e) => e.target.files && void bring([...e.target.files], folder).then(() => (e.target.value = ""))} />
-        <button
-          type="button"
-          disabled={busy !== null}
-          onClick={() => input.current?.click()}
-          className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed px-2 py-2.5 text-[12px] text-muted-foreground transition-colors hover:border-white/25 hover:text-foreground disabled:opacity-50"
-        >
-          <Plus className="size-3.5" /> {busy ?? (simpleShow ? "Add videos" : "Add recordings")}
-        </button>
-        {said && (
-          <p role="status" className="text-[12px] text-destructive">
-            {said}
-          </p>
-        )}
-      </div>
+        </>
+      )}
+      {busy && (
+        <p role="status" className="type-small text-muted-foreground [overflow-wrap:anywhere]">
+          {busy}
+        </p>
+      )}
+      {said && (
+        <p role="status" className="type-small text-destructive">
+          {said}
+        </p>
+      )}
       {note && (
-        <p role="status" className="text-[12px] text-muted-foreground">
+        <p role="status" className="type-small text-muted-foreground">
           {note}
         </p>
       )}
       {dialog}
-      {library.isError && <p className="text-xs text-destructive">The library didn't load.</p>}
+      {library.isError && <Notice title="The files didn't load." error action={<Button onClick={() => void library.refetch()}>Try again</Button>} />}
       {library.isPending && <LibraryReading />}
-      {summary && (
-        <label className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
-          <input type="checkbox" checked={whole} onChange={(e) => setWhole(e.target.checked)} aria-label="Whole library" />
-          Whole library
-          <span className="ml-auto truncate">{whole ? "everything the library holds" : `${summary.title ?? project}'s footage`}</span>
-        </label>
-      )}
-      {library.data && total === 0 && <p className="text-xs text-muted-foreground">{scoped ? `Nothing in ${summary?.title ?? project} yet: Whole library shows the rest.` : simpleShow ? "No videos yet." : "No recordings yet."}</p>}
-      {library.data && total > 0 && folders.length === 0 && <p className="text-xs text-muted-foreground">No {simpleShow ? "video" : "recording"} is called that.</p>}
-      {folders.map((f) => {
-        const names = distinctNames(f.recordings.map((r) => r.file));
-        const out = f.recordings.filter((r) => staleSteps(r).length > 0);
-        return (
-          <section key={f.name} aria-label={`Folder ${f.name}`} className="space-y-1">
-            <p className="legend flex items-center gap-1 normal-case tracking-normal">
-              <span className="tc truncate text-[12px]">{f.name}</span>
-              <span className="tc ml-auto text-[12px]">{f.recordings.length}</span>
-            </p>
-            {out.length > 0 && (
-              <button type="button" onClick={() => void rerun(f.name, out)} className="flex w-full items-center gap-1.5 rounded-md border border-amber-300/30 bg-amber-300/5 px-2 py-1 text-left text-[12px] text-amber-200/90 hover:border-amber-300/60" title={simpleShow ? "Update" : "Run again"}>
-                <RotateCw className="size-3 shrink-0" /> {simpleShow ? `Update (${out.length} ${out.length === 1 ? "video" : "videos"})` : `Needs a refresh (${out.length} ${out.length === 1 ? "recording" : "recordings"}): run again`}
-              </button>
-            )}
-            <ul className="space-y-1">
-              {f.recordings.map((r) => (
-                <RecordingRow
-                  key={r.path}
-                  recording={r}
-                  shown={names.get(r.file) ?? r.file}
-                  onCut={bitsStep(r) && !r.missing ? () => void cut(r, names.get(r.file) ?? r.file) : undefined}
-                  cutting={cutting === r.path}
-                  playing={detail ? placedLeaves(detail.shotsInOrder).some((s) => s.recording === r.path) : false}
-                  tracks={hasTracks(r) ? opened.has(r.path) : undefined}
-                  steps={r.missing ? undefined : stepsOpen.has(r.path)}
-                  onSteps={() =>
-                    setStepsOpen((o) => {
-                      const next = new Set(o);
-                      if (!next.delete(r.path)) next.add(r.path);
-                      return next;
-                    })
+      {library.data && total === 0 && <Notice title={scoped ? `Nothing in ${summary?.title ?? project} yet.` : simpleShow ? "No videos yet." : "No files yet."} action={add} />}
+      {library.data && total > 0 && folders.length === 0 && <Notice title={simpleShow ? "No video has that name." : "No file has that name."} action={<Button look="bare" onClick={clear}>Show all</Button>} />}
+      {folders.map((f) => (
+        <section key={f.name} aria-label={`Folder ${f.name}`} className="space-y-1">
+          {folders.length > 1 && <h3 className="type-small text-muted-foreground [overflow-wrap:anywhere]">{f.name}</h3>}
+          <ul aria-label="Files" className="space-y-1">
+            {f.recordings.map((r) => (
+              <RecordingRow
+                key={r.path}
+                recording={r}
+                onCut={bitsStep(r) && !r.missing ? () => void cut(r, r.file) : undefined}
+                cutting={cutting === r.path}
+                playing={detail ? placedLeaves(detail.shotsInOrder).some((s) => s.recording === r.path) : false}
+                tracks={hasTracks(r) ? opened.has(r.path) : undefined}
+                steps={r.missing ? undefined : stepsOpen.has(r.path)}
+                onSteps={() =>
+                  setStepsOpen((o) => {
+                    const next = new Set(o);
+                    if (!next.delete(r.path)) next.add(r.path);
+                    return next;
+                  })
+                }
+                onTracks={() =>
+                  setOpened((o) => {
+                    const next = new Set(o);
+                    if (!next.delete(r.path)) next.add(r.path);
+                    return next;
+                  })
+                }
+                picked={picked.has(r.path)}
+                onPick={
+                  putIn &&
+                  ((e) => {
+                    pick(r.path, e);
+                    // A plain click opens it over the picture; ⌘ and ⇧ only pick.
+                    if (!(e.metaKey || e.ctrlKey || e.shiftKey) && canGoIn(r)) putIn.looking.set({ recording: r, ready: ready([r]) });
+                  })
+                }
+                carries={putIn && canGoIn(r) ? together(r) : undefined}
+                ready={ready(together(r))}
+                onAdd={putIn && canGoIn(r) && (editable || r.kind === "audio") ? () => putIn.atPlayhead(together(r), ready(together(r))) : undefined}
+                onRemove={async () => {
+                  if (!(await ask(`Take ${r.path} out of the library? ${r.linked ? "The original stays where it is." : "Its file is deleted."}`, "Remove"))) return;
+                  try {
+                    await api.removeRecording(r.path);
+                  } catch (error) {
+                    await tell(explain(error).detail);
                   }
-                  onTracks={() =>
-                    setOpened((o) => {
-                      const next = new Set(o);
-                      if (!next.delete(r.path)) next.add(r.path);
-                      return next;
-                    })
-                  }
-                  picked={picked.has(r.path)}
-                  onPick={
-                    putIn &&
-                    ((e) => {
-                      pick(r.path, e);
-                      // A plain click opens it over the picture; ⌘ and ⇧ only pick.
-                      if (!(e.metaKey || e.ctrlKey || e.shiftKey) && canGoIn(r)) putIn.looking.set({ recording: r, ready: ready([r]) });
-                    })
-                  }
-                  carries={putIn && canGoIn(r) ? together(r) : undefined}
-                  ready={ready(together(r))}
-                  onAdd={putIn && canGoIn(r) && (editable || r.kind === "audio") ? () => putIn.atPlayhead(together(r), ready(together(r))) : undefined}
-                  onRemove={async () => {
-                    if (!(await ask(`Take ${r.path} out of the library? ${r.linked ? "The original stays where it is." : "Its file is deleted."}`, "Remove"))) return;
-                    try {
-                      await api.removeRecording(r.path);
-                    } catch (error) {
-                      await tell(explain(error).detail);
-                    }
-                    void queryClient.invalidateQueries({ queryKey: ["library"] });
-                  }}
-                />
-              ))}
-            </ul>
-          </section>
-        );
-      })}
+                  void queryClient.invalidateQueries({ queryKey: ["library"] });
+                }}
+              />
+            ))}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 }
@@ -340,7 +355,6 @@ const canGoIn = (r: Recording) => !r.missing;
 
 function RecordingRow({
   recording: r,
-  shown,
   picked,
   onPick,
   carries,
@@ -356,7 +370,6 @@ function RecordingRow({
   onRemove,
 }: {
   recording: Recording;
-  shown: string;
   picked: boolean;
   onPick?: (e: MouseEvent) => void;
   /** What a drag of it takes to the timeline: itself, or all that's picked with it. */
@@ -372,14 +385,13 @@ function RecordingRow({
   onAdd?: () => void;
   onRemove: () => void;
 }) {
-  const simpleShow = useSimpleShow();
   const busy = r.prep?.steps.some((s) => s.state === "queued" || s.state === "running") ?? false;
   const failed = r.prep?.steps.some((s) => s.state === "failed") ?? false;
   const thumb = thumbnailOf(r);
   const { justDragged } = useStudioDnd();
   const chip = (
     <span className="flex w-max max-w-64 items-center gap-1.5 rounded-md border border-primary bg-card px-2 py-1 type-small shadow-lg">
-      <span className="truncate">{shown}</span>
+      <span className="truncate">{r.file}</span>
       {carries && carries.length > 1 && <span className="shrink-0 text-muted-foreground">and {carries.length - 1} more</span>}
     </span>
   );
@@ -387,61 +399,42 @@ function RecordingRow({
   // Its buttons, and the menu they open, are pressed and not dragged.
   const own = (e: { target: EventTarget; currentTarget: Element }) => e.currentTarget.contains(e.target as Node) && !(e.target as Element).closest("button, a, input");
   const Kind = r.kind === "audio" ? AudioLines : r.kind === "image" ? FileImage : Video;
-  const words =
-    r.transcript.state === "queued" || r.transcript.state === "running"
-      ? simpleShow ? "Transcribing…" : "hearing…"
-      : r.transcript.state === "done"
-        ? "words"
-        : r.transcript.state === "failed"
-          ? "no words"
-          : null;
+  const hearing = r.transcript.state === "queued" || r.transcript.state === "running";
+  const stale = staleSteps(r);
+  // What is seldom asked of a file: in its name's tooltip.
+  const facts = [r.path, r.width && r.height ? `${r.width}×${r.height}` : null, sizeWords(r.size), r.linked ? `linked to ${r.linked}` : null].filter(Boolean).join(" · ");
   return (
-    <li className={cn("rounded-lg border bg-card/60", picked && "border-primary bg-primary/10")} data-recording={r.path} data-picked={picked || undefined}>
+    <li className={cn("rounded-md border border-transparent hover:bg-card", picked && "border-primary bg-primary/10")} data-recording={r.path} data-picked={picked || undefined}>
       <div
         ref={setNodeRef}
         onPointerDown={(e: PointerEvent) => own(e) && listeners?.onPointerDown?.(e)}
         onClick={(e) => own(e) && !justDragged() && onPick?.(e)}
-        className={cn("group/rec flex flex-wrap items-start gap-x-2 gap-y-1 p-1.5", onPick && "select-none", carries && "cursor-grab active:cursor-grabbing")}
+        className={cn("group/rec flex items-center gap-2 p-1", onPick && "select-none", carries && "cursor-grab active:cursor-grabbing")}
       >
-        <span className="grid h-9 w-14 shrink-0 place-items-center self-center overflow-hidden rounded bg-well text-muted-foreground">
+        <span className="grid h-[45px] w-20 shrink-0 place-items-center overflow-hidden rounded bg-well text-muted-foreground">
           {thumb ? <img src={thumb} alt="" loading="lazy" draggable={false} className="size-full object-cover" /> : <Kind className="size-4" />}
         </span>
-        <span className="min-w-32 flex-1 basis-32 self-center">
-          <span className="flex items-start gap-1 text-[12px]">
-            <span className="line-clamp-2 min-w-0 break-words" title={r.path}>
-              {shown}
-            </span>
-            {picked && <span className="sr-only">Picked</span>}
-            {r.linked && <Link2 className="mt-0.5 size-3 shrink-0 text-muted-foreground" aria-label="Linked" />}
+        <span className="min-w-0 flex-1">
+          <span className="block type-body [overflow-wrap:anywhere]" title={r.path}>
+            {r.file}
           </span>
-          <span className="tc flex flex-wrap items-center gap-x-1.5 whitespace-nowrap text-[12px] text-muted-foreground" title={r.linked ? `Linked to ${r.linked}` : undefined}>
-            {r.missing ? <span className="text-destructive">original is gone</span> : null}
-            {r.seconds !== null && <span>{lengthWords(r.seconds)}</span>}
-            {r.width && r.height && (
-              <span>
-                {r.width}×{r.height}
-              </span>
-            )}
-            <span>{sizeWords(r.size)}</span>
-            {words && (
-              <span className="inline-flex items-center gap-0.5" title={r.transcript.state === "failed" ? r.transcript.error : undefined}>
-                <Mic className="size-2.5" /> {words}
-              </span>
-            )}
-            {playing && <span className="text-primary">on the timeline</span>}
-            {staleSteps(r).length > 0 && (
-              <button type="button" onClick={onSteps} className="whitespace-nowrap text-amber-300/90 hover:underline" title={`Needs a refresh: ${staleSteps(r).join(", ")} changed since they ran`}>
+          {picked && <span className="sr-only">Picked</span>}
+          <span className="flex flex-wrap items-center gap-x-1.5 type-small text-muted-foreground" title={facts}>
+            {r.missing && <span className="text-destructive">original is gone</span>}
+            {r.seconds !== null && <span className="tc">{lengthWords(r.seconds)}</span>}
+            {r.linked && <Link2 className="size-3 shrink-0" aria-label="Linked" />}
+            {playing && <span>· in use</span>}
+            {hearing && <span>Transcribing…</span>}
+            {cutting && <span role="status">Cutting…</span>}
+            {r.transcript.state === "failed" && <span title={r.transcript.error}>no words</span>}
+            {stale.length > 0 && (
+              <button type="button" onClick={onSteps} className="text-amber-300/90 hover:underline" title={`Needs a refresh: ${stale.join(", ")} changed since they ran`}>
                 Needs a refresh
               </button>
             )}
           </span>
-          {onCut && (
-            <button type="button" disabled={cutting} onClick={onCut} className="mt-1 inline-flex items-center gap-1 whitespace-nowrap rounded border px-1.5 py-0.5 text-[12px] text-muted-foreground hover:border-primary hover:text-primary disabled:opacity-50" title="Run Recording → cuts on it">
-              <Scissors className="size-3" /> {cutting ? "Cutting…" : "Cut into parts"}
-            </button>
-          )}
         </span>
-        <span className="ml-auto flex shrink-0 items-center gap-1 self-center">
+        <span className="flex shrink-0 flex-col items-center">
           {onAdd && (
             <Button look="bare" className="size-6 p-0" onClick={onAdd} title="Add at the playhead" aria-label={`Add ${r.file} at the playhead`}>
               <Plus className="size-3.5" />
@@ -449,14 +442,19 @@ function RecordingRow({
           )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button type="button" className={cn("grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:text-foreground", busy && "text-sky-300/90", failed && "text-red-300")} aria-label={`More for ${r.file}`}>
+              <Button look="bare" className={cn("size-6 p-0", busy ? "text-sky-300/90" : failed ? "text-red-300" : "opacity-0 group-hover/rec:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100")} aria-label={`More for ${r.file}`}>
                 <MoreHorizontal className="size-3.5" />
-              </button>
+              </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-40">
               {onAdd && (
                 <DropdownMenuItem className="text-xs" onSelect={onAdd}>
                   <Plus /> Add
+                </DropdownMenuItem>
+              )}
+              {onCut && (
+                <DropdownMenuItem className="text-xs" disabled={cutting} onSelect={onCut}>
+                  <Scissors /> Cut into parts
                 </DropdownMenuItem>
               )}
               {steps !== undefined && (

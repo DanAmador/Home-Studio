@@ -11,6 +11,9 @@ import type { Pick } from "./selection";
 import { usePlayheadSelect, useStudio } from "./studio-context";
 import { LazyBlock } from "./lazy-block";
 import { ScriptFilterBar } from "./script-filter-bar";
+import { PanelMenu } from "./panel-menu";
+import { Button as Part, Notice } from "@/components/parts";
+import { DropdownMenuCheckboxItem } from "@/components/ui/dropdown-menu";
 import { TranscriptPanel } from "./transcript-panel";
 import { type MenuItem, ItemMenu } from "./studio-toolbar";
 import { captionsOf, captionsOnLines, clock, groupScript, leafGroups, lineAt, linesBetween, linesOf, type PlacedCaption, playingAt, type ScriptGroup, type ScriptScope, shownAt, spanOf, spansOf, toNext } from "./script-lines";
@@ -157,6 +160,8 @@ export function ScriptTab({
   const litLeaf = useMemo(() => (lit ? leaves.find((g) => g.lines.some((l) => l.id === lit)) : undefined), [leaves, lit]);
   // The lines picked, and the one a ⇧-click marks the range from; lines no longer in the Script drop out.
   const [picked, setPicked] = useState<string[]>([]);
+  const [showLines, setShowLines] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
   const [from, setFrom] = useState<string | null>(null);
   const [pendingCaptionLine, setPendingCaptionLine] = useState<string | null>(null);
   const byId = useMemo(() => new Map((moments ?? []).map((m) => [m.id, m])), [moments]);
@@ -313,6 +318,8 @@ export function ScriptTab({
 
   // A composition with a voice: its words run as text above the lines, to pick, cut and correct.
   const voiced = detail.audio.clips.some((c) => detail.audio.tracks.find((t) => t.n === c.track)?.voice);
+  // With a voice the words are the Script; its lines, and their filters, come out of the panel's ⋯ (comments are lines).
+  const withLines = !voiced || showLines || comments;
   const missingFootage = detail.footage.some((f) => !f.present);
   // A comedian's show of one recording has nothing to fold: its lines, without the header over them.
   const bare = !!simpleShow && groups.length === 1 && groups[0]!.groups.length === 0;
@@ -323,11 +330,30 @@ export function ScriptTab({
   return (
     <div className="flex h-full min-h-0 flex-col">
       {voiced && (
-        <div className="h-[45%] shrink-0 border-b border-white/5">
+        <PanelMenu label="More for Script">
+          <DropdownMenuCheckboxItem checked={withLines} disabled={comments} onCheckedChange={setShowLines}>
+            Show scenes and lines
+          </DropdownMenuCheckboxItem>
+          {!simpleShow && (
+            <DropdownMenuCheckboxItem checked={withLines && showFilters} disabled={!withLines} onCheckedChange={setShowFilters}>
+              Show filters
+            </DropdownMenuCheckboxItem>
+          )}
+        </PanelMenu>
+      )}
+      {!voiced && !simpleShow && (
+        <PanelMenu label="More for Script">
+          <DropdownMenuCheckboxItem checked={showFilters} onCheckedChange={setShowFilters}>
+            Show filters
+          </DropdownMenuCheckboxItem>
+        </PanelMenu>
+      )}
+      {voiced && (
+        <div className={withLines ? "h-[45%] shrink-0 border-b border-white/5" : "min-h-0 flex-1"}>
           <TranscriptPanel detail={detail} onMakeCut={effectiveMakeCut} />
         </div>
       )}
-      {!simpleShow && <ScriptFilterBar
+      {!simpleShow && withLines && (showFilters || isFiltered) && <ScriptFilterBar
         sources={sources}
         view={view}
         setView={setView}
@@ -336,7 +362,7 @@ export function ScriptTab({
         expand={() => setView((v) => expandAll(v, everySlot))}
         folds={groups.some((g) => g.groups.length > 0) || groups.length > 1}
       />}
-      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto pb-6 [scrollbar-width:thin]" onWheel={byHand} onTouchMove={byHand} onKeyDown={keyDown} role="region" aria-label="Script">
+      <div ref={scroller} hidden={!withLines} className="min-h-0 flex-1 overflow-y-auto pb-6 [scrollbar-width:thin]" onWheel={byHand} onTouchMove={byHand} onKeyDown={keyDown} role="region" aria-label="Script">
         {groups.map((g, i) => (
           <SceneSection
             key={g.slot}
@@ -705,23 +731,15 @@ function CaptionInput({
 function EmptyScript({ missingFootage, voiced, refilm }: { missingFootage: boolean; voiced: boolean; refilm?: () => void }) {
   if (missingFootage) {
     return (
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-[12px] text-muted-foreground">
-        <span>Film the scenes to see their steps here.</span>
-        {refilm && (
-          <Button size="xs" variant="outline" onClick={refilm}>
-            Film the scenes
-          </Button>
-        )}
+      <div className="p-3">
+        {refilm ? <Notice title="Film the scenes to see their steps here." action={<Part onClick={refilm}>Film the scenes</Part>} /> : <p className="type-body">Film the scenes to see their steps here.</p>}
       </div>
     );
   }
   if (!voiced) {
     return (
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-[12px] text-muted-foreground">
-        <span>Add a voice to see its words here.</span>
-        <Button size="xs" variant="outline" onClick={() => openLibrary("audio")}>
-          Add a voice
-        </Button>
+      <div className="p-3">
+        <Notice title="Add a voice to see its words here." action={<Part onClick={() => openLibrary("audio")}>Add a voice</Part>} />
       </div>
     );
   }

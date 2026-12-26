@@ -965,6 +965,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
     pickComment: (id) => setPick({ kind: "comment", id }),
     addNative,
     copyCue: (slot, e, start) => copyCue(slot, e, start),
+    frameCamera: simpleShow || !detail || detail.source ? undefined : () => addCamera(detail, run, playhead.get(), "frame", regionsOf),
     fromSource: !!detail?.source,
     language: language ?? "",
     setLanguage: setLanguageId,

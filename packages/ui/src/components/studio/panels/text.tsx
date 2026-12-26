@@ -7,7 +7,7 @@ import { usePanelState } from "./state";
 export function TextPanel() {
   const { detail, busy } = useStudio();
   const s = usePanelState();
-  return <TextTab detail={detail} onAddNative={s.fromSource ? null : s.addNative} onCopy={s.copyCue} busy={busy} />;
+  return <TextTab detail={detail} onAddNative={s.addNative} onCamera={s.frameCamera ?? null} onCopy={s.copyCue} busy={busy} />;
 }
 
 export const textPanelDef: PanelDef = {

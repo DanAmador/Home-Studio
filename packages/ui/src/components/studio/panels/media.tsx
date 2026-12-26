@@ -1,5 +1,5 @@
 import { FolderOpen } from "lucide-react";
-import { MediaBody, Projects, SceneRecipes, Templates, useLibraryView, registerMediaSection, registerPanel, type PanelDef } from "../library";
+import { MediaBody, Projects, SceneRecipes, Templates, useLibraryView, registeredMediaSections, registerMediaSection, registerPanel, type PanelDef } from "../library";
 import { HyperframesTab } from "../hyperframes-tab";
 import { RecordingsTab } from "../recordings-tab";
 import { useStudio } from "../studio-context";
@@ -22,7 +22,9 @@ registerPanel(mediaPanelDef);
 
 function RecordingsSection() {
   const { detail, putIn } = useStudio();
-  return <RecordingsTab detail={detail} putIn={putIn} />;
+  const view = useLibraryView();
+  const lists = registeredMediaSections().filter((s) => s.id !== "recordings" && (!s.visible || s.visible(view)));
+  return <RecordingsTab detail={detail} putIn={putIn} lists={lists} onShow={view.show} />;
 }
 
 function HyperframesSection() {

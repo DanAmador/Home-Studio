@@ -24,6 +24,8 @@ export interface PanelState {
   /** Puts a native cue of `kind` on the cut; the composition holds a source (a cut of one recording) → no cues of its own. */
   addNative: (kind: Cue["kind"], at?: number, slot?: string) => void;
   copyCue: (slot: string, e: CueElement, start: number) => void;
+  /** Frames the camera at the playhead; absent where the composition has no camera of its own (a comedian's show, an imported video). */
+  frameCamera?: () => void;
   /** The composition's footage is a source's: no cues of its own, no other languages. */
   fromSource: boolean;
   language: string;
