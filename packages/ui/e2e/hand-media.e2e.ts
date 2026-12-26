@@ -1,5 +1,6 @@
 // Recordings from Media and files from the computer put on the timeline by hand (editor-by-hand 837): dragged to any place in the main
 // row, a row above or a sound row, or put in at the playhead with the plus. The studio's own engine keeps every edit, and each is held to what it kept.
+// A photo goes in the same ways, for 5 seconds without sound (839).
 // And a recording looked at over the picture before it goes in (838): only the part marked with I and O is put on the timeline.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -13,6 +14,9 @@ import { call, ffmpeg, run, writeTranscript } from "./studio";
 
 const studio = inject("studio");
 const TUNE = "hand/tune.mp3";
+/** Photos taller than the video: magenta at the top, cyan at the bottom. One is in Media, one only on the computer. */
+const PHOTO = "hand/photo.jpg";
+const SNAP = () => path.join(studio.root, "snap.jpg");
 /** Eight seconds, each with its own colour and tone (300 Hz and 100 more each second), so a part of it is known by what it shows and sounds like. */
 const STEPS = "hand/steps.mp4";
 const COLORS = ["0xff0000", "0x00ff00", "0x0000ff", "0xffff00", "0xff00ff", "0x00ffff", "0xffffff", "0x808080"];
@@ -29,6 +33,8 @@ beforeAll(async () => {
     await call(studio.url, "POST", `library/recordings?${new URLSearchParams({ folder: "hand", name: "steps.mp4" })}`, new Blob([new Uint8Array(readFileSync(made))]), "video/mp4");
     writeTranscript(studio.root, STEPS, 8, WORDS);
   }
+  run(ffmpeg(), ["-loglevel", "error", "-y", "-f", "lavfi", "-i", "color=c=magenta:size=600x400", "-f", "lavfi", "-i", "color=c=cyan:size=600x400", "-filter_complex", "vstack", "-frames:v", "1", SNAP()], studio.root, "Making snap.jpg");
+  await call(studio.url, "POST", `library/recordings?${new URLSearchParams({ folder: "hand", name: "photo.jpg" })}`, new Blob([new Uint8Array(readFileSync(SNAP()))]), "image/jpeg");
   if (existsSync(path.join(studio.root, "store", "library", TUNE))) return;
   const made = path.join(studio.root, "tune.mp3");
   run(ffmpeg(), ["-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=330:duration=3", made], studio.root, "Making tune.mp3");
@@ -41,7 +47,7 @@ afterAll(async () => {
 
 const MAIN = ["red 0-4", "green 4-9", "blue 9-15"];
 /** What each block is, by its colour or tune, whatever the page called it: "green 4-9". */
-const lies = (b: Pick<Block, "key" | "from" | "to">) => `${/red|green|blue|tune/.exec(b.key)?.[0] ?? b.key} ${Number(b.from.toFixed(1))}-${Number(b.to.toFixed(1))}`;
+const lies = (b: Pick<Block, "key" | "from" | "to">) => `${/red|green|blue|tune|photo|snap/.exec(b.key)?.[0] ?? b.key} ${Number(b.from.toFixed(1))}-${Number(b.to.toFixed(1))}`;
 
 async function open(name: string): Promise<Hand> {
   await seedEdit(studio, `media-${name}`, 3);
@@ -87,7 +93,7 @@ async function shoot(hand: Hand, name: string): Promise<void> {
 
 /** Files of the computer held over the page, as the browser says it: their events, one every few dozen ms, until they're let go. */
 async function dragFiles(hand: Hand, files: string[], to: { x: number; y: number }, held?: () => Promise<unknown>, end: "drop" | "leave" = "drop"): Promise<void> {
-  const data = files.map((f) => ({ name: path.basename(f), type: f.endsWith(".mp3") ? "audio/mpeg" : f.endsWith(".txt") ? "text/plain" : "video/mp4", bytes: existsSync(f) ? readFileSync(f).toString("base64") : "" }));
+  const data = files.map((f) => ({ name: path.basename(f), type: f.endsWith(".jpg") ? "image/jpeg" : f.endsWith(".mp3") ? "audio/mpeg" : f.endsWith(".txt") ? "text/plain" : "video/mp4", bytes: existsSync(f) ? readFileSync(f).toString("base64") : "" }));
   await hand.page.evaluate(
     ({ data, to }) => {
       const carried = new DataTransfer();
@@ -208,6 +214,55 @@ it("the plus puts a recording in at the playhead, and several picked go in toget
   expect(hand.sent).toEqual(["POST recordings", "POST undo", "POST recordings"]);
 });
 
+it("a photo from Media and a photo file from the computer go in between two clips, whole over a soft copy, and are made longer and split", async () => {
+  const hand = await open("photo");
+  await hand.drag(await nameOf(hand, PHOTO), await spot(hand, 8), async () => {
+    expect(await hand.page.locator('[data-stand-in="photo.jpg"]').count()).toBe(1);
+    await expect.poll(async () => (await hand.rows()).clips.map(lies)).toEqual(["red 0-4", "green 4-9", "blue 14-20"]);
+    await shoot(hand, "photo-held");
+  });
+  await expectRows(hand, ["red 0-4", "green 4-9", "photo 9-14", "blue 14-20"], MAIN.map((m) => m.replace("9-15", "14-20")));
+  await dragFiles(hand, [SNAP()], await spot(hand, 3.5));
+  await expect.poll(() => hand.page.locator("[data-stand-in]").count(), { timeout: limit(30_000) }).toBe(0);
+  await expect.poll(async () => (await hand.kept()).clips.length, { timeout: limit(30_000) }).toBe(5);
+  const sounds = ["red 0-4", "green 9-14", "blue 19-25"];
+  await expectRows(hand, ["red 0-4", "snap 4-9", "green 9-14", "photo 14-19", "blue 19-25"], sounds);
+  expect(hand.sent).toEqual(["POST recordings", "POST recordings"]);
+
+  // Its picture: whole in the middle, its top over its bottom, and darker and soft beside it.
+  await hand.goTo(6);
+  await expect.poll(async () => [near(await pictured(hand, 0.5, 0.2), "0xff00ff"), near(await pictured(hand, 0.5, 0.8), "0x00ffff")], { timeout: limit(10_000) }).toEqual([true, true]);
+  const [r, g, b] = (await pictured(hand, 0.1, 0.2)) as [number, number, number];
+  expect(r > 60 && r < 200 && b > 60 && b < 200 && g < 60, `beside it: ${[r, g, b]}`).toBe(true);
+  await shoot(hand, "photo-in");
+
+  // Its right edge goes on past any length of its own; then it is cut in two.
+  await hand.trim(1, "end", 6, () => shoot(hand, "photo-longer"));
+  await hand.saved();
+  const long = (await hand.kept()).clips[1]!;
+  expect(long.to - long.from).toBeGreaterThan(9.5);
+  await hand.goTo(8);
+  await hand.press("s");
+  await hand.saved();
+  await expect.poll(async () => (await hand.kept()).clips.filter((c) => c.key.includes("snap")).length).toBe(2);
+});
+
+it("a photo looked at is shown still, with nothing to play or mark, and Enter puts it in at the playhead", async () => {
+  const hand = await open("photo-look");
+  await hand.goTo(4);
+  const at = await nameOf(hand, PHOTO);
+  await hand.page.mouse.click(at.x, at.y);
+  const picture = preview(hand).locator("img");
+  await expect.poll(() => picture.evaluate((i: HTMLImageElement) => i.complete && i.naturalHeight), { timeout: limit(10_000) }).toBe(800);
+  for (const key of ["Space", "l", "k", "i", "o", "Home", "Shift+Period"]) await hand.press(key);
+  expect(await preview(hand).locator("[data-preview-length]").textContent()).toBe("0:05.0");
+  expect(await preview(hand).locator("video, [data-preview-bar], [data-preview-part]").count()).toBe(0);
+  await shoot(hand, "photo-look");
+  await hand.press("Enter");
+  await expect.poll(() => preview(hand).count()).toBe(0);
+  await expectRows(hand, ["red 0-4", "photo 4-9", "green 9-14", "blue 14-20"], ["red 0-4", "green 9-14", "blue 14-20"]);
+});
+
 it("Escape, letting go elsewhere and files that leave put nothing in and send nothing", async () => {
   const hand = await open("escape");
   const [from, to] = [await nameOf(hand, recordingOf("green")), await spot(hand, 8)];
@@ -258,10 +313,10 @@ async function pitch(hand: Hand, file: string, from: number): Promise<number> {
   for (let i = 1; i < samples.length; i++) if (samples[i - 1]! < 0 && samples[i]! >= 0) rises++;
   return (rises * 8000) / samples.length;
 }
-/** The colour in the middle of the composition's picture, as red, green and blue. */
-async function pictured(hand: Hand): Promise<number[]> {
+/** The colour of a spot of the composition's picture, shares of its width and height, as red, green and blue. */
+async function pictured(hand: Hand, x = 0.5, y = 1 / 3): Promise<number[]> {
   const box = (await hand.page.locator("hyperframes-player").last().boundingBox())!;
-  const shot = await hand.page.screenshot({ clip: { x: box.x + box.width / 2 - 2, y: box.y + box.height / 3, width: 4, height: 4 } });
+  const shot = await hand.page.screenshot({ clip: { x: box.x + box.width * x - 2, y: box.y + box.height * y, width: 4, height: 4 } });
   const r = spawnSync(ffmpeg(), ["-loglevel", "error", "-i", "-", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], { input: shot });
   return [...r.stdout.subarray(0, 3)];
 }

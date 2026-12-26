@@ -36,7 +36,8 @@ beforeAll(async () => {
     execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", `color=c=green:size=160x90:rate=30:duration=${seconds}`, "-f", "lavfi", "-i", `sine=frequency=440:duration=${seconds}`, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", path.join(dir, file)]);
   }
   execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=110:duration=30", "-ac", "1", path.join(dir, "music.wav")]);
-  for (const file of ["first.mp4", "second.mp4", "long.mp4", "music.wav"]) media.set(file, await readFile(path.join(dir, file)));
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=red:size=90x160", "-frames:v", "1", path.join(dir, "photo.jpg")]);
+  for (const file of ["first.mp4", "second.mp4", "long.mp4", "music.wav", "photo.jpg"]) media.set(file, await readFile(path.join(dir, file)));
   await rm(dir, { recursive: true });
 }, LIMIT);
 
@@ -501,6 +502,44 @@ describe("the page's timeline after an edit by hand is the engine's", () => {
     await agree(add([[first, "anew"]]));
   }, LIMIT);
 
+  it("for a photo: put in beside, above and not in a sound row, and every edit of it, with no end to it", async () => {
+    await ok("POST", "/api/library/recordings?folder=clips&name=photo.jpg", media.get("photo.jpg"), { "content-type": "image/jpeg" });
+    const library = await libraryNow();
+    const add = (as: string, more: Partial<Extract<HandEdit, { do: "add" }>> = {}, span?: { from: number; to: number }): HandEdit => ({ do: "add", library, recordings: [{ recording: "clips/photo.jpg", as, sound: "", ...(span ? { span } : {}) }], ...more });
+    const [a, , long, , held] = slots(await now()) as [string, string, string, string, string];
+    // The clip held to a word of the music, which keeps the ones before it from growing past it.
+    await agree({ do: "delete", slots: [held] });
+    const clip = async (slot: string) => {
+      const t = await now();
+      return [...leaves(t), ...(t.above ?? [])].find((c) => c.slot === slot);
+    };
+    await agree(add("photo", { after: a }));
+    expect(await clip("photo")).toMatchObject({ seconds: 5, head: 0, rate: 1 });
+    await agree({ do: "trimEnd", slot: "photo", seconds: 20 });
+    expect(await clip("photo")).toMatchObject({ seconds: 20 });
+    await agree({ do: "split", slot: "photo", at: 8, next: "rest" });
+    await agree({ do: "trimStart", slot: "rest", head: 6 });
+    await agree({ do: "trimEnd", slot: "rest", seconds: 90 });
+    expect(await clip("rest")).toMatchObject({ seconds: 90, head: 6 });
+    await agree({ do: "speed", slot: "photo", rate: 2 });
+    await agree({ do: "trimEnd", slot: "photo", seconds: 30 });
+    expect(await clip("photo")).toMatchObject({ seconds: 30 });
+    await agree({ do: "move", order: [...slots(await now()).filter((s) => s !== "photo"), "photo"] });
+    await agree({ do: "paste", clips: [{ slot: "rest", as: "again" }], before: long });
+    await agree({ do: "lift", slots: ["again"], at: 1 });
+    await agree(add("over", { start: 95 }));
+    await agree({ do: "trimEnd", slot: "over", seconds: 9 });
+    await agree({ do: "split", slot: "over", at: 3, next: "over-too" });
+    await agree({ do: "moveAbove", slots: ["over-too"], at: 2 });
+    await agree({ do: "lower", slots: ["over"], before: long });
+    await agree({ do: "cutRange", start: 4, end: 12 });
+    await agree(add("no-sound", { start: 200, track: 2 }));
+    await agree(add("no-part", {}, { from: 0, to: 2 }));
+    await agree({ do: "delete", slots: ["over", "rest"] });
+    expect(await clip("no-sound")).toBeUndefined();
+    expect(await clip("no-part")).toBeUndefined();
+  }, LIMIT);
+
   it("for a cut and its paste", async () => {
     const t = await now();
     const [a, , long, fast] = slots(t) as [string, string, string, string, string];
@@ -673,6 +712,7 @@ describe("200 edits in a row", () => {
   }
 
   it("agree at every step, the page never asking the engine where things are", async () => {
+    await ok("POST", "/api/library/recordings?folder=clips&name=photo.jpg", media.get("photo.jpg"), { "content-type": "image/jpeg" });
     const library = await libraryNow();
     const next = numbers(824);
     const upTo = (n: number) => Math.round(next() * n * 1000) / 1000;
@@ -750,6 +790,7 @@ describe("200 edits in a row", () => {
         case "add": {
           const recordings = [0, 1].slice(next() < 0.3 ? 0 : 1).map((n) => {
             const rec = one(library);
+            if (rec.kind === "image") return { recording: rec.path, as: `added-${made}-${n}`, sound: "" };
             const from = upTo(rec.seconds! - 1);
             return { recording: rec.path, as: `added-${made}-${n}`, sound: `added-${made}-${n}-voice`, ...(rec.seconds! > 10 || next() < 0.5 ? { span: { from, to: Math.round((from + 0.5 + upTo(Math.min(3, rec.seconds! - from - 0.5))) * 1000) / 1000 } } : {}) };
           });

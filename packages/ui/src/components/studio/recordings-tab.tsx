@@ -334,7 +334,7 @@ export function RecordingsTab({ detail, putIn }: { detail: CompositionDetail | n
 }
 
 /** Whether it can go on the timeline at all. */
-const canGoIn = (r: Recording) => r.kind !== "image" && !r.missing;
+const canGoIn = (r: Recording) => !r.missing;
 
 function RecordingRow({
   recording: r,

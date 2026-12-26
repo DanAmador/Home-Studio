@@ -3799,6 +3799,7 @@ export interface NewRecordingScene extends Within {
  * - In a sound row, with `start` and `track`: only their sound, linked to no clip; refused (409) when another sound is there.
  *
  * A clip's sound goes under it on the first voice track, linked to it. One that is sound alone goes in a sound row only.
+ * A photo is a clip of 5 seconds without sound that can be made as long as you like: no `span`, and never in a sound row.
  */
 export interface AddRecordings {
   recordings: AddedRecording[];

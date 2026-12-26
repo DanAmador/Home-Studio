@@ -5,12 +5,13 @@ import { scratchRoot } from "../scratch";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { AddedRecording, AddRecordings, CompositionDetail, Recording, RecordingSpan, Transcript } from "@homestudio/contract/api";
-import { addAsks, addRefusal, placesAbove, voiceTrack, voiceWindow } from "@homestudio/contract/hand-edits";
+import { addAsks, addRefusal, placesAbove, playsFor, voiceTrack, voiceWindow } from "@homestudio/contract/hand-edits";
 import { findScene, isHolding, keepAbove, overAt, ROWS_FULL, sumUp } from "@homestudio/contract/scenes";
 import { slug } from "../experiments";
 import { LibraryError, type Library } from "../library";
 import { speakWords } from "./languages";
 import { dropOwnWordPins } from "./anchors";
+import { freshRuntime } from "./continuous";
 import { adoptIfNeeded, audioOf, fileIn, followClipsIn, freeSounds, keepFile, keepVoice, type LinkedVoice, linkedVoicesIn, makeRoomIn, mustBeFree, type PastedSound, pasteSoundsIn, peaksOf, placeVoice, recordSpans, repointVoiceIn, rootIds, type SceneSpan, soundFirst, voiceFileOf } from "./audio";
 import { carryEdits, readMade, transcribe, transcriptPath } from "./transcript";
 import { dataRef, dataScript, slotHtml } from "./project";
@@ -32,6 +33,8 @@ import { everyLeaf, levelIn, resum, rowsFull, takenSlots } from "./tree";
  * a reference: the voice track, its transcript, the captions and the word cuts work on files there).
  * The scene's own picture is muted, so the voice is heard once. Its clip names the recording it is the voice
  * of (`data-hs-recording`), which is how a word cut finds the scene to cut the picture of (`word-cut.ts`).
+ *
+ * A photo (editor-by-hand 839) is a scene too: 5 s of it at first (`PHOTO_SECONDS`), without sound, and as long as it's made.
  *
  * `called` names the scene's slot (a bit's scene is named for its bit); it is slugged and made unique like any slot.
  *
@@ -218,7 +221,7 @@ async function bring(io: CompositionFolders, library: Library, name: string, rec
     const refused = addRefusal(rec, slice, soundOnly);
     if (refused) throw new CompositionError(rec.missing ? 409 : 400, refused);
     const stem = path.basename(rec.file, path.extname(rec.file));
-    const brought = { rec, stem, slice, seconds: r3(slice ? slice.to - slice.from : (rec.seconds ?? 0)) };
+    const brought = { rec, stem, slice, seconds: playsFor(rec, slice) };
     if (!rec.voice) return { ...brought, voice: null };
     // A slice of a recording whose voice the composition keeps already plays that file again.
     const kept = slice ? await voiceFileOf(io, name, recording, slice) : null;
@@ -240,11 +243,20 @@ async function bring(io: CompositionFolders, library: Library, name: string, rec
 /** The scene that plays what was brought, its files written: what the record says of it. */
 async function sceneOf(io: CompositionFolders, library: Library, name: string, slot: string, { rec, seconds, slice }: Brought): Promise<ShotRecord> {
   const own = await io.ownSize(name);
+  const scene = { slot, producer: "", shot: "", recipe: null, seconds, fps: 30, width: own.width, height: own.height, filmedAt: null, marksHash: hashOf([]), recording: rec.path };
+  if (rec.kind === "image") {
+    await io.store.writeText(io.rel(name, `shots/${slot}/data.js`), dataScript(slot, 30, rec.width ?? 0, rec.height ?? 0, []));
+    await io.store.writeText(io.rel(name, sceneFile(slot, undefined)), slotHtml(slot, own.width, own.height, seconds, [], rec.ref, dataRef(name, slot), 0, undefined, true));
+    // A composition made before photos keeps a runtime that would crop one.
+    await freshRuntime(io, name);
+    // It says no length of its footage: a photo has no end.
+    return scene;
+  }
   // The recording's own rate and size and as many frames as it has, so the runtime reaches the frame a cue or a camera key names: no row on any of them yet.
   const fps = await library.fpsOf(rec.path);
   await io.store.writeText(io.rel(name, `shots/${slot}/data.js`), dataScript(slot, fps, rec.width ?? own.width, rec.height ?? own.height, [], Math.round(r3(rec.seconds!) * fps)));
   await io.store.writeText(io.rel(name, sceneFile(slot, undefined)), slotHtml(slot, own.width, own.height, seconds, [], rec.ref, dataRef(name, slot), slice?.from ?? 0));
-  return { slot, producer: "", shot: "", recipe: null, seconds, fps: 30, width: own.width, height: own.height, filmedAt: null, marksHash: hashOf([]), recording: rec.path, footage: r3(rec.seconds!) };
+  return { ...scene, footage: r3(rec.seconds!) };
 }
 
 /** The file a voice went into, whether it has its words, and which seconds of the recording it holds. */
@@ -262,7 +274,7 @@ export function addRecording(io: CompositionFolders, library: Library, name: str
     const brought = await bring(io, library, name, recording, slice);
     const { rec, stem, voice } = brought;
     let slot: string | null = null;
-    if (rec.kind === "video") {
+    if (rec.kind !== "audio") {
       slot = freeSlot(slotWord(called, stem), takenSlots(record, await io.around(name)));
       level.push(await sceneOf(io, library, name, slot, brought));
       resum(record);

@@ -339,8 +339,13 @@ const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Whether a `<video>`'s `src` is a scene's footage: the composition's own copy of `shot`'s clip (made before references), or a reference to a producer's shot. */
 export const isFootageSrc = (shot: string, src: string | undefined): boolean => src === `shots/${shot}/clip.mp4` || /^refs\/shots\/.+\/clip\.mp4$/.test(src ?? "") || /^refs\/library\/[^/]+\/[^/]+$/.test(src ?? "");
 
-/** The opening tag of a scene's footage in its HTML, whichever way it names its clip. */
+/** The id of a scene's footage element: what tells its photo from the other pictures in it. */
+export const footageId = (shot: string): string => `${shot}-footage`;
+
+/** The opening tag of a scene's footage in its HTML, whichever way it names its clip: its `<video>`, or a photo's `<img>`. */
 export function footageTag(html: string, shot: string): string | undefined {
+  const photo = new RegExp(`<img\\b(?=[^>]*\\sid="${escaped(footageId(shot))}")[^>]*\\bsrc="refs/library/[^"/]+/[^"/]+"[^>]*>`).exec(html)?.[0];
+  if (photo) return photo;
   return new RegExp(`<video\\b[^>]*\\bsrc="(?:shots/${escaped(shot)}/clip\\.mp4|refs/shots/[^"]+/clip\\.mp4|refs/library/[^"/]+/[^"/]+)"[^>]*>`).exec(html)?.[0];
 }
 

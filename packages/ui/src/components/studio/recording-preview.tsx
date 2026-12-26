@@ -8,6 +8,7 @@ import { recordingUrl } from "@/components/workflows/run-view";
 import { api, retryReach } from "@/lib/api";
 import { useLiveSelect } from "@/lib/live-value";
 import { cn } from "@/lib/utils";
+import { lasts } from "./bring-in";
 import { r3 } from "./composition-helpers";
 import { pressed } from "./keys";
 import { markIn, markOut } from "./range";
@@ -19,7 +20,7 @@ import type { Looked, PutIn } from "./use-put-in";
 /**
  * A recording looked at before it goes in (editor-by-hand 838): it plays over the picture, I and O mark the part wanted,
  * and Enter, Add or a drag from the picture puts that part on the timeline. The edit underneath stays as it was: while it's
- * open the page's keys are these, and Escape closes it.
+ * open the page's keys are these, and Escape closes it. A photo is shown still, with no time in it to play or mark.
  */
 export interface PreviewKeys {
   toggle: () => void;
@@ -66,19 +67,21 @@ export function RecordingPreview({ composition, fps, putIn, keys }: { compositio
 
 function Looking({ composition, fps, putIn, looked, keys }: { composition: string; fps: number; putIn: PutIn; looked: Looked; keys: RefObject<PreviewKeys | null> }) {
   const { recording: r, ready } = looked;
+  const photo = r.kind === "image";
   const video = useRef<HTMLVideoElement>(null);
   const { playhead, seek, toggle, shuttle, player } = usePlayhead({ fps, shift: 0, outerSeconds: null, loop: null });
   const [range, setRange] = useState<TimeRange | null>(null);
   const [playing, setPlaying] = useState(false);
   // What the library says it lasts, until the file says so itself.
-  const [seconds, setSeconds] = useState(r.seconds ?? 0);
+  const [seconds, setSeconds] = useState(lasts(r));
   const words = useQuery({ queryKey: ["library", "transcript", r.path], queryFn: () => api.recordingTranscript(r.path), enabled: r.transcript.state === "done", retry: retryReach });
 
   // The video is what the playhead tells and hears.
   const onPlayer = player.onPlayer;
   const onTime = player.onTime;
   useEffect(() => {
-    const v = video.current!;
+    const v = video.current;
+    if (!v) return;
     onPlayer({
       seek: (t) => void (v.currentTime = t),
       play: () => void v.play().catch(() => {}),
@@ -109,15 +112,13 @@ function Looking({ composition, fps, putIn, looked, keys }: { composition: strin
   const close = () => putIn.looking.set(null);
   const add = () => putIn.atPlayhead([taken], ready);
   const to = (at: number) => seek(Math.round(Math.max(0, Math.min(seconds, at)) * fps));
+  const mark = (edge: "i" | "o", go: boolean) => {
+    if (go) return void (range && to(edge === "i" ? range.start : range.end));
+    setRange((now) => (edge === "i" ? markIn : markOut)(now, playhead.get(), seconds, fps));
+  };
+  const still = () => {};
   useImperativeHandle(keys, () => ({
-    toggle,
-    shuttle,
-    mark: (edge, go) => {
-      if (go) return void (range && to(edge === "i" ? range.start : range.end));
-      setRange((now) => (edge === "i" ? markIn : markOut)(now, playhead.get(), seconds, fps));
-    },
-    step: (by) => to(playhead.get() + by / fps),
-    goTo: (where) => to(where === "start" ? 0 : seconds),
+    ...(photo ? { toggle: still, shuttle: still, mark: still, step: still, goTo: still } : { toggle, shuttle, mark, step: (by: number) => to(playhead.get() + by / fps), goTo: (where: "start" | "end") => to(where === "start" ? 0 : seconds) }),
     add,
     close,
   }));
@@ -152,25 +153,29 @@ function Looking({ composition, fps, putIn, looked, keys }: { composition: strin
         ref={setNodeRef}
         {...listeners}
         data-preview-picture
-        title="Click to play, drag onto the timeline to put it there"
+        title={photo ? "Drag onto the timeline to put it there" : "Click to play, drag onto the timeline to put it there"}
         className="relative min-h-0 flex-1 cursor-grab select-none active:cursor-grabbing"
-        onClick={() => !justDragged() && toggle()}
+        onClick={() => !photo && !justDragged() && toggle()}
       >
         {r.kind === "audio" && <AudioLines aria-hidden className="absolute inset-0 m-auto size-10 text-muted-foreground" />}
-        <video
-          ref={video}
-          src={recordingUrl(composition, r.path)}
-          preload="auto"
-          playsInline
-          className="absolute inset-0 size-full object-contain"
-          onPlay={() => setPlaying(true)}
-          onPause={(e) => {
-            setPlaying(false);
-            onTime(e.currentTarget.currentTime);
-          }}
-          onSeeked={(e) => onTime(e.currentTarget.currentTime)}
-          onLoadedMetadata={(e) => Number.isFinite(e.currentTarget.duration) && setSeconds(r.seconds ?? e.currentTarget.duration)}
-        />
+        {photo ? (
+          <img src={recordingUrl(composition, r.path)} alt={r.file} draggable={false} className="absolute inset-0 size-full object-contain" />
+        ) : (
+          <video
+            ref={video}
+            src={recordingUrl(composition, r.path)}
+            preload="auto"
+            playsInline
+            className="absolute inset-0 size-full object-contain"
+            onPlay={() => setPlaying(true)}
+            onPause={(e) => {
+              setPlaying(false);
+              onTime(e.currentTarget.currentTime);
+            }}
+            onSeeked={(e) => onTime(e.currentTarget.currentTime)}
+            onLoadedMetadata={(e) => Number.isFinite(e.currentTarget.duration) && setSeconds(r.seconds ?? e.currentTarget.duration)}
+          />
+        )}
       </div>
       {words.data && words.data.words.length > 0 && (
         <p data-preview-words className="max-h-16 shrink-0 overflow-y-auto px-2 py-1 type-small leading-6 text-muted-foreground">
@@ -187,14 +192,18 @@ function Looking({ composition, fps, putIn, looked, keys }: { composition: strin
         </p>
       )}
       <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-2 pb-2 pt-1">
-        <Button look="bare" className="size-6 shrink-0 p-0" onClick={toggle} title="Play or pause (Space)" aria-label={playing ? "Pause the recording" : "Play the recording"}>
-          {playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
-        </Button>
-        <div data-preview-bar className="relative h-6 min-w-32 flex-1 cursor-pointer touch-none" onPointerDown={scrub} onPointerMove={scrub}>
-          <div className="absolute inset-x-0 top-2 h-2 rounded-full bg-white/15" />
-          {range && <div data-preview-part className="absolute top-1 h-4 rounded-sm border-x-2 border-primary bg-primary/35" style={{ left: percent(range.start), width: percent(range.end - range.start) }} />}
-          <Head playhead={playhead} percent={percent} />
-        </div>
+        {!photo && (
+          <>
+            <Button look="bare" className="size-6 shrink-0 p-0" onClick={toggle} title="Play or pause (Space)" aria-label={playing ? "Pause the recording" : "Play the recording"}>
+              {playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
+            </Button>
+            <div data-preview-bar className="relative h-6 min-w-32 flex-1 cursor-pointer touch-none" onPointerDown={scrub} onPointerMove={scrub}>
+              <div className="absolute inset-x-0 top-2 h-2 rounded-full bg-white/15" />
+              {range && <div data-preview-part className="absolute top-1 h-4 rounded-sm border-x-2 border-primary bg-primary/35" style={{ left: percent(range.start), width: percent(range.end - range.start) }} />}
+              <Head playhead={playhead} percent={percent} />
+            </div>
+          </>
+        )}
         <span className="tc shrink-0 type-small text-muted-foreground" data-preview-length>
           {part ? `${clock(part.from)} – ${clock(part.to)} · ${long.toFixed(1)} s` : clock(seconds)}
         </span>

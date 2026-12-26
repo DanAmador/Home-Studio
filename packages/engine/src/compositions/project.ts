@@ -71,18 +71,20 @@ ${hosts}
  * One shot's sub-composition: the clip filling the picture under a camera frame the cue runtime moves, its data, its cues.
  * `clip` is where the footage is: a reference to the producer's shot (`refs/shots/…`, ADR 0005), or the composition's own copy;
  * `head` is where in it the scene starts, seconds of the footage (a slice of a library recording); `film` is the script of a
- * library recording's whole film, loaded ahead of the data track that points at it (`recording-film.ts`).
+ * library recording's whole film, loaded ahead of the data track that points at it (`recording-film.ts`). A `photo` is an
+ * `<img>` in the video's place, whole in the frame; what is behind it where their shapes differ, the cue runtime draws (`photoWhole`).
  */
-export function slotHtml(slot: string, width: number, height: number, seconds: number, cues: string[], clip = `shots/${slot}/clip.mp4`, data = `shots/${slot}/data.js`, head = 0, film?: string): string {
+export function slotHtml(slot: string, width: number, height: number, seconds: number, cues: string[], clip = `shots/${slot}/clip.mp4`, data = `shots/${slot}/data.js`, head = 0, film?: string, photo = false): string {
+  const at = `id="${slot}-footage" src="${clip}"`;
   return `<template id="${slot}">
   <div id="${slot}-root" data-composition-id="${slot}" data-start="0" data-duration="${r3(seconds)}" data-width="${width}" data-height="${height}">
     <style>
       #${slot}-root { position: relative; width: 100%; height: 100%; overflow: hidden; background: #000; }
       #${slot}-root .hs-camera { position: absolute; inset: 0; transform-origin: 0 0; }
-      #${slot}-root .hs-camera video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+      #${slot}-root .hs-camera ${photo ? `#${slot}-footage` : "video"} { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: ${photo ? "contain" : "cover"}; }
     </style>
     <div class="hs-camera" data-hs-slot="${slot}">
-      <video id="${slot}-footage" src="${clip}" data-start="0" data-media-start="${r3(head)}" muted playsinline></video>
+      ${photo ? `<img ${at} alt="">` : `<video ${at} data-start="0" data-media-start="${r3(head)}" muted playsinline></video>`}
     </div>
 ${cues.map((c) => `    ${c}`).join("\n")}
 ${film ? `    <script src="${film}"></script>\n` : ""}    <script src="${data}"></script>

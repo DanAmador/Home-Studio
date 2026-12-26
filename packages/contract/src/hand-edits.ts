@@ -741,8 +741,8 @@ function add(t: Timeline, { recordings, before, after, start, row, track }: Omit
   const came = recordings.map(({ recording, span, as, sound }) => {
     const rec = library.find((r) => r.path === recording) ?? refuse(`no recording ${recording}`);
     if (addRefusal(rec, span, track !== undefined)) refuse(`${recording} can't go there`);
-    const [from, seconds] = [span?.from ?? 0, r3(span ? span.to - span.from : rec.seconds!)];
-    const clip: TimelineClip | null = track !== undefined ? null : { slot: name(as), start: 0, seconds, head: r3(from), rate: 1, footageSeconds: r3(rec.seconds!), recording, plays: recording, copies: "anywhere", texts: [] };
+    const [from, seconds] = [span?.from ?? 0, playsFor(rec, span)];
+    const clip: TimelineClip | null = track !== undefined ? null : { slot: name(as), start: 0, seconds, head: r3(from), rate: 1, ...(rec.kind === "image" ? {} : { footageSeconds: r3(rec.seconds!) }), recording, plays: recording, copies: "anywhere", texts: [] };
     if (!rec.voice) return { clip, seconds, sound: null };
     const id = name(sound);
     const holds = span ? (keptVoice(kept.filter((s) => s.recording === recording).map((s) => s.holds), span) ?? voiceWindow(span, rec.seconds)) : { from: 0, to: rec.seconds! };
@@ -1268,14 +1268,20 @@ export function addAsks({ recordings, before, after, start, row, track }: AddRec
 export function addRefusal(rec: LibraryFacts, span?: RecordingSpan, soundOnly?: boolean): string | null {
   const { path, seconds } = rec;
   if (rec.missing) return `${path} is linked to ${rec.linked}, which isn't there now.`;
-  if (rec.kind === "image") return `${path} is a picture: only recordings that play (video, sound) can be put on a composition yet.`;
   if (soundOnly && !rec.voice) return `${path} has no sound to put in a sound row.`;
+  if (rec.kind === "image") return span ? `${path} is a photo: it goes in whole, a part of its time means nothing.` : null;
   if (soundOnly === false && rec.kind !== "video") return `${path} is sound alone: it goes in a sound row, with \`start\` and \`track\`.`;
   if (!(seconds && seconds > 0) && (rec.kind === "video" || soundOnly !== undefined)) return `${path} has no length to play.`;
   if (!span) return null;
   if (!Number.isFinite(span.from) || !Number.isFinite(span.to) || span.from < 0 || span.to <= span.from) return `${path}: a span runs from a second of the recording to a later one, 0 or more.`;
   return seconds && span.to > seconds + 0.05 ? `${path} is ${r3(seconds)} s long: a span ends within it.` : null;
 }
+
+/** How long a photo is first shown, in seconds. It has no end of its own: a trim makes it as long as you like. */
+export const PHOTO_SECONDS = 5;
+
+/** How long a recording, or this part of it, plays once it's put in. */
+export const playsFor = (rec: Pick<LibraryFacts, "kind" | "seconds">, span?: RecordingSpan): number => r3(span ? span.to - span.from : rec.kind === "image" ? PHOTO_SECONDS : (rec.seconds ?? 0));
 
 /** The stretch cut from a recording for the sound of a part of it: a little more at either end, for a trim to let out. */
 export const voiceWindow = ({ from, to }: RecordingSpan, seconds: number | null): RecordingSpan => ({ from: r3(Math.max(0, from - VOICE_MARGIN)), to: r3(Math.min(seconds ?? Infinity, to + VOICE_MARGIN)) });

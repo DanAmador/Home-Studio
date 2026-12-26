@@ -1,5 +1,5 @@
 import type { RecordingSpan } from "@homestudio/contract/api";
-import { addRefusal, applyEdit, freeSlot, type HandEdit, type LibraryFacts, type Timeline, voiceTrack } from "@homestudio/contract/hand-edits";
+import { addRefusal, applyEdit, freeSlot, type HandEdit, type LibraryFacts, playsFor, type Timeline, voiceTrack } from "@homestudio/contract/hand-edits";
 import { slotsOf, trackWithRoom } from "@homestudio/contract/scenes";
 import { slug } from "@/lib/library";
 import { r3 } from "./composition-helpers";
@@ -57,14 +57,14 @@ export const soundsOnly = (recs: readonly LibraryFacts[]): boolean => recs.lengt
 /** A recording to put in: all of it, or its `span`. */
 export type Part = LibraryFacts & { span?: RecordingSpan };
 /** How long it lasts on the timeline, in seconds. */
-export const lasts = (r: { seconds: number | null; span?: RecordingSpan }): number => (r.span ? r3(r.span.to - r.span.from) : (r.seconds ?? 0));
+export const lasts = (r: Pick<Part, "kind" | "seconds" | "span">): number => playsFor(r, r.span);
 
 /** Recordings put in at a place, in their order, one change for all of them; a sentence when none can go there. */
 export function planAdd(t: Timeline, recordings: readonly Part[], asked: Where): Plan | string {
   let where = placeNow(t, asked);
   const inSoundRow = "track" in where || soundsOnly(recordings);
   if (!inSoundRow && t.broughtIn) return BROUGHT_IN;
-  const why = new Map(recordings.map((r) => [r, r.kind === "image" ? `${nameOf(r.path)} is a picture: only videos and sounds go on the timeline yet.` : !inSoundRow && r.kind === "audio" ? `${nameOf(r.path)} is sound alone, so it stayed in Media: put it in a sound row.` : addRefusal(r, r.span, inSoundRow)]));
+  const why = new Map(recordings.map((r) => [r, inSoundRow && r.kind === "image" ? `${nameOf(r.path)} is a photo and has no sound: put it in the main row or a row above.` : !inSoundRow && r.kind === "audio" ? `${nameOf(r.path)} is sound alone, so it stayed in Media: put it in a sound row.` : addRefusal(r, r.span, inSoundRow)]));
   const going = recordings.filter((r) => !why.get(r));
   const left = [...why.values()].filter((w): w is string => !!w).join(" ") || null;
   if (!going.length) return left ?? "There is nothing to put in.";

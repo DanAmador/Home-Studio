@@ -40,6 +40,28 @@ export function showsWhole(i: { fills: boolean; cover: boolean; boxW: number; bo
 /** The pictures' backdrop: the same picture, filling the box, blurred and dimmed. */
 const BACKDROP = { position: "absolute", left: "0", top: "0", width: "100%", height: "100%", objectFit: "cover", filter: "blur(28px) brightness(0.55)", transform: "scale(1.25)", pointerEvents: "none", zIndex: "-1" } as const;
 
+/** The backdrop put under a picture that has its container to itself. */
+function backdropUnder(el: HTMLImageElement, host: HTMLElement): HTMLImageElement {
+  if (getComputedStyle(host).position === "static") host.style.position = "relative";
+  host.style.overflow = "hidden";
+  // Its own stacking context, so the backdrop sits at -1 above the box's own background and under the picture, whatever the picture's position.
+  host.style.isolation = "isolate";
+  const backdrop = host.ownerDocument.createElement("img");
+  backdrop.src = el.currentSrc || el.src;
+  backdrop.alt = "";
+  backdrop.setAttribute("aria-hidden", "true");
+  backdrop.setAttribute("data-layout-allow-overflow", "");
+  Object.assign(backdrop.style, BACKDROP);
+  host.insertBefore(backdrop, host.firstChild);
+  return backdrop;
+}
+
+/** A photo that is a clip (editor-by-hand 839): whole in its camera, over the backdrop where its shape (its own pixels) isn't the frame's. */
+export function photoWhole(el: HTMLImageElement, camera: HTMLElement, frame: { width: number; height: number }, photo: { width: number; height: number } | null): void {
+  if (photo && keptByCover(frame.width, frame.height, photo.width, photo.height) > 0.99) return;
+  backdropUnder(el, camera);
+}
+
 type Item = { fit: ImageFit; el: HTMLImageElement; host: HTMLElement; whole: boolean | null; backdrop: HTMLImageElement | null };
 
 /** Whether the element's box is its container's, to a pixel or two each way. */
@@ -66,18 +88,7 @@ export function fitImages(root: HTMLElement, tl: { to(target: object, vars: Reco
         el.dataset.hsWhole = "";
         // A backdrop only where the picture has the box to itself: an image sized on its own keeps its own bars.
         if (filling(el, host)) {
-          if (getComputedStyle(host).position === "static") host.style.position = "relative";
-          host.style.overflow = "hidden";
-          // Its own stacking context, so the backdrop sits at -1 above the box's own background and under the picture, whatever the picture's position.
-          host.style.isolation = "isolate";
-          const backdrop = host.ownerDocument.createElement("img");
-          backdrop.src = el.currentSrc || el.src;
-          backdrop.alt = "";
-          backdrop.setAttribute("aria-hidden", "true");
-          backdrop.setAttribute("data-layout-allow-overflow", "");
-          Object.assign(backdrop.style, BACKDROP);
-          host.insertBefore(backdrop, host.firstChild);
-          item.backdrop = backdrop;
+          item.backdrop = backdropUnder(el, host);
         }
       }
       // The backdrop shows and fades with its picture.

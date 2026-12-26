@@ -1,6 +1,6 @@
 import { boxAt, boxOnFrame, bridgeOf, cameraAt, chainKeys, openAt, cursorAt, cursorScale, easing, fillOf, footageFrame, isOn, onFrame, presence, regionTracks, RIPPLE_FRAMES, smoothAll, textPlace, whipBlur, whipping, type Box, type Framed, type Span, type TextAt, type Tracks } from "./camera";
 import { frameFootage, pathView, type FootagePath } from "./footage-frame";
-import { fitImages, type ImageFit } from "./image-fit";
+import { fitImages, type ImageFit, photoWhole } from "./image-fit";
 
 /**
  * The cue runtime a composition carries (`.hyper/homestudio-cues.js`, issue #30). Each shot's
@@ -263,6 +263,9 @@ function part(el: HTMLElement, className: string, inner?: string): HTMLElement {
   return found;
 }
 
+/** How long a photo's timeline runs, in seconds. ponytail: a clip of one past an hour stops drawing its cues there. */
+const PHOTO_LASTS = 3600;
+
 function timeline(slot: string): Timeline {
   const gsap = window.gsap;
   if (!gsap) throw new Error("HomeStudio cues: GSAP isn't loaded.");
@@ -271,11 +274,14 @@ function timeline(slot: string): Timeline {
   const root = rootOf(slot);
   const camera = root.querySelector<HTMLElement>('.hs-camera[data-hs-slot="' + slot + '"]') ?? root.querySelector<HTMLElement>(".hs-camera");
   const fps = data?.fps ?? 30;
-  const clipW = data?.width ?? 1920;
-  const clipH = data?.height ?? 1080;
+  // A photo that is a clip (editor-by-hand 839) is shown whole, so its camera is the video's frame, in each format its own, not the photo's shape.
+  const photo = camera?.querySelector<HTMLImageElement>('img[id$="-footage"]') ?? null;
+  const clipW = (photo && Number(root.dataset.width)) || (data?.width ?? 1920);
+  const clipH = (photo && Number(root.dataset.height)) || (data?.height ?? 1080);
   const rows = data?.rows ?? [];
   // A row says which frame it is, so a sampled track (a library recording's) reads as a dense one does; `frames` is the film's length when the rows don't say it.
-  const frames = data?.frames && data.frames > 0 ? Math.floor(data.frames) : rows.reduce((n, r) => Math.max(n, r.frame + 1), rows.length);
+  // A photo has no end: longer than any clip of one is.
+  const frames = photo ? PHOTO_LASTS * fps : data?.frames && data.frames > 0 ? Math.floor(data.frames) : rows.reduce((n, r) => Math.max(n, r.frame + 1), rows.length);
   const byFrame: ShotData["rows"] = [];
   for (const row of rows) byFrame[row.frame] = row;
   const tracks: Tracks = smoothAll(regionTracks(rows, clipW, clipH, { bridge: bridgeOf({ fps, parameters: data?.parameters }), ...(data?.frames ? { frames } : {}) }));
@@ -363,6 +369,7 @@ function timeline(slot: string): Timeline {
     camera.style.height = `${clipH}px`;
     camera.style.transformOrigin = "0 0";
     camera.setAttribute("data-layout-allow-overflow", "");
+    if (photo) photoWhole(photo, camera, { width: clipW, height: clipH }, data?.width && data.height ? { width: data.width, height: data.height } : null);
   }
 
   /** The camera's whip blur (444): an SVG filter of its own, blurring across only, made the first time it pans fast; its id. */

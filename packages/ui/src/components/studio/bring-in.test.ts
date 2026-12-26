@@ -15,6 +15,7 @@ const timeline = (over: Partial<Timeline> = {}): Timeline => ({
 });
 const video = (name: string, over: Partial<LibraryFacts> = {}): LibraryFacts => ({ path: `hand/${name}.mp4`, kind: "video", seconds: 3, voice: true, missing: false, ...over }) as LibraryFacts;
 const song = (name: string): LibraryFacts => ({ ...video(name), path: `hand/${name}.mp3`, kind: "audio" });
+const photo = (name: string): LibraryFacts => ({ ...video(name), path: `hand/${name}.jpg`, kind: "image", seconds: null, voice: false });
 const plan = (recs: LibraryFacts[], where: Where, t = timeline()): Plan & { after: Timeline } => {
   const made = planAdd(t, recs, where);
   if (typeof made === "string") throw new Error(made);
@@ -49,11 +50,17 @@ describe("the main row", () => {
     expect(p.lands[0]!.key).toBe("a-2");
   });
 
-  it("leaves pictures, and sound alone among videos, in Media and says so", () => {
-    const p = plan([video("x"), song("tune"), video("pic", { kind: "image" })], { row: 0, at: 0, before: "a" });
+  it("leaves sound alone among videos in Media and says so", () => {
+    const p = plan([video("x"), song("tune")], { row: 0, at: 0, before: "a" });
     expect(p.lands.map((l) => l.key)).toEqual(["x"]);
-    expect(p.left).toMatch(/pic\.mp4 is a picture.*|tune\.mp3 is sound alone/);
-    expect(p.left).toContain("tune.mp3");
+    expect(p.left).toContain("tune.mp3 is sound alone");
+  });
+
+  it("takes a photo for 5 seconds without sound", () => {
+    const p = plan([photo("pic")], { row: 0, at: 4, before: "b" });
+    expect(p.lands).toEqual([{ key: "pic", name: "pic.jpg", start: 4, seconds: 5, row: 0 }]);
+    expect(p.after.clips.map((c) => [c.slot, c.start])).toEqual([["a", 0], ["pic", 4], ["b", 9]]);
+    expect(p.after.sounds.map((s) => s.id).sort()).toEqual(["a-voice", "b-voice", "music"]);
   });
 
   it("takes no clip in a brought-in video, but takes sound", () => {
@@ -73,6 +80,11 @@ describe("the other rows", () => {
   it("puts sound in the sound row asked for, and says when another is there", () => {
     expect(lies(plan([song("tune"), song("hum")], { track: 2, at: 9 }))).toEqual([["tune", 9, "track 2"], ["hum", 12, "track 2"]]);
     expect(planAdd(timeline(), [song("tune")], { track: 2, at: 6 })).toMatch(/Another sound is there/);
+  });
+
+  it("puts a photo in a row above, and not in a sound row", () => {
+    expect(lies(plan([photo("pic")], { row: 1, at: 2 }))).toEqual([["pic", 2, 1]]);
+    expect(planAdd(timeline(), [photo("pic")], { track: 2, at: 20 })).toMatch(/pic\.jpg is a photo and has no sound/);
   });
 
   it("puts sound alone let go over the clips in a sound row with room, a new one before the music's", () => {

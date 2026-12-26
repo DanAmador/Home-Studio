@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyEdit, clipsInOrder, commentsAfter, orderAfterMove, playedIn, type HandEdit, type Timeline, type TimelineClip, type TimelineSound } from "./hand-edits";
+import { applyEdit, clipsInOrder, commentsAfter, orderAfterMove, playedIn, type HandEdit, type LibraryFacts, type Timeline, type TimelineClip, type TimelineSound } from "./hand-edits";
 
 /**
  * The edges of the editing rules, by themselves. That they agree with the engine is `engine/test/hand-edits-agree.test.ts`'s.
@@ -303,6 +303,25 @@ describe("a paste", () => {
       { do: "paste", texts: [{ slot: "a", id: "hi", start: 7 }] },
     ];
     for (const edit of refused) expect(applyEdit(t, edit), JSON.stringify(edit)).toBe(t);
+  });
+});
+
+describe("a photo", () => {
+  const library = [{ path: "mine/pic.jpg", kind: "image", seconds: null, voice: false, missing: false }] as LibraryFacts[];
+  const recordings = [{ recording: "mine/pic.jpg", as: "pic", sound: "" }];
+
+  it("goes in for 5 seconds without sound, and has no end to its file", () => {
+    const put = made(timeline(), { do: "add", recordings, library, before: "b" });
+    expect(clipsOf(put)).toEqual([["a", 0, 3], ["pic", 3, 5], ["b", 8, 4], ["c", 12, 2]]);
+    expect(put.sounds).toHaveLength(3);
+    const long = made(put, { do: "trimEnd", slot: "pic", seconds: 600 });
+    expect(long.clips[1]!.seconds).toBe(600);
+  });
+
+  it("is refused in a sound row and as a part of itself", () => {
+    const t = timeline();
+    expect(applyEdit(t, { do: "add", recordings, library, start: 20, track: 1 })).toBe(t);
+    expect(applyEdit(t, { do: "add", recordings: [{ ...recordings[0]!, span: { from: 0, to: 2 } }], library, before: "b" })).toBe(t);
   });
 });
 

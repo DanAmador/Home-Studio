@@ -4,7 +4,7 @@ import type { CompositionDetail, ElementTimes, SceneSplit } from "@homestudio/co
 import { freeSlot, renamedId } from "@homestudio/contract/hand-edits";
 import { headAbove, isHolding, overAt, splitsAbove } from "@homestudio/contract/scenes";
 import { openComposition } from "@hyperframes/sdk";
-import { footageTag, isFootageSrc } from "../refs";
+import { footageId, footageTag, isFootageSrc } from "../refs";
 import { dropOwnWordPins } from "./anchors";
 import { adoptIfNeeded, followClipsIn, freeSounds, recordSpans, rootIds, soundFirst, soundPerSceneIn, splitLinkedIn } from "./audio";
 import { reachSoundIn, type VoiceSource } from "./recordings";
@@ -39,9 +39,9 @@ type Doc = Awaited<ReturnType<typeof openComposition>>;
 export const TRIMMED = "trimmed";
 const EPS = 1e-6;
 
-/** A scene's footage element: its `<video>` playing its shot's clip, by a reference to the producer's or the composition's own copy. */
+/** A scene's footage element: its `<video>` playing its shot's clip, by a reference to the producer's or the composition's own copy, or its photo's `<img>`. */
 export function footageOf(doc: Doc, slot: string) {
-  return doc.getElements().find((e) => e.tag === "video" && isFootageSrc(slot, e.attributes.src));
+  return doc.getElements().find((e) => (e.tag === "video" || (e.tag === "img" && e.attributes.id === footageId(slot))) && isFootageSrc(slot, e.attributes.src));
 }
 
 /** How far into its footage a scene starts and how fast it plays it, from its footage element. */
