@@ -2,8 +2,8 @@ import { useSyncExternalStore } from "react";
 import { useConfiguration } from "./configuration";
 
 /**
- * The 'owner tools' switch (759): off by default, kept in this browser. In the comedian configuration the top bar and
- * Settings show only what a comedian uses until it is on.
+ * The 'owner tools' switch (759): off by default, kept in this browser. In a configuration that says `ownerTools: false`
+ * (the editor, the comedian; 854) the page shows only what its user needs until it is on.
  */
 export const OWNER_TOOLS_KEY = "homestudio.ownerTools";
 
@@ -30,6 +30,9 @@ export function setOwnerTools(on: boolean): void {
   for (const listener of listeners) listener();
 }
 
+const EDIT = ["edit", "edits"] as const;
+const COMPOSITION = ["composition", "compositions"] as const;
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   window.addEventListener("storage", listener);
@@ -40,12 +43,14 @@ function subscribe(listener: () => void): () => void {
 }
 
 /**
- * `comedian`: the switch is offered. `simple`: the owner's and developer's parts are hidden, which is also so while the
- * engine hasn't said which configuration it runs, so nothing shows that is then taken back.
+ * `offered`: the configuration hides the owner's parts, so the switch is there. `simple`: they are hidden, which is also so
+ * while the engine hasn't said which configuration it runs, so nothing shows that is then taken back. `work`: what a video
+ * being made is called, one and many.
  */
-export function useOwnerTools(): { comedian: boolean; on: boolean; simple: boolean } {
-  const { id } = useConfiguration();
+export function useOwnerTools(): { offered: boolean; on: boolean; simple: boolean; work: readonly [one: string, many: string] } {
+  const { id, ownerTools, work } = useConfiguration();
   const on = useSyncExternalStore(subscribe, read, read);
-  const comedian = id === "comedian";
-  return { comedian, on, simple: !on && (comedian || id === "") };
+  const offered = ownerTools === false;
+  const simple = !on && (offered || id === "");
+  return { offered, on, simple, work: simple ? (work ?? EDIT) : COMPOSITION };
 }

@@ -163,7 +163,7 @@ describe("Settings", () => {
   const comedian = (ownerTools: boolean) => {
     vi.stubGlobal("localStorage", { getItem: (key: string) => (ownerTools && key === "homestudio.ownerTools" ? "on" : null), setItem: () => {} });
     const out = render(createElement(SettingsView, { producers, producer: null, live: true }), (c) => {
-      c.setQueryData(["configuration"], { id: "comedian", name: "Comedian Studio", fixed: true, counts: { steps: 36, workflows: 7, producers: 1, destinations: 2, looks: 1 } });
+      c.setQueryData(["configuration"], { id: "comedian", name: "Comedian Studio", ownerTools: false, fixed: true, counts: { steps: 36, workflows: 7, producers: 1, destinations: 2, looks: 1 } });
       c.setQueryData(["connections"], { youtube: { state: "disconnected" } });
       c.setQueryData(["workers"], workers);
       c.setQueryData(["version"], { version: "0.1.0", storeVersion: 1 });

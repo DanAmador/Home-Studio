@@ -50,7 +50,7 @@ Full step-by-step guides (also served inside the running app at `/guide/`):
 - [Send a log](docs/guide/send-a-log.html)
 - [Update HomeStudio](docs/guide/update.html)
 
-Your projects, edits, exports, and logs live in `~/Documents/HomeStudio Comedian` (`C:\Users\you\Documents\HomeStudio Comedian` on Windows), and your settings live in your user config folder (`~/Library/Application Support/HomeStudio` on Mac, `%APPDATA%\HomeStudio` on Windows). Both stay outside the program folder, so replacing the program folder with a newer zip keeps all of your work and settings.
+Your projects, edits, exports, and logs live in `~/Documents/HomeStudio Projects` (`C:\Users\you\Documents\HomeStudio Projects` on Windows), and your settings live in your user config folder (`~/Library/Application Support/HomeStudio` on Mac, `%APPDATA%\HomeStudio` on Windows). Both stay outside the program folder, so replacing the program folder with a newer zip keeps all of your work and settings.
 
 ## Build from source
 

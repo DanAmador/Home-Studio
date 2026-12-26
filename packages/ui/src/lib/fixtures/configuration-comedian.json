@@ -3,12 +3,12 @@
   "name": "Comedian",
   "look": "comedy",
   "projectKinds": [
-    "recording",
-    "stand-up"
+    "show"
   ],
+  "ownerTools": false,
   "fixed": false,
   "counts": {
-    "steps": 54,
+    "steps": 58,
     "workflows": 11,
     "producers": 0,
     "destinations": 1,
@@ -16,12 +16,16 @@
   },
   "available": [
     {
-      "id": "docs",
-      "name": "Docs"
+      "id": "acme",
+      "name": "Acme"
     },
     {
       "id": "comedian",
       "name": "Comedian"
+    },
+    {
+      "id": "editor",
+      "name": "HomeStudio"
     },
     {
       "id": "everything",

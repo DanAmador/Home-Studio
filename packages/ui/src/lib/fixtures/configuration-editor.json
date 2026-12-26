@@ -1,0 +1,41 @@
+{
+  "id": "editor",
+  "name": "HomeStudio",
+  "look": "studio",
+  "projectKinds": [
+    "blank",
+    "trailer",
+    "show"
+  ],
+  "ownerTools": false,
+  "fixed": false,
+  "counts": {
+    "steps": 58,
+    "workflows": 11,
+    "producers": 0,
+    "destinations": 1,
+    "looks": 0
+  },
+  "available": [
+    {
+      "id": "acme",
+      "name": "Acme"
+    },
+    {
+      "id": "comedian",
+      "name": "Comedian"
+    },
+    {
+      "id": "editor",
+      "name": "HomeStudio"
+    },
+    {
+      "id": "everything",
+      "name": "Everything"
+    },
+    {
+      "id": "game",
+      "name": "Game"
+    }
+  ]
+}

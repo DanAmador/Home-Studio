@@ -32,7 +32,7 @@ export function recordJob(queryClient: QueryClient, job: FilmJob): void {
 
 export type Tone = "wait" | "run" | "ok" | "bad";
 
-const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+export const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const times = (n: number) => (n === 1 ? "once" : `${n} times`);
 
 /** A job's state in a few words, and what else is worth saying. A `queued` job with attempts is a refused one waiting to retry. */

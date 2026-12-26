@@ -2718,7 +2718,10 @@ export interface ConfigurationSummary {
   id: string;
   name: string;
   look: string;
+  /** The kinds New project offers, in order. */
   projectKinds: string[];
+  /** False: the page hides the owner's and developer's parts until they are switched on in Settings. */
+  ownerTools: boolean;
   fixed: boolean;
   counts: {
     steps: number;

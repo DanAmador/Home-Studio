@@ -10,9 +10,9 @@ export const KINDS: { id: ProjectKind; label: string; blurb: string }[] = [
   { id: "blank", label: "Blank", blurb: "Nothing set; everything shows." },
 ];
 
-/** The kinds a project's picker offers under a configuration (752): those it offers, and the one the project already is. */
+/** The kinds a project's picker offers under a configuration (752): those it offers, in its order, then the one the project already is. */
 export function kindsOffered(offered: readonly ProjectKind[], current?: ProjectKind | null): readonly (typeof KINDS)[number][] {
-  return KINDS.filter((k) => offered.includes(k.id) || k.id === current);
+  return [...new Set([...offered, ...(current ? [current] : [])])].flatMap((id) => KINDS.find((k) => k.id === id) ?? []);
 }
 
 /** What Loose is called: the compositions no project holds. */
@@ -36,10 +36,10 @@ export function fromWords(c: Pick<CompositionSummary, "projectFrom">): string {
 }
 
 /** A project card's lines: `18 compositions · 16 cuts`, and its footage, `folder mic-2026-10-30 · 8 files`, or its producers. */
-export function projectLines(p: ProjectSummary, producerName: (id: string) => string = (id) => id, simple = false): { counts: string; footage: string } {
+export function projectLines(p: ProjectSummary, producerName: (id: string) => string = (id) => id, simple = false, work: readonly [one: string, many: string] = ["composition", "compositions"]): { counts: string; footage: string } {
   const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
   const counts = [
-    n(p.compositions.length, simple ? "show" : "composition", simple ? "shows" : "compositions"),
+    n(p.compositions.length, ...work),
     ...(p.cuts > 0 ? [n(p.cuts, simple ? "clip" : "cut", simple ? "clips" : "cuts")] : []),
   ].join(" · ");
   const footage = [
@@ -80,7 +80,7 @@ export function pickOf(asset: { kind: string; recording?: { path: string }; shot
 }
 
 /** What an empty project tab says to do next. */
-export function emptyLine(tab: BuiltInProjectTab, name: string, simple = false): string {
+export function emptyLine(tab: BuiltInProjectTab, name: string, simple = false, works = "compositions"): string {
   switch (tab) {
     case "footage":
       return "No footage yet: Add videos puts recordings in this project.";
@@ -91,6 +91,6 @@ export function emptyLine(tab: BuiltInProjectTab, name: string, simple = false):
     case "cuts":
       return "No clips yet: Find clips makes them.";
     case "compositions":
-      return simple ? "No shows yet." : "No compositions yet: New composition above makes one.";
+      return simple ? `No ${works} yet.` : "No compositions yet: New composition above makes one.";
   }
 }

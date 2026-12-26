@@ -640,7 +640,7 @@ function PrepFound({ recording: r }: { recording: Recording }) {
 }
 
 function Panel({ asset: a, projectNames }: { asset: Asset; projectNames: string[] }) {
-  const { simple } = useOwnerTools();
+  const { simple, work } = useOwnerTools();
   const used = useUsedIn(a);
   const workflows = useQuery({ queryKey: ["workflows"], queryFn: api.workflows, retry: retryReach, staleTime: 30_000 });
   const queryClient = useQueryClient();
@@ -748,9 +748,9 @@ function Panel({ asset: a, projectNames }: { asset: Asset; projectNames: string[
             <p className="text-xs text-muted-foreground">{workflows.data ? "No workflow names it yet." : "…"}</p>
           )
         ) : used.list === null ? (
-          <p className="text-xs text-muted-foreground">{used.failed ? (simple ? "The shows didn't load." : "The compositions didn't load.") : (simple ? "Reading the shows…" : "Reading the compositions…")}</p>
+          <p className="text-xs text-muted-foreground">{used.failed ? `The ${work[1]} didn't load.` : `Reading the ${work[1]}…`}</p>
         ) : used.list.length === 0 ? (
-          <p className="text-xs text-muted-foreground">{simple ? "Not used in a show yet." : "No composition plays it yet."}</p>
+          <p className="text-xs text-muted-foreground">{simple ? `Not used in any ${work[0]} yet.` : "No composition plays it yet."}</p>
         ) : (
           used.list.map((c) => (
             <a key={c.name} href={compositionHref(c)} className="block truncate text-sm text-primary underline-offset-4 hover:underline">
@@ -758,7 +758,7 @@ function Panel({ asset: a, projectNames }: { asset: Asset; projectNames: string[
             </a>
           ))
         )}
-        {used.failed && used.list && <p className="text-[11px] text-muted-foreground">{simple ? "Some shows didn't load, so this may miss one." : "Some compositions didn't load, so this may miss one."}</p>}
+        {used.failed && used.list && <p className="text-[11px] text-muted-foreground">Some {work[1]} didn't load, so this may miss one.</p>}
       </section>
 
       {a.kind !== "brand" && (
@@ -790,7 +790,7 @@ function Panel({ asset: a, projectNames }: { asset: Asset; projectNames: string[
           )}
           {(a.kind === "shot" || a.recording.kind !== "image") && (
             <Button variant="outline" className="w-full" disabled={making} onClick={() => void make()}>
-              {making ? "Making…" : simple ? "New show from it" : "New composition from it"}
+              {making ? "Making…" : `New ${work[0]} from it`}
             </Button>
           )}
           {a.kind === "recording" && bitsStep(a.recording) && !a.recording.missing && (

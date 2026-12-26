@@ -41,7 +41,7 @@ const PAGES: [name: string, href: string, mustShow: string | RegExp][] = [
 describe.each(["everything", "comedian"])("no serious or critical axe issue (%s)", (configuration) => {
   async function open(href: string, mustShow: string | RegExp, name: string) {
     const screen = await newScreen(browser);
-    if (configuration === "comedian") await screen.page.route("**/api/configuration", (route) => route.fulfill({ json: { id: "comedian" } }));
+    if (configuration === "comedian") await screen.page.route("**/api/configuration", (route) => route.fulfill({ json: { id: "comedian", ownerTools: false } }));
     await openScreen(screen, url, href, mustShow, `axe-${configuration}-${name.replaceAll(" ", "-")}`);
     return screen.page;
   }

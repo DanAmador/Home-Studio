@@ -2,7 +2,7 @@
   "id": "everything",
   "name": "Everything",
   "look": "studio",
-  "projectKinds": ["recording", "stand-up", "talk", "tutorial", "game"],
+  "projectKinds": ["show", "trailer", "blank", "tutorial"],
   "parts": {
     "workflows": "all",
     "steps": "all",

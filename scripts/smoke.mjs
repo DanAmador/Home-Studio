@@ -1,6 +1,6 @@
 // Proves a download (`pnpm package`) needs nothing but itself: unpacks it as a friend would, starts it from its launcher with
 // an empty home folder and only the system's own programs on the PATH, passes Setup, opens the page in this machine's
-// Chrome, renders 5 seconds with it and looks at the video. Leaves nothing behind.
+// Chrome, finds the editor's three project kinds, renders 5 seconds with it and looks at the video. Leaves nothing behind.
 //   node scripts/smoke.mjs [the zip]      (this machine's newest in dist/, when left out)
 //   --twice                               unpacks a second fresh program folder and verifies it keeps the config and skips Setup
 //   --picture page.png                    keeps a picture of the page it opened
@@ -26,8 +26,12 @@ const SIZE = { width: 1280, height: 720 };
 const COLOUR = [24, 160, 88];
 const system32 = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32");
 const PATH = windows ? system32 : "/usr/bin:/bin";
+/** What a download opens as, and the project kinds New project offers in it, in order. */
+const EDITOR = { id: "editor", kinds: ["blank", "trailer", "show"] };
 /** What a program leaves in a home folder when it goes and fetches what the download, or this machine, already has. */
 const FETCHED = [".cache/hyperframes", ".cache/puppeteer", ".npm"];
+/** What HyperFrames (0.10.58) writes itself in `.cache/hyperframes`, fetching nothing: its locks, compiled code and edit history. Anything else there was fetched. */
+const HYPERFRAMES_OWN = ["locks", "node-compile-cache", "history"];
 
 const { values: asked, positionals } = parseArgs({ allowPositionals: true, options: { picture: { type: "string" }, keep: { type: "boolean" }, twice: { type: "boolean" }, "no-browser": { type: "boolean" } } });
 const started = Date.now();
@@ -143,10 +147,15 @@ async function openPage(folder, chrome, url) {
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 120_000 });
     const words = () => document.getElementById("root")?.innerText.replace(/\s+/g, " ").trim() ?? "";
     // The sample project comes from the engine: seeing it proves the page and the engine talk.
-    await page.waitForFunction(() => document.getElementById("root")?.innerText.includes("sample-show"), { timeout: 60_000 }).catch(async () => fail(`the page never showed the sample project: "${(await page.evaluate(words)).slice(0, 300)}" ${errors.join("; ")}`));
+    await page.waitForFunction(() => document.getElementById("root")?.innerText.includes("sample-project"), { timeout: 60_000 }).catch(async () => fail(`the page never showed the sample project: "${(await page.evaluate(words)).slice(0, 300)}" ${errors.join("; ")}`));
+    const drawn = await page.evaluate(words);
+    await page.evaluate(() => [...document.querySelectorAll("button")].find((button) => button.innerText.trim() === "New project")?.click());
+    await page.waitForSelector("input[name=kind]", { timeout: 30_000 }).catch(() => fail("New project never asked which kind."));
+    const kinds = await page.$$eval("input[name=kind]", (inputs) => inputs.map((input) => input.value));
+    if (kinds.join() !== EDITOR.kinds.join()) fail(`New project offers ${kinds.join(", ")}, not ${EDITOR.kinds.join(", ")}.`);
     if (errors.length) fail(`the page threw: ${errors.join("; ")}`);
     if (asked.picture) await page.screenshot({ path: path.resolve(asked.picture) });
-    return await page.evaluate(words);
+    return drawn;
   } finally {
     await browser.close();
   }
@@ -211,8 +220,11 @@ async function main() {
     if (!models.length || models.some((model) => model.here)) fail(`the studio should offer its models, none of them here yet: ${JSON.stringify(models)}`);
     say(`the studio offers its ${models.length} models`);
 
+    const configuration = await ask(base, "GET", "/api/configuration");
+    if (configuration.id !== EDITOR.id || configuration.projectKinds.join() !== EDITOR.kinds.join()) fail(`it runs the configuration ${configuration.id} with ${configuration.projectKinds.join(", ")}, not ${EDITOR.id} with ${EDITOR.kinds.join(", ")}.`);
     const drawn = await openPage(folder, machineChrome(), `${base}/`);
     say(`the page opens: "${drawn.slice(0, 80)}"`);
+    say(`it is the editor, and New project offers ${EDITOR.kinds.join(", ")}`);
 
     await ask(base, "POST", "/api/compositions", { name: "smoke", shots: [], ...SIZE });
     await ask(base, "POST", "/api/compositions/smoke/authored", { slot: "smoke", html: card, seconds: SECONDS });
@@ -248,7 +260,9 @@ async function main() {
       await rm(own, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
       say("it downloaded its own Chrome and rendered with it");
     }
-    const fetched = asked["no-browser"] ? [] : FETCHED.filter((dir) => existsSync(path.join(home, dir)));
+    const inFetched = async (dir) => (existsSync(path.join(home, dir)) ? (await readdir(path.join(home, dir))).map((name) => `${dir}/${name}`) : []);
+    const kept = HYPERFRAMES_OWN.map((name) => `.cache/hyperframes/${name}`);
+    const fetched = asked["no-browser"] ? [] : (await Promise.all(FETCHED.map(inFetched))).flat().filter((name) => !kept.includes(name));
     if (fetched.length) fail(`the download went and fetched something: ${fetched.join(", ")} in the home folder.`);
     if (!asked["no-browser"]) say(`nothing was fetched into the home folder (${(await readdir(home)).join(", ") || "empty"})`);
 

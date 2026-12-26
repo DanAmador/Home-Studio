@@ -40,6 +40,7 @@ import { missingFootage } from "./scene-status";
 import { cueKey, itemOf, type Pick, readPick, slotOf, writePick } from "./selection";
 import { StudioShell, useFit } from "./shell";
 import { isSimpleShow, StudioProvider, type Studio, useStudio } from "./studio-context";
+import { useConfiguration } from "@/lib/configuration";
 import { useOwnerTools } from "@/lib/owner-tools";
 import { StudioInspector } from "./studio-inspector";
 import { MakeCutProvider, useCutsLane } from "./cuts-lane";
@@ -166,7 +167,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   const inProject = projects.data?.projects.find((p) => projectName !== null && p.name === projectName);
   const kind = inProject?.kind;
   const [chosen, setChosen] = useState<LayoutId | null>(null);
-  const simpleShow = isSimpleShow(useOwnerTools().simple, inProject);
+  const simpleShow = isSimpleShow(useOwnerTools().simple, inProject, useConfiguration().kinds);
   const layout = simpleShow ? SHOW_LAYOUT : layoutById(chosen ?? (() => { const s = storedLayout(name, projectName); return pickLayout(s.own, s.ofProject, kind); })())!;
   const setLayout = (id: LayoutId) => {
     setChosen(id);

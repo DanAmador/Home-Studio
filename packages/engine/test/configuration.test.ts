@@ -50,13 +50,13 @@ describe("a private folder beside the app (758)", () => {
 
   it("alone, the app knows only its own configurations and the game's isn't found", async () => {
     const env = await app(false);
-    expect(shipped(env)).toEqual(["comedian", "everything"]);
-    expect(() => loadConfiguration("game", "/tmp", env)).toThrow(/No configuration "game".*The ones here are comedian, everything\./);
+    expect(shipped(env)).toEqual(["comedian", "editor", "everything"]);
+    expect(() => loadConfiguration("game", "/tmp", env)).toThrow(/No configuration "game".*The ones here are comedian, editor, everything\./);
   });
 
   it("put in plugins/, its configurations are listed and the game's producers are back, with no other to see", async () => {
     const env = await app(true);
-    expect(shipped(env)).toEqual(["acme", "comedian", "everything", "game"]);
+    expect(shipped(env)).toEqual(["acme", "comedian", "editor", "everything", "game"]);
     const shotsDir = await mkdtemp(path.join(tmpdir(), "hs-beside-shots-"));
     const store = await mkdtemp(path.join(tmpdir(), "hs-beside-store-"));
     cleanup.push(shotsDir, store);
@@ -78,7 +78,7 @@ describe("a private folder beside the app (758)", () => {
 
 describe("the starting configurations", () => {
   it("are the two that ship and the tests' own two, and each reads", () => {
-    expect(shipped()).toEqual(["acme", "comedian", "everything", "game"]);
+    expect(shipped()).toEqual(["acme", "comedian", "editor", "everything", "game"]);
     for (const id of shipped()) expect(loadConfiguration(id)).toMatchObject({ id });
   });
 
@@ -199,7 +199,7 @@ describe("the starting configurations", () => {
       expect(initial.fixed).toBe(false);
       expect(initial.counts.workflows).toBe(1);
       expect(initial.counts.steps).toBeGreaterThan(0);
-      expect(initial.available?.map((a) => a.id)).toEqual(["acme", "comedian", "everything", "game"]);
+      expect(initial.available?.map((a) => a.id)).toEqual(["acme", "comedian", "editor", "everything", "game"]);
 
       // Editing configuration.json and calling reload picks up changes in place.
       await writeFile(

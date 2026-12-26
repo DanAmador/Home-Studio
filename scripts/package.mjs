@@ -20,7 +20,7 @@ const packages = path.join(repo, "packages");
 const dist = path.join(repo, "dist");
 const run = promisify(execFile);
 const NAMES = { "darwin-arm64": "mac-arm64", "win32-x64": "win-x64" };
-/** The adapters the download leaves out: a comedian films no game and no website. */
+/** The adapters the download leaves out: neither shipped configuration lists them. */
 const LEFT_OUT = ["@homestudio/adapter-unity", "@homestudio/adapter-browser"];
 /** Prep modules compiled on the spot with Apple's Swift tools, which a friend's Mac doesn't have; ONNX modules do the same work. */
 const SWIFT = ["audio-events-soundanalysis", "people-boxes-vision", "pose-vision", "speaking-light-asd"];
@@ -231,7 +231,7 @@ async function ownFiles(out, version) {
   await copy("packages/prep-modules", "prep-modules", (file) => !["node_modules", ...SWIFT].includes(path.relative(prep, file).split(path.sep)[0]));
   // who-said reads its samples with this one file of a Swift module.
   await copy("packages/prep-modules/speaking-light-asd/speaking.mjs", "prep-modules/speaking-light-asd/speaking.mjs");
-  await copy("packages/engine/configurations/comedian", "configurations/comedian");
+  for (const id of ["editor", "comedian"]) await copy(`packages/engine/configurations/${id}`, `configurations/${id}`);
   await copy("packages/engine/configurations/parts", "configurations/parts");
   await copy("packages/engine/src/compositions/never-captioned.txt", "never-captioned.txt");
   await copy("docs/guide", "docs/guide");

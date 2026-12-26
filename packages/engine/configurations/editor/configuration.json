@@ -1,0 +1,17 @@
+{
+  "id": "editor",
+  "name": "HomeStudio",
+  "look": "studio",
+  "projectKinds": ["blank", "trailer", "show"],
+  "ownerTools": false,
+  "optionalQuestions": ["cast"],
+  "store": "HomeStudio Projects",
+  "sample": { "name": "sample-project", "title": "Sample project", "kind": "blank" },
+  "forbiddenWords": ["hubspot", "sample-tutorial"],
+  "parts": {
+    "workflows": ["find-moments", "find-moments-in-a-gig", "sync-takes", "finish-shorts", "translate-and-export", "check-a-clip", "comedian-set", "recording-to-cuts", "every-moment", "gig-to-shorts", "clips-to-every-moment"],
+    "steps": "all",
+    "presets": { "find-moments": ["stand-up", "talk", "every-moment", "comedy-show"], "find-moments-in-a-gig": ["stand-up", "talk", "every-moment"] },
+    "producers": ["command"]
+  }
+}

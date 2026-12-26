@@ -20,9 +20,9 @@
   "name": "Comedian",
   "look": "comedy",
   "projectKinds": [
-   "recording",
-   "stand-up"
+   "show"
   ],
+  "ownerTools": false,
   "fixed": false,
   "counts": {
    "steps": 54,

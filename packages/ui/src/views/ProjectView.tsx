@@ -25,6 +25,7 @@ import { cutNameOf, shapeOf, STATE_WORD, uploadsOf } from "@/lib/exports";
 import { formatDuration, relativeTime } from "@/lib/format";
 import { broughtWords, prepWords, recordingInputs } from "@/lib/library";
 import { exportsHref, libraryHref, parseHash, projectExportsHref, projectHref, projectTabOf, projectWorkflowsHref, useRoute, workflowsHref } from "@/lib/route";
+import { capital } from "@/lib/films";
 import { cn } from "@/lib/utils";
 
 const ProjectCutsBoard = lazy(() => import("@/views/CutsView").then((m) => ({ default: m.ProjectCutsBoard })));
@@ -190,7 +191,7 @@ export function ProjectView({ name, producers, compositions, children }: { name:
     name,
     kind,
   );
-  const { simple } = useOwnerTools();
+  const { simple, work } = useOwnerTools();
   const groups = useMemo(() => workflowGroups((workflows.data ?? []).filter((w) => !simple || !postsToYouTube(w))), [workflows.data, simple]);
   const shows = useShows();
   const { workflow: activeWorkflow, preset: activePreset } = projectWorkflowOf(workflows.data, stored?.workflow);
@@ -211,7 +212,7 @@ export function ProjectView({ name, producers, compositions, children }: { name:
   const tabs = [
     { id: "footage", label: "Footage", count: projects.data && footageCount(p) },
     { id: "cuts", label: "Clips", count: cutsLoaded ? cutsTotal : undefined },
-    { id: "compositions", label: simple ? "Shows" : "Compositions", count: compositions ?? undefined },
+    { id: "compositions", label: capital(work[1]), count: compositions ?? undefined },
     { id: "exports", label: "Exports", count: exports.data && mine.length },
     ...ownTabs.map(({ id, label }) => ({ id, label })),
     // Runs are opened from the menu; their tab stands only while they are open, so the page still says where you are.
