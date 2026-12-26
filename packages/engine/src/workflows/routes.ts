@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { type RunCuts, type SaveRunPresetRequest, type SourceCuts, type Workflow, type WorkflowForm, type WorkflowContinueRequest, withPreset, type WorkflowPlan, type WorkflowRun, type WorkflowRunBrief, type WorkflowRunListing, type WorkflowRunRequest, type WorkflowRunState } from "@homestudio/contract/api";
-import { writeConfigurationWorkflow } from "../configuration";
+import { activeConfiguration, writeConfigurationWorkflow } from "../configuration";
 import { type CutsDeps, sourceCuts } from "../compositions/cuts";
 import type { Store } from "../store";
 import { type Conductor, named, WorkflowError } from "./conductor";
@@ -148,7 +148,9 @@ export function registerWorkflows(app: FastifyInstance, store: Store, conductor:
     if (req.query.preset && preset?.id !== req.query.preset) return reply.code(404).send({ error: "not_found", message: `"${workflow.id}" has no preset "${req.query.preset}".` }) as never;
     const steps = preset?.by === "you" ? preset.steps : preset?.id;
     const chosen = withPreset(workflow, steps) ?? workflow;
-    return { questions: formOf(chosen, nodes(), await named(store)), presets, preset: preset?.id ?? null, agent: await conductor.agentMissing(runnable(chosen), preset?.by === "you" ? preset.answers : {}) };
+    const optional = activeConfiguration().optionalQuestions ?? [];
+    const questions = formOf(chosen, nodes(), await named(store)).map((q) => (optional.includes(q.id) ? { ...q, required: false } : q));
+    return { questions, presets, preset: preset?.id ?? null, agent: await conductor.agentMissing(runnable(chosen), preset?.by === "you" ? preset.answers : {}) };
   });
 
   app.post<{ Params: { id: string }; Body: SaveRunPresetRequest }>(

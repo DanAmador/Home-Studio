@@ -400,7 +400,7 @@ export function SettingsView({ producers, producer, live }: { producers: Produce
   const open = producers.find((p) => p.id === producer);
   const module = useQuery({ queryKey: ["module", open?.id], queryFn: () => loadModule(open!), enabled: !!open, staleTime: Infinity, retry: false });
   const moduleError = module.data?.error ?? null;
-  const { comedian, on, simple } = useOwnerTools();
+  const { offered, on, simple } = useOwnerTools();
   return (
     <div className="space-y-8">
       <PostFolderSection />
@@ -457,9 +457,9 @@ export function SettingsView({ producers, producer, live }: { producers: Produce
 
       <VersionSection />
 
-      {comedian && on && <OwnerPagesSection />}
+      {offered && on && <OwnerPagesSection />}
 
-      {comedian && (
+      {offered && (
         <label className="flex items-center gap-2 border-t pt-4 text-xs text-muted-foreground">
           <input type="checkbox" checked={on} onChange={(e) => setOwnerTools(e.target.checked)} />
           Owner tools: show the pages and settings behind the studio

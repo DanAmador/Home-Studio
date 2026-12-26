@@ -29,15 +29,15 @@ describe("a first start writes its settings file where the built UI is looked fo
     expect(JSON.parse(await readFile(file, "utf8")).producers).toEqual([]);
   });
 
-  it("names Comedian when started as a release (752), and nothing for dev or a test", async () => {
+  it("names the editor when started as a release (752), and nothing for dev or a test", async () => {
     const start = async (env: NodeJS.ProcessEnv) => {
       const root = await mkdtemp(path.join(tmpdir(), "hs-first-"));
       made.push(root);
       const { file, config } = await loadOrCreateConfig({ HOMESTUDIO_STORE: path.join(root, "store"), HOMESTUDIO_PLUGINS: process.env.HOMESTUDIO_PLUGINS, ...env }, root);
       return { written: JSON.parse(await readFile(file, "utf8")).configuration as string | undefined, id: config.configuration?.id };
     };
-    expect(await start({ npm_lifecycle_event: "start" })).toEqual({ written: "comedian", id: "comedian" });
-    expect(await start({ HOMESTUDIO_RELEASE: "1" })).toEqual({ written: "comedian", id: "comedian" });
+    expect(await start({ npm_lifecycle_event: "start" })).toEqual({ written: "editor", id: "editor" });
+    expect(await start({ HOMESTUDIO_RELEASE: "1" })).toEqual({ written: "editor", id: "editor" });
     expect((await start({ npm_lifecycle_event: "dev" })).written).toBeUndefined();
     expect((await start({ npm_lifecycle_event: "start", HOMESTUDIO_RELEASE: "0" })).written).toBeUndefined();
     expect((await start({ npm_lifecycle_event: "start", HOMESTUDIO_CONFIGURATION: "acme" })).written).toBeUndefined();
@@ -49,9 +49,9 @@ describe("a first start writes its settings file where the built UI is looked fo
     const program2 = await mkdtemp(path.join(tmpdir(), "hs-prog2-"));
     const elsewhere = await mkdtemp(path.join(tmpdir(), "hs-cwd-"));
     made.push(userHome, program1, program2, elsewhere);
-    const comedianDir = path.resolve(import.meta.dirname, "../configurations/comedian");
+    const configurations = path.resolve(import.meta.dirname, "../configurations");
     for (const dir of [program1, program2]) {
-      await cp(comedianDir, path.join(dir, "configurations/comedian"), { recursive: true });
+      for (const id of ["comedian", "editor"]) await cp(path.join(configurations, id), path.join(dir, "configurations", id), { recursive: true });
     }
 
     const baseEnv: NodeJS.ProcessEnv = {

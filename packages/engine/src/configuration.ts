@@ -22,7 +22,12 @@ export interface ConfigurationFile {
   name: string;
   /** The name of its look (a brand kit's id). */
   look: string;
+  /** The kinds New project offers, in this order (`PROJECT_KINDS`); the page leaves out one it has no words for. */
   projectKinds: string[];
+  /** False hides the owner's and developer's parts of the page until they are switched on in Settings. Left out, they show. */
+  ownerTools?: boolean;
+  /** Questions (by input id) a run form asks without insisting on an answer: `cast` where not every recording is a show. */
+  optionalQuestions?: string[];
   /** When true, Switch and alternate configurations are hidden (646). */
   fixed?: boolean;
   /** Whether command and code steps in `<folder>/steps/` are allowed to run (642, 647). Defaults to true for local folders. */
@@ -73,11 +78,11 @@ export interface Configuration extends ConfigurationFile {
 /** The folder of the configurations that ship. */
 export const CONFIGURATIONS = programFile("configurations");
 export const DEFAULT_CONFIGURATION = "everything";
-/** What a release opens as (752): a comedian's studio. Everything stays the default of a dev start, a test and an older settings file. */
-export const RELEASE_CONFIGURATION = "comedian";
+/** What a release opens as (854): the general editor. Everything stays the default of a dev start, a test and an older settings file. */
+export const RELEASE_CONFIGURATION = "editor";
 
 /**
- * The configuration a first start writes into the new settings file, when nothing else names one: Comedian for a release
+ * The configuration a first start writes into the new settings file, when nothing else names one: the editor for a release
  * (a program folder, `pnpm start`, which runs the app's `start` script, or HOMESTUDIO_RELEASE=1), none for `pnpm dev` and tests (Everything).
  * HOMESTUDIO_RELEASE=0 turns it off. Only a fresh store: a settings file that exists is never rewritten.
  */
@@ -127,6 +132,8 @@ export function readConfiguration(folder: string): Configuration {
     name: o.name,
     look: typeof o.look === "string" ? o.look : o.id,
     projectKinds: Array.isArray(o.projectKinds) ? (o.projectKinds as string[]) : [],
+    ...(typeof o.ownerTools === "boolean" ? { ownerTools: o.ownerTools } : {}),
+    ...(Array.isArray(o.optionalQuestions) ? { optionalQuestions: o.optionalQuestions.filter((q): q is string => typeof q === "string") } : {}),
     fixed: o.fixed === true,
     trusted,
     ...(typeof o.store === "string" && o.store.trim() && !/[\\/]/.test(o.store) ? { store: o.store.trim() } : {}),

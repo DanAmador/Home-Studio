@@ -16,6 +16,7 @@ import { compositionsHref, cutsHref, LOOSE, producerProjectName, projectHref, us
 import { byProject, emptyLine, fromWords, LOOSE_NAME, projectNames } from "@/lib/projects";
 import { useOwnerTools } from "@/lib/owner-tools";
 import { countsLine, cutSourcesOf, stateCounts } from "@/components/cuts/board";
+import { capital } from "@/lib/films";
 import { cn } from "@/lib/utils";
 import { noRecipes } from "@/lib/workers";
 import { CopyDialog, MoveDialog, RenameDialog } from "@/components/composition/composition-dialogs";
@@ -30,7 +31,7 @@ export const RECORDINGS = "recordings";
 
 /** Every composition in the store, newest first (homestudio/workflows#297); `source` is a producer (opening its project page), `recordings` (those of the owner's recordings alone) or null for all. A producer's project also records for it and makes compositions from its shots or recipes. */
 export function CompositionsView({ producers, source }: { producers: ProducerSummary[]; source: string | null }) {
-  const { simple } = useOwnerTools();
+  const { simple, work } = useOwnerTools();
   const all = useQuery({ queryKey: ["compositions"], queryFn: api.compositions, retry: retryReach });
   const projectsList = useQuery({ queryKey: ["projects"], queryFn: api.projects, retry: retryReach });
   const producer = producers.find((p) => p.id === source) ?? null;
@@ -51,7 +52,7 @@ export function CompositionsView({ producers, source }: { producers: ProducerSum
   const [making, setMaking] = useState(false);
   const newComposition = (
     <Button variant={project ? "outline" : "default"} onClick={() => setMaking((m) => !m)}>
-      <Plus className="size-4" /> {simple ? "New show" : "New composition"}
+      <Plus className="size-4" /> New {work[0]}
     </Button>
   );
   const grid = (
@@ -64,7 +65,7 @@ export function CompositionsView({ producers, source }: { producers: ProducerSum
         </div>
       )}
       {list.data?.length === 0 && !making && (
-        <p className="text-sm text-muted-foreground">{project ? emptyLine("compositions", project, simple) : simple ? "No shows yet." : "No compositions yet."}</p>
+        <p className="text-sm text-muted-foreground">{project ? emptyLine("compositions", project, simple, work[1]) : `No ${work[1]} yet.`}</p>
       )}
       {list.data && <CompositionGrid list={list.data} producer={activeProducer} projects={projectNames(all.data ?? [])} held={said !== null || project !== null} />}
     </>
@@ -87,7 +88,7 @@ export function CompositionsView({ producers, source }: { producers: ProducerSum
     <div className="mx-auto max-w-[1680px] space-y-6 px-5 pb-24 pt-6">
       <header className="flex flex-wrap items-end gap-4">
         <div>
-          <h1 className="font-display text-5xl leading-none tracking-tight">{said === null ? (simple ? "Shows" : "Compositions") : (simple ? "Not in a project" : LOOSE_NAME)}</h1>
+          <h1 className="font-display text-5xl leading-none tracking-tight">{said === null ? capital(work[1]) : (simple ? "Not in a project" : LOOSE_NAME)}</h1>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {newComposition}
@@ -400,14 +401,14 @@ const START_FROM = { empty: "empty", recipe: "from a recipe", shots: "from shots
  * already filmed, picked in the order they play.
  */
 function NewComposition({ producer, onDone }: { producer?: ProducerSummary; onDone: () => void }) {
-  const { simple } = useOwnerTools();
+  const { simple, work } = useOwnerTools();
   const [from, setFrom] = useState<keyof typeof START_FROM>("empty");
   const [title, setTitle] = useState("");
   const name = slugOf(title);
   const [about, setAbout] = useState("");
   const activeFrom = producer && !simple ? from : "empty";
   return (
-    <section aria-label={simple ? "New show" : "New composition"} className="space-y-3 rounded-xl border bg-card/50 p-4">
+    <section aria-label={`New ${work[0]}`} className="space-y-3 rounded-xl border bg-card/50 p-4">
       <div className="flex flex-wrap items-start gap-2">
         <label className="block w-64 space-y-1">
           <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="its title, e.g. Cover trailer" aria-label="Title" className="h-8" />

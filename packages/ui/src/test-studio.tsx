@@ -108,7 +108,7 @@ export const nameOf = (el: Element): string => el.getAttribute("aria-label") || 
 export const isContent = (el: Element): boolean => el.matches("[data-word],[data-caption-group],[data-range],[aria-roledescription=draggable]") || (!!el.closest("section[aria-label^='Scene ']") && el.hasAttribute("aria-pressed"));
 
 /** The answers as another configuration gives them: the owner's studio on the same show. */
-export const ownerAnswers: Answers = { "/api/configuration": { ...answers["/api/configuration"], id: "everything", name: "Everything" } };
+export const ownerAnswers: Answers = { "/api/configuration": { ...answers["/api/configuration"], id: "everything", name: "Everything", projectKinds: ["show", "trailer", "blank", "tutorial"], ownerTools: true } };
 
 /** The recorded show, its project of another kind. */
 export const inProjectOf = (kind: string, kindGuessed: boolean): Answers => {

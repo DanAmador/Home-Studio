@@ -10,19 +10,19 @@ export interface LayoutDef {
   hint: string;
   /** The side panel the studio opens on. */
   tab: string | null;
-  /** The lanes drawn, by id; null is all of them. Inside a scene every lane shows, and Comment mode's lane and the picked scene's stay. */
+  /** The lanes drawn, by id; null is all of them. Every layout has `scenes`, the row of video clips (854). Inside a scene every lane shows, and Comment mode's lane and the picked scene's stay. */
   lanes: readonly string[] | null;
 }
 
 const ALWAYS = ["comments", "pickedScene"];
 
 export const LAYOUTS: readonly LayoutDef[] = [
-  { id: "words", label: "Words first", hint: "The words, the player and the cut's ends: Voice, Captions and Cuts", tab: "script", lanes: ["tracks", "audio", "captions", "cuts", ...ALWAYS] },
+  { id: "words", label: "Words first", hint: "The words, the player and the cut's ends: Video, Voice, Captions and Cuts", tab: "script", lanes: ["scenes", "tracks", "audio", "captions", "cuts", ...ALWAYS] },
   { id: "steps", label: "Steps first", hint: "The steps and the footage list", tab: "media", lanes: ["scenes", "tracks", "audio", "captions", "blocks", "lines-step", "lines-action", "lines-sound", ...ALWAYS] },
   { id: "full", label: "Full timeline", hint: "Every lane", tab: null, lanes: null },
 ];
 
-/** A comedian's show has the one layout, whatever was chosen before: Words first, without the prep's Tracks lane. */
+/** A show with the owner's parts hidden has the one layout, whatever was chosen before: Words first, without the prep's Tracks lane. */
 export const SHOW_LAYOUT: LayoutDef = { ...LAYOUTS[0]!, lanes: LAYOUTS[0]!.lanes!.filter((l) => l !== "tracks") };
 
 export const layoutById = (id: string | null | undefined): LayoutDef | undefined => LAYOUTS.find((l) => l.id === id);

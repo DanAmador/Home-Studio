@@ -662,6 +662,7 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
       name: c.name,
       look: c.look,
       projectKinds: c.projectKinds,
+      ownerTools: c.ownerTools !== false,
       fixed,
       counts: {
         steps: workflowNodes().filter((n) => !n.runs || n.runs.ok !== false).length,

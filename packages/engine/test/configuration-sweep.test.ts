@@ -85,10 +85,10 @@ async function collectHits(configuration: string, more: string[] = []) {
 }
 
 describe("cross-configuration isolation sweep (638)", () => {
-  it("Acme, Comedian and Game show zero words from the other configurations", async () => {
-    for (const id of ["acme", "comedian", "game"]) {
-      // Comedian ships, so its own list can't name a company a plug-in brings; the test's made-up one stands in for it.
-      const { hits, wordsCount } = await collectHits(id, id === "comedian" ? ["acme"] : []);
+  it("Acme, Comedian, the editor and Game show zero words from the other configurations", async () => {
+    for (const id of ["acme", "comedian", "editor", "game"]) {
+      // Comedian and the editor ship, so their own lists can't name a company a plug-in brings; the test's made-up one stands in for it.
+      const { hits, wordsCount } = await collectHits(id, id === "comedian" || id === "editor" ? ["acme"] : []);
       expect(wordsCount).toBeGreaterThan(0);
       expect(hits, `Unexpected words in ${id}: ${JSON.stringify(hits, null, 2)}`).toEqual([]);
     }

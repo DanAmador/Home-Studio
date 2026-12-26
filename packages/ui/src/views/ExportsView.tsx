@@ -15,6 +15,7 @@ import { formatBytes, formatDuration, relativeTime, shortDateTime } from "@/lib/
 import { devlogsHref } from "@/lib/library";
 import { useOwnerTools } from "@/lib/owner-tools";
 import { compositionsHref, cutsHref, exportsHref, hrefTo, useRoute, workflowsHref } from "@/lib/route";
+import { capital } from "@/lib/films";
 import { cn } from "@/lib/utils";
 import { DiagnosticsButton } from "@/views/DiagnosticsButton";
 import { QUALITY } from "@/components/studio/project-panels";
@@ -47,7 +48,7 @@ function EditedChip({ e }: { e: Pick<Export, "asRendered"> }) {
  * opened beside the list: its mp4, what it was rendered from, and what each scene was made of (`#/:exports/<id>`).
  */
 export function ExportsView() {
-  const { simple } = useOwnerTools();
+  const { simple, work } = useOwnerTools();
   const route = useRoute();
   const queryClient = useQueryClient();
   const selected = route.page === "exports" ? route.exportId : null;
@@ -115,7 +116,7 @@ export function ExportsView() {
           <h1 className="font-display text-4xl leading-none">Exports</h1>
         </div>
         <p className="tc ml-auto text-xs text-muted-foreground" aria-live="polite">
-          {list.data ? `${grouped ? `${groups.length} ${groups.length === 1 ? (simple ? "show" : "composition") : (simple ? "shows" : "compositions")} · ` : ""}${shown.filter((e) => e.state === "done").length} exported` : ""}
+          {list.data ? `${grouped ? `${groups.length} ${groups.length === 1 ? work[0] : work[1]} · ` : ""}${shown.filter((e) => e.state === "done").length} exported` : ""}
         </p>
       </header>
 
@@ -213,9 +214,9 @@ const emptyWord = (total: number): string =>
  * The flat list is the render farm's log and stays a view of its own; a plug-in's own lists sit beside this switch.
  */
 function KindToggle({ kind, onChange }: { kind: Kind; onChange: (kind: Kind) => void }) {
-  const { simple } = useOwnerTools();
+  const { simple, work } = useOwnerTools();
   const kinds: { id: Kind; word: string; title: string }[] = [
-    { id: "compositions", word: simple ? "Shows" : "Compositions", title: simple ? "One row per show, its exports under it" : "One row per composition, its exports under it" },
+    { id: "compositions", word: capital(work[1]), title: `One row per ${work[0]}, its exports under it` },
     { id: "renders", word: "All exports", title: "Every export as one list, newest first" },
   ];
   return (
@@ -320,7 +321,7 @@ interface Ticks {
  * `shown` comes in the order the list shows it, which is the order Save to folder numbers the files in.
  */
 function Tidy({ all, shown, names, pick, clear }: { all: Export[]; shown: Export[]; names: ReadonlySet<string>; pick: Ticks; clear: () => void }) {
-  const { simple } = useOwnerTools();
+  const { simple, work } = useOwnerTools();
   const queryClient = useQueryClient();
   const [asked, setAsked] = useState<"selected" | "leftovers" | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
@@ -384,7 +385,7 @@ function Tidy({ all, shown, names, pick, clear }: { all: Export[]; shown: Export
             </>
           ))}
         {left.length > 0 && asked !== "leftovers" && (
-          <Button type="button" variant="ghost" size="sm" className="ml-auto h-8 text-xs text-muted-foreground" onClick={() => setAsked("leftovers")} title={simple ? "Exports whose show or clip was removed" : "Exports whose composition is gone, or whose cut was removed or rejected"}>
+          <Button type="button" variant="ghost" size="sm" className="ml-auto h-8 text-xs text-muted-foreground" onClick={() => setAsked("leftovers")} title={simple ? `Exports whose ${work[0]} or clip was removed` : "Exports whose composition is gone, or whose cut was removed or rejected"}>
             {simple ? `Remove unused files (${left.length})` : `Clear leftovers (${left.length})`}
           </Button>
         )}
@@ -512,7 +513,7 @@ const when = (e: Export): string => {
 
 function Filters({ all, madeBy, filters, onChange, runName, titleOf }: { all: Export[]; madeBy: ReadonlyMap<string, CompositionFacts>; filters: ExportFilters; onChange: (next: ExportFilters) => void; runName: (run: string) => string; titleOf: (name: string) => string }) {
   // A render's producer is its composition's.
-  const { simple } = useOwnerTools();
+  const { simple, work } = useOwnerTools();
   const producers = renderProducersOf(all, madeBy);
   const projects = projectsOf(all, madeBy);
   const compositions = compositionsOf(all, filters, madeBy);
@@ -555,11 +556,11 @@ function Filters({ all, madeBy, filters, onChange, runName, titleOf }: { all: Ex
       <>
           <Select value={filters.composition ?? ALL} onValueChange={(v) => onChange({ ...filters, composition: v === ALL ? null : v })}>
             {/* The trigger says the title alone; the options carry whose it is and how many renders it holds. */}
-            <SelectTrigger size="sm" className="tc h-8 w-auto min-w-40 max-w-56 gap-2 text-xs" aria-label={simple ? "Show" : "Composition"}>
-              <SelectValue>{compositions.find((c) => c.name === filters.composition)?.title ?? (simple ? "All shows" : "All compositions")}</SelectValue>
+            <SelectTrigger size="sm" className="tc h-8 w-auto min-w-40 max-w-56 gap-2 text-xs" aria-label={capital(work[0])}>
+              <SelectValue>{compositions.find((c) => c.name === filters.composition)?.title ?? `All ${work[1]}`}</SelectValue>
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL} className="tc text-xs">{simple ? "All shows" : "All compositions"}</SelectItem>
+              <SelectItem value={ALL} className="tc text-xs">All {work[1]}</SelectItem>
               {compositions.map((c) => (
                 <SelectItem key={c.name} value={c.name} className="text-xs">
                   <span className="tc min-w-0 flex-1 truncate">{c.title}</span>
@@ -680,7 +681,7 @@ export function Fact({ label, children }: { label: string; children: ReactNode }
 
 /** One export, opened: its mp4 and facts, the ways to reach it, and what each scene was made of. */
 function Detail({ id, all, keep, nextQueued }: { id: string; all: Export[]; keep: URLSearchParams; nextQueued: string | undefined }) {
-  const { simple } = useOwnerTools();
+  const { simple, work } = useOwnerTools();
   const queryClient = useQueryClient();
   const one = useQuery({ queryKey: ["exports", "one", id], queryFn: () => api.exportOf(id), retry: false });
   const compositions = useQuery({ queryKey: ["compositions"], queryFn: api.compositions, retry: retryReach });
@@ -797,7 +798,7 @@ function Detail({ id, all, keep, nextQueued }: { id: string; all: Export[]; keep
       <div className="flex flex-wrap items-center gap-2">
         {compositionHref && (
           <Button asChild variant="outline" size="sm" className="h-8 text-xs">
-            <a href={compositionHref}><ExternalLink className="size-3.5" /> {simple ? "Open show" : "Open composition"}</a>
+            <a href={compositionHref}><ExternalLink className="size-3.5" /> Open {work[0]}</a>
           </Button>
         )}
         {!simple && (

@@ -290,7 +290,7 @@ export function resolveConfig(raw: unknown, root: string, env: NodeJS.ProcessEnv
   // The configuration (643, 648): `configuration` in the settings, HOMESTUDIO_CONFIGURATION, or a configuration placed beside the app folder. A producer whose adapter it
   // doesn't list is not listed; it stays in the settings file for a configuration that does.
   const named = env.HOMESTUDIO_CONFIGURATION ?? o.configuration ?? findBesideConfiguration(root);
-  if (named !== undefined && typeof named !== "string") throw new ConfigError('configuration must name a configuration: "everything", "comedian", one a plug-in brings, or a folder.');
+  if (named !== undefined && typeof named !== "string") throw new ConfigError('configuration must name a configuration: "everything", "editor", "comedian", one a plug-in brings, or a folder.');
   let configuration: Configuration;
   try {
     configuration = loadConfiguration(typeof named === "string" ? (isHome(named) ? home(named) : named) : undefined, root, env);

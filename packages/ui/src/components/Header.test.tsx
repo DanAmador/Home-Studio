@@ -64,7 +64,7 @@ describe("Header in the comedian configuration (759)", () => {
   const producer = { id: "game", name: "Game", theme: null } as unknown as ProducerSummary;
   const renderHeader = (id: string) => {
     const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
-    client.setQueryData(["configuration"], { id });
+    client.setQueryData(["configuration"], { id, ownerTools: id === "everything" });
     client.setQueryData(["projects"], { projects: [] });
     return renderToStaticMarkup(
       createElement(QueryClientProvider, { client }, createElement(LiveContext.Provider, { value: true }, createElement(Header, { producers: [producer], producer: "game" }))),

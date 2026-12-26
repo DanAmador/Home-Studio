@@ -10,7 +10,7 @@
 <li><b>Running from source:</b> in the HomeStudio folder run <code>git pull</code> then <code>pnpm install</code>. Your <code>homestudio.config.json</code> and <code>.env</code> are not tracked by git, so they stay where they are.</li>
 <li>Open HomeStudio and check the version in Settings.</li>
 </ol>
-<p>Your projects, edits, renders and logs live in the <b>store</b> folder (<code>Documents/HomeStudio Comedian</code> by default for a downloaded copy, or where <code>"store"</code> in the config points), outside the program folder, so replacing the program folder does not touch them. The newer version upgrades the store by itself when it opens it; before it changes any file it copies that file to <code>.upgrade-backups</code> inside the store.</p>
+<p>Your projects, edits, renders and logs live in the <b>store</b> folder (<code>Documents/HomeStudio Projects</code> by default for a downloaded copy, <code>Documents/HomeStudio Comedian</code> for one first set up as Comedian Studio, or where <code>"store"</code> in the config points), outside the program folder, so replacing the program folder does not touch them. The newer version upgrades the store by itself when it opens it; before it changes any file it copies that file to <code>.upgrade-backups</code> inside the store.</p>
 <h2>Going back</h2>
 <p>A store opened by a newer version is refused by an older one, with a message and no change made. Keep the old program folder until the new one works; to go back, restore from <code>.upgrade-backups</code> in the store.</p>
 <h2>Being told about a new version</h2>

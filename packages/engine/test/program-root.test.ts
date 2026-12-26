@@ -59,7 +59,7 @@ async function programFolder(): Promise<string> {
   }
   const env = { HOMESTUDIO_HOME: home };
   await cp(path.join(packages, "prep-modules"), programFile("prepModules", env), { recursive: true, filter: (from) => path.basename(from) !== "node_modules" });
-  await cp(path.join(packages, "engine/configurations/comedian"), path.join(programFile("configurations", env), "comedian"), { recursive: true });
+  for (const id of ["comedian", "editor"]) await cp(path.join(packages, "engine/configurations", id), path.join(programFile("configurations", env), id), { recursive: true });
   await cp(path.join(repo, "docs/guide"), programFile("guide", env), { recursive: true });
   await cp(path.join(packages, "engine/src/compositions/never-captioned.txt"), programFile("neverCaptioned", env));
   await mkdir(path.dirname(programFile("cues", env)), { recursive: true });
@@ -110,7 +110,7 @@ describe("the program folder", () => {
       await ask("/api/setup/continue", { method: "POST" });
       const version = await ask("/api/version", {}, (r) => r.ok && /json/.test(r.headers.get("content-type") ?? ""));
       expect(await version.json()).toMatchObject({ version: "7.6.5" });
-      expect(await (await ask("/api/configuration")).json()).toMatchObject({ id: "comedian" });
+      expect(await (await ask("/api/configuration")).json()).toMatchObject({ id: "editor" });
       expect(await (await ask("/")).text()).toContain("The packaged screens");
       expect(await (await ask("/guide/install")).text()).toContain("Install");
       expect(existsSync(path.join(userConfigDir(env), "homestudio.config.json"))).toBe(true);
@@ -129,13 +129,13 @@ describe("the program folder", () => {
     }
   }, 90_000);
 
-  it("writes a first start's settings in the user's config folder, as a comedian's", async () => {
+  it("writes a first start's settings in the user's config folder, as the editor's", async () => {
     const elsewhere = await tmp("cwd");
     const env = { HOME: elsewhere, USERPROFILE: elsewhere, APPDATA: path.join(elsewhere, "AppData", "Roaming"), XDG_CONFIG_HOME: path.join(elsewhere, ".config"), HOMESTUDIO_HOME: home, HOMESTUDIO_STORE: path.join(elsewhere, "store") };
     const { config, file } = await loadOrCreateConfig(env, elsewhere);
     expect(file).toBe(path.join(userConfigDir(env), "homestudio.config.json"));
     expect(existsSync(path.join(home, "homestudio.config.json"))).toBe(false);
-    expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({ configuration: "comedian" });
+    expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({ configuration: "editor" });
     expect(config.uiDist).toBe(path.join(home, "ui"));
   });
 

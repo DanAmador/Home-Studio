@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from "react";
-import type { CompositionDetail, ProjectSummary } from "@homestudio/contract/api";
+import type { CompositionDetail, ProjectKind, ProjectSummary } from "@homestudio/contract/api";
 import { useLiveSelect } from "@/lib/live-value";
 import type { Run } from "./composition-helpers";
 import type { EditByHand } from "./use-hand-edits";
@@ -33,18 +33,19 @@ export interface Studio {
   refuse: (why: string) => void;
   /** An imported finished video: says by the timeline that its clips stay as they are, with the way on. Null for one made here. */
   locked: (() => void) | null;
-  /** A comedian's show (`isSimpleShow`): the studio has only its words, clips, captions, audio, Export and Claude. Unsaid, everything shows. */
+  /** A show with the owner's parts hidden (`isSimpleShow`): the studio has only its words, clips, captions, audio, Export and Claude. Unsaid, everything shows. */
   simpleShow?: boolean;
 }
 
 /**
- * A show in the comedian configuration, its owner tools off. A composition in no project counts as one, and so does a
- * project nobody chose a kind for: until its first cut the engine guesses it blank. A trailer, a project chosen blank or a
- * plug-in's kind has the whole studio.
+ * A show with the owner's parts hidden. Where shows are all a person can make (the comedian configuration), a composition in
+ * no project counts as one, and so does a project nobody chose a kind for: until its first cut the engine guesses it blank.
+ * A trailer, a project chosen blank or a plug-in's kind has the whole studio.
  */
-export const isSimpleShow = (simple: boolean, project: Pick<ProjectSummary, "kind" | "kindGuessed"> | undefined): boolean => {
+export const isSimpleShow = (simple: boolean, project: Pick<ProjectSummary, "kind" | "kindGuessed"> | undefined, offered: readonly ProjectKind[] = []): boolean => {
   const kind = project?.kind;
-  return simple && (kind === undefined || kind === "show" || (kind === "blank" && !!project?.kindGuessed));
+  const onlyShows = !offered.some((k) => k !== "show");
+  return simple && (kind === "show" || (onlyShows && (kind === undefined || (kind === "blank" && !!project?.kindGuessed))));
 };
 
 const StudioContext = createContext<Studio | null>(null);
