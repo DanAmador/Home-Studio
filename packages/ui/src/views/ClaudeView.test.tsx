@@ -130,7 +130,7 @@ it("opened from an edit, Send gives the request to its assistant and opens the e
 
 it("an edit's empty panel leads to the page", async () => {
   open = await openStudio({}, "#/:compositions/e2e-cut?claude=1");
-  const link = await open.until(() => buttons(open!.host, "See what to ask")[0], "the way to the examples");
+  const link = await open.until(() => buttons(open!.host, "More in Work with Claude")[0], "the way to the examples");
   expect(link.getAttribute("href")).toBe("#/:claude?edit=e2e-cut");
 });
 

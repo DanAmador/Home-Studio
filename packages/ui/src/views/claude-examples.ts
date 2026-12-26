@@ -62,3 +62,31 @@ export const JOBS: { job: string; examples: Example[] }[] = [
     ],
   },
 ];
+
+const of = (job: string, n: number): Example => JOBS.find((j) => j.job === job)!.examples[n]!;
+
+/** What is picked in the edit, as far as the panel's examples tell it apart. */
+export type Picked = "words" | "range" | "clip" | "nothing";
+
+/** Four requests for an empty panel (862), by what is picked. Each is sent with what it is about. */
+export const PANEL: Record<Picked, Example[]> = {
+  words: [
+    { ask: "Take out the words I picked and close the gap.", tools: ["cut_words"] },
+    { ask: "Check the words I picked for misheard names, and fix them.", tools: ["edit_word"] },
+    { ask: "Zoom in slowly while the words I picked are said.", tools: ["set_camera"] },
+    { ask: "Propose a cut that starts on the words I picked.", tools: ["add_cut"] },
+  ],
+  range: [
+    { ask: "Take out the ums and the long pauses in the range I marked.", tools: ["cut_words"] },
+    { ask: "Shorten the range I marked to half its length and keep the point.", tools: ["cut_range"] },
+    { ask: "Put a title over the start of the range I marked that sums it up.", tools: ["set_cue"] },
+    { ask: "Propose the range I marked as a cut that starts and ends on whole sentences.", tools: ["add_cut"] },
+  ],
+  clip: [
+    { ask: "Take the long pauses out of the clip I picked.", tools: ["cut_words"] },
+    { ask: "Zoom in slowly on the clip I picked.", tools: ["set_camera"] },
+    { ask: "Play the clip I picked one and a half times as fast.", tools: ["set_scene_speed"] },
+    { ask: "Put a title on the clip I picked that says what it is about.", tools: ["set_cue"] },
+  ],
+  nothing: [of("Cut", 0), of("Cut", 2), of("Captions", 0), of("Find moments", 0)],
+};

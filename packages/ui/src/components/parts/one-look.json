@@ -6,7 +6,7 @@
   "packages/ui/src/components/Notice.tsx": {"sizes":1},
   "packages/ui/src/components/ProducerCheck.tsx": {"sizes":4},
   "packages/ui/src/components/RunsList.tsx": {"buttons":1,"sizes":3},
-  "packages/ui/src/components/composition/ClaudeDrawer.tsx": {"buttons":4,"sizes":15},
+  "packages/ui/src/components/composition/ClaudeDrawer.tsx": {"buttons":4,"sizes":14},
   "packages/ui/src/components/composition/FramingPanel.tsx": {"sizes":16},
   "packages/ui/src/components/composition/MentionChips.tsx": {"buttons":2,"sizes":2},
   "packages/ui/src/components/composition/composition-dialogs.tsx": {"buttons":1},

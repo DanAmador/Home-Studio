@@ -6,10 +6,14 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { useDroppable } from "@dnd-kit/core";
-import { api, explain } from "@/lib/api";
+import { AgentFailure } from "@/components/AgentReason";
+import { Button as PartButton } from "@/components/parts";
+import { api, ApiError, explain } from "@/lib/api";
+import { assistantWord, saidOf, useAgents } from "@/lib/assistant";
 import { claudeHref } from "@/lib/route";
 import { type LiveValue } from "@/lib/live-value";
 import { cn } from "@/lib/utils";
+import { PANEL, type Picked } from "@/views/claude-examples";
 import { isPlan, turnsOf, type ChangeEntry } from "../studio/claude-changes";
 import { changeWords } from "./change-words";
 import { useStoredFlag } from "../studio/lanes";
@@ -26,7 +30,8 @@ import { MentionBar, MentionChip, MentionPicker } from "./MentionChips";
  * on the request without exploring. It docks in the inspector's column (T4.1). Each turn shows what it
  * changed as chips that find the change on the timeline (T4.2), with its tool calls folded behind Details,
  * and "Undo this turn" (T4.3); "Ask before big changes" has Claude plan first (D-3, T4.4); and the
- * composition's agent jobs are listed above the conversation (T4.6).
+ * composition's agent jobs are listed above the conversation (T4.6). With nothing said yet it offers four
+ * requests that fit what is picked, and an answer that never came says why with one button (862).
  */
 
 /** The conversation as the engine keeps it; its events update the same cache. */
@@ -67,6 +72,18 @@ export interface MentionControls {
 /** The chips with `more` added, those already there not twice. */
 export const withMentions = (chips: Mention[], more: Mention[]) => [...chips, ...more.filter((m) => !chips.some((c) => sameMention(c, m)))];
 
+/** The kind of mention each set of examples is about. The words come first: picking them leaves their clip picked. */
+const ABOUT = [["words", "words"], ["range", "range"], ["clip", "scene"]] as const satisfies readonly (readonly [Picked, Mention["kind"]])[];
+
+/** Which examples fit what is picked, and the mentions one of them is sent with. */
+export function pickedFor(picked: readonly Mention[]): { about: Picked; mentions: Mention[] } {
+  for (const [about, kind] of ABOUT) {
+    const mentions = picked.filter((m) => m.kind === kind);
+    if (mentions.length) return { about, mentions };
+  }
+  return { about: "nothing", mentions: [] };
+}
+
 /** `view`: where the playhead is and what's picked, read as a message is sent. */
 export function ClaudeDrawer({ name, view, onClose, mention, onShowChange }: { name: string; view: LiveValue<ViewContext>; onClose: () => void; mention: MentionControls; onShowChange?: (change: ChangeEntry) => void }) {
   const queryClient = useQueryClient();
@@ -76,6 +93,9 @@ export function ClaudeDrawer({ name, view, onClose, mention, onShowChange }: { n
   // A comedian's show leaves out what only its maker reads: the model, its tools, the job queue and the terminal.
   const simpleShow = useSimpleShow();
   const [error, setError] = useState<string | null>(null);
+  // The engine's words when it has no assistant to give the message to: said with the way on, not as an error.
+  const [noAgent, setNoAgent] = useState<string | null>(null);
+  const who = assistantWord(useAgents().data?.agents);
   const [sending, setSending] = useState(false);
   const [planFirst, setPlanFirst] = useStoredFlag(PLAN_FIRST_KEY, false);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -100,11 +120,15 @@ export function ClaudeDrawer({ name, view, onClose, mention, onShowChange }: { n
 
   const act = async (work: () => Promise<Conversation>) => {
     setError(null);
+    setNoAgent(null);
     try {
-      queryClient.setQueryData(["conversation", name], await work());
+      const answer = await work();
+      // The engine also pushes each change, which can get here before this answer: a stop's answer still says "running" when its end is already shown.
+      queryClient.setQueryData<Conversation>(["conversation", name], (now) => (now?.updatedAt && answer.updatedAt && now.updatedAt > answer.updatedAt ? now : answer));
       return true;
     } catch (e) {
-      setError(explain(e).detail);
+      if (e instanceof ApiError && e.code === "no_agent") setNoAgent(e.message);
+      else setError(explain(e).detail);
       return false;
     }
   };
@@ -152,6 +176,21 @@ export function ClaudeDrawer({ name, view, onClose, mention, onShowChange }: { n
   // Stable, so the message list doesn't draw again as the playhead moves.
   const sayNow = useRef(say);
   sayNow.current = say;
+  /** Sends words that aren't in the box (an example, a message again); refused, they go into it, so nothing asked is lost. */
+  const sendWords = async (said: string, mentions: Mention[]) => {
+    if (await say(said, mentions)) return;
+    setText((t) => t || said);
+    setChips((c) => withMentions(c, mentions));
+  };
+  const sendNow = useRef(sendWords);
+  sendNow.current = sendWords;
+  const onAgain = useCallback((said: string, mentions: Mention[]) => void sendNow.current(said, mentions), []);
+  const fits = pickedFor(mention.picked);
+  const fitsNow = useRef(fits);
+  fitsNow.current = fits;
+  const chipsNow = useRef(chips);
+  chipsNow.current = chips;
+  const onExample = useCallback((ask: string) => void sendNow.current(ask, withMentions(chipsNow.current, fitsNow.current.mentions)), []);
   const onContinue = useCallback(() => void sayNow.current(CONTINUE), []);
   const onGo = useCallback(() => void sayNow.current(GO), []);
   /** A plan's "Change it": the words written so far go as the change; with none, the box is started for them. */
@@ -208,10 +247,13 @@ export function ClaudeDrawer({ name, view, onClose, mention, onShowChange }: { n
       </header>
 
       <Jobs name={name} />
-      <Messages name={name} conversation={conversation} loading={query.isLoading} sending={sending} onContinue={onContinue} onGo={onGo} onChangePlan={onChangePlan} onChip={onChip} onUndoTurn={onUndoTurn} />
+      <Messages name={name} conversation={conversation} loading={query.isLoading} sending={sending} who={who} about={fits.about} onExample={onExample} onAgain={onAgain} onContinue={onContinue} onGo={onGo} onChangePlan={onChangePlan} onChip={onChip} onUndoTurn={onUndoTurn} />
 
       <footer className="border-t p-3">
         {error && <p className="mb-2 text-xs text-destructive">{error}</p>}
+        {noAgent && (
+          <AgentFailure error={noAgent} who={who} edit={name} next={<PartButton disabled={!text.trim() || sending} onClick={() => void send()}>Try again</PartButton>} />
+        )}
         <MentionBar chips={chips} onRemove={(i) => setChips((c) => c.filter((_, j) => j !== i))} />
         <div className="relative">
           {picking && <MentionPicker options={options} active={Math.min(active, options.length - 1)} onChoose={choose} onHover={setActive} />}
@@ -301,13 +343,38 @@ function mcpWords(conversation: Conversation | undefined): string {
 }
 
 interface TurnActions {
+  /** Sends a message again, as it was. */
+  onAgain: (text: string, mentions: Mention[]) => void;
+  onContinue: () => void;
   onGo: () => void;
   onChangePlan: () => void;
   onChip: (change: ChangeEntry) => void;
   onUndoTurn: (n: number) => void;
 }
 
-const Messages = memo(function Messages({ name, conversation, loading, sending, onContinue, ...actions }: { name: string; conversation: Conversation | undefined; loading: boolean; sending: boolean; onContinue: () => void } & TurnActions) {
+/** An empty panel (862): four requests that fit what is picked, sent with one press, and how to take back what comes of them. */
+function Empty({ name, who, about, sending, onExample }: { name: string; who: string; about: Picked; sending: boolean; onExample: (ask: string) => void }) {
+  return (
+    <div className="space-y-3 type-body">
+      <h3 className="font-medium">{about === "nothing" ? "Try one of these" : `Try one of these on the ${about === "range" ? "range you marked" : `${about} you picked`}`}</h3>
+      <ul aria-label="Examples" className="space-y-1.5">
+        {PANEL[about].map(({ ask }) => (
+          <li key={ask}>
+            <PartButton className="h-auto w-full justify-start py-2 text-left font-normal whitespace-normal" disabled={sending} onClick={() => onExample(ask)}>
+              {ask}
+            </PartButton>
+          </li>
+        ))}
+      </ul>
+      <p className="text-muted-foreground">{saidOf("One Undo under the answer takes back everything Claude did.", who)}</p>
+      <p>
+        <a href={claudeHref(name)} className="text-primary underline underline-offset-4">More in Work with Claude</a>
+      </p>
+    </div>
+  );
+}
+
+const Messages = memo(function Messages({ name, conversation, loading, sending, who, about, onExample, ...actions }: { name: string; conversation: Conversation | undefined; loading: boolean; sending: boolean; who: string; about: Picked; onExample: (ask: string) => void } & TurnActions) {
   const scroller = useRef<HTMLDivElement>(null);
   const count = conversation?.entries.length ?? 0;
   const last = conversation?.entries.at(-1);
@@ -329,21 +396,12 @@ const Messages = memo(function Messages({ name, conversation, loading, sending, 
     <div ref={scroller} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
       {loading && <p className="text-xs text-muted-foreground">Reading the conversation…</p>}
       {conversation && count === 0 && !conversation.running && (
-        <p className="text-sm">
-          <a href={claudeHref(name)} className="text-primary underline underline-offset-4">See what to ask</a>
-        </p>
+        <Empty name={name} who={who} about={about} sending={sending} onExample={onExample} />
       )}
       {conversation &&
         turnsOf(conversation.entries).map((turn, i, all) => (
-          <Turn key={`${turn.n}-${turn.entries[0]?.at}`} n={turn.n} entries={turn.entries} last={i === all.length - 1} running={conversation.running} sending={sending} {...actions} />
+          <Turn key={`${turn.n}-${turn.entries[0]?.at}`} n={turn.n} entries={turn.entries} last={i === all.length - 1} running={conversation.running} sending={sending} edit={name} who={who} kept={conversation.sessionId !== null} {...actions} />
         ))}
-      {conversation && !conversation.running && conversation.sessionId && last?.kind === "end" && !last.ok && (
-        <div className="flex justify-center">
-          <Button size="sm" variant="outline" className="h-7" disabled={sending} onClick={onContinue} title="Continue">
-            <Play className="size-3.5" /> Continue
-          </Button>
-        </div>
-      )}
       {conversation?.running && (
         <p className="flex items-center gap-2 text-xs text-muted-foreground">
           <Loader2 className="size-3.5 animate-spin" /> Claude is working…
@@ -358,7 +416,7 @@ const Messages = memo(function Messages({ name, conversation, loading, sending, 
  * chips that find them on the timeline, then its end with "Undo this turn". A numbered plan answered to a
  * message sent with "Ask before big changes" offers Go and Change it.
  */
-function Turn({ n, entries, last, running, sending, onGo, onChangePlan, onChip, onUndoTurn }: { n: number; entries: ConversationEntry[]; last: boolean; running: boolean; sending: boolean } & TurnActions) {
+function Turn({ n, entries, last, running, sending, edit, who, kept, onAgain, onContinue, onGo, onChangePlan, onChip, onUndoTurn }: { n: number; entries: ConversationEntry[]; last: boolean; running: boolean; sending: boolean; edit: string; who: string; /** Its session can be gone on with. */ kept: boolean } & TurnActions) {
   const ask = entries.find((e): e is Extract<ConversationEntry, { kind: "user" }> => e.kind === "user");
   const tools = entries.filter((e): e is Extract<ConversationEntry, { kind: "tool" }> => e.kind === "tool");
   const changes = entries.filter((e): e is ChangeEntry => e.kind === "change");
@@ -367,6 +425,8 @@ function Turn({ n, entries, last, running, sending, onGo, onChangePlan, onChip, 
   const live = last && running;
   const plan = last && !running && !!ask?.planFirst && !!end?.ok && changes.length === 0 && words.some((w) => isPlan(w.text));
   const undoable = !!end?.before && !!end.after && end.before !== end.after;
+  // Something was done before it failed: going on keeps that, where the message again would do it twice.
+  const begun = kept && !end?.undone && entries.some((e) => e.kind === "tool" || e.kind === "text" || e.kind === "change");
   return (
     <div className="space-y-2" data-turn={n}>
       {ask && <Entry entry={ask} />}
@@ -400,15 +460,29 @@ function Turn({ n, entries, last, running, sending, onGo, onChangePlan, onChip, 
           </Button>
         </div>
       )}
-      {end && <Entry entry={end} />}
+      {end?.ok && <Entry entry={end} />}
+      {end && !end.ok && (
+        <AgentFailure
+          error={end.error ?? ""}
+          who={who}
+          edit={edit}
+          next={
+            last && !running && (begun || ask) ? (
+              <PartButton disabled={sending} onClick={() => (begun ? onContinue() : onAgain(ask!.text, ask!.mentions ?? []))}>
+                {begun ? "Continue" : "Try again"}
+              </PartButton>
+            ) : undefined
+          }
+        />
+      )}
       {end && undoable && (
         <div className="flex justify-end">
           {end.undone ? (
             <span className="tc text-[12px] text-muted-foreground">Turn undone</span>
           ) : (
-            <Button size="sm" variant="ghost" className="h-6 gap-1 px-1.5 text-[12px] text-muted-foreground" disabled={running} onClick={() => onUndoTurn(n)} title="Undo this turn">
+            <PartButton disabled={running} onClick={() => onUndoTurn(n)}>
               <Undo2 className="size-3.5" /> Undo this turn
-            </Button>
+            </PartButton>
           )}
         </div>
       )}
@@ -548,10 +622,10 @@ function Entry({ entry }: { entry: ConversationEntry }) {
   if (entry.kind === "tool") return <ToolCall entry={entry} />;
   if (entry.kind === "change") return null;
   return (
-    <div className={cn("tc flex items-center gap-2 text-[12px]", entry.ok ? "text-muted-foreground" : "text-destructive")}>
+    <div className="tc flex items-center gap-2 text-[12px] text-muted-foreground">
       <span className="h-px flex-1 bg-border" />
       <span className="max-w-[85%] whitespace-pre-wrap text-center">
-        {entry.ok ? `done${entry.seconds !== null ? ` in ${entry.seconds} s` : ""}${entry.costUsd !== null ? ` · $${entry.costUsd.toFixed(3)}` : ""}` : entry.error}
+        {`done${entry.seconds !== null ? ` in ${entry.seconds} s` : ""}${entry.costUsd !== null ? ` · $${entry.costUsd.toFixed(3)}` : ""}`}
       </span>
       <span className="h-px flex-1 bg-border" />
     </div>

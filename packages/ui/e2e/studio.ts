@@ -53,6 +53,22 @@ function pluginProducers(root: string): Record<string, unknown>[] {
   });
 }
 
+const FAKE_CLAUDE = path.join(repo, "packages/engine/test/fake-claude.mjs");
+const planOf = (root: string) => path.join(root, "fake-claude-plan.json");
+const logOf = (root: string) => path.join(root, "fake-claude.log");
+
+/** What the suite's stand-in assistant does with its next messages, one step each (the steps are in fake-claude.mjs); the last repeats. */
+export function planClaude(root: string, steps: Record<string, unknown>[]): void {
+  rmSync(logOf(root), { force: true });
+  writeFileSync(planOf(root), JSON.stringify(steps));
+}
+
+/** The assistant of a studio: the stand-in, so nothing here asks the real Claude. The key makes it one that is signed in. */
+function fakeAgent(root: string): Record<string, unknown> {
+  planClaude(root, [{ output: {} }]);
+  return { command: FAKE_CLAUDE, env: { FAKE_CLAUDE_PLAN: planOf(root), FAKE_CLAUDE_LOG: logOf(root), ANTHROPIC_API_KEY: "test" } };
+}
+
 /** A port nothing listens on now. */
 async function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -247,7 +263,7 @@ export async function startStudio(empty?: { built: Pick<Studio, "root"> }): Prom
     mkdirSync(path.join(root, "packages/ui"), { recursive: true });
     // The engine reads its version from the package.json beside its config, and serves packages/ui/dist from beside it too.
     cpSync(path.join(repo, "package.json"), path.join(root, "package.json"));
-    writeFileSync(path.join(root, "homestudio.config.json"), `${JSON.stringify({ store: "store", producers: empty ? [] : pluginProducers(root), agent: {} }, null, 2)}\n`);
+    writeFileSync(path.join(root, "homestudio.config.json"), `${JSON.stringify({ store: "store", producers: empty ? [] : pluginProducers(root), agent: empty ? {} : fakeAgent(root) }, null, 2)}\n`);
     if (empty) cpSync(path.join(empty.built.root, "packages/ui/dist"), path.join(root, "packages/ui/dist"), { recursive: true });
     else buildScreens(root);
     const port = await freePort();
