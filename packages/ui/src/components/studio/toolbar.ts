@@ -2,7 +2,7 @@ import type { AudioClip, CompositionDetail, CompositionShot, CueElement } from "
 import { findScene, isHolding, placedLeaves, sceneOf } from "@homestudio/contract/scenes";
 import { cueWords } from "./composition-helpers";
 import { kindLook } from "./kinds";
-import { groupable, type SceneLevel } from "./scene-level";
+import { everyClip, groupable, type SceneLevel } from "./scene-level";
 import type { Pick } from "./selection";
 
 /**
@@ -23,7 +23,7 @@ export interface DeleteTarget {
  * all). What is inside a clip that goes, goes with it. A brought-in composition keeps its scenes and its sound.
  */
 export function deleteTarget(picks: readonly Pick[], detail: CompositionDetail): DeleteTarget | null {
-  const shots = detail.shotsInOrder;
+  const shots = everyClip(detail);
   const placeOf = (slot: string) => findScene(shots, slot);
   const picked = new Set(detail.source ? [] : picks.flatMap((p) => (p?.kind === "scene" && placeOf(p.slot) ? [p.slot] : [])));
   const goes = (slot: string) => picked.has(slot) || !!placeOf(slot)?.path.some((s) => picked.has(s));
@@ -37,11 +37,12 @@ export function deleteTarget(picks: readonly Pick[], detail: CompositionDetail):
   if (count === 0) return null;
   const of = (n: number, one: string) => (n === 0 ? [] : [`${n} ${one}${n === 1 ? "" : "s"}`]);
   const several = () => `Delete ${new Intl.ListFormat("en").format([...of(slots.length, "clip"), ...of(clips.length, "sound"), ...of(texts.length, "text")])}`;
-  const words = count > 1 ? several() : slots[0] ? sceneWords(sceneOf(shots, slots[0])!) : clips[0] ? soundWords(clips[0], detail) : cueDelete(texts[0]!.e);
+  const words = count > 1 ? several() : slots[0] ? sceneWords(sceneOf(shots, slots[0])!, detail) : clips[0] ? soundWords(clips[0], detail) : cueDelete(texts[0]!.e);
   return { slots, sounds: clips.map((c) => c.id), texts: texts.map(({ slot, id }) => ({ slot, id })), words };
 }
 
-const sceneWords = (s: CompositionShot) => {
+const sceneWords = (s: CompositionShot, { above }: CompositionDetail) => {
+  if (above?.some((a) => a.slot === s.slot)) return `Delete the clip ${s.copy?.title || s.slot}`;
   const inside = s.scenes ? ` and the ${s.scenes.length} ${s.scenes.length === 1 ? "scene" : "scenes"} inside it` : "";
   return `Delete the scene ${s.copy?.title || s.slot}${inside}: the scenes after it close up`;
 };
@@ -71,7 +72,7 @@ export interface OwnKind {
 export function ownKinds(detail: CompositionDetail, slot: string | undefined): OwnKind[] {
   const kinds = new Map<string, OwnKind>();
   // Cues live in the scenes that play footage, at any depth.
-  for (const s of placedLeaves(detail.shotsInOrder))
+  for (const s of placedLeaves(everyClip(detail)))
     for (const e of s.elements) {
       const k = kinds.get(e.kind) ?? { kind: e.kind, count: 0, here: undefined };
       k.count += 1;

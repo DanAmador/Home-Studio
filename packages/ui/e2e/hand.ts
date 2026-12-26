@@ -62,6 +62,12 @@ export async function seedEdit(studio: Studio, name: string, clips: number): Pro
   await call(studio.url, "POST", `compositions/${first}/copy`, { to: name, ...size });
 }
 
+/** `seedEdit` of three clips with the red video a second time in the row above, over the green one (which plays from 4 to 9 s). */
+export async function seedAbove(studio: Studio, name: string, start = 4.5): Promise<void> {
+  await seedEdit(studio, name, VIDEOS.length);
+  await call(studio.url, "POST", `compositions/${name}/recordings`, { recording: recordingOf("red"), start, row: 1 });
+}
+
 /** A clip or a sound: when it plays, in seconds, and where it is drawn, in pixels of the page. */
 export interface Block {
   /** The clip's slot; a sound's file. */
@@ -73,8 +79,12 @@ export interface Block {
   /** It's the one picked. */
   picked: boolean;
 }
+/** A clip above the main row, in row 1 (the lowest) to 3. */
+export type UpperBlock = Block & { row: number };
 export interface Rows {
+  /** The main row's. */
   clips: Block[];
+  above: UpperBlock[];
   sounds: Block[];
 }
 
@@ -118,13 +128,17 @@ function install(): void {
     const r = el.getBoundingClientRect();
     return { key, from, to, left: r.left, right: r.right, picked };
   };
-  const rows = (): Rows => ({
-    clips: [...document.querySelectorAll("button[data-clip]")]
+  const rowOf = (el: Element) => Number(el.closest<HTMLElement>("[data-above-row]")?.dataset.aboveRow ?? 0);
+  const clips = () =>
+    [...document.querySelectorAll("button[data-clip]")]
       .map((el) => {
         const [head, end] = ["head", "end"].map((edge) => Number(el.querySelector(`[role=separator][aria-label*="'s ${edge} "]`)?.getAttribute("aria-valuenow") ?? NaN));
-        return block(el, el.getAttribute("data-clip")!, head!, end!, el.getAttribute("aria-pressed") === "true");
+        return { ...block(el, el.getAttribute("data-clip")!, head!, end!, el.getAttribute("aria-pressed") === "true"), row: rowOf(el) };
       })
-      .sort((a, b) => a.left - b.left),
+      .sort((a, b) => a.left - b.left);
+  const rows = (): Rows => ({
+    clips: clips().flatMap(({ row, ...c }) => (row ? [] : [c])),
+    above: clips().filter((c) => c.row),
     sounds: [...document.querySelectorAll("[data-clip-button]")]
       .map((el) => {
         const [, from, lasts] = / · ([\d.]+)s for ([\d.]+)s/.exec(el.getAttribute("title") ?? "") ?? [];
@@ -135,7 +149,7 @@ function install(): void {
   // Where everything is drawn, as numbers: two frames a pixel apart are the same picture.
   const at = () => {
     const r = rows();
-    return [r.clips.length, ...r.clips.flatMap((b) => [b.left, b.right]), ...r.sounds.flatMap((b) => [b.left, b.right])];
+    return [r.clips.length, ...r.clips.flatMap((b) => [b.left, b.right]), ...r.above.flatMap((b) => [b.left, b.right, b.row * 100]), ...r.sounds.flatMap((b) => [b.left, b.right])];
   };
   const playhead = () => [...document.querySelectorAll("span.text-primary")].map((el) => el.textContent ?? "").find((t) => /^\d\d+:\d\d:\d\d$/.test(t)) ?? "";
   const same = (a: number[], b: number[]) => a.length === b.length && a.every((x, i) => Math.abs(x - b[i]!) <= 1);
@@ -258,11 +272,12 @@ export class Hand {
   }
 
   /** The same as the engine keeps them, whatever the screen shows. */
-  async kept(): Promise<{ clips: Pick<Block, "key" | "from" | "to">[]; sounds: Pick<Block, "key" | "from" | "to">[] }> {
+  async kept(): Promise<{ clips: Pick<Block, "key" | "from" | "to">[]; above: Pick<UpperBlock, "key" | "from" | "to" | "row">[]; sounds: Pick<Block, "key" | "from" | "to">[] }> {
     const d = await call<CompositionDetail>(this.url, "GET", `compositions/${this.name}`);
     const block = (key: string, start: number, lasts: number) => ({ key, from: Number(start.toFixed(2)), to: Number((start + lasts).toFixed(2)) });
     return {
       clips: d.shotsInOrder.map((s) => block(s.slot, s.start, s.seconds)),
+      above: (d.above ?? []).map((s) => ({ ...block(s.slot, s.start, s.seconds), row: s.row })).sort((a, b) => a.from - b.from),
       sounds: d.audio.clips.map((c) => block(c.file, c.start, c.duration)).sort((a, b) => a.from - b.from || a.key.localeCompare(b.key)),
     };
   }
@@ -313,8 +328,8 @@ export class Hand {
     const [first, last] = [this.clipAt(clips, 0), clips.at(-1)!];
     // A clip is drawn 2 px short of its end.
     const scale = (last.right + 2 - first.left) / (last.to - first.from);
-    const top = (await this.page.locator(`button[data-clip="${first.key}"]`).boundingBox())!.y;
-    await this.page.mouse.click(first.left + (seconds - first.from) * scale, top - 18);
+    const ruler = (await this.page.locator("[data-ruler]").first().boundingBox())!;
+    await this.page.mouse.click(first.left + (seconds - first.from) * scale, ruler.y + ruler.height / 2);
     // The frame meant, or as near to it as a pixel is.
     const [frame, near] = [Math.round(seconds * FPS), Math.ceil(FPS / scale)];
     const want = Array.from({ length: 2 * near + 1 }, (_, k) => timecode(frame - near + k, FPS));
@@ -389,13 +404,13 @@ export class Hand {
     const before = await this.page.evaluate(() => {
       const h = (window as unknown as HandWindow).__hand;
       h.start(true);
-      return JSON.stringify(h.rows().clips.concat(h.rows().sounds).map((b) => [b.key, b.from, b.to]));
+      return JSON.stringify([...h.rows().clips, ...h.rows().above, ...h.rows().sounds].map((b) => [b.key, b.from, b.to]));
     });
     await gesture();
     await this.page
       .waitForFunction((was) => {
         const r = (window as unknown as HandWindow).__hand.rows();
-        return JSON.stringify(r.clips.concat(r.sounds).map((b) => [b.key, b.from, b.to])) !== was;
+        return JSON.stringify([...r.clips, ...r.above, ...r.sounds].map((b) => [b.key, b.from, b.to])) !== was;
       }, before, { timeout: limit(10_000) })
       .catch(() => {
         throw new Error(`Nothing changed on the timeline in ${limit(10_000)} ms.`);

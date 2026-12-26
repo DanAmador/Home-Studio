@@ -6,13 +6,13 @@ import { sceneCues } from "./lanes";
 import type { ClipEnd } from "./lanes/host";
 import { clipInDocument, filmsIn, PaintedFilms, playingAt, windTo } from "./films";
 import type { PlayerElement } from "./project-panels";
-import { type SceneLevel, sceneLevel, seamsOf, subtreeLeaves } from "./scene-level";
+import { everyClip, type SceneLevel, sceneLevel, seamsOf, subtreeLeaves } from "./scene-level";
 import { type TrackClip, type TrackCue, useStable } from "./tracks";
 import { drawOn } from "./use-hand-edits";
 
 /** The first or last scene playing footage in a clip, itself when it holds none. */
 const leafAt = (detail: CompositionDetail, { slot, end }: ClipEnd): CompositionShot | undefined => {
-  const under = placedLeaves(detail.shotsInOrder).filter((l) => l.slot === slot || l.path?.includes(slot));
+  const under = placedLeaves(everyClip(detail)).filter((l) => l.slot === slot || l.path?.includes(slot));
   return end === "head" ? under[0] : under.at(-1);
 };
 
@@ -24,6 +24,17 @@ interface Spot {
 
 /** `was` with its times as they are now; the same object when they are. */
 const timed = <T extends { from: number; to: number }>(was: T, from: number, to: number): T => (was.from === from && was.to === to ? was : { ...was, from, to });
+
+/** The clips drawn where `scenes` have them, a holder's seams too. */
+const retimed = (clips: TrackClip[], scenes: readonly CompositionShot[], fps: number): TrackClip[] => {
+  const bySlot = new Map(scenes.map((s) => [s.slot, s]));
+  return clips.map((c) => {
+    const s = bySlot.get(c.key);
+    if (!s) return c;
+    const at = timed(c, Math.round(s.start * fps), Math.round((s.start + s.seconds) * fps));
+    return at === c || !c.seams ? at : { ...at, seams: seamsOf(s, fps) };
+  });
+};
 
 /**
  * A clip's edge while it is dragged (editor-by-hand 831): the timeline as the edit would leave it, made by the same rules the
@@ -37,6 +48,7 @@ export function useTrial({
   detail,
   level,
   clips,
+  upper,
   cues,
   fps,
   locked,
@@ -48,6 +60,8 @@ export function useTrial({
   detail: CompositionDetail;
   level: SceneLevel;
   clips: TrackClip[];
+  /** The clips of the rows above the main one. */
+  upper: TrackClip[];
   cues: TrackCue[];
   fps: number;
   /** Its clips stay as they are: no trial of it, and letting go says why. */
@@ -149,20 +163,12 @@ export function useTrial({
   });
 
   const trial = useMemo(() => (tried ? { detail: tried, level: sceneLevel(tried, level.path) } : null), [tried, level.path]);
-  const drawnClips = useMemo(() => {
-    if (!trial) return clips;
-    const scenes = new Map(trial.level.scenes.map((s) => [s.slot, s]));
-    return clips.map((c) => {
-      const s = scenes.get(c.key);
-      if (!s) return c;
-      const at = timed(c, Math.round(s.start * fps), Math.round((s.start + s.seconds) * fps));
-      return at === c || !c.seams ? at : { ...at, seams: seamsOf(s, fps) };
-    });
-  }, [trial, clips, fps]);
+  const drawnClips = useMemo(() => (trial ? retimed(clips, trial.level.scenes, fps) : clips), [trial, clips, fps]);
+  const drawnUpper = useMemo(() => (trial ? retimed(upper, trial.detail.above ?? [], fps) : upper), [trial, upper, fps]);
   const drawnCues = useMemo(() => {
     if (!trial) return cues;
     const known = new Map(cues.map((c) => [c.key, c]));
     return sceneCues(subtreeLeaves(trial.detail, trial.level), fps).map((c) => timed(known.get(c.key) ?? c, c.from, c.to));
   }, [trial, cues, fps]);
-  return { trial, clips: drawnClips, cues: drawnCues, tryTrim, drawEdit, showTrial: setTried, peek: peekAt };
+  return { trial, clips: drawnClips, upper: drawnUpper, cues: drawnCues, tryTrim, drawEdit, showTrial: setTried, peek: peekAt };
 }

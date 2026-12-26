@@ -58,11 +58,20 @@ export function groupable(level: SceneLevel, picks: ReadonlySet<string>): string
   return at.map((i) => level.scenes[i]!.slot);
 }
 
-/** The leaves under the level, placed: every leaf at the top level, a holder's own inside it. */
-export function subtreeLeaves(detail: Pick<CompositionDetail, "shotsInOrder">, level: SceneLevel): CompositionShot[] {
-  const all = placedLeaves(detail.shotsInOrder);
-  if (level.path.length === 0) return all;
-  return all.filter((s) => level.path.every((slot, i) => s.path?.[i] === slot));
+const everywhere = new WeakMap<object, CompositionShot[]>();
+
+/** The clips of every row: the main one's, then the ones above it. The main row itself when there are none above; the same array for the same detail. */
+export function everyClip(detail: Pick<CompositionDetail, "shotsInOrder" | "above">): CompositionShot[] {
+  if (!detail.above?.length) return detail.shotsInOrder;
+  const kept = everywhere.get(detail) ?? [...detail.shotsInOrder, ...detail.above];
+  everywhere.set(detail, kept);
+  return kept;
+}
+
+/** The leaves under the level, placed: every leaf at the top level, with the clips of the rows above; a holder's own inside it. */
+export function subtreeLeaves(detail: Pick<CompositionDetail, "shotsInOrder" | "above">, level: SceneLevel): CompositionShot[] {
+  if (level.path.length === 0) return placedLeaves(everyClip(detail));
+  return placedLeaves(detail.shotsInOrder).filter((s) => level.path.every((slot, i) => s.path?.[i] === slot));
 }
 
 /** The scenes `inPath` goes through, holders and the leaf it ends in, each named by its title (else its slot) at its depth (1 for the top level's). */

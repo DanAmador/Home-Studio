@@ -11,7 +11,7 @@ import { footageOf, pictureOf } from "./composition-helpers";
 import { shapeLabel } from "./project-panels";
 import { clipKeeper, type MadeClip, type TrackClip } from "./tracks";
 import { useRegistryTitles } from "./registry-titles";
-import { type SceneLevel, seamsOf } from "./scene-level";
+import { everyClip, seamsOf } from "./scene-level";
 import { missingFootage, sceneStatus, type SceneLevel as StatusLevel, type SceneStatus } from "./scene-status";
 import { anchorTrouble, anchorWords } from "./words";
 
@@ -41,7 +41,7 @@ const WORST: StatusLevel[] = ["bad", "warn", "busy", "ok"];
  */
 export function useSceneClips({
   detail,
-  level,
+  scenes,
   fps,
   jobOf,
   other,
@@ -49,8 +49,8 @@ export function useSceneClips({
   lostSlots,
 }: {
   detail: CompositionDetail | undefined;
-  /** The level drawn: its scenes, placed. */
-  level: SceneLevel | null;
+  /** The scenes drawn: a level's, placed, or the clips of the rows above. */
+  scenes: readonly CompositionShot[] | undefined;
   fps: number;
   jobOf: (shot: string) => FilmJob | undefined;
   /** The format shown, when it isn't the composition's own. */
@@ -67,10 +67,10 @@ export function useSceneClips({
   const titles = useRegistryTitles(detail);
   // The clips as they were drawn last: a clip whose determinants are the same is the same object (clipKeeper).
   const [keep] = useState(clipKeeper);
-  const scenes = level?.scenes;
   return useMemo<TrackClip[]>(() => {
     if (!detail || !scenes) return keep([]);
-    const leaves = placedLeaves(detail.shotsInOrder);
+    const leaves = placedLeaves(everyClip(detail));
+    const above = new Set(detail.above?.map((a) => a.slot));
     const missingSummary = missingFootage(detail.footage, leaves.length);
     const statusOf = (s: CompositionShot) => {
       const f = footageOf(detail, s);
@@ -108,8 +108,9 @@ export function useSceneClips({
       const block = blockMark(s, titles);
       const from = Math.round(s.start * fps);
       const to = Math.round((s.start + s.seconds) * fps);
-      // A head drag lets out as much footage as there is before its (first scene's) start.
-      const before = Math.round((first.head / (first.rate || 1)) * fps);
+      // A head drag lets out as much footage as there is before its (first scene's) start; a clip above starts earlier by it, at 0 at the earliest.
+      const head = Math.round((first.head / (first.rate || 1)) * fps);
+      const before = above.has(s.slot) ? Math.min(head, from) : head;
       // An end drag lets out what its (last scene's) footage has left; how long that is may not be known.
       const last = inner?.at(-1) ?? s;
       const after = last.footageSeconds === undefined ? undefined : Math.max(0, Math.floor(((last.footageSeconds - last.head) / (last.rate || 1) - last.seconds) * fps + 1e-3));

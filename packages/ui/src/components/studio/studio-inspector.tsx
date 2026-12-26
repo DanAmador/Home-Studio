@@ -33,6 +33,7 @@ import { useSimpleShow, useStudio } from "./studio-context";
 import { momentNear, type VoiceWord, wordNear } from "./words";
 import { CueInspector, type CueEdit } from "./cue-inspector";
 import type { EditByHand } from "./use-hand-edits";
+import { everyClip } from "./scene-level";
 import { type InspectorDef, InspectorList } from "./inspectors";
 
 /** What the studio hands the right column: everything any kind of pick's inspector reads. */
@@ -197,7 +198,7 @@ registerInspector({
     const index = cameraPick!;
     const lane = leaves.flatMap((s) => s.camera.map((a) => s.start + a.t)).sort((p, q) => p - q);
     const key = lane[index] !== undefined ? keyframeOf(detail, Math.round(lane[index]! * 1000) / 1000) : null;
-    const at = key ? (sceneOf(detail.shotsInOrder, key.slot)?.start ?? 0) + key.element.start : 0;
+    const at = key ? (sceneOf(everyClip(detail), key.slot)?.start ?? 0) + key.element.start : 0;
     return (
       <>
         {key && (
@@ -355,6 +356,7 @@ function SceneInspector({
   const level = findScene(detail.shotsInOrder, scene.slot);
   const at = level?.index ?? -1;
   const siblings = level?.siblings.length ?? detail.shotsInOrder.length;
+  const row = detail.above?.find((s) => s.slot === scene.slot)?.row;
   const { edit } = useStudio();
   const f = footageOf(detail, scene);
   // Where the playhead is in the scene's clip: a key added there lands under it.
@@ -386,7 +388,7 @@ function SceneInspector({
               {made?.title ?? scene.slot}
             </p>
             <p className="tc text-[12px] text-muted-foreground">
-              scene {at + 1} of {siblings} · from {r3(scene.start)}s
+              {row ? `clip above, row ${row}` : `scene ${at + 1} of ${siblings}`} · from {r3(scene.start)}s
             </p>
           </div>
         </div>

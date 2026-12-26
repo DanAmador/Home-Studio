@@ -480,7 +480,8 @@ const CueBlock = memo(function CueBlock({
  * With `movable` one is dragged sideways, the picked ones with it (⇧ or ⌘ click picks more), and dropped at the
  * line, the others making room: the page carries it (`useCarry`), the row draws it so. Its right edge trims
  * its end and, with `onRetrimHead`, its left edge its head (HomeStudio#102), each snapping to the
- * page's snap points; the row says its edges as snap points too.
+ * page's snap points; the row says its edges as snap points too. Clips `above` the main row lie anywhere along
+ * theirs: none joins the one before it, each lands where it's seen, and a head trimmed moves its start.
  */
 export const ClipRow = memo(function ClipRow({
   clips,
@@ -497,6 +498,7 @@ export const ClipRow = memo(function ClipRow({
   menu,
   icon,
   title,
+  above = false,
   h = 64,
 }: {
   clips: TrackClip[];
@@ -525,6 +527,8 @@ export const ClipRow = memo(function ClipRow({
   menu?: (clip: TrackClip, frame: number) => MenuItem[] | null;
   icon: LucideIcon;
   title: string;
+  /** A row above the main one. */
+  above?: boolean;
   h?: number;
 }) {
   const edges = useMemo(() => clips.flatMap((c) => [c.from, c.to]), [clips]);
@@ -552,14 +556,15 @@ export const ClipRow = memo(function ClipRow({
             onRetrimHead={onRetrimHead}
             onMoveStart={i > 0 ? onMoveStart : undefined}
             onTry={onTry}
+            above={above}
             startRoom={clips[i - 1]?.room?.after}
             onEnter={onEnter}
             menu={menu}
           />
         ))}
-      {carry && carry.line !== null && <div data-landing aria-hidden className="pointer-events-none absolute inset-y-0 z-[19] w-[3px] rounded-full bg-foreground shadow-[0_0_0_1px_var(--background)]" style={{ left: a.x(carry.line) - 2.5 }} />}
+      {carry && carry.line !== null && !above && <div data-landing aria-hidden className="pointer-events-none absolute inset-y-0 z-[19] w-[3px] rounded-full bg-foreground shadow-[0_0_0_1px_var(--background)]" style={{ left: a.x(carry.line) - 2.5 }} />}
       <div className="pointer-events-none absolute inset-0 z-20">
-        {shown.map(({ c, i }) => (i > 0 && !moving ? <JointMark key={c.key} clip={c} onJoint={onJoint} /> : null))}
+        {shown.map(({ c, i }) => (i > 0 && !moving && !above ? <JointMark key={c.key} clip={c} onJoint={onJoint} /> : null))}
       </div>
     </Row>
   );
@@ -627,6 +632,7 @@ const ClipBlock = memo(function ClipBlock({
   onRetrimHead,
   onMoveStart,
   onTry,
+  above,
   startRoom,
   onEnter,
   menu,
@@ -646,6 +652,7 @@ const ClipBlock = memo(function ClipBlock({
   onRetrimHead?: (clip: TrackClip, from: number) => void | Promise<unknown>;
   onMoveStart?: (clip: TrackClip, from: number) => void | Promise<unknown>;
   onTry?: TryEdge;
+  above: boolean;
   /** Frames of footage the clip before it has left: how far its start can move on. */
   startRoom?: number;
   onEnter?: (clip: TrackClip) => void;
@@ -654,8 +661,8 @@ const ClipBlock = memo(function ClipBlock({
   const a = useAxis();
   const { justDragged } = useStudioDnd();
   const takeEdge = useEdgeDrag();
-  // Where it was last right-clicked, for the menu's "Split here".
-  const [menuAt, setMenuAt] = useState(c.from);
+  // Where it was last right-clicked, for the menu's "Split here": a ref, as the menu is made in that same event.
+  const menuAt = useRef(c.from);
   // The edge being dragged: what its label says, and its own ends where nobody draws the row as it goes (`onTry`).
   const [edge, setEdge] = useState<{ end: ClipEdge; from: number; to: number; says: EdgeSays | null } | null>(null);
   // Where an edge was let go stays until the edit has come back (its clip's ends, then, are the edge's).
@@ -665,7 +672,7 @@ const ClipBlock = memo(function ClipBlock({
     disabled: !movable,
     data: { type: "clip", axis: "x", mention: { kind: "scene", slot: c.key } } satisfies DragData,
   });
-  useCarried(carry, node);
+  useCarried(carry, node, true);
   const from = (onTry ? null : edge?.from) ?? c.from;
   const to = (onTry ? null : edge?.to) ?? c.to;
   const left = a.x(from);
@@ -690,8 +697,8 @@ const ClipBlock = memo(function ClipBlock({
       max: { head: was.to - 1, tail: was.to + after, start: Math.min(was.to - 1, was.from + (startRoom ?? Infinity)) }[end],
       own: end === "start" ? [was.from] : [was.from, was.to],
       pxPerFrame: a.pxPerFrame,
-      // Its head trimmed, the clip stays where it starts and what follows closes up: that's where the line is.
-      guide: end === "head" && onTry ? was.from : undefined,
+      // Its head trimmed, a clip of the main row stays where it starts and what follows closes up: that's where the line is.
+      guide: end === "head" && onTry && !above ? was.from : undefined,
       onMove: (f, past) => {
         if (onTry && !onTry(was, end, f)) return false;
         const now = ends(f);
@@ -743,13 +750,15 @@ const ClipBlock = memo(function ClipBlock({
   const headValues = { tabIndex: 0, "aria-valuemin": at(headMin), "aria-valuemax": at(c.to - 1), "aria-valuenow": at(c.from), "aria-valuetext": `${+(c.from / a.fps).toFixed(2)} seconds` };
   const tailValues = { tabIndex: 0, "aria-valuemin": at(c.from + 1), "aria-valuemax": at(tailMax), "aria-valuenow": at(c.to), "aria-valuetext": `${+(c.to / a.fps).toFixed(2)} seconds` };
   return (
-    <ItemMenu items={menu && (() => menu(c, menuAt))}>
+    <ItemMenu items={menu && (() => menu(c, menuAt.current))}>
     <button
       ref={setNodeRef}
       type="button"
       {...attributes}
       {...listeners}
-      onContextMenu={(e) => setMenuAt(Math.max(c.from, Math.min(c.to, c.from + Math.round((e.clientX - e.currentTarget.getBoundingClientRect().left) / Math.max(0.0001, a.pxPerFrame)))))}
+      onContextMenu={(e) => {
+        menuAt.current = Math.max(c.from, Math.min(c.to, c.from + Math.round((e.clientX - e.currentTarget.getBoundingClientRect().left) / Math.max(0.0001, a.pxPerFrame))));
+      }}
       onPointerDown={(e) => {
         e.stopPropagation();
         listeners?.onPointerDown?.(e);
@@ -776,6 +785,7 @@ const ClipBlock = memo(function ClipBlock({
         movable && "cursor-grab active:cursor-grabbing",
         // Under the label column, which it may be carried past.
         carry && "z-[18] opacity-85 ring-1 ring-foreground/80 shadow-[0_12px_30px_-8px_rgb(0_0_0/0.9)]",
+        carry?.refused && "border-destructive ring-2 ring-destructive",
       )}
       style={{ left, width, height: h - 8 }}
     >

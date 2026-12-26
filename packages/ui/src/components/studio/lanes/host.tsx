@@ -42,6 +42,8 @@ export interface LaneHost {
   cueMenu: (key: string) => MenuItem[] | null;
   soundMenu: (c: AudioClip) => MenuItem[];
   clips?: TrackClip[];
+  /** The clips of the rows above the main one. */
+  upper?: TrackClip[];
   level?: SceneLevel;
   levels?: Level[];
   enterScene?: (slot: string) => void;

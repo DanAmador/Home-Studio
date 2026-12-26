@@ -62,7 +62,8 @@ type Paste = Extract<HandEdit, { do: "paste" }>;
 
 /**
  * The paste at `at` seconds: clips go after the clip of the main row playing there when it is past its middle, else before
- * it, at the end when none plays. Sounds and texts keep their place against the clips copied with them; with none, the
+ * it, at the end when none plays. Clips of the rows above go in theirs again, as far from the clips copied with them, or the
+ * first at the playhead. Sounds and texts keep their place against the clips copied with them; with none, the
  * first begins at the playhead. Everything new is named here, so it can be picked (`picks`). Or why it can't be done.
  */
 export function planPaste(copied: Copied, onto: { name: string; timeline: Timeline }, at: number): { edit: Paste; picks: Pick[] } | string {
@@ -84,7 +85,14 @@ export function planPaste(copied: Copied, onto: { name: string; timeline: Timeli
   const taken = [t, ...(copied.cut ? [from] : [])].flatMap((x) => [...slotsOf(clipsOf(x)), ...x.sounds.flatMap((s) => [s.id, s.wordsOf])]);
   const names = pasteNames({ clips, sounds: sounds.map(({ id }) => ({ id, start: 0 })) }, { clips: clipsOf(from), sounds: from.sounds }, taken)!;
   const under = playingAt(t.clips, at);
-  const place = !clips.length || !under ? {} : at - under.start > under.seconds / 2 ? { after: under.slot } : { before: under.slot };
+  const main = clips.filter((c) => !from.above?.some((a) => a.slot === c.slot));
+  const place = !main.length || !under ? {} : at - under.start > under.seconds / 2 ? { after: under.slot } : { before: under.slot };
+  const lands = !main.length ? at : !under ? Math.max(0, ...t.clips.map((c) => c.start + c.seconds)) : "after" in place ? under.start + under.seconds : under.start;
+  const earliest = Math.min(...(main.length ? main : clips).map((c) => c.start));
+  const upper = (slot: string) => {
+    const c = from.above?.find((a) => a.slot === slot);
+    return c && { start: r3(Math.max(0, lands + c.start - earliest)), row: c.row };
+  };
   const base: Paste = {
     do: "paste",
     ...(away ? { from: copied.from } : {}),
@@ -97,7 +105,7 @@ export function planPaste(copied: Copied, onto: { name: string; timeline: Timeli
             const own = new Map([...names.clips[i]!, ...names.linked[i]!]);
             const as = own.get(slot)!;
             own.delete(slot);
-            return { slot, as, ...(own.size ? { names: Object.fromEntries(own) } : {}) };
+            return { slot, as, ...upper(slot), ...(own.size ? { names: Object.fromEntries(own) } : {}) };
           }),
         }
       : {}),

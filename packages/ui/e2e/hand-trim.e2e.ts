@@ -231,7 +231,7 @@ it("Escape in a trim changes nothing and sends nothing, and the picture goes bac
     expect(times((await hand.rows()).clips)).not.toEqual(times(rows.clips));
     await hand.press("Escape");
     await frame(hand);
-    expect(await hand.rows()).toEqual({ clips: rows.clips.map((c) => ({ ...c, picked: expect.any(Boolean) })), sounds: rows.sounds.map((s) => ({ ...s, picked: expect.any(Boolean) })) });
+    expect(await hand.rows()).toEqual({ ...rows, clips: rows.clips.map((c) => ({ ...c, picked: expect.any(Boolean) })), sounds: rows.sounds.map((s) => ({ ...s, picked: expect.any(Boolean) })) });
     // What the hand still does until it lets go is nobody's.
     await edge.to(by / 2, scale);
     await edge.letGo();

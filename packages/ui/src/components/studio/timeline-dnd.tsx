@@ -167,8 +167,8 @@ export interface Carry {
   line: number | null;
   /** It can't be let go here. */
   refused?: boolean;
-  /** The frame the hand has taken it to, and how many pixels up or down. */
-  at: LiveValue<{ frame: number; y: number }>;
+  /** The frame the hand has taken it to, and how many pixels up or down; `row` is how many more the clips go, over another row, what is theirs in the rows below staying there. */
+  at: LiveValue<{ frame: number; y: number; row?: number }>;
 }
 
 const Ctx = createContext<DndState>({
@@ -197,15 +197,15 @@ export const useCarryNow = (): Carry | null => useContext(CarryCtx);
 /** How others make room while something is carried: they glide there. */
 export const GLIDE = "transition-[left] duration-100 motion-reduce:transition-none";
 
-/** Keeps `node` with the hand while it's among what is held (`carry`, null when it isn't), by its style alone. Its own style may say no transform. */
-export function useCarried(carry: Carry | null, node: RefObject<HTMLElement | null>): void {
+/** Keeps `node` with the hand while it's among what is held (`carry`, null when it isn't), by its style alone. Its own style may say no transform. A clip (`rows`) goes to other rows too. */
+export function useCarried(carry: Carry | null, node: RefObject<HTMLElement | null>, rows = false): void {
   const { pxPerFrame } = useAxis();
   useLayoutEffect(() => {
     const el = node.current;
     if (!carry || !el) return;
     const place = () => {
-      const { frame, y } = carry.at.get();
-      el.style.transform = `translate(${(frame - carry.from) * pxPerFrame}px, ${y}px)`;
+      const { frame, y, row = 0 } = carry.at.get();
+      el.style.transform = `translate(${(frame - carry.from) * pxPerFrame}px, ${rows ? y + row : y}px)`;
     };
     place();
     const off = carry.at.subscribe(place);
@@ -213,7 +213,7 @@ export function useCarried(carry: Carry | null, node: RefObject<HTMLElement | nu
       off();
       el.style.transform = "";
     };
-  }, [carry, node, pxPerFrame]);
+  }, [carry, node, pxPerFrame, rows]);
 }
 
 /** The hand that carries something, as it is now. */

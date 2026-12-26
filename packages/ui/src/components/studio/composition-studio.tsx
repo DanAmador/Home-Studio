@@ -36,7 +36,7 @@ import { useBringIn } from "./recordings-tab";
 import { momentMention, scopeOf as scriptScopeOf, stepMoment } from "./script-lines";
 import { HfPlayer, patchTimes, type PlayerElement, type RenderSpans, shapeLabel, timingChanges } from "./project-panels";
 import { useSceneClips } from "./scene-clips";
-import { sceneAtTime, sceneLevel, subtreeLeaves } from "./scene-level";
+import { everyClip, sceneAtTime, sceneLevel, subtreeLeaves } from "./scene-level";
 import { MissingFootageCard, MissingFootageStrip } from "./missing-footage";
 import { missingFootage } from "./scene-status";
 import { allPicks, cueKey, itemOf, type MorePicks, moreOf, NO_MORE, type Pick, pickAlso, readPick, slotOf, writePick } from "./selection";
@@ -286,7 +286,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   const renderSpans = useMemo<RenderSpans>(() => {
     const lead = readPick(sel);
     const slots = [...(lead?.kind === "scene" ? [lead.slot] : []), ...scenePicks];
-    const scenes = detail ? slots.flatMap((slot) => sceneOf(detail.shotsInOrder, slot) ?? []).sort((a, b) => a.start - b.start) : [];
+    const scenes = detail ? slots.flatMap((slot) => sceneOf(everyClip(detail), slot) ?? []).sort((a, b) => a.start - b.start) : [];
     const first = scenes[0];
     const last = scenes.at(-1);
     const picked = first && last ? { start: first.start, end: Math.max(...scenes.map((s) => s.start + s.seconds)), label: first === last ? first.slot : `${first.slot} … ${last.slot}` } : null;
@@ -332,7 +332,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   const levelPath = level?.path;
   const enterScene = useCallback(
     (slot: string) => {
-      const s = detail ? sceneOf(detail.shotsInOrder, slot) : undefined;
+      const s = detail ? sceneOf(everyClip(detail), slot) : undefined;
       if (!s) return;
       const into = [...(levelPath ?? []), slot];
       if (s.composition) {
@@ -351,7 +351,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   useEffect(() => {
     if (arrived.current || !detail) return;
     arrived.current = true;
-    const s = sceneOf(detail.shotsInOrder, slotOf(pick) ?? "");
+    const s = sceneOf(everyClip(detail), slotOf(pick) ?? "");
     if (!s) return;
     const cue = pick?.kind === "cue" ? s.elements.find((e) => e.id === pick.id) : undefined;
     seek(Math.round((s.start + (cue?.start ?? 0)) * FPS));
@@ -366,12 +366,13 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   const framedSlots = useMemo(() => new Set((framing.data ?? []).filter((sc) => other && framedIn(sc, other.id)).map((sc) => sc.slot)), [framing.data, other]);
   // The scenes where a crop of the wide film loses the action in that format, with how many places.
   const lostSlots = useMemo(() => new Map((framing.data ?? []).flatMap((sc) => (other ? [[sc.slot, lostIn(sc, other.id).length] as const] : [])).filter(([, n]) => n > 0)), [framing.data, other]);
-  const clips = useSceneClips({ detail, level, fps: FPS, jobOf, other, framedSlots, lostSlots });
+  const clips = useSceneClips({ detail, scenes: level?.scenes, fps: FPS, jobOf, other, framedSlots, lostSlots });
+  const upper = useSceneClips({ detail, scenes: detail?.above, fps: FPS, jobOf, other, framedSlots, lostSlots });
 
   /** The scene under the playhead now: where a key adds what it adds. */
   const sceneNow = () => (detail ? sceneAt(detail, playhead.get()) : undefined);
   // The scene picked, at any depth (placed: its start from the composition's).
-  const picked = detail ? sceneOf(detail.shotsInOrder, slotOf(pick) ?? "") : undefined;
+  const picked = detail ? sceneOf(everyClip(detail), slotOf(pick) ?? "") : undefined;
   const pickedAudio = pick?.kind === "audio" ? detail?.audio.clips.find((c) => c.id === pick.id) : undefined;
   const pickedTrack = pick?.kind === "track" ? detail?.audio.tracks.find((t) => t.n === pick.n) : undefined;
   const pickedCue = pick?.kind === "cue" ? picked?.elements.find((e) => e.id === pick.id) : undefined;
@@ -490,7 +491,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   /** One of HomeStudio's own cues added at the playhead, or at `at` in the scene `slot` (the Script's "Zoom here"); picked once it's there. */
   const addNative = (kind: Cue["kind"], atOrNow?: number, slot?: string) => {
     const at = atOrNow ?? playhead.get();
-    const s = slot && detail ? sceneOf(detail.shotsInOrder, slot) : sceneNow();
+    const s = slot && detail ? sceneOf(everyClip(detail), slot) : sceneNow();
     if (!s || !detail) return;
     if (locked) return locked();
     const id = `${s.slot}-${kind}-${Date.now().toString(36)}`;
@@ -500,9 +501,9 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   /** A copy of `e`, in its scene, at `start` (seconds of the scene); the copy is picked once it's there. */
   const copyCue = useCallback(
     (slot: string, e: CueElement, start: number) => {
-      const before = new Set((detail && sceneOf(detail.shotsInOrder, slot))?.elements.map((x) => x.id));
+      const before = new Set((detail && sceneOf(everyClip(detail), slot))?.elements.map((x) => x.id));
       void run(() => api.copyElement(name, { slot, id: e.id, start })).then((d) => {
-        const made = (d && sceneOf(d.shotsInOrder, slot))?.elements.find((x) => !before.has(x.id));
+        const made = (d && sceneOf(everyClip(d), slot))?.elements.find((x) => !before.has(x.id));
         if (made) setPick({ kind: "cue", slot, id: made.id });
       });
     },
@@ -516,57 +517,70 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
     [edit, setPick],
   );
 
+  /** The clip above that a cut at `at` (seconds of the composition) is for: `slot`, or unsaid one of those picked; with the cut a frame or more from its ends. */
+  const upperAt = useCallback(
+    (at: number, slot?: string) => {
+      const picks = slot === undefined ? allPicks(pick, more).flatMap((p) => (p?.kind === "scene" ? [p.slot] : [])) : [slot];
+      return level?.path.length ? undefined : detail?.above?.find((s) => picks.includes(s.slot) && at > s.start + 1 / FPS - 1e-6 && at < s.start + s.seconds - 1 / FPS + 1e-6);
+    },
+    [detail, level, pick, more],
+  );
   /**
-   * The scene of the level at `at` (seconds of the composition) split there into two neighbours playing the same shot,
+   * The clip above the cut is for (`upperAt`), else the scene of the level at `at` (seconds of the composition), split there into two neighbours playing the same shot,
    * its sound with it; one that holds scenes splits the scene under the cut. The cut has to be a frame or more from the ends of the scene playing footage there.
    */
   const splitAt = useCallback(
-    (at: number, missed: string) => {
+    (at: number, missed: string, slot?: string) => {
       if (!detail || !level) return;
       if (locked) return locked();
+      const above = upperAt(at, slot);
+      if (above) return void edit({ do: "split", slot: above.slot, at: r3(at - above.start) });
+      if (detail.above?.some((s) => s.slot === slot)) return refuse(missed);
       const s = sceneAtTime(level, at);
       const leaf = placedLeaves(detail.shotsInOrder).find((x) => at > x.start + 1 / FPS - 1e-6 && at < x.start + x.seconds - 1 / FPS + 1e-6);
       if (!s || !leaf) return refuse(missed);
       void edit({ do: "split", slot: s.slot, at: r3(at - s.start) });
     },
-    [detail, level, edit, locked, refuse],
+    [detail, level, edit, locked, refuse, upperAt],
   );
   /** S, ⌘B: the sounds picked under the playhead split there, and the clip there when it's picked too or no sound is. */
   const split = useCallback(() => {
     const at = playhead.get();
     const picks = allPicks(pick, more);
     const sounds = (detail?.audio.clips ?? []).filter((c) => picks.some((p) => p?.kind === "audio" && p.id === c.id) && at > c.start + 1 / FPS - 1e-6 && at < c.start + c.duration - 1 / FPS + 1e-6);
-    const slot = level && sceneAtTime(level, at)?.slot;
+    const slot = upperAt(at)?.slot ?? (level && sceneAtTime(level, at)?.slot);
     const clip = sounds.length === 0 || picks.some((p) => p?.kind === "scene" && p.slot === slot);
     if (clip) splitAt(at, "Put the playhead inside a clip, a frame or more from its ends, to split it there");
     // A clip's own sound is split with it.
     for (const s of sounds) if (!clip || s.clip !== slot) void edit({ do: "splitSound", id: s.id, at: r3(at) });
-  }, [splitAt, playhead, pick, more, detail, level, edit]);
-  /** The edit that starts a clip of the level where frame `from` of it is now; null when it's gone. */
+  }, [splitAt, upperAt, playhead, pick, more, detail, level, edit]);
+  /** The edit that starts a clip of the level, or above, where frame `from` of it is now; null when it's gone. */
   const headTrim = useCallback(
     (c: { key: string; from: number }, from: number): HandEdit | null => {
-      const s = level?.scenes.find((x) => x.slot === c.key);
+      const s = level?.scenes.find((x) => x.slot === c.key) ?? detail?.above?.find((x) => x.slot === c.key);
       if (!s || !detail) return null;
       const first = s.scenes ? (placedLeaves(detail.shotsInOrder).find((l) => l.path?.includes(s.slot)) ?? s) : s;
       return { do: "trimStart", slot: s.slot, head: r3(Math.max(0, first.head + ((from - c.from) / FPS) * (first.rate || 1))) };
     },
     [detail, level],
   );
-  /** Q and W: the clip under the playhead starts or ends there, what's after it following; the playhead stays on the cut made. */
+  /** Q and W: the clip under the playhead, one above when it's what is picked (or `slot`), starts or ends there, what's after it following; the playhead stays on the cut made. */
   const trimHere = useCallback(
-    (edge: "start" | "end") => {
+    (edge: "start" | "end", slot?: string) => {
       const at = Math.round(playhead.get() * FPS);
-      const c = clips.find((x) => at > x.from && at < x.to);
+      const above = upperAt(at / FPS, slot)?.slot;
+      const c = above ? upper.find((x) => x.key === above) : clips.find((x) => at > x.from && at < x.to);
       if (!c) return refuse(`Put the playhead inside a clip to trim its ${edge} there`);
       const made: HandEdit | null = edge === "end" ? { do: "trimEnd", slot: c.key, seconds: (at - c.from) / FPS } : headTrim(c, at);
       if (!made) return;
       const done = edit(made);
-      if (edge === "end") return;
+      // A clip above is cut where the playhead is; one of the main row starts where it did, with what was at the playhead.
+      if (edge === "end" || above) return;
       seek(c.from);
       // Refused: back where it was.
       void done.then((d) => d || seek(at));
     },
-    [clips, playhead, refuse, headTrim, edit, seek],
+    [clips, upper, upperAt, playhead, refuse, headTrim, edit, seek],
   );
   /** A scene dragged to `to` among the scenes of its level, the picked ones there with it, in their order; inside a holding scene, the order of its scenes. */
   const moveEdit = useCallback(
@@ -601,7 +615,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
         });
       const at = path.indexOf(a.slot);
       if (at >= 0) setPath(path.slice(0, at));
-      const first = detail && sceneOf(detail.shotsInOrder, a.slot)?.scenes?.[0]?.slot;
+      const first = detail && sceneOf(everyClip(detail), a.slot)?.scenes?.[0]?.slot;
       void run(() => api.ungroupScene(name, a.slot)).then((d) => d && first && setPick({ kind: "scene", slot: first }));
     },
     [run, name, setPick, path, setPath, detail],
@@ -718,8 +732,9 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   const last = detail ? Math.round(detail.seconds * FPS) : 0;
   const here = () => Math.round(playhead.get() * FPS);
   const stepBy = (e: KeyboardEvent) => seek(Math.min(last, Math.max(0, here() + (e.code === "Comma" || e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 10 : 1))));
-  const cutBefore = () => Math.max(...clips.flatMap((c) => [c.from, c.to]).filter((f) => f < here()));
-  const cutAfter = () => Math.min(...clips.flatMap((c) => [c.from, c.to]).filter((f) => f > here()));
+  const cuts = () => [...clips, ...(path.length ? [] : upper)].flatMap((c) => [c.from, c.to]);
+  const cutBefore = () => Math.max(...cuts().filter((f) => f < here()));
+  const cutAfter = () => Math.min(...cuts().filter((f) => f > here()));
   /** To a cut, when there is one that way. */
   const goToCut = (frame: number) => Number.isFinite(frame) && seek(frame);
   const canAdd = () => !detail?.source && !!sceneNow();
@@ -768,7 +783,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
         "trim-end": { can: () => !detail.source, run: () => trimHere("end") },
         "pick-all": {
           run: () => {
-            const all = clips.map((c) => ({ kind: "scene", slot: c.key }) as const);
+            const all = [...clips, ...(path.length ? [] : upper)].map((c) => ({ kind: "scene", slot: c.key }) as const);
             if (all.length) pickAll([...all.filter((p) => pick?.kind === "scene" && p.slot === pick.slot), ...all]);
           },
         },
@@ -929,7 +944,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   if (query.isError && !query.data) return <TryAgainNotice error={query.error} onRetry={() => void query.refetch()} />;
   if (!detail || !format || !own) return <p className="p-8 text-sm text-muted-foreground">Opening the composition…</p>;
   const regionsOf = (slot: string) => [...new Set((framing.data ?? []).filter((sc) => sc.slot === slot).flatMap((sc) => sc.elements.flatMap((el) => el.regions)))];
-  const missingInfo = missingFootage(detail.footage, placedLeaves(detail.shotsInOrder).length);
+  const missingInfo = missingFootage(detail.footage, placedLeaves(everyClip(detail)).length);
   const allMissingFilming =
     missingInfo !== null &&
     detail.footage
@@ -1118,6 +1133,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
             layout={layout}
             setLayout={setLayout}
             clips={clips}
+            upper={upper}
             cues={cues}
             focus={focus}
             crop={crop}
@@ -1152,7 +1168,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
             commentLane={comments.lane}
             cutsLane={cutsLane}
             split={split}
-            splitAt={(at) => splitAt(at, "Split a scene a frame or more from its ends")}
+            splitAt={(at, slot) => splitAt(at, "Split a clip a frame or more from its ends", slot)}
             toDelete={toDelete}
             remove={remove}
             clipActions={clipActions}

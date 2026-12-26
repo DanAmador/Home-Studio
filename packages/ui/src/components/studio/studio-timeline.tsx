@@ -31,7 +31,7 @@ import type { ClipActions } from "./use-clipboard";
 import { Tip } from "./tip";
 import { type DeleteTarget, deleteTarget, type GroupAction } from "./toolbar";
 import { keysOf } from "./keys";
-import type { SceneLevel } from "./scene-level";
+import { everyClip, type SceneLevel } from "./scene-level";
 import { useTrial } from "./use-trial";
 import { type TrackClip, type TrackCue, useStable } from "./tracks";
 import { anchorWords, type VoiceWord, wordNear } from "./words";
@@ -47,6 +47,7 @@ export function StudioTimeline({
   layout,
   setLayout,
   clips: realClips,
+  upper: realUpper,
   cues: realCues,
   focus,
   crop,
@@ -101,6 +102,8 @@ export function StudioTimeline({
   layout: LayoutDef;
   setLayout: (id: LayoutId) => void;
   clips: TrackClip[];
+  /** The clips of the rows above the main one. */
+  upper: TrackClip[];
   cues: TrackCue[];
   /** The frames of the scene gone into, which the timeline zooms to. */
   focus: { from: number; to: number } | null;
@@ -150,7 +153,8 @@ export function StudioTimeline({
   cutsLane: CutsLane;
   split: () => void;
   /** The scene at `at` (seconds) split there: a right-click's "Split here". */
-  splitAt: (at: number) => void;
+  /** `slot`: the clip it is asked of. */
+  splitAt: (at: number, slot?: string) => void;
   /** What Delete would delete, given what's picked. */
   toDelete: DeleteTarget | null;
   remove: (t: DeleteTarget) => void;
@@ -170,7 +174,7 @@ export function StudioTimeline({
   moveEdit: LaneHost["moveEdit"];
   headTrim: NonNullable<LaneHost["headTrim"]>;
   /** The clip under the playhead starts or ends there (Q, W). */
-  trimHere: (edge: "start" | "end") => void;
+  trimHere: (edge: "start" | "end", slot?: string) => void;
   /** "Show animation": the motion rows outside a scene. The page keeps it, so the ⌘K palette can set it too. */
   animation: boolean;
   setAnimation: (on: boolean) => void;
@@ -178,7 +182,7 @@ export function StudioTimeline({
   const studio = useStudio();
   const { name, detail, edit, run, busy, fps, playhead, seek, say: setSaid, refuse, locked, simpleShow } = studio;
   // An edge being dragged: the rows below are drawn from `trial`, the timeline as it would be let go there.
-  const { trial, clips, cues, tryTrim, drawEdit, showTrial, peek: peekAt } = useTrial({ detail, level, clips: realClips, cues: realCues, fps, locked: !!locked, player, playhead, shift, peek });
+  const { trial, clips, upper, cues, tryTrim, drawEdit, showTrial, peek: peekAt } = useTrial({ detail, level, clips: realClips, upper: realUpper, cues: realCues, fps, locked: !!locked, player, playhead, shift, peek });
   const drawn = useMemo(() => (trial ? { ...studio, detail: trial.detail } : studio), [studio, trial]);
   const zoom = useLiveSelect(zoom$, (z) => z);
   // What the stable range handlers below read: the range and the composition as they are now.
@@ -302,30 +306,32 @@ export function StudioTimeline({
   const sceneMenu = useStable((c: TrackClip, frame: number): MenuItem[] => {
     const at = playheadFrame.get();
     const off = at <= c.from || at >= c.to;
+    const above = !!detail.above?.some((s) => s.slot === c.key);
     return [
       ...(detail.source
         ? []
         : [
-            { id: "split-at", label: "Split here", icon: Scissors, run: () => splitAt(frame / fps) },
-            { id: "split", label: "Split at the playhead", icon: Scissors, keys: keysOf("split"), disabled: off, run: () => splitAt(at / fps) },
-            { id: "trim-start", label: "Trim start to the playhead", icon: ArrowLeftToLine, keys: keysOf("trim-start"), disabled: off, run: () => trimHere("start") },
-            { id: "trim-end", label: "Trim end to the playhead", icon: ArrowRightToLine, keys: keysOf("trim-end"), disabled: off, run: () => trimHere("end") },
+            { id: "split-at", label: "Split here", icon: Scissors, run: () => splitAt(frame / fps, c.key) },
+            { id: "split", label: "Split at the playhead", icon: Scissors, keys: keysOf("split"), disabled: off, run: () => splitAt(at / fps, c.key) },
+            { id: "trim-start", label: "Trim start to the playhead", icon: ArrowLeftToLine, keys: keysOf("trim-start"), disabled: off, run: () => trimHere("start", c.key) },
+            { id: "trim-end", label: "Trim end to the playhead", icon: ArrowRightToLine, keys: keysOf("trim-end"), disabled: off, run: () => trimHere("end", c.key) },
           ]),
       ...unlinkItems(detail.audio.clips.filter((s) => s.clip === c.key)),
       ...copyItems({ kind: "scene", slot: c.key }),
-      { id: "in", label: simpleShow ? "Open" : "Go inside", icon: CornerDownRight, keys: keysOf("enter-scene"), apart: true, run: () => enterScene(c.key) },
+      // A clip above is a recording's: nothing is inside it, and it lies where it was put, not on a word.
+      ...(above ? [] : [{ id: "in", label: simpleShow ? "Open" : "Go inside", icon: CornerDownRight, keys: keysOf("enter-scene"), apart: true, run: () => enterScene(c.key) }]),
       // Group the picked ones this is among, or Ungroup this one.
       ...groupActs.flatMap((a): MenuItem[] =>
         (a.kind === "group" && a.slots.includes(c.key)) || (a.kind === "ungroup" && a.slot === c.key) ? [{ id: a.kind, label: a.label, icon: a.kind === "group" ? Group : Ungroup, keys: keysOf(a.kind), run: () => regroup(a) }] : [],
       ),
       // An authored scene to use again: written as a scene recipe, filmed, and played by reference (CONTEXT.md, "Authored scene").
-      ...(!simpleShow && sceneOf(detail.shotsInOrder, c.key)?.authored
+      ...(!simpleShow && sceneOf(everyClip(detail), c.key)?.authored
         ? [{ id: "recipe", label: "Make it a recipe", icon: BookmarkPlus, run: () => void run(async () => (await api.makeSceneRecipe(name, c.key, c.key)).composition) }]
         : []),
-      ...holdItems([{ what: "", state: level.scenes.find((x) => x.slot === c.key)?.anchor, at: c.from / fps, held: { slot: c.key }, offer: c.key !== level.scenes[0]?.slot }]),
+      ...(above ? [] : holdItems([{ what: "", state: level.scenes.find((x) => x.slot === c.key)?.anchor, at: c.from / fps, held: { slot: c.key }, offer: c.key !== level.scenes[0]?.slot }])),
       ask({ kind: "scene", slot: c.key }),
       ...(simpleShow ? [] : [{ id: "brief", label: "Copy brief for Claude Code", icon: ClipboardCopy, run: () => copyBrief(c.key) }]),
-      ...deleteItems({ kind: "scene", slot: c.key }, "Delete the scene"),
+      ...deleteItems({ kind: "scene", slot: c.key }, above ? "Delete the clip" : "Delete the scene"),
     ];
   });
   const soundMenu = useStable((s: AudioClip): MenuItem[] => {
@@ -340,7 +346,7 @@ export function StudioTimeline({
   const pickCueBlock = useStable((c: TrackCue, more?: boolean) => pickCue(c.key, c.from, !!more));
   const cueMenu = useStable((key: string): MenuItem[] | null => {
     const { slot, id } = splitCueKey(key);
-    const s = sceneOf(detail.shotsInOrder, slot);
+    const s = sceneOf(everyClip(detail), slot);
     const e = s?.elements.find((x) => x.id === id);
     if (!s || !e) return null;
     return [
@@ -377,6 +383,7 @@ export function StudioTimeline({
       cueMenu,
       soundMenu,
       clips,
+      upper,
       level,
       levels,
       enterScene,
@@ -412,6 +419,7 @@ export function StudioTimeline({
       cueMenu,
       soundMenu,
       clips,
+      upper,
       level,
       levels,
       enterScene,
@@ -475,7 +483,8 @@ export function StudioTimeline({
     : { id: "delete", label: "Delete", icon: Trash2, tip: toDelete ? toDelete.words : "Delete what's picked", keys: keysOf("delete"), disabled: !toDelete, danger: true, run: runDelete };
   // The picked scene's place among its own level: Earlier and Later move it there, inside whatever holds it.
   const pickedAt = pick?.kind === "scene" && !detail.source ? findScene(detail.shotsInOrder, pick.slot) : null;
-  const pickedScene = pickedAt ? sceneOf(detail.shotsInOrder, pick!.kind === "scene" ? pick!.slot : "") : undefined;
+  const pickedAbove = pick?.kind === "scene" && !!detail.above?.some((s) => s.slot === pick.slot);
+  const pickedScene = pickedAt || pickedAbove ? sceneOf(everyClip(detail), pick!.kind === "scene" ? pick!.slot : "") : undefined;
   const playingScenes = placedLeaves(detail.shotsInOrder).length;
   /** The picked scene `by` places along its level, alone. */
   const step = (by: number) => {
@@ -488,7 +497,7 @@ export function StudioTimeline({
   const runLater = useStable(() => step(1));
   // The bar acts on the clip picked, so the playhead must be in that one.
   const runTrim = useStable(() => {
-    const c = pick?.kind === "scene" ? clips.find((x) => x.key === pick.slot) : undefined;
+    const c = pick?.kind === "scene" ? [...clips, ...upper].find((x) => x.key === pick.slot) : undefined;
     const at = playheadFrame.get();
     if (!c || at <= c.from || at >= c.to) return refuse("Put the playhead inside the scene to trim its start there");
     trimHere("start");
@@ -498,6 +507,10 @@ export function StudioTimeline({
       ? [
           { id: "earlier", label: "Earlier", icon: ArrowLeft, tip: "Move the scene one place earlier", disabled: pickedAt.index <= 0, run: runEarlier },
           { id: "later", label: "Later", icon: ArrowRight, tip: "Move the scene one place later", disabled: pickedAt.index >= pickedAt.siblings.length - 1, run: runLater },
+        ]
+      : []),
+    ...(pickedScene
+      ? [
           splitTool,
           { id: "trim", label: "Trim", icon: Crop, tip: "Trim the scene's start to the playhead: it starts later in its footage, its end staying where it was (or drag its left edge on the timeline)", keys: keysOf("trim-start"), run: runTrim },
         ]
@@ -510,7 +523,7 @@ export function StudioTimeline({
   const barMore = useStable((): MenuItem[] => {
     const skip = new Set(["split-at", "split", "trim-start", "group", "ungroup", "delete"]);
     if (pick?.kind === "scene") {
-      const c = clips.find((x) => x.key === pick.slot);
+      const c = [...clips, ...upper].find((x) => x.key === pick.slot);
       return c ? sceneMenu(c, playheadFrame.get()).filter((m) => !skip.has(m.id)) : [];
     }
     if (pick?.kind === "cue") return (cueMenu(cueKey(pick.slot, pick.id)) ?? []).filter((m) => !skip.has(m.id));

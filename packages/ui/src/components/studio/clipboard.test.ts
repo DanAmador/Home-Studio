@@ -39,6 +39,17 @@ describe("a paste of clips", () => {
     expect(picks).toEqual([{ kind: "scene", slot: "a-2" }, { kind: "scene", slot: "b-2" }]);
   });
 
+  it("puts a clip above in a row above again: the first at the playhead, or as far from the main clip copied with it", () => {
+    const with_ = (): Timeline => ({ ...timeline(), above: [{ ...clip("x", 5, { seconds: 1 }), row: 2, over: "b", at: 1 }] });
+    const alone = plan(took({ slots: ["x"] }, with_()), 9, with_());
+    expect(order(alone.after)).toEqual(["a", "b", "c"]);
+    expect(alone.after.above).toMatchObject([{ slot: "x", start: 5, row: 2 }, { slot: "x-2", start: 9, row: 2, over: "c" }]);
+    expect(alone.picks).toEqual([{ kind: "scene", slot: "x-2" }]);
+    const both = plan(took({ slots: ["b", "x"] }, with_()), 12, with_()).after;
+    expect(both.clips.at(-1)).toMatchObject({ slot: "b-2", start: 12 });
+    expect(both.above!.at(-1)).toMatchObject({ slot: "x-2", start: 13, row: 2, over: "b-2" });
+  });
+
   it("carries music and texts picked with them at their place against them", () => {
     const { after, picks } = plan(took({ slots: ["b"], sounds: ["music"] }), 12);
     expect(after.clips.at(-1)).toMatchObject({ slot: "b-2", start: 12 });

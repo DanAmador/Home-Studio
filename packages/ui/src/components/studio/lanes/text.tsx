@@ -7,6 +7,7 @@ import { r3 } from "../composition-helpers";
 import { splitCueKey } from "../selection";
 import { useStudio } from "../studio-context";
 import { useLaneHost } from "./host";
+import { everyClip } from "../scene-level";
 import { registerLane, type LaneContext, type LaneDef } from "../lanes";
 
 export const TextRows: FC<{ ctx: LaneContext }> = ({ ctx }) => {
@@ -17,7 +18,7 @@ export const TextRows: FC<{ ctx: LaneContext }> = ({ ctx }) => {
   const moveCues = useStable((moved: TrackCue[], by: number) => {
     const edits = moved.flatMap((c) => {
       const [slot, ...rest] = c.key.split(":");
-      const s = sceneOf(detail.shotsInOrder, slot!);
+      const s = sceneOf(everyClip(detail), slot!);
       return s ? [{ slot: s.slot, id: rest.join(":"), start: r3(Math.max(0, (c.from + by) / fps - s.start)) }] : [];
     });
     if (edits.length) void edit({ do: "textTimes", edits });
@@ -25,7 +26,7 @@ export const TextRows: FC<{ ctx: LaneContext }> = ({ ctx }) => {
 
   const retimeCue = useStable((c: TrackCue, from: number, to: number) => {
     const [slot, ...rest] = c.key.split(":");
-    const s = sceneOf(detail.shotsInOrder, slot!);
+    const s = sceneOf(everyClip(detail), slot!);
     if (!s) return;
     const id = rest.join(":");
     const start = from !== c.from ? r3(Math.max(0, from / fps - s.start)) : undefined;
@@ -40,7 +41,7 @@ export const TextRows: FC<{ ctx: LaneContext }> = ({ ctx }) => {
 
   const copyCueTo = useStable((c: TrackCue, from: number) => {
     const [slot, ...rest] = c.key.split(":");
-    const s = sceneOf(detail.shotsInOrder, slot!);
+    const s = sceneOf(everyClip(detail), slot!);
     const el = s?.elements.find((x) => x.id === rest.join(":"));
     if (s && el && copyCue) copyCue(s.slot, el, r3(Math.max(0, Math.min(s.seconds, from / fps - s.start))));
   });

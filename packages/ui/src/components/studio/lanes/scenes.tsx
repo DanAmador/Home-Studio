@@ -14,6 +14,7 @@ import { r3 } from "../composition-helpers";
 import { sceneLevel } from "../scene-level";
 import { useStudio } from "../studio-context";
 import { landingPlace, useCarry, useStudioDnd } from "../timeline-dnd";
+import { useClipEdges } from "./clip-edges";
 import { useLaneHost } from "./host";
 import { registerLane, type LaneContext, type LaneDef } from "../lanes";
 
@@ -84,9 +85,7 @@ export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
     clips = [],
     level = { path: [], scenes: [], holder: null, from: 0, to: 0 },
     pick,
-    setPick,
     scenePicks,
-    pickMore,
     sceneMenu,
     bringIn,
     moveEdit,
@@ -129,6 +128,8 @@ export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
       const picked = new Set([...scenePicks, ...(pick?.kind === "scene" ? [pick.slot] : [])]);
       const slots = new Set(picked.has(key) ? clips.flatMap((c) => (picked.has(c.key) ? [c.key] : [])) : [key]);
       const under = new Set([...slots, ...placedLeaves(detail.shotsInOrder).flatMap((l) => (l.path?.some((p) => slots.has(p)) ? [...l.path, l.slot] : []))]);
+      // The clips above that start over them go along (the rules').
+      for (const s of detail.above ?? []) if (under.has(s.over)) under.add(s.slot);
       // An older edit's sounds are linked by its first change (the rules'): any move says which are.
       const other = clips.findIndex((c) => !slots.has(c.key));
       const made = other < 0 ? null : (moveEdit?.(key, other) ?? null);
@@ -168,8 +169,7 @@ export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
     back: letGo,
   });
 
-  const endTrim = (c: TrackClip, to: number): HandEdit => ({ do: "trimEnd", slot: c.key, seconds: (to - c.from) / fps });
-  const retrimClip = useStable((c: TrackClip, to: number) => edit(endTrim(c, to)));
+  const { pickClip, retrimClip, retrimClipHead, tryEdge: tryEnd } = useClipEdges();
 
   /** Where a clip starts, moved: the one before it ends there. */
   const startMove = (c: TrackClip, from: number) => {
@@ -186,29 +186,16 @@ export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
     return edit(move.edit);
   });
 
-  const retrimClipHead = useStable((c: TrackClip, from: number) => {
-    const trim = host.headTrim?.(c, from);
-    return trim ? edit(trim) : undefined;
-  });
-
   // An edge as it's dragged: the whole timeline drawn as it would be let go there, by the edit that would be sent.
   const { tryTrim } = host;
   const tryEdge = useStable((c: TrackClip, edge: ClipEdge, frame: number | null) => {
-    if (frame === null || !tryTrim) return tryTrim?.(null, null) ?? false;
-    const same = frame === (edge === "tail" ? c.to : c.from);
-    if (edge === "tail") return tryTrim(same ? null : endTrim(c, frame), { slot: c.key, end: "tail" });
-    if (edge === "head") return tryTrim(same ? null : (host.headTrim?.(c, frame) ?? null), { slot: c.key, end: "head" });
+    if (edge !== "start" || frame === null || !tryTrim) return tryEnd(c, edge, frame);
     const move = startMove(c, frame);
-    return !!move && tryTrim(same ? null : move.edit, { slot: move.slot, end: "tail" });
+    return !!move && tryTrim(frame === c.from ? null : move.edit, { slot: move.slot, end: "tail" });
   });
 
   const setJoint = useStable((c: TrackClip, change: SetSceneJoint) => run(() => api.setSceneJoint(name, c.key, change)));
   const enterClip = useStable((c: TrackClip) => enterScene?.(c.key));
-
-  const pickClip = useStable((c: TrackClip, more?: boolean) => {
-    if (more) return pickMore({ kind: "scene", slot: c.key });
-    setPick({ kind: "scene", slot: c.key });
-  });
 
   return (
     <ScenesDrop

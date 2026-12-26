@@ -1,5 +1,6 @@
 import type { Comment, CompositionDetail, ElementPick, Mention, TimeRange } from "@homestudio/contract/api";
 import { placedLeaves, placedScenes, sceneOf } from "@homestudio/contract/scenes";
+import { everyClip } from "./scene-level";
 import type { PagePicks } from "./studio-state";
 
 /**
@@ -20,10 +21,10 @@ export interface MentionSource {
 const t = (n: number) => `${Math.round(n * 10) / 10}`;
 
 const sceneMention = (src: MentionSource, slot: string): Mention | null => {
-  const s = sceneOf(src.detail.shotsInOrder, slot);
+  const s = sceneOf(everyClip(src.detail), slot);
   return s ? { kind: "scene", slot, label: `@${slot} ${t(s.start)}–${t(s.start + s.seconds)} s` } : null;
 };
-const cueMention = (src: MentionSource, kind: "cue" | "camera", slot: string, id: string): Mention | null => (sceneOf(src.detail.shotsInOrder, slot) ? { kind, slot, id, label: `@${id} in ${slot}` } : null);
+const cueMention = (src: MentionSource, kind: "cue" | "camera", slot: string, id: string): Mention | null => (sceneOf(everyClip(src.detail), slot) ? { kind, slot, id, label: `@${id} in ${slot}` } : null);
 const clipMention = (src: MentionSource, id: string): Mention | null => {
   const clip = src.detail.audio.clips.find((c) => c.id === id);
   const track = clip && src.detail.audio.tracks.find((x) => x.n === clip.track);
@@ -92,7 +93,7 @@ export function mentionsOfPicks({ pick, scenePicks, cuePicks, soundPicks, camera
     ...sounds.map((id) => clipMention(src, id)),
     pick?.kind === "track" ? trackMention(src, pick.n) : null,
     pick?.kind === "comment" ? commentMention(src, pick.id) : null,
-    ...(elements ?? []).map((e) => (sceneOf(src.detail.shotsInOrder, e.slot) ? elementMention(e) : null)),
+    ...(elements ?? []).map((e) => (sceneOf(everyClip(src.detail), e.slot) ? elementMention(e) : null)),
   ];
   return made.filter((m): m is Mention => m !== null);
 }

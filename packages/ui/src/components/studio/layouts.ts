@@ -10,11 +10,11 @@ export interface LayoutDef {
   hint: string;
   /** The side panel the studio opens on. */
   tab: string | null;
-  /** The lanes drawn, by id; null is all of them. Every layout has `scenes`, the row of video clips (854). Inside a scene every lane shows, and Comment mode's lane and the picked scene's stay. */
+  /** The lanes drawn, by id; null is all of them. Every layout has `scenes`, the row of video clips (854), and the rows above it. Inside a scene every lane shows, and Comment mode's lane and the picked scene's stay. */
   lanes: readonly string[] | null;
 }
 
-const ALWAYS = ["comments", "pickedScene"];
+const ALWAYS = ["above", "comments", "pickedScene"];
 
 export const LAYOUTS: readonly LayoutDef[] = [
   { id: "words", label: "Words first", hint: "The words, the player and the cut's ends: Video, Voice, Captions and Cuts", tab: "script", lanes: ["scenes", "tracks", "audio", "captions", "cuts", ...ALWAYS] },

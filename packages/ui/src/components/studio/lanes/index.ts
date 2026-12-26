@@ -1,4 +1,5 @@
 // Register all studio lanes in registration order
+import "./upper-rows";
 import "./scenes";
 import "./picked-scene";
 import "./blocks";
