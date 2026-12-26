@@ -2,19 +2,41 @@ import { useMemo, useRef, useState, type FC } from "react";
 import { flushSync } from "react-dom";
 import { Layers } from "lucide-react";
 import type { HandEdit } from "@homestudio/contract/hand-edits";
+import { ROWS } from "@homestudio/contract/scenes";
 import { liveValue, type SettableValue } from "@/lib/live-value";
 import { r3 } from "../composition-helpers";
 import { registerLane, type LaneContext, type LaneDef } from "../lanes";
 import { useStudio } from "../studio-context";
-import { type CarryHand, useCarry, useStudioDnd } from "../timeline-dnd";
+import { type CarryHand, LIFT, useCarry, useStudioDnd } from "../timeline-dnd";
 import { ClipRow, type TrackClip } from "../tracks";
 import { useClipEdges } from "./clip-edges";
 import { useLaneHost } from "./host";
 
-/** How many rows there are above the main one. */
-const ROWS = 3;
+/** Where the rows of clips are on screen, as they are when a clip is taken hold of: a row that opens meanwhile moves none from under the hand. */
+export interface RowsAt {
+  /** The top of the main row. */
+  main: number;
+  /** The rows above that have clips, the highest first. */
+  above: { n: number; top: number; bottom: number }[];
+}
+const pinnedRows = () => document.querySelector("[data-main-row]")?.closest("[data-held-rows]") ?? document;
+/** Where row `n` is on screen now, 0 being the main one; undefined when it isn't drawn. */
+export const rowBox = (n: number) => pinnedRows().querySelector(n ? `[data-above-row="${n}"]` : "[data-main-row]")?.getBoundingClientRect();
+export function rowsAt(): RowsAt {
+  const above = [...pinnedRows().querySelectorAll<HTMLElement>("[data-above-row]")].map((el) => ({ n: Number(el.dataset.aboveRow), box: el.getBoundingClientRect() }));
+  return { main: rowBox(0)?.top ?? Infinity, above: above.map(({ n, box }) => ({ n, top: box.top, bottom: box.bottom })) };
+}
+/** The row the hand is over at `y`: 0 the main one and all under it, over the highest a new one. The one that opened for it (`was`) is its for as long as it's in there. */
+export function rowUnder(rows: RowsAt, y: number, was: number): number {
+  const opened = was && !rows.above.some((r) => r.n === was) ? rowBox(was) : undefined;
+  if (opened && y >= opened.top && y < opened.bottom) return was;
+  if (y >= rows.main) return 0;
+  const highest = rows.above[0];
+  if (!highest || y < highest.top) return Math.min(ROWS, (highest?.n ?? 0) + 1);
+  return (rows.above.find((r) => y < r.bottom) ?? rows.above.at(-1)!).n;
+}
 
-/** Where the hand has the clip it took hold of: the frame it starts at and its row. */
+/** Where the hand has the clip it took hold of: the frame it starts at and its row, 0 the main one. */
 interface Place {
   start: number;
   row: number;
@@ -34,48 +56,73 @@ interface Held extends Place {
   first: number;
   refused: boolean;
   at: SettableValue<{ frame: number; y: number; row?: number }>;
+  rows: RowsAt;
+  /** The main row's clips, where they were when it was taken. */
+  main: readonly TrackClip[];
+  /** Over the main row: how many of its clips are before the place it takes there. */
+  down: number | null;
 }
 
 /**
  * The rows above the main one, the highest on top and only those that have clips. A clip there stays where it is put,
  * gaps and all, and one put on another goes a row up (`applyEdit`): carried, it is drawn where the rules have it land,
- * in a row there and then when that has none yet.
+ * in a row there and then when that has none yet. Over the main row it takes a place there, the others making room.
  */
 export const UpperRows: FC<{ ctx: LaneContext }> = () => {
   const { detail, edit, fps } = useStudio();
-  const { upper = [], pick, scenePicks, sceneMenu, drawEdit, tryTrim } = useLaneHost();
+  const { clips: main = [], upper = [], pick, scenePicks, sceneMenu, drawEdit, showTrial, tryTrim } = useLaneHost();
   const { pickClip, retrimClip, retrimClipHead, tryEdge } = useClipEdges();
   // The row a carried clip would make, drawn while it's over it.
   const [making, setMaking] = useState<number | null>(null);
+  // The rows of the clips held: drawn by them still while the trial has them in the main row.
+  const [homes, setHomes] = useState<ReadonlyMap<string, number> | null>(null);
   const rows = useMemo(() => {
-    const rowOf = new Map(detail.above?.map((s) => [s.slot, s.row]));
+    const rowOf = new Map([...(homes ?? []), ...(detail.above?.map((s) => [s.slot, s.row] as const) ?? [])]);
     return [...new Set([...rowOf.values(), ...(making ? [making] : [])])].sort((a, b) => b - a).map((n) => ({ n, clips: upper.filter((c) => rowOf.get(c.key) === n) }));
-  }, [detail.above, upper, making]);
+  }, [detail.above, upper, making, homes]);
 
   const { setCarry, snapMove, holdPoints } = useStudioDnd();
   const held = useRef<Held | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  const lowered = (h: Held, down: number): HandEdit => {
+    const next = h.main[down];
+    return { do: "lower", slots: [...h.slots], ...(next ? { before: next.key } : { after: h.main.at(-1)!.key }) };
+  };
   const moved = (h: Held, to: Place): HandEdit | null => {
     const by = to.start - h.clip.from;
     if (!by && to.row === h.home) return null;
     return { do: "moveAbove", slots: [...h.slots], ...(by && { at: r3(Math.max(0, h.first + by / fps)) }), ...(to.row !== h.home && { row: h.low + to.row - h.home }) };
   };
   const show = (h: Held) => setCarry({ clips: h.slots, sounds: h.sounds, from: h.clip.from, line: null, refused: h.refused, at: h.at });
-  const boxOf = (n: number) => box.current?.querySelector(`[data-above-row="${n}"]`)?.getBoundingClientRect();
-  /** The rows that have clips, the highest first, where they are without the one being made: that one moves no row from under the hand. */
-  const ownRows = () => {
-    const made = making ? (boxOf(making)?.height ?? 0) : 0;
-    return rows.flatMap(({ n }) => {
-      const at = n !== making && boxOf(n);
-      const up = making && n < making ? made : 0;
-      return at ? [{ n, top: at.top - up, bottom: at.bottom - up }] : [];
-    });
-  };
   /** How far row `n` is from the clip's own on screen, made first when there is none. */
   const rowShift = (h: Held, n: number) => {
-    const make = detail.above?.some((s) => s.row === n) ? null : n;
+    const make = h.rows.above.some((r) => r.n === n) ? null : n;
     if (make !== making) flushSync(() => setMaking(make));
-    return (boxOf(n)?.top ?? 0) - (boxOf(h.home)?.top ?? 0);
+    return (rowBox(n)?.top ?? 0) - (rowBox(h.home)?.top ?? 0);
+  };
+  /** Over the main row, `down` of its clips before it: that row drawn with it in, what is held going with the hand. */
+  const goDown = (h: Held, down: number, start: number) => {
+    if (h.down !== down) {
+      const drawn = drawEdit?.(lowered(h, down)) ?? null;
+      const lands = drawn?.shotsInOrder.filter((s) => h.slots.has(s.slot)).map((s) => ({ slot: s.slot, from: Math.round(s.start * fps) })) ?? [];
+      if (h.down === null) snapMove([], 0, 1, true);
+      Object.assign(h, { down, row: 0, refused: !drawn });
+      flushSync(() => {
+        setMaking(null);
+        showTrial?.(drawn);
+      });
+      for (const el of box.current?.querySelectorAll<HTMLElement>("[data-above-row]") ?? []) el.style.setProperty("--to-main", `${(rowBox(0)?.top ?? 0) - el.getBoundingClientRect().top}px`);
+      h.at.set({ frame: start, y: LIFT });
+      const from = lands.find((s) => s.slot === h.clip.key)?.from ?? h.clip.from;
+      setCarry({ clips: h.slots, sounds: h.sounds, from, line: drawn ? Math.min(...lands.map((s) => s.from)) : null, refused: !drawn, at: h.at, toMain: true });
+    }
+    h.at.set({ frame: start, y: LIFT });
+  };
+  const goUp = (h: Held) => {
+    if (h.down === null) return;
+    Object.assign(h, { down: null, refused: false });
+    flushSync(() => showTrial?.(null));
+    show(h);
   };
   const place = (h: Held, to: Place) => {
     if (to.start === h.start && to.row === h.row) return;
@@ -91,19 +138,22 @@ export const UpperRows: FC<{ ctx: LaneContext }> = () => {
   const follow = (h: Held, hand: CarryHand) => {
     // Over the drawer it would only be mentioned: it's back in its place, on no snap point.
     if (hand.away) {
+      goUp(h);
       snapMove([], 0, 1, true);
       return place(h, { start: h.clip.from, row: h.home });
     }
+    const over = rowUnder(h.rows, hand.y, h.row);
+    if (!over) return goDown(h, h.main.filter((c) => (c.from + c.to) / 2 <= hand.frame).length, h.clip.from + hand.by);
+    goUp(h);
     const by = snapMove(h.edges, hand.by, hand.pxPerFrame, hand.free);
-    const own = ownRows();
-    // Over the highest it goes to a new one; under the lowest it stays in that.
-    const over = hand.y < (own[0]?.top ?? 0) ? own[0]!.n + 1 : (own.find((r) => hand.y < r.bottom) ?? own.at(-1))?.n;
-    const row = Math.max(1 + h.home - h.low, Math.min(ROWS + h.home - h.high, over ?? h.home));
+    const row = Math.max(1 + h.home - h.low, Math.min(ROWS + h.home - h.high, over));
     place(h, { start: Math.max(h.clip.from - Math.round(h.first * fps), h.clip.from + by), row });
   };
   const letGo = () => {
     held.current = null;
     setMaking(null);
+    setHomes(null);
+    showTrial?.(null);
     setCarry(null);
     holdPoints(false);
     snapMove([], 0, 1, true);
@@ -133,18 +183,22 @@ export const UpperRows: FC<{ ctx: LaneContext }> = () => {
         first,
         refused: false,
         at: liveValue({ frame: clip.from, y: 0 }),
+        rows: rowsAt(),
+        main,
+        down: null,
       };
+      setHomes(new Map(above.map((s) => [s.slot, s.row])));
       holdPoints(true);
       show(held.current);
       return true;
     },
     move: (hand) => held.current && follow(held.current, hand),
-    step: (by) => held.current && place(held.current, { start: Math.max(0, held.current.start + by), row: held.current.row }),
+    step: (by) => held.current?.down === null && place(held.current, { start: Math.max(0, held.current.start + by), row: held.current.row }),
     drop: (hand) => {
       const h = held.current;
       if (!h) return;
       if (hand) follow(h, hand);
-      const made = moved(h, h);
+      const made = h.down === null ? moved(h, h) : lowered(h, h.down);
       if (made) void edit(made);
       letGo();
     },
@@ -154,7 +208,7 @@ export const UpperRows: FC<{ ctx: LaneContext }> = () => {
   return (
     <div ref={box}>
       {rows.map(({ n, clips }) => (
-        <div key={n} data-above-row={n}>
+        <div key={n} data-above-row={n} className="relative">
           <ClipRow
             above
             clips={clips}
@@ -169,6 +223,8 @@ export const UpperRows: FC<{ ctx: LaneContext }> = () => {
             onRetrimHead={retrimClipHead}
             onTry={tryTrim && tryEdge}
           />
+          {/* A row that opens for what is held. */}
+          {clips.length === 0 && <div data-row-opens aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 z-[17] h-0.5 bg-primary" />}
         </div>
       ))}
     </div>
@@ -183,7 +239,8 @@ export const upperRowsLaneDef: LaneDef = {
   height: 48,
   // They belong to the whole video: inside a scene there are none.
   visible: (ctx) => !ctx.focus,
-  empty: (ctx) => !ctx.detail.above?.length,
+  // With no clips above it draws nothing, and is there for the first one carried up.
+  empty: () => false,
   Rows: UpperRows,
 };
 

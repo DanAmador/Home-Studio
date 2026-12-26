@@ -1,4 +1,5 @@
 import { useRef, useState, type DragEvent, type FC, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { Images } from "lucide-react";
 import { api } from "@/lib/api";
 import type { CompositionDetail, SetSceneJoint } from "@homestudio/contract/api";
@@ -13,9 +14,10 @@ import { ClipRow, type ClipEdge, type TrackClip, useStable } from "../tracks";
 import { r3 } from "../composition-helpers";
 import { sceneLevel } from "../scene-level";
 import { useStudio } from "../studio-context";
-import { landingPlace, useCarry, useStudioDnd } from "../timeline-dnd";
+import { type CarryHand, landingPlace, LIFT, useCarry, useStudioDnd } from "../timeline-dnd";
 import { useClipEdges } from "./clip-edges";
 import { useLaneHost } from "./host";
+import { rowBox, rowsAt, type RowsAt, rowUnder } from "./upper-rows";
 import { registerLane, type LaneContext, type LaneDef } from "../lanes";
 
 function ScenesDrop({
@@ -45,6 +47,7 @@ function ScenesDrop({
   return (
     <div
       ref={box}
+      data-main-row
       className={cn("relative", over && "outline-dashed outline-2 -outline-offset-2 outline-primary/70")}
       onDragOver={(e) => {
         const what = carried(e);
@@ -78,6 +81,17 @@ function ScenesDrop({
   );
 }
 
+/** Held over the rows above. */
+interface Up {
+  /** How far it went, in frames, and the row asked for. */
+  by: number;
+  row: number;
+  edit: HandEdit;
+  refused: boolean;
+  /** Where everything not held is drawn. */
+  looks: string;
+}
+
 export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
   const { name, detail, edit, run, fps, locked } = useStudio();
   const host = useLaneHost();
@@ -95,10 +109,10 @@ export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
   } = host;
 
   // A clip carried along, the picked ones with it: the rows are drawn as letting go here would leave them, by the edit that
-  // would be sent, and what is held goes with the hand. Only another landing place draws them again.
-  const { setCarry } = useStudioDnd();
-  const held = useRef<{ clips: readonly TrackClip[]; grabbed: number; slots: ReadonlySet<string>; under: ReadonlySet<string>; sounds: ReadonlySet<string>; to: number | null; at: SettableValue<{ frame: number; y: number }> } | null>(null);
-  const LIFT = -3;
+  // would be sent, and what is held goes with the hand. Only another landing place draws them again. Over the rows above it is
+  // lifted: its row opens, this one closes up, and it is drawn at the moment it would start there.
+  const { setCarry, snapMove, holdPoints } = useStudioDnd();
+  const held = useRef<{ clips: readonly TrackClip[]; grabbed: number; slots: ReadonlySet<string>; under: ReadonlySet<string>; sounds: ReadonlySet<string>; to: number | null; at: SettableValue<{ frame: number; y: number; row?: number }>; rows: RowsAt; up: Up | null } | null>(null);
   const land = (to: number | null) => {
     const h = held.current!;
     const { key, from: home } = h.clips[h.grabbed]!;
@@ -114,9 +128,56 @@ export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
     return from;
   };
   const letGo = () => {
+    if (held.current?.up) settle();
     held.current = null;
     showTrial?.(null);
     setCarry(null);
+  };
+  const settle = () => {
+    holdPoints(false);
+    snapMove([], 0, 1, true);
+  };
+  /** Over the rows above, in the one under the hand: drawn where the rules have it land there. */
+  const goUp = (h: NonNullable<typeof held.current>, row: number, hand: CarryHand) => {
+    const theirs = h.clips.filter((c) => h.slots.has(c.key));
+    const { key, from: home } = h.clips[h.grabbed]!;
+    const first = Math.min(...theirs.map((c) => c.from));
+    const lift = (start: number): HandEdit => ({ do: "lift", slots: theirs.map((c) => c.key), row, at: r3(start / fps) });
+    if (!h.up) {
+      // The edges it snaps to are those of the main row closed up, whichever moment it goes to.
+      flushSync(() => showTrial?.(drawEdit?.(lift(first)) ?? null));
+      holdPoints(true);
+    }
+    const by = Math.max(-first, snapMove(theirs.flatMap((c) => [c.from, c.to]), hand.by, hand.pxPerFrame, hand.free));
+    const edit = lift(first + by);
+    const was = h.up;
+    if (was && was.by === by && was.row === row) return was.refused ? h.at.set({ frame: home + by, y: LIFT, row: hand.dy }) : undefined;
+    const drawn = drawEdit?.(edit) ?? null;
+    const lands = drawn?.above?.find((s) => s.slot === key);
+    // What a new moment alone moves is only what is held, which goes by its style: the rows are drawn again when another clip does too.
+    const looks = lands ? [lands.row, ...drawn!.above!.flatMap((s) => (h.slots.has(s.slot) ? [] : [s.slot, s.start, s.row]))].join() : "";
+    h.up = { by, row, edit, refused: !drawn, looks };
+    if (was?.looks !== looks) {
+      flushSync(() => showTrial?.(drawn));
+      const slots = lands ? h.slots : h.under;
+      const linked = (drawn ?? detail).audio.clips.flatMap((c) => (c.clip && slots.has(c.clip) ? [c.id] : []));
+      setCarry({ clips: slots, sounds: new Set(linked), from: lands ? Math.round(lands.start * fps) : home, line: null, refused: !drawn, at: h.at });
+    }
+    if (lands) h.at.set({ frame: Math.round(lands.start * fps), y: 0, row: (rowBox(lands.row)?.top ?? 0) - (rowBox(0)?.top ?? 0) });
+    else h.at.set({ frame: home + by, y: LIFT, row: hand.dy });
+  };
+  /** Where the hand is: the row it is over, and the place there. */
+  const follow = (h: NonNullable<typeof held.current>, hand: CarryHand) => {
+    // Inside a scene there are no rows above.
+    const row = hand.away || level.path.length ? 0 : rowUnder(h.rows, hand.y, h.up?.row ?? 0);
+    if (row) return goUp(h, row, hand);
+    // Over the drawer it would only be mentioned: the others close up again.
+    const to = hand.away ? null : placeOf(h, hand);
+    h.at.set({ frame: h.clips[h.grabbed]!.from + hand.by, y: LIFT });
+    if (!h.up && to === h.to) return;
+    if (h.up) settle();
+    h.up = null;
+    land(to);
   };
   /** Where the hand has them land now. A clip is drawn 2 px short of its end, so its middle on screen is a pixel early. */
   const placeOf = (h: NonNullable<typeof held.current>, hand: { frame: number; pxPerFrame: number }) => landingPlace(h.clips, h.slots, h.grabbed, hand.frame, 2 / hand.pxPerFrame);
@@ -135,18 +196,11 @@ export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
       const made = other < 0 ? null : (moveEdit?.(key, other) ?? null);
       const linked: CompositionDetail = (made && drawEdit?.(made)) || detail;
       const sounds = new Set(linked.audio.clips.flatMap((c) => (c.clip && under.has(c.clip) ? [c.id] : [])));
-      held.current = { clips, grabbed, slots, under, sounds, to: null, at: liveValue({ frame: clips[grabbed]!.from, y: LIFT }) };
+      held.current = { clips, grabbed, slots, under, sounds, to: null, at: liveValue({ frame: clips[grabbed]!.from, y: LIFT }), rows: rowsAt(), up: null };
       land(null);
       return true;
     },
-    move: (hand) => {
-      const h = held.current;
-      if (!h) return;
-      h.at.set({ frame: h.clips[h.grabbed]!.from + hand.by, y: LIFT });
-      // Over the drawer it would only be mentioned: the others close up again.
-      const to = hand.away ? null : placeOf(h, hand);
-      if (to !== h.to) land(to);
-    },
+    move: (hand) => held.current && follow(held.current, hand),
     step: (by) => {
       const h = held.current;
       if (!h) return;
@@ -161,8 +215,8 @@ export const ScenesRows: FC<{ ctx: LaneContext }> = () => {
     drop: (hand) => {
       const h = held.current;
       if (!h) return;
-      const to = hand ? placeOf(h, hand) : h.to;
-      const made = to === null ? null : (moveEdit?.(h.clips[h.grabbed]!.key, to) ?? null);
+      if (hand) follow(h, hand);
+      const made = h.up ? h.up.edit : h.to === null ? null : (moveEdit?.(h.clips[h.grabbed]!.key, h.to) ?? null);
       if (made) void edit(made);
       letGo();
     },

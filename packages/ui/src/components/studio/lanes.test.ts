@@ -51,7 +51,8 @@ describe("the studio's lanes", () => {
 
   it("by default: Scenes pinned, then the Overlays, Comments and Audio's fold, no motion", () => {
     const placed = placeLanes(lanes, ctxOf());
-    expect(ids(placed.pinned)).toEqual(["scenes", "pickedScene"]);
+    // The rows above are there with no clip in them, drawing nothing, for the first one carried up.
+    expect(ids(placed.pinned)).toEqual(["above", "scenes", "pickedScene"]);
     expect(ids(placed.body)).toEqual(["text", "camera", "comments"]);
     expect(ids(placed.folded)).toEqual(["audio"]);
   });

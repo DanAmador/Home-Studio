@@ -25,7 +25,7 @@ interface Spot {
 /** `was` with its times as they are now; the same object when they are. */
 const timed = <T extends { from: number; to: number }>(was: T, from: number, to: number): T => (was.from === from && was.to === to ? was : { ...was, from, to });
 
-/** The clips drawn where `scenes` have them, a holder's seams too. */
+/** The clips drawn where `scenes` have them, a holder's seams too: those of every row, as one held over another row stays drawn by its own. */
 const retimed = (clips: TrackClip[], scenes: readonly CompositionShot[], fps: number): TrackClip[] => {
   const bySlot = new Map(scenes.map((s) => [s.slot, s]));
   return clips.map((c) => {
@@ -163,8 +163,9 @@ export function useTrial({
   });
 
   const trial = useMemo(() => (tried ? { detail: tried, level: sceneLevel(tried, level.path) } : null), [tried, level.path]);
-  const drawnClips = useMemo(() => (trial ? retimed(clips, trial.level.scenes, fps) : clips), [trial, clips, fps]);
-  const drawnUpper = useMemo(() => (trial ? retimed(upper, trial.detail.above ?? [], fps) : upper), [trial, upper, fps]);
+  const placed = useMemo(() => (trial ? [...trial.level.scenes, ...(trial.detail.above ?? [])] : null), [trial]);
+  const drawnClips = useMemo(() => (placed ? retimed(clips, placed, fps) : clips), [placed, clips, fps]);
+  const drawnUpper = useMemo(() => (placed ? retimed(upper, placed, fps) : upper), [placed, upper, fps]);
   const drawnCues = useMemo(() => {
     if (!trial) return cues;
     const known = new Map(cues.map((c) => [c.key, c]));

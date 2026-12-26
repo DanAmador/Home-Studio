@@ -147,13 +147,16 @@ it("fault: a recording dragged from Media to the timeline selects the page's tex
   expect(hand.sent).toEqual([]);
 });
 
-it("fault: a clip dragged up out of the row is moved along it", async () => {
+it("a clip dragged up out of the row lies in the one above, and the main row closes up (fault until 836)", async () => {
   const hand = await open("up");
   await hand.dragClip(0, 1, { up: 60 });
   await hand.saved();
-  // Right: red in a row above, green and blue where they were.
-  await expectRows(hand, ["green 0-5", "red 5-9", "blue 9-15"], ["green 0-5", "red 5-9", "blue 9-15"]);
-  expect(hand.sent).toEqual(["PUT order"]);
+  // At the moment under the hand, its sound with it; the main row keeps no gap.
+  const { above, clips } = await hand.kept();
+  expect({ above: said(above), main: said(clips) }).toEqual({ above: ["red 4.5-8.5"], main: ["green 0-5", "blue 5-11"] });
+  expect(said((await hand.kept()).sounds)).toContain("red 4.5-8.5");
+  expect(said((await hand.rows()).above)).toEqual(["red 4.5-8.5"]);
+  expect(hand.sent).toEqual(["POST lift"]);
 });
 
 it("three trims one after another are all kept, however slow the saving", async () => {

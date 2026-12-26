@@ -169,6 +169,8 @@ export interface Carry {
   refused?: boolean;
   /** The frame the hand has taken it to, and how many pixels up or down; `row` is how many more the clips go, over another row, what is theirs in the rows below staying there. */
   at: LiveValue<{ frame: number; y: number; row?: number }>;
+  /** The clips held go down to the main row, each by what its own row says it is from there (`--to-main`). */
+  toMain?: boolean;
 }
 
 const Ctx = createContext<DndState>({
@@ -194,6 +196,9 @@ const GuideCtx = createContext<number | null>(null);
 const CarryCtx = createContext<Carry | null>(null);
 export const useCarryNow = (): Carry | null => useContext(CarryCtx);
 
+/** How far up what is held in the main row is drawn, in pixels. */
+export const LIFT = -3;
+
 /** How others make room while something is carried: they glide there. */
 export const GLIDE = "transition-[left] duration-100 motion-reduce:transition-none";
 
@@ -205,7 +210,7 @@ export function useCarried(carry: Carry | null, node: RefObject<HTMLElement | nu
     if (!carry || !el) return;
     const place = () => {
       const { frame, y, row = 0 } = carry.at.get();
-      el.style.transform = `translate(${(frame - carry.from) * pxPerFrame}px, ${rows ? y + row : y}px)`;
+      el.style.transform = `translate(${(frame - carry.from) * pxPerFrame}px, ${rows && carry.toMain ? `calc(${y}px + var(--to-main, 0px))` : `${rows ? y + row : y}px`})`;
     };
     place();
     const off = carry.at.subscribe(place);

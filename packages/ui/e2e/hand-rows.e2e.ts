@@ -1,11 +1,12 @@
 // A clip in a row above the main one (editor-by-hand 835), by hand and by key: moved along with gaps left, trimmed, split,
 // copied and deleted like any other; gone along with the clip under it; and in the picture for as long as it lasts.
+// And dragged between the rows (836): up out of the main one, which closes up, and down again into it.
 // The studio's own engine keeps every edit, and each is held to what it kept.
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, expect, inject, it } from "vitest";
 import type { Browser } from "playwright-core";
-import { type Block, Hand, limit, machineLoad, say, seedAbove, SMOOTH, type UpperBlock } from "./hand";
+import { type Block, Hand, limit, machineLoad, say, seedAbove, seedEdit, SMOOTH, type UpperBlock } from "./hand";
 import { launch } from "./screen";
 
 const studio = inject("studio");
@@ -22,7 +23,7 @@ const MAIN = ["red 0-4", "green 4-9", "blue 9-15"];
 /** The clip above, as it is seeded: over green, row 1. */
 const UPPER = "red-3 4.5-8.5 row 1";
 
-const lies = (b: Pick<Block, "key" | "from" | "to">) => `${b.key} ${Number(b.from.toFixed(1))}-${Number(b.to.toFixed(1))}`;
+const lies = (b: Pick<Block, "key" | "from" | "to">) => `${b.key.replace(".m4a", "")} ${Number(b.from.toFixed(1))}-${Number(b.to.toFixed(1))}`;
 const above = (blocks: Pick<UpperBlock, "key" | "from" | "to" | "row">[]) => blocks.map((b) => `${lies(b)} row ${b.row}`);
 
 async function open(name: string): Promise<Hand> {
@@ -37,6 +38,11 @@ async function expectRows(hand: Hand, upper: string[], main = MAIN): Promise<voi
   const [shown, kept] = [await hand.rows(), await hand.kept()];
   expect({ above: above(shown.above), main: shown.clips.map(lies) }).toEqual({ above: upper, main });
   expect({ above: above(kept.above), main: kept.clips.map(lies) }).toEqual({ above: upper, main });
+}
+/** Space takes a clip up and puts it down, at a person's pace: the keys are heard a moment after it's taken, and a click just after one let go is no pick. */
+async function space(hand: Hand): Promise<void> {
+  await hand.press("Space");
+  await hand.page.waitForTimeout(300);
 }
 const button = (hand: Hand, slot: string) => hand.page.locator(`button[data-clip="${slot}"]`);
 const boxOf = async (hand: Hand, slot: string) => (await button(hand, slot).boundingBox())!;
@@ -153,15 +159,15 @@ it("a clip above is moved, trimmed, split, copied, sped up and deleted by key", 
   // Taken with Space, it goes a frame at a time; Escape leaves it where it was and sends nothing.
   await button(hand, "red-3").focus();
   const sent = hand.sent.length;
-  await hand.press("Space");
+  await space(hand);
   for (let i = 0; i < 6; i++) await hand.press("ArrowRight");
   await hand.press("Escape");
   await expectRows(hand, ["red-3 4.5-6.5 row 1"]);
   expect(hand.sent.length).toBe(sent);
   await button(hand, "red-3").focus();
-  await hand.press("Space");
+  await space(hand);
   for (let i = 0; i < 6; i++) await hand.press("ArrowRight");
-  await hand.press("Space");
+  await space(hand);
   await expectRows(hand, ["red-3 4.7-6.7 row 1"]);
 
   // Copied, it is pasted above again, at the playhead.
@@ -233,5 +239,157 @@ it("a clip above goes with the hand smoothly", async () => {
   const hand = await open("smooth");
   const { idle, moving, share } = await hand.smoothness(() => carry(hand, "red-3", 3));
   say(`a clip above dragged: ${moving.toFixed(0)} of ${idle.toFixed(0)} frames a second, ${machineLoad()}`);
+  expect(share).toBeGreaterThanOrEqual(SMOOTH);
+});
+
+/** Drags a clip by `seconds` into the row `over` says (its y), let go there. */
+async function carryTo(hand: Hand, slot: string, seconds: number, y: number, held?: () => Promise<unknown>): Promise<void> {
+  const [box, scale] = [await boxOf(hand, slot), await scaleOf(hand)];
+  const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await hand.drag(from, { x: from.x + seconds * scale, y }, held);
+}
+const mainRow = async (hand: Hand) => (await hand.page.locator("[data-main-row]").boundingBox())!;
+const middleOf = (box: { y: number; height: number }) => box.y + box.height / 2;
+const soundsOf = async (hand: Hand) => (await hand.rows()).sounds.map(lies);
+const landing = (hand: Hand) => hand.page.locator("[data-landing]");
+const opens = (hand: Hand) => hand.page.locator("[data-row-opens]");
+/** A composition of the three clips alone, no row above. */
+async function openFlat(name: string): Promise<Hand> {
+  await seedEdit(studio, `rows-${name}`, 3);
+  const hand = await Hand.on(browser, studio, `rows-${name}`);
+  await expectRows(hand, []);
+  return hand;
+}
+/** The clip is drawn inside this box. */
+async function expectIn(hand: Hand, slot: string, row: { y: number; height: number }): Promise<void> {
+  const clip = await boxOf(hand, slot);
+  expect(clip.y).toBeGreaterThanOrEqual(row.y - 4);
+  expect(clip.y + clip.height).toBeLessThanOrEqual(row.y + row.height + 1);
+}
+
+it("a main clip dragged up lies above with its sound and the main row closes up; dragged down it goes between two clips; one Undo each", async () => {
+  const hand = await openFlat("up-and-down");
+  const seeded = await soundsOf(hand);
+  const [main, sent] = [await mainRow(hand), hand.sent.length];
+
+  // Green, 2 s earlier: a row opens for it over the main one, marked with a line, and the others close up while it's held.
+  await carryTo(hand, "green", -2, main.y - 12, async () => {
+    expect(await opens(hand).count()).toBe(1);
+    await expectIn(hand, "green", (await hand.page.locator('[data-above-row="1"]').boundingBox())!);
+    expect((await hand.rows()).clips.filter((c) => c.key !== "green").map(lies)).toEqual(["red 0-4", "blue 4-10"]);
+    await hand.page.waitForTimeout(200);
+    await shoot(hand, "lifting");
+  });
+  await expectRows(hand, ["green 2-7 row 1"], ["red 0-4", "blue 4-10"]);
+  expect(hand.sent.slice(sent)).toEqual(["POST lift"]);
+  const lifted = ["green 2-7", "red 0-4", "blue 4-10"].sort();
+  expect((await soundsOf(hand)).sort()).toEqual(lifted);
+  expect((await hand.kept()).sounds.map(lies).sort()).toEqual(lifted);
+  expect(await opens(hand).count()).toBe(0);
+  await shoot(hand, "lifted");
+  await hand.undo();
+  await expectRows(hand, []);
+  expect(await soundsOf(hand)).toEqual(seeded);
+
+  // Up again, then down between red and blue.
+  await carryTo(hand, "green", -1, main.y - 12);
+  const up = ["green 3-8 row 1"];
+  await expectRows(hand, up, ["red 0-4", "blue 4-10"]);
+  const before = hand.sent.length;
+  await carryTo(hand, "green", -0.5, middleOf(await mainRow(hand)), async () => {
+    expect(await landing(hand).count()).toBe(1);
+    await expectIn(hand, "green", await mainRow(hand));
+    await hand.page.waitForTimeout(200);
+    await shoot(hand, "lowering");
+  });
+  await expectRows(hand, []);
+  expect(await soundsOf(hand)).toEqual(seeded);
+  expect(hand.sent.slice(before)).toEqual(["POST lower"]);
+  await hand.undo();
+  await expectRows(hand, up, ["red 0-4", "blue 4-10"]);
+  await hand.undo();
+  await expectRows(hand, []);
+});
+
+it("Escape puts a clip held over another row back, and so does taking it back there; nothing is sent", async () => {
+  const hand = await open("escape");
+  const sent = hand.sent.length;
+  await carryTo(hand, "blue", -3, (await mainRow(hand)).y - 10, async () => {
+    expect(await landing(hand).count()).toBe(0);
+    await hand.press("Escape");
+  });
+  await expectRows(hand, [UPPER]);
+  await carryTo(hand, "red-3", -3, middleOf(await mainRow(hand)), async () => {
+    expect(await landing(hand).count()).toBe(1);
+    await hand.press("Escape");
+  });
+  await expectRows(hand, [UPPER]);
+  // Up and down again to where it was, in one drag: it stays, and the row that opened is gone.
+  const [box, main] = [await boxOf(hand, "blue"), await mainRow(hand)];
+  const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await hand.drag(at, { x: at.x, y: main.y - 100 }, async () => {
+    expect(await opens(hand).count()).toBe(1);
+    await hand.page.mouse.move(at.x, at.y, { steps: 5 });
+    await hand.page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+    expect(await opens(hand).count()).toBe(0);
+  });
+  await expectRows(hand, [UPPER]);
+  expect(hand.sent.length).toBe(sent);
+});
+
+it("a clip let go on another one above goes a row up, and several picked go up and down together", async () => {
+  const hand = await open("together");
+  // Red onto the one above: the row over it opens, though the hand is in this one.
+  await carryTo(hand, "red", 3, middleOf(await boxOf(hand, "red-3")), () => shoot(hand, "onto-another"));
+  const [first] = (await hand.rows()).above.filter((b) => b.key === "red");
+  expect(first!.row).toBe(2);
+  // The two of them, a row apart, both go down into the main one.
+  await hand.saved();
+  await button(hand, "red-3").click();
+  await button(hand, "red").click({ modifiers: ["Shift"] });
+  await carryTo(hand, "red-3", 4, middleOf(await mainRow(hand)), async () => {
+    for (const slot of ["red-3", "red"]) await expectIn(hand, slot, await mainRow(hand));
+  });
+  await hand.saved();
+  expect((await hand.rows()).above).toEqual([]);
+  expect((await hand.kept()).clips.map((c) => c.key)).toEqual(["green", "red-3", "red", "blue"]);
+  await hand.undo();
+  await hand.undo();
+  await expectRows(hand, [UPPER]);
+
+  // Red and blue, 5 s between them, over what is left of the main row: they keep their distance, in one row.
+  await button(hand, "red").click();
+  await button(hand, "blue").click({ modifiers: ["Shift"] });
+  await carryTo(hand, "red", 0, (await boxOf(hand, "red-3")).y - 12, () => shoot(hand, "several"));
+  await hand.saved();
+  // Green alone is 5 s long, so nothing can start 9 s in: refused, and all is as it was.
+  await expectRows(hand, [UPPER]);
+
+  // Red and green over blue: one after the other above as they were, then down again in one go.
+  await button(hand, "red").click();
+  await button(hand, "green").click({ modifiers: ["Shift"] });
+  await hand.press("Escape");
+  await button(hand, "red-3").click();
+  await hand.press("Delete");
+  await expectRows(hand, []);
+  await button(hand, "red").click();
+  await button(hand, "green").click({ modifiers: ["Shift"] });
+  await carryTo(hand, "red", 1, (await mainRow(hand)).y - 12);
+  await expectRows(hand, ["red 1-5 row 1", "green 5-10 row 1"], ["blue 0-6"]);
+  const at = hand.sent.length;
+  await carryTo(hand, "red", 3, middleOf(await mainRow(hand)), () => shoot(hand, "several-down"));
+  await expectRows(hand, [], ["blue 0-6", "red 6-10", "green 10-15"]);
+  expect(hand.sent.slice(at)).toEqual(["POST lower"]);
+  await hand.undo();
+  await expectRows(hand, ["red 1-5 row 1", "green 5-10 row 1"], ["blue 0-6"]);
+  await hand.undo();
+  await expectRows(hand, []);
+});
+
+it("a clip goes up out of the main row smoothly", async () => {
+  const hand = await openFlat("smooth-up");
+  const up = (await mainRow(hand)).y - 12;
+  const { idle, moving, share } = await hand.smoothness(() => carryTo(hand, "green", 3, up));
+  say(`a main clip dragged up: ${moving.toFixed(0)} of ${idle.toFixed(0)} frames a second, ${machineLoad()}`);
   expect(share).toBeGreaterThanOrEqual(SMOOTH);
 });
