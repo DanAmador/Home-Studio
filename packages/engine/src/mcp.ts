@@ -182,6 +182,8 @@ function compactToolsList(text: string): string {
       if (!Array.isArray(tools)) return;
       for (const t of tools) {
         delete t.title;
+        // What a tool that says nothing means by the protocol.
+        if ((t.execution as { taskSupport?: string } | undefined)?.taskSupport === "forbidden") delete t.execution;
         if (t.inputSchema) t.inputSchema = stripSchemaWireBoilerplate(t.inputSchema);
         if (t.outputSchema) t.outputSchema = stripSchemaWireBoilerplate(t.outputSchema);
       }

@@ -574,7 +574,8 @@ export const ClipRow = memo(function ClipRow({
   const shownKeys = shown.map(({ c }) => c.key).join("\n");
   const shownNow = useMemo(() => new Set(shownKeys.split("\n")), [shownKeys]);
   return (
-    <Row h={h} label={<TrackLabel icon={icon} switches={row && <RowSwitches row={row} />}>{title}</TrackLabel>}>
+    // Pointed at anywhere along its clips, the row shows each cut's mark (joints.tsx); a locked one has none to click.
+    <Row h={h} plotClassName={locked ? undefined : "group/cuts"} label={<TrackLabel icon={icon} switches={row && <RowSwitches row={row} />}>{title}</TrackLabel>}>
       <RowBody locked={locked} hidden={hidden}>
         {shown.map(({ c, i }) => (
           <ClipBlock

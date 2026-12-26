@@ -936,7 +936,7 @@ const TOOLS = {
     description:
       "How a scene blends into the scene before it, said on its host: `transition` (`cut`, the default and free, `crossfade`, `slide-left`, `slide-right` or `push`) over `blend` seconds of the composition with `ease`; " +
       "`carry` false starts the scene on the whole picture instead of the view the scene before ended on (right for a card or another screen). " +
-      "A field given sets it, null takes it away, one left out stays. A cue's own blend is `set_cue`'s or `edit_cue_element`'s `blend` property. Answers the composition. " +
+      "`also` sets more scenes the same way in the same change. A field given sets it, null takes it away, one left out stays. A cue's own blend is `set_cue`'s or `edit_cue_element`'s `blend` property. Answers the composition. " +
       UNDO,
     input: {
       name: nameArg,
@@ -945,6 +945,7 @@ const TOOLS = {
       ease: z.string().nullable().optional().describe("A GSAP ease's name."),
       carry: z.boolean().nullable().optional(),
       transition: z.enum(["cut", "crossfade", "slide-left", "slide-right", "push"]).nullable().optional(),
+      also: z.array(z.string()).max(500).optional().describe("More scenes, set the same way."),
     },
   },
   makeContinuous: {

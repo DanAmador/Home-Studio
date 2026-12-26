@@ -114,40 +114,38 @@ export const Joints = memo(function Joints({
   }, [marked.size]);
 
   return (
-    <div className="group/cuts contents">
-      <div className="pointer-events-none absolute inset-0 z-20">
-        {cuts.map((clip) =>
-          shown.has(clip.key) || open === clip.key ? (
-            <Cut
-              key={clip.key}
-              clip={clip}
-              x={scale.at(clip.from)}
-              max={Math.min(30, Math.max(0.1, (clip.to - clip.from) / scale.fps))}
-              kind={kindOf(clip)}
-              seconds={jointOf(clip).blend ?? LENGTH}
-              on={open === clip.key || pickedCuts.some((c) => c.key === clip.key)}
-              open={open === clip.key}
-              among={targets(clip).map((c) => ({ kind: kindOf(c) }))}
-              live={can}
-              onOpen={(next) => {
-                if (next && !pickedCuts.some((c) => c.key === clip.key)) setMarked(new Set());
-                setOpen((was) => (next ? clip.key : was === clip.key ? null : was));
-              }}
-              onMark={() =>
-                setMarked((was) => {
-                  const next = new Set(was);
-                  if (!next.delete(clip.key)) next.add(clip.key);
-                  return next;
-                })
-              }
-              onLetGo={marked.size ? () => setMarked(new Set()) : undefined}
-              onChoose={(kind) => choose(clip, kind)}
-              onLength={(v) => setLength(clip, v)}
-              onRemove={() => takeAway(clip)}
-            />
-          ) : null,
-        )}
-      </div>
+    <div className="pointer-events-none absolute inset-0 z-20">
+      {cuts.map((clip) =>
+        shown.has(clip.key) || open === clip.key ? (
+          <Cut
+            key={clip.key}
+            clip={clip}
+            x={scale.at(clip.from)}
+            max={Math.min(30, Math.max(0.1, (clip.to - clip.from) / scale.fps))}
+            kind={kindOf(clip)}
+            seconds={jointOf(clip).blend ?? LENGTH}
+            on={open === clip.key || pickedCuts.some((c) => c.key === clip.key)}
+            open={open === clip.key}
+            among={targets(clip).map((c) => ({ kind: kindOf(c) }))}
+            live={can}
+            onOpen={(next) => {
+              if (next && !pickedCuts.some((c) => c.key === clip.key)) setMarked(new Set());
+              setOpen((was) => (next ? clip.key : was === clip.key ? null : was));
+            }}
+            onMark={() =>
+              setMarked((was) => {
+                const next = new Set(was);
+                if (!next.delete(clip.key)) next.add(clip.key);
+                return next;
+              })
+            }
+            onLetGo={marked.size ? () => setMarked(new Set()) : undefined}
+            onChoose={(kind) => choose(clip, kind)}
+            onLength={(v) => setLength(clip, v)}
+            onRemove={() => takeAway(clip)}
+          />
+        ) : null,
+      )}
     </div>
   );
 });

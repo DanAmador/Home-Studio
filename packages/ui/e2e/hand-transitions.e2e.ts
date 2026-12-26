@@ -42,10 +42,14 @@ async function picture(hand: Hand, name: string): Promise<void> {
 it("a click on a cut picks Crossfade, and its side drags it to 1 second", async () => {
   const hand = await open("drag");
   const [, green] = await slots(hand);
-  // A cut's mark shows only while the row is pointed at.
+  // A cut's mark shows while the row is pointed at, anywhere along its clips and well away from the mark.
   const opacity = () => mark(hand, green!).evaluate((el) => getComputedStyle(el).opacity);
   await hand.page.mouse.move(5, 5);
   await expect.poll(opacity).toBe("0");
+  const blue = (await hand.page.locator('button[data-clip="blue"]').boundingBox())!;
+  await hand.page.mouse.move(blue.x + blue.width / 2, blue.y + blue.height / 2);
+  await expect.poll(opacity).toBe("0.8");
+  await picture(hand, "pointed");
   await mark(hand, green!).hover();
   await expect.poll(opacity).toBe("1");
 

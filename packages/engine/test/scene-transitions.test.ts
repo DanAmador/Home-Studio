@@ -137,6 +137,19 @@ describe("several joints at once (homestudio/editor-by-hand/843)", () => {
     expect((await call("GET", "/api/compositions/many")).json().shotsInOrder.map((s: { joint?: unknown }) => s.joint)).toEqual([undefined, undefined, undefined]);
   });
 
+  it("is offered to an agent: set_scene_joint takes the list too", async () => {
+    const [, b, c] = await make("agent", 3);
+    const res = await engine.app.inject({
+      method: "POST",
+      url: "/mcp/compose",
+      headers: { accept: "application/json, text/event-stream", "content-type": "application/json" },
+      payload: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "set_scene_joint", arguments: { name: "agent", slot: b, transition: "push", also: [c] } } },
+    });
+    expect(res.json().result.isError, res.body).toBeFalsy();
+    const scenes = (await call("GET", "/api/compositions/agent")).json().shotsInOrder;
+    expect(scenes.map((s: { joint?: { transition?: string } }) => s.joint?.transition)).toEqual([undefined, "push", "push"]);
+  });
+
   it("changes none when one of them isn't there", async () => {
     const [, b] = await make("gone", 2);
     const before = await index("gone");

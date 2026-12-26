@@ -236,7 +236,7 @@ describe("the workflow tools", () => {
     const watcher = await connect("http://localhost:80/mcp/compose");
     try {
       // The long jobs say they take a task; the rest, run_status too, don't.
-      const support = Object.fromEntries((await watcher.listTools()).tools.filter((t) => ["run_workflow", "render", "transcribe", "run_status"].includes(t.name)).map((t) => [t.name, t.execution?.taskSupport]));
+      const support = Object.fromEntries((await watcher.listTools()).tools.filter((t) => ["run_workflow", "render", "transcribe", "run_status"].includes(t.name)).map((t) => [t.name, t.execution?.taskSupport ?? "forbidden"]));
       expect(support).toEqual({ run_workflow: "optional", render: "optional", transcribe: "optional", run_status: "forbidden" });
 
       const seen: ResponseMessage<CallToolResult>[] = [];
