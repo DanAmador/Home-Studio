@@ -546,6 +546,8 @@ export const api = {
   browseFolders: (path?: string) => get<FolderBrowse>("library/browse", path ? { path } : {}),
   /** A directory on the engine's machine linked, where it is, into one library folder: nothing crosses the browser. */
   bringFolder: (request: BringFolder) => post<FolderBrought>("library/folders/from-path", { ...request, requestedBy: "ui" }),
+  /** A library recording's words, once it has been heard. */
+  recordingTranscript: (rec: string) => get<Transcript>(`${recordingPath(rec)}/transcript`),
   removeRecording: (path: string) => request<void>(`library/recordings/${path.split("/").map(encodeURIComponent).join("/")}`, { method: "DELETE" }),
   addRecording: (name: string, recording: string, within?: string) => post<CompositionDetail>(`compositions/${encodeURIComponent(name)}/recordings`, { recording, ...inside(within) }),
   /** Library recordings put in at a place, or at the end, as one change; answers the composition. */

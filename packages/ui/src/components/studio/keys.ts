@@ -131,7 +131,7 @@ export const KEYS = [
   },
   { id: "cut-range", keys: "⌫", words: "Cut the range", group: "Range", press: DELETE, when: (h) => h.range && !h.element && !h.moments },
 
-  { id: "enter-scene", keys: "Enter", words: "Go inside the picked scene", group: "Scenes", press: [{ key: "Enter", shift: false }], when: (h) => h.picked && !h.words },
+  { id: "enter-scene", keys: "Enter", words: "Go inside the picked scene, or add the recording looked at", group: "Scenes", press: [{ key: "Enter", shift: false }], when: (h) => h.picked && !h.words },
   { id: "group", keys: "⌘G", words: "Group the scenes picked", group: "Scenes", press: [{ key: "g", command: true, shift: false }], noPalette: true },
   { id: "ungroup", keys: "⇧⌘G", words: "Ungroup the scene picked", group: "Scenes", press: [{ key: "g", command: true, shift: true }], noPalette: true },
   { id: "element-remove", keys: "⌫", words: "Delete the element picked", group: "Scenes", press: DELETE, when: (h) => h.element && !h.moments },

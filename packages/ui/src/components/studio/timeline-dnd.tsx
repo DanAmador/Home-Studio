@@ -17,13 +17,14 @@ import {
   type Modifier,
 } from "@dnd-kit/core";
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
-import type { Mention, Recording } from "@homestudio/contract/api";
+import type { Mention } from "@homestudio/contract/api";
 import type { LiveValue } from "@/lib/live-value";
 import { isTyping } from "../recipe-editor/controls";
 import { type Axis, useAxis } from "../recipe-editor/timeline";
 import { pressed } from "./keys";
 import type { NewMoment } from "./moments";
 import { snapShift, type Snapped } from "./snap";
+import type { Taken } from "./use-put-in";
 
 /**
  * Drag and drop across the studio's page (dnd-kit): whatever is dragged says what it is and what to do
@@ -59,7 +60,7 @@ export interface DragData {
   newMoment?: NewMoment;
   overlay?: ReactNode;
   /** Recordings from Media, in the order they go in, and what has to be done first: false when it couldn't be. */
-  recordings?: readonly Recording[];
+  recordings?: readonly Taken[];
   ready?: () => Promise<boolean>;
 }
 

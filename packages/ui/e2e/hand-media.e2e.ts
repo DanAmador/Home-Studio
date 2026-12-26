@@ -1,19 +1,34 @@
 // Recordings from Media and files from the computer put on the timeline by hand (editor-by-hand 837): dragged to any place in the main
 // row, a row above or a sound row, or put in at the playhead with the plus. The studio's own engine keeps every edit, and each is held to what it kept.
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+// And a recording looked at over the picture before it goes in (838): only the part marked with I and O is put on the timeline.
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, expect, inject, it } from "vitest";
 import type { Browser } from "playwright-core";
+import type { CompositionDetail } from "@homestudio/contract/api";
 import { type Block, Hand, limit, machineLoad, recordingOf, say, seedEdit, SMOOTH } from "./hand";
 import { launch } from "./screen";
 import { call, ffmpeg, run, writeTranscript } from "./studio";
 
 const studio = inject("studio");
 const TUNE = "hand/tune.mp3";
+/** Eight seconds, each with its own colour and tone (300 Hz and 100 more each second), so a part of it is known by what it shows and sounds like. */
+const STEPS = "hand/steps.mp4";
+const COLORS = ["0xff0000", "0x00ff00", "0x0000ff", "0xffff00", "0xff00ff", "0x00ffff", "0xffffff", "0x808080"];
+const WORDS = ["one", "two", "three", "four", "five", "six", "seven", "eight"];
 let browser: Browser;
 beforeAll(async () => {
   browser = await launch();
   await seedEdit(studio, "media-first", 3);
+  if (!existsSync(path.join(studio.root, "store", "library", STEPS))) {
+    const made = path.join(studio.root, "steps.mp4");
+    const inputs = COLORS.flatMap((c, k) => ["-f", "lavfi", "-i", `color=c=${c}:size=320x180:rate=30:duration=1`, "-f", "lavfi", "-i", `sine=frequency=${300 + 100 * k}:duration=1`]);
+    const graph = `${COLORS.map((_, k) => `[${2 * k}:v][${2 * k + 1}:a]`).join("")}concat=n=8:v=1:a=1[v][a]`;
+    run(ffmpeg(), ["-loglevel", "error", "-y", ...inputs, "-filter_complex", graph, "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-g", "15", "-pix_fmt", "yuv420p", "-c:a", "aac", made], studio.root, "Making steps.mp4");
+    await call(studio.url, "POST", `library/recordings?${new URLSearchParams({ folder: "hand", name: "steps.mp4" })}`, new Blob([new Uint8Array(readFileSync(made))]), "video/mp4");
+    writeTranscript(studio.root, STEPS, 8, WORDS);
+  }
   if (existsSync(path.join(studio.root, "store", "library", TUNE))) return;
   const made = path.join(studio.root, "tune.mp3");
   run(ffmpeg(), ["-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=330:duration=3", made], studio.root, "Making tune.mp3");
@@ -208,6 +223,131 @@ it("Escape, letting go elsewhere and files that leave put nothing in and send no
   // What the library can't take is said, by the timeline.
   await dragFiles(hand, ["notes.txt"], to);
   await hand.page.getByText("notes.txt isn't footage").waitFor({ timeout: limit(5000) });
+  await expectRows(hand, MAIN);
+  expect(hand.sent).toEqual([]);
+});
+
+const preview = (hand: Hand) => hand.page.locator("[data-recording-preview]");
+const videoTime = (hand: Hand) => preview(hand).locator("video").evaluate((v: HTMLVideoElement) => v.currentTime);
+/** A click on the recording in Media opens it over the picture. */
+async function look(hand: Hand): Promise<void> {
+  const at = await nameOf(hand, STEPS);
+  await hand.page.mouse.click(at.x, at.y);
+  await expect.poll(() => preview(hand).locator("video").evaluate((v: HTMLVideoElement) => v.readyState), { timeout: limit(10_000) }).toBeGreaterThanOrEqual(2);
+}
+/** I at 3 s and O at 5 s, got to by the keys. */
+async function markTwoSeconds(hand: Hand): Promise<void> {
+  await hand.press("Home");
+  for (let i = 0; i < 9; i++) await hand.press("Shift+Period");
+  await hand.press("i");
+  for (let i = 0; i < 6; i++) await hand.press("Shift+Period");
+  await hand.press("o");
+  await expect.poll(() => preview(hand).locator("[data-preview-length]").textContent()).toBe("0:03.0 – 0:05.0 · 2.0 s");
+  expect(await preview(hand).locator("[data-preview-part]").count()).toBe(1);
+}
+const playheadShown = (hand: Hand) => hand.page.evaluate(() => [...document.querySelectorAll("span.text-primary")].map((el) => el.textContent ?? "").find((t) => /^\d\d+:\d\d:\d\d$/.test(t)));
+/** The pitch, in Hz, of a second of the sound the composition plays for a clip, read from the file it was given. */
+async function pitch(hand: Hand, file: string, from: number): Promise<number> {
+  const res = await fetch(`${studio.url}/api/compositions/${hand.name}/files/audio/${encodeURIComponent(file)}`);
+  expect(res.status).toBe(200);
+  const at = path.join(studio.root, `heard-${path.basename(file)}`);
+  writeFileSync(at, Buffer.from(await res.arrayBuffer()));
+  const r = spawnSync(ffmpeg(), ["-loglevel", "error", "-ss", String(from + 0.25), "-t", "0.5", "-i", at, "-ac", "1", "-ar", "8000", "-f", "s16le", "-"], { maxBuffer: 1 << 20 });
+  const samples = new Int16Array(new Uint8Array(r.stdout).buffer);
+  let rises = 0;
+  for (let i = 1; i < samples.length; i++) if (samples[i - 1]! < 0 && samples[i]! >= 0) rises++;
+  return (rises * 8000) / samples.length;
+}
+/** The colour in the middle of the composition's picture, as red, green and blue. */
+async function pictured(hand: Hand): Promise<number[]> {
+  const box = (await hand.page.locator("hyperframes-player").last().boundingBox())!;
+  const shot = await hand.page.screenshot({ clip: { x: box.x + box.width / 2 - 2, y: box.y + box.height / 3, width: 4, height: 4 } });
+  const r = spawnSync(ffmpeg(), ["-loglevel", "error", "-i", "-", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], { input: shot });
+  return [...r.stdout.subarray(0, 3)];
+}
+const near = (rgb: number[], hex: string) => rgb.every((v, i) => Math.abs(v - parseInt(hex.slice(2 + 2 * i, 4 + 2 * i), 16)) < 60);
+
+it("a recording looked at plays with Space and J K L, and I and O mark a part that Enter puts in at the playhead: that picture and that sound", async () => {
+  const hand = await open("look");
+  await hand.goTo(4);
+  await look(hand);
+  expect(await preview(hand).locator("video").evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+
+  // Space plays and pauses, L plays on, K stops, J goes back.
+  await hand.press("Space");
+  await expect.poll(() => videoTime(hand)).toBeGreaterThan(0.3);
+  await hand.press("Space");
+  const stopped = await videoTime(hand);
+  await hand.page.waitForTimeout(200);
+  expect(await videoTime(hand)).toBe(stopped);
+  await hand.press("l");
+  await expect.poll(() => videoTime(hand)).toBeGreaterThan(stopped + 0.3);
+  await hand.press("k");
+  const on = await videoTime(hand);
+  await hand.press("j");
+  await expect.poll(() => videoTime(hand)).toBeLessThan(on - 0.2);
+  await hand.press("k");
+  // A word of the recording goes to where it is said.
+  await preview(hand).getByRole("button", { name: "four", exact: true }).click();
+  await expect.poll(() => videoTime(hand)).toBeCloseTo(1.5, 1);
+
+  await markTwoSeconds(hand);
+  await shoot(hand, "look");
+  expect(hand.sent).toEqual([]);
+  await hand.press("Enter");
+  await expect.poll(() => preview(hand).count()).toBe(0);
+  await hand.saved();
+  await expect.poll(async () => (await hand.kept()).clips.map((c) => Number((c.to - c.from).toFixed(2)))).toEqual([4, 2, 5, 6]);
+  expect(hand.sent).toEqual(["POST recordings"]);
+  const d = await call<CompositionDetail>(studio.url, "GET", `compositions/${hand.name}`);
+  const added = d.shotsInOrder[1]!;
+  expect(added.start).toBeCloseTo(4, 1);
+  const sound = d.audio.clips.find((c) => Math.abs(c.start - added.start) < 0.05)!;
+  expect(sound.duration).toBeCloseTo(2, 1);
+  // Seconds 3 and 4 of the recording: 600 and 700 Hz, yellow and magenta.
+  const from = sound.mediaStart ?? 0;
+  expect(Math.abs((await pitch(hand, sound.file, from)) - 600)).toBeLessThan(15);
+  expect(Math.abs((await pitch(hand, sound.file, from + 1)) - 700)).toBeLessThan(15);
+  await hand.goTo(4.5);
+  await expect.poll(async () => near(await pictured(hand), COLORS[3]!), { timeout: limit(10_000) }).toBe(true);
+  await hand.goTo(5.5);
+  await expect.poll(async () => near(await pictured(hand), COLORS[4]!), { timeout: limit(10_000) }).toBe(true);
+  await shoot(hand, "look-added");
+});
+
+it("the marked part is dragged from the picture to between two clips", async () => {
+  const hand = await open("look-drag");
+  await look(hand);
+  await markTwoSeconds(hand);
+  const box = (await preview(hand).locator("[data-preview-picture]").boundingBox())!;
+  await hand.drag({ x: box.x + box.width / 2, y: box.y + box.height / 2 }, await spot(hand, 8), async () => {
+    expect(await hand.page.locator("[data-landing]").count()).toBe(1);
+    expect(await hand.page.locator('[data-stand-in="steps.mp4"]').count()).toBe(1);
+    await shoot(hand, "look-drag");
+  });
+  await expect.poll(() => preview(hand).count()).toBe(0);
+  await hand.saved();
+  await expect.poll(async () => (await hand.kept()).clips.map((c) => Number((c.to - c.from).toFixed(2)))).toEqual([4, 5, 2, 6]);
+  expect((await hand.kept()).sounds.map((s) => Number((s.to - s.from).toFixed(1)))).toEqual([4, 5, 2, 6]);
+  expect(hand.sent).toEqual(["POST recordings"]);
+});
+
+it("Escape leaves the recording with the playhead and the picked clip as they were", async () => {
+  const hand = await open("look-escape");
+  await hand.goTo(6);
+  await hand.pick(2);
+  await hand.saved();
+  const before = { playhead: await playheadShown(hand), picked: (await hand.rows()).clips.map((c) => c.picked) };
+  expect(before.picked).toEqual([false, false, true]);
+  await look(hand);
+  await hand.press("Space");
+  await expect.poll(() => videoTime(hand)).toBeGreaterThan(0.3);
+  await markTwoSeconds(hand);
+  // The edit's own keys do nothing meanwhile.
+  await hand.press("Delete");
+  await hand.press("Escape");
+  await expect.poll(() => preview(hand).count()).toBe(0);
+  expect({ playhead: await playheadShown(hand), picked: (await hand.rows()).clips.map((c) => c.picked) }).toEqual(before);
   await expectRows(hand, MAIN);
   expect(hand.sent).toEqual([]);
 });

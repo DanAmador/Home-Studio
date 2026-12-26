@@ -1,17 +1,16 @@
 import { useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
-import type { Recording } from "@homestudio/contract/api";
 import { type Timeline, voiceTrack } from "@homestudio/contract/hand-edits";
 import { hasFiles } from "@/lib/library";
 import { liveValue, useLiveSelect } from "@/lib/live-value";
 import { cn } from "@/lib/utils";
 import { useAxis } from "../../recipe-editor/timeline";
-import { BROUGHT_IN, INSIDE, inMainRow, planAdd, soundsOnly, type Where } from "../bring-in";
+import { BROUGHT_IN, INSIDE, inMainRow, lasts, planAdd, soundsOnly, type Where } from "../bring-in";
 import { r3 } from "../composition-helpers";
 import { useStudio } from "../studio-context";
 import { type CarryHand, followHand, useCarry, useCarryNow, useStudioDnd } from "../timeline-dnd";
 import { useStable } from "../tracks";
-import type { Incoming, PutIn } from "../use-put-in";
+import type { Incoming, PutIn, Taken } from "../use-put-in";
 import { useLaneHost } from "./host";
 import { rowsAt, type RowsAt, rowUnder } from "./upper-rows";
 
@@ -76,7 +75,7 @@ const looksOf = (t: Timeline) => [...t.clips, ...(t.above ?? [])].map((c) => `${
 /** Something from outside the timeline held over it. */
 interface Session {
   /** Null for files from the computer: how long they are isn't known. */
-  recordings: readonly Recording[] | null;
+  recordings: readonly Taken[] | null;
   ready?: () => Promise<boolean>;
   /** Nothing to see in it. */
   sound: boolean;
@@ -115,7 +114,7 @@ export function MediaCarry({ putIn }: { putIn: PutIn }) {
   const settling = useRef(false);
   const inside = !!level?.path.length;
 
-  const begin = (recordings: readonly Recording[] | null, sound: boolean, ready?: () => Promise<boolean>) => {
+  const begin = (recordings: readonly Taken[] | null, sound: boolean, ready?: () => Promise<boolean>) => {
     if (settling.current) {
       settling.current = false;
       putIn.held.set(NOTHING);
@@ -162,7 +161,7 @@ export function MediaCarry({ putIn }: { putIn: PutIn }) {
       snapMove([], 0, 1, true);
       return inMainRow(timeline, Math.max(0, hand.frame / fps));
     }
-    const long = Math.round((s.recordings ?? []).reduce((sum, r) => sum + (r.seconds ?? 0), 0) * fps);
+    const long = Math.round((s.recordings ?? []).reduce((sum, r) => sum + lasts(r), 0) * fps);
     const start = Math.max(0, EDGE + snapMove(long ? [EDGE, EDGE + long] : [EDGE], hand.frame - EDGE, hand.pxPerFrame, hand.free));
     const at = r3(start / fps);
     return soundRow ? { track: Number(soundRow.dataset.soundRow), at } : { row, at };
@@ -199,7 +198,7 @@ export function MediaCarry({ putIn }: { putIn: PutIn }) {
       held = plan.lands.map((l) => ({ key: l.key, name: l.name, seconds: l.seconds, where: l.track === undefined ? { row: l.row!, at: l.start } : { track: l.track, at: l.start } }));
       if (beside) line = Math.round(plan.lands[0]!.start * fps);
     } else if (where && plan) {
-      if (!beside) held = [{ key: "refused", name: s.recordings!.map((r) => r.file).join(", "), where, seconds: s.recordings!.reduce((sum, r) => sum + (r.seconds ?? 0), 0), refused: true }];
+      if (!beside) held = [{ key: "refused", name: s.recordings!.map((r) => r.file).join(", "), where, seconds: s.recordings!.reduce((sum, r) => sum + lasts(r), 0), refused: true }];
     } else if (where && locked && !s.sound && "row" in where) s.why = BROUGHT_IN;
     else if (where && beside) {
       const clip = timeline.clips.find((c) => c.slot === next);

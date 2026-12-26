@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import type { CompositionDetail, Recording } from "@homestudio/contract/api";
+import type { CompositionDetail, Recording, RecordingSpan } from "@homestudio/contract/api";
 import { type Timeline, timelineOf, voiceTrack } from "@homestudio/contract/hand-edits";
 import { api, explain } from "@/lib/api";
 import { folderFor, isRecordingFile } from "@/lib/library";
@@ -23,8 +23,19 @@ export interface Incoming {
   refused?: boolean;
 }
 
+/** A recording as it goes in: all of it, or the `span` marked while it was looked at (838). */
+export type Taken = Recording & { span?: RecordingSpan };
+
+/** The recording open over the picture, and what has to be done before it goes in. */
+export interface Looked {
+  recording: Recording;
+  ready?: () => Promise<boolean>;
+}
+
 /** Recordings from Media and files from the computer put on the timeline, each time as one change. */
 export interface PutIn {
+  /** Open over the picture (recording-preview.tsx); putting anything in closes it. */
+  looking: SettableValue<Looked | null>;
   /** What is held over the timeline, or let go and not answered yet. */
   held: SettableValue<readonly Incoming[]>;
   /** The files let go that are still being brought in. */
@@ -34,9 +45,9 @@ export interface PutIn {
   /** The composition with the room they make. */
   around: (plan: Plan) => CompositionDetail;
   /** Puts them in, after `ready` when there is something to do first; what is `held` stays drawn until the answer. */
-  put: (recordings: readonly Recording[], where: Where, ready?: () => Promise<boolean>) => void;
+  put: (recordings: readonly Taken[], where: Where, ready?: () => Promise<boolean>) => void;
   /** Like a paste. */
-  atPlayhead: (recordings: readonly Recording[], ready?: () => Promise<boolean>) => void;
+  atPlayhead: (recordings: readonly Taken[], ready?: () => Promise<boolean>) => void;
   /** Brings them into the library, then puts them in where they were let go. */
   files: (files: readonly File[], where: Where) => void;
 }
@@ -77,6 +88,7 @@ export function usePutIn({
 }): PutIn {
   const queryClient = useQueryClient();
   const [held, coming] = useMemo(() => [liveValue(NONE), liveValue(NONE)] as const, []);
+  const looking = useMemo(() => liveValue<Looked | null>(null), []);
   const latest = useRef(detail);
   latest.current = detail;
   const read = useRef<{ detail: CompositionDetail; timeline: Timeline; version: number } | null>(null);
@@ -102,7 +114,7 @@ export function usePutIn({
 
   // An add is drawn with the engine's answer, so the next one waits for it: it goes beside what the first put in.
   const last = useRef<Promise<CompositionDetail | null> | null>(null);
-  const send = (recordings: readonly Recording[], where: (t: Timeline) => Where, ready?: () => Promise<boolean>, problems: readonly string[] = []) => {
+  const send = (recordings: readonly Taken[], where: (t: Timeline) => Where, ready?: () => Promise<boolean>, problems: readonly string[] = []) => {
     const mine = (last.current ?? Promise.resolve(null)).then(async (answer) => {
       if (ready && !(await ready())) return null;
       const on = answer ?? latest.current;
@@ -122,12 +134,14 @@ export function usePutIn({
     });
   };
 
-  const put = useStable((recordings: readonly Recording[], where: Where, ready?: () => Promise<boolean>) => {
+  const put = useStable((recordings: readonly Taken[], where: Where, ready?: () => Promise<boolean>) => {
+    looking.set(null);
     const shown = held.get();
     answering.current = shown;
     void send(recordings, () => where, ready).finally(() => held.get() === shown && settle());
   });
-  const atPlayhead = useStable((recordings: readonly Recording[], ready?: () => Promise<boolean>) => {
+  const atPlayhead = useStable((recordings: readonly Taken[], ready?: () => Promise<boolean>) => {
+    looking.set(null);
     const at = playhead.get();
     void send(recordings, (t) => inMainRow(t, at), ready);
   });
@@ -152,7 +166,7 @@ export function usePutIn({
       coming.set(coming.get().filter((c) => !mine.some((m) => m.key === c.key)));
     }
   });
-  return useMemo(() => ({ held, coming, now, around, put, atPlayhead, files: (f, w) => void files(f, w) }), [held, coming, now, around, put, atPlayhead, files]);
+  return useMemo(() => ({ looking, held, coming, now, around, put, atPlayhead, files: (f, w) => void files(f, w) }), [looking, held, coming, now, around, put, atPlayhead, files]);
 }
 
 /** Sound by its type, or its name when the system gives none. */

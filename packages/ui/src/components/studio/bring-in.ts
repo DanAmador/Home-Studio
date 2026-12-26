@@ -1,3 +1,4 @@
+import type { RecordingSpan } from "@homestudio/contract/api";
 import { addRefusal, applyEdit, freeSlot, type HandEdit, type LibraryFacts, type Timeline, voiceTrack } from "@homestudio/contract/hand-edits";
 import { slotsOf, trackWithRoom } from "@homestudio/contract/scenes";
 import { slug } from "@/lib/library";
@@ -53,18 +54,23 @@ const placeNow = (t: Timeline, w: Where): Where => {
 /** Whether they go in a sound row wherever they are let go: nothing in them to see. */
 export const soundsOnly = (recs: readonly LibraryFacts[]): boolean => recs.length > 0 && recs.every((r) => r.kind === "audio");
 
+/** A recording to put in: all of it, or its `span`. */
+export type Part = LibraryFacts & { span?: RecordingSpan };
+/** How long it lasts on the timeline, in seconds. */
+export const lasts = (r: { seconds: number | null; span?: RecordingSpan }): number => (r.span ? r3(r.span.to - r.span.from) : (r.seconds ?? 0));
+
 /** Recordings put in at a place, in their order, one change for all of them; a sentence when none can go there. */
-export function planAdd(t: Timeline, recordings: readonly LibraryFacts[], asked: Where): Plan | string {
+export function planAdd(t: Timeline, recordings: readonly Part[], asked: Where): Plan | string {
   let where = placeNow(t, asked);
   const inSoundRow = "track" in where || soundsOnly(recordings);
   if (!inSoundRow && t.broughtIn) return BROUGHT_IN;
-  const why = new Map(recordings.map((r) => [r, r.kind === "image" ? `${nameOf(r.path)} is a picture: only videos and sounds go on the timeline yet.` : !inSoundRow && r.kind === "audio" ? `${nameOf(r.path)} is sound alone, so it stayed in Media: put it in a sound row.` : addRefusal(r, undefined, inSoundRow)]));
+  const why = new Map(recordings.map((r) => [r, r.kind === "image" ? `${nameOf(r.path)} is a picture: only videos and sounds go on the timeline yet.` : !inSoundRow && r.kind === "audio" ? `${nameOf(r.path)} is sound alone, so it stayed in Media: put it in a sound row.` : addRefusal(r, r.span, inSoundRow)]));
   const going = recordings.filter((r) => !why.get(r));
   const left = [...why.values()].filter((w): w is string => !!w).join(" ") || null;
   if (!going.length) return left ?? "There is nothing to put in.";
   if (inSoundRow && !("track" in where)) {
     const n = voiceTrack(t.tracks);
-    const duration = going.reduce((sum, r) => sum + r.seconds!, 0);
+    const duration = going.reduce((sum, r) => sum + lasts(r), 0);
     where = { at: where.at, track: trackWithRoom({ id: "", track: n, start: where.at, duration }, t.sounds, t.tracks.some((x) => x.n === n) ? t.tracks : [...t.tracks, { n, voice: true }]) };
   }
 
@@ -76,7 +82,7 @@ export function planAdd(t: Timeline, recordings: readonly LibraryFacts[], asked:
   };
   const named = going.map((r) => {
     const base = slug(nameOf(r.path).replace(/\.[^.]+$/, "")).slice(0, 40).replace(/-+$/, "");
-    return { recording: r.path, as: inSoundRow ? base || "sound" : free(base), sound: r.voice ? free(base || "sound") : "" };
+    return { recording: r.path, ...(r.span && { span: r.span }), as: inSoundRow ? base || "sound" : free(base), sound: r.voice ? free(base || "sound") : "" };
   });
   const at = r3(Math.max(0, where.at));
   const place = "track" in where ? { start: at, track: where.track } : where.row > 0 ? { start: at, row: where.row } : where.before !== undefined ? { before: where.before } : where.after !== undefined ? { after: where.after } : {};

@@ -303,7 +303,14 @@ export function RecordingsTab({ detail, putIn }: { detail: CompositionDetail | n
                     })
                   }
                   picked={picked.has(r.path)}
-                  onPick={putIn && ((e) => pick(r.path, e))}
+                  onPick={
+                    putIn &&
+                    ((e) => {
+                      pick(r.path, e);
+                      // A plain click opens it over the picture; ⌘ and ⇧ only pick.
+                      if (!(e.metaKey || e.ctrlKey || e.shiftKey) && canGoIn(r)) putIn.looking.set({ recording: r, ready: ready([r]) });
+                    })
+                  }
                   carries={putIn && canGoIn(r) ? together(r) : undefined}
                   ready={ready(together(r))}
                   onAdd={putIn && canGoIn(r) && (editable || r.kind === "audio") ? () => putIn.atPlayhead(together(r), ready(together(r))) : undefined}

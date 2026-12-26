@@ -8,7 +8,7 @@ import { findScene, placedLeaves, sceneOf } from "@homestudio/contract/scenes";
 import { TryAgainNotice } from "@/components/Notice";
 import { api, explain, failedActions, retryReach } from "@/lib/api";
 import { compositionHref } from "@/lib/route";
-import { liveValue, useLiveAtRest } from "@/lib/live-value";
+import { liveValue, useLiveAtRest, useLiveSelect } from "@/lib/live-value";
 import { ClaudeDrawer, useConversation, withMentions } from "../composition/ClaudeDrawer";
 import { changeTarget, flashOnTimeline } from "./claude-changes";
 import { framedIn, useFraming } from "../composition/FramingPanel";
@@ -32,6 +32,7 @@ import { useInside } from "./inside-rows";
 import { sceneCues, useStoredFlag } from "./lanes";
 import { Library } from "./library";
 import { PanelStateProvider, type PanelState } from "./panels/state";
+import { previewBindings, type PreviewKeys, RecordingPreview } from "./recording-preview";
 import { usePutIn } from "./use-put-in";
 import { momentMention, scopeOf as scriptScopeOf, stepMoment } from "./script-lines";
 import { HfPlayer, patchTimes, type PlayerElement, type RenderSpans, shapeLabel, timingChanges } from "./project-panels";
@@ -835,7 +836,13 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
           },
         },
       });
-  useStudioKeys(keys, !!detail);
+  // A recording looked at (838) takes the page's keys while it's open, and the edit underneath stops.
+  const lookedKeys = useRef<PreviewKeys>(null);
+  const looked = useLiveSelect(putIn.looking, (v) => v?.recording.path ?? null);
+  useEffect(() => {
+    if (looked) shuttle(0);
+  }, [looked, shuttle]);
+  useStudioKeys(looked ? previewBindings(lookedKeys) : keys, !!detail);
   /** The palette's entries: the keymap's, and the actions that have no key of their own. */
   // The pick stays: the Export group can export the scenes picked.
   const exportNow = () => setExport((n) => n + 1);
@@ -1059,6 +1066,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
                   />
                 )}
                 {elementEditing.overlay}
+                <RecordingPreview composition={name} fps={FPS} putIn={putIn} keys={lookedKeys} />
                 {showMissingCard && (
                   <MissingFootageCard
                     detail={detail}
