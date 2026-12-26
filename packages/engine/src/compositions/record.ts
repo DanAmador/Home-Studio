@@ -157,9 +157,10 @@ export class CompositionFolders {
   /**
    * Run before each change is recorded, in the composition's queue: places what is anchored to words,
    * and the captions, on the words as they are (HomeStudio#106), so the change and what follows from it
-   * are one edit, and one undo.
+   * are one edit, and one undo. Then the clips above, each on a row with room; an edit `byHand` that leaves
+   * one with none is taken back and refused.
    */
-  settle: (name: string) => Promise<unknown> = async () => undefined;
+  settle: (name: string, byHand?: boolean) => Promise<unknown> = async () => undefined;
   /** Run once a change is made, or undone: what holds the composition follows it (HomeStudio#115). */
   afterEdit: (name: string) => Promise<unknown> = async () => undefined;
   /** The number of Claude's turn running on a composition, if one is: what an MCP tool's edit is told it belongs to. */
@@ -284,7 +285,8 @@ export class CompositionFolders {
    * the log; `follow` keeps it as a change the engine made on its own, which Undo passes over (as a change matching `FOLLOWS` is).
    */
   async edit(name: string, message: string, options: { by?: EditBy; follow?: boolean } = {}): Promise<void> {
-    await this.settle(name);
+    // What the engine does on its own has nobody to refuse it to.
+    await this.settle(name, !options.follow && options.by !== "engine" && !FOLLOWS.test(message));
     await this.keep(name, message, options.by, options.follow);
     await this.afterEdit(name);
   }
@@ -295,7 +297,7 @@ export class CompositionFolders {
    * answered once both are done. A change that fails to be kept fails the change.
    */
   async editRead(name: string, message: string): Promise<CompositionDetail> {
-    await this.settle(name);
+    await this.settle(name, true);
     await this.keep(name, message);
     const reading = this.read(name);
     const landing = this.afterEdit(name);

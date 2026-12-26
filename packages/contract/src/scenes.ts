@@ -265,6 +265,17 @@ export function keepAbove<T extends TimedNode<T>>(before: ReadonlyMap<string, Sc
   }
 }
 
+/**
+ * The clips above after `start` to `end` was cut out of the main row and it closed up, `before` being where everything was:
+ * each over the moment it was over, and one that started in the range where the cut closed. They play as long as they did.
+ */
+export function closeAbove<T extends TimedNode<T>>(before: ReadonlyMap<string, SceneSpan>, top: readonly T[], above: readonly AboveNode[], start: number, end: number): void {
+  for (const a of above) {
+    const was = before.get(a.slot)!.start;
+    Object.assign(a, overAt(top, was < start ? was : Math.max(start, r3(was - (end - start))), a.seconds));
+  }
+}
+
 /** What a clip must be to lie in a row above: one that plays a library recording and nothing else (`copiesOf`), with no block of the catalog over it. */
 export const canLift = (s: { recording?: string; shot?: string; scene?: string; composition?: string; scenes?: unknown }, overlaid: boolean): boolean => !!s.recording && !s.shot && !s.scene && !s.composition && !s.scenes && !overlaid;
 
@@ -297,6 +308,38 @@ export const splitsAbove = (at: number, end: number): boolean => at <= end - FRA
 
 /** Whether a clip would lie on another of its row. */
 export const rowTaken = (row: number, start: number, seconds: number, others: Iterable<SceneSpan & { row?: number }>): boolean => [...others].some((o) => o.row === row && start < o.start + o.seconds - 0.001 && o.start < start + seconds - 0.001);
+
+/** What an edit is refused with when a clip above would lie on another and no row over it is free. */
+export const ROWS_FULL = "no row above is free there";
+
+/**
+ * Two clips never overlap in one row: which go up, and to which row, `now` being where all are after an edit and `was` before
+ * it (`spansWithAbove`). Of two that meet, the later one goes to the next row with room over it; one that was put down there
+ * by hand (`dropped`) goes itself. `full` when the edit left one with no such row, which refuses it; the clips that lay on
+ * each other before the edit don't count.
+ */
+export function raiseAbove(now: ReadonlyMap<string, SceneSpan & { row?: number }>, was: ReadonlyMap<string, SceneSpan & { row?: number }>, dropped: readonly string[] = []): { rows: Map<string, number>; full: boolean } {
+  const climb = (spans: typeof now) => {
+    const clips = [...spans].flatMap(([slot, { row, ...s }]) => (row === undefined ? [] : [{ slot, row, ...s }]));
+    const first = (slot: string) => was.get(slot)?.start ?? Infinity;
+    const late = (c: { slot: string }) => Number(dropped.includes(c.slot));
+    const order = [...clips].sort((a, b) => late(a) - late(b) || a.start - b.start || (first(a.slot) === first(b.slot) ? 0 : first(a.slot) - first(b.slot)) || (a.slot < b.slot ? -1 : 1));
+    const rows = new Map<string, number>();
+    const stuck: string[] = [];
+    order.forEach((c, i) => {
+      if (!rowTaken(c.row, c.start, c.seconds, order.slice(0, i))) return;
+      const others = clips.filter((x) => x !== c);
+      const free = Array.from({ length: ROWS - c.row }, (_, n) => c.row + 1 + n).find((n) => !rowTaken(n, c.start, c.seconds, others));
+      if (free === undefined) stuck.push(c.slot);
+      else rows.set(c.slot, (c.row = free));
+    });
+    return { rows, stuck };
+  };
+  const { rows, stuck } = climb(now);
+  if (stuck.length === 0) return { rows, full: false };
+  const before = climb(was).stuck;
+  return { rows, full: stuck.some((slot) => !before.includes(slot)) };
+}
 
 /** The track for a sound that came to lie on another: its own while there is room, else the first of its kind with room, else a new one after the rest. */
 export function trackWithRoom(

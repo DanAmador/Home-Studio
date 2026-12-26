@@ -94,8 +94,9 @@ export class Compositions {
     ffmpeg = hostMedia().ffmpeg,
   ) {
     this.io = new CompositionFolders(store, producerOf, files, ffmpeg, (name) => detail.read(this.io, name));
-    this.io.settle = async (name) => {
+    this.io.settle = async (name, byHand = false) => {
       await anchors.settle(this.io, name);
+      await scenes.seatAbove(this.io, name, byHand);
       await scenes.copyThree(this.io, name);
     };
     // A composition inside another (HomeStudio#115): what holds it follows each change, and an undone one too.

@@ -11,7 +11,7 @@ import { type AboveRecord, CompositionError, type CompositionFolders, r3, type S
 import { copyFootageData, renamedScene, TRIMMED } from "./retime";
 import { hostIn, mountOverlay, overlaysIn, SAID, sceneRel, syncHosts } from "./root";
 import { newSlot } from "./scenes";
-import { clipPlaceIn, takenSlots } from "./tree";
+import { clipPlaceIn, rowsFull, takenSlots } from "./tree";
 
 /**
  * Copies put into a composition (editor-by-hand 825): clips, sounds and cue elements together, as one change, from this
@@ -150,8 +150,8 @@ async function pasteIn(io: CompositionFolders, name: string, items: PasteItems, 
     const clip: AboveRecord = { ...came[i]!, row: 0, ...overAt(record.shots, r3(start), came[i]!.seconds) };
     const others = [...recordSpans(record).values()];
     const at = recordSpans({ shots: record.shots, above: [clip] }).get(clip.slot)!.start;
-    const free = Array.from({ length: ROWS }, (_, n) => n + 1).find((n) => (row === undefined || n === row) && !rowTaken(n, at, clip.seconds, others));
-    if (free === undefined) throw new CompositionError(409, row === undefined ? "Every row above has a clip there." : `Row ${row} has a clip there.`);
+    const free = Array.from({ length: ROWS }, (_, n) => n + 1).find((n) => n >= (row ?? 1) && !rowTaken(n, at, clip.seconds, others));
+    if (free === undefined) throw rowsFull();
     record.above = [...(record.above ?? []), { ...clip, row: free }];
     raised.push(clip.slot);
   }

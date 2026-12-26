@@ -2337,7 +2337,7 @@ export interface AboveShot extends CompositionShot {
  */
 export interface LiftClips {
   slots: string[];
-  /** 1 to 3; the lowest with room for them all when left out. */
+  /** 1 to 3, or the next one up with room for them all; the lowest when left out. */
   row?: number;
   /** Where the first of them starts, in seconds of the composition once the main row has closed up; where it played when left out. The others keep their distance from it. */
   at?: number;
@@ -2345,7 +2345,8 @@ export interface LiftClips {
 
 /**
  * `POST /api/compositions/:name/above/move` and the MCP tool `move_clips_above`: clips of the rows above moved together, to
- * another moment, another row or both, each with its linked sound, as one change. Refused (409) where another clip lies.
+ * another moment, another row or both, each with its linked sound, as one change. One that lands on another
+ * goes to the next row with room over it; refused (409) when there is none.
  */
 export interface MoveAbove {
   slots: string[];
@@ -2377,7 +2378,7 @@ export interface PasteItems {
   /**
    * In the order they will play. `names` calls what comes with one, by the name it has: its linked sounds, and the clips a block holds.
    * One with a `start` goes in a row above, at that second of the composition with the clips in: in `row`, 1 to 3, or the
-   * lowest with room. Only a clip that plays a recording alone can; refused (409) where another clip lies.
+   * lowest with room; on another clip it goes a row up. Only a clip that plays a recording alone can; refused (409) when no row is free.
    */
   clips?: { slot: string; as?: string; names?: Record<string, string>; start?: number; row?: number }[];
   /** Each by itself, at `start` seconds of the composition with the clips in, on its own track or `track`. */

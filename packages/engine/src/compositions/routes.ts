@@ -864,7 +864,7 @@ const TOOLS = {
   moveAbove: {
     name: "move_clips_above", set: "scenes",
     title: "Move clips of the rows above",
-    description: `Puts clips of the rows above at another moment, in another row or both, with their linked sound and the distances between them; refused where another clip lies. ${UNDO}`,
+    description: `Puts clips of the rows above at another moment, in another row or both, with their linked sound and the distances between them; one that lands on another goes a row up. ${UNDO}`,
     args: { slots: "Clips of the rows above.", at: "Where the first starts, in seconds; where it is when left out.", row: "1 to 3, for the lowest of them; the rows they are in when left out." },
   },
   pasteItems: {

@@ -3,7 +3,7 @@ import type { AnchorState, AudioClip, CaptionEdit, CompositionAudio, Composition
 import { GONE_WORD, isHolding, placedLeaves, slotsOf, spansWithAbove } from "@homestudio/contract/scenes";
 import { openComposition } from "@hyperframes/sdk";
 import { type AnchorRef, anchorRef, parseAnchor } from "./anchor-ref";
-import { audioOf, filesOf } from "./audio";
+import { audioOf, filesOf, followClipsIn, recordSpans } from "./audio";
 import type { PrepRecord } from "@homestudio/contract/prep";
 import { soundPlay } from "@homestudio/contract/sound";
 import { CAPTION_FROM, CAPTION_LINES, CAPTION_REVEAL, CAPTIONS_ID, CAPTIONS_SRC, type CaptionWord, captionsHtml, captionTrack, castNames, groupCaptions, overrideAttributes, overridesOf, captionMapsOf, renamedCaptionLines, spelledAsCast } from "./captions";
@@ -373,6 +373,12 @@ function cutLengths(scenes: (SceneTime & { el: DocElement })[], leaves: (SceneTi
   return lengths.map(r3);
 }
 
+/** The sounds a word's sound was cut into, itself too; none when it is gone. */
+function familyIn(clips: readonly AudioClip[], id: string): AudioClip[] {
+  const named = clips.find((c) => c.id === id) ?? clips.find((c) => c.wordsOf === id);
+  return named ? clips.filter((c) => c.file === named.file && (c.id === id || c.wordsOf === id || c.wordsOf === named.wordsOf)) : [];
+}
+
 /**
  * Drops any top-level scene's pin (`data-anchor`) to a word of its own linked sound,
  * so `settle` does not overwrite the scene's position or length after a hand or agent edit.
@@ -388,9 +394,7 @@ export async function dropOwnWordPins(io: CompositionFolders, name: string): Pro
   for (const s of scenesOf(doc)) {
     const anchor = parseAnchor(s.el.attributes["data-anchor"]);
     if (!anchor || anchor.moment) continue;
-    const named = audio.clips.find((c) => c.id === anchor.clip) ?? audio.clips.find((c) => c.wordsOf === anchor.clip);
-    if (!named) continue;
-    const family = audio.clips.filter((c) => c.file === named.file && (c.id === anchor.clip || c.wordsOf === anchor.clip || c.wordsOf === named.wordsOf));
+    const family = familyIn(audio.clips, anchor.clip);
     const shot = record && !record.source ? record.shots.find((x) => x.slot === s.slot) : undefined;
     const ownSlots = new Set(shot ? slotsOf([shot]) : [s.slot]);
     if (family.some((c) => c.clip && ownSlots.has(c.clip))) {
@@ -423,7 +427,7 @@ export async function settle(io: CompositionFolders, name: string): Promise<bool
   for (const a of record.above ?? []) files.set(a.slot, (await io.store.readText(io.rel(name, sceneFile(a.slot, undefined)))) ?? "");
   const anchored = indexHtml.includes("data-anchor") || [...files.values()].some((t) => t.includes("data-anchor"));
   if (!anchored && !indexHtml.includes('data-track-kind="captions"') && !indexHtml.includes("data-hs-voice")) return false;
-  const voices = await Voices.load(io, name, audioOf(doc.getElements(), await filesOf(io, name)));
+  let voices = await Voices.load(io, name, audioOf(doc.getElements(), await filesOf(io, name)));
   let changed = false;
   // The Script's moments, read only when something holds to one (T3.3), of the scenes that play footage; each one's head and speed, which nothing here changes.
   const listed = record.source ? await projectScenes(io, name, record, new Map(doc.getElements().filter((e) => isSceneHost(e.attributes)).map((e) => [e.attributes["data-composition-id"], e]))) : everyLeaf(record);
@@ -442,6 +446,7 @@ export async function settle(io: CompositionFolders, name: string): Promise<bool
       if (root) doc.setAttribute(root.id, "data-duration", String(r3(lengths.reduce((a, b) => a + b, 0))));
       await io.store.writeText(io.rel(name, "index.html"), doc.serialize());
     } else {
+      const before = recordSpans(record);
       for (const [i, s] of scenes.entries()) {
         const shot = record.shots.find((x) => x.slot === s.slot);
         if (!shot || Math.abs(shot.seconds - lengths[i]!) < 0.0005) continue;
@@ -458,6 +463,17 @@ export async function settle(io: CompositionFolders, name: string): Promise<bool
       resum(record);
       await io.writeRecord(name, record);
       await syncHosts(io, name, record);
+      // The sound of a clip above goes with it, but for one that a scene is held to: each would push the other on.
+      const sounds = audioOf(doc.getElements(), []).clips;
+      const held = new Set(scenes.flatMap((s) => {
+        const anchor = parseAnchor(s.el.attributes["data-anchor"]);
+        return anchor && !anchor.moment ? familyIn(sounds, anchor.clip).map((c) => c.clip) : [];
+      }));
+      const rows = new Map([...before].filter(([slot, s]) => s.row !== undefined && !held.has(slot)));
+      if (rows.size) {
+        await followClipsIn(io, name, rows, recordSpans(record));
+        voices = await Voices.load(io, name, audioOf((await io.openIndex(name)).getElements(), await filesOf(io, name)));
+      }
     }
     doc = await io.openIndex(name);
     leaves = await leavesUnder(io, name, record, scenesOf(doc));
