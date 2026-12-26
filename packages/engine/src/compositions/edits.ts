@@ -189,6 +189,18 @@ export class Edits {
     return entry;
   }
 
+  /** Takes back what was written since the last change: an edit refused once its files were written. */
+  async takeBack(name: string): Promise<void> {
+    const state = await this.state(name);
+    const files = new Map<string, Buffer | null>([...state.baseline]);
+    for (const [file, content] of await filesOf(this.folderOf(name))) {
+      const was = state.baseline.get(file);
+      if (!was) files.set(file, null);
+      else if (was.equals(content)) files.delete(file);
+    }
+    await this.apply(name, state, files);
+  }
+
   /** Records what changed behind the engine's back as a command of its own. */
   async outside(name: string, label: string | ((files: string[]) => string) = "changed outside HomeStudio", by: EditBy = "outside"): Promise<EditEntry | null> {
     return this.capture(name, label, "outside", { by });

@@ -6,12 +6,12 @@ import { headAbove, isHolding, overAt, splitsAbove } from "@homestudio/contract/
 import { openComposition } from "@hyperframes/sdk";
 import { footageTag, isFootageSrc } from "../refs";
 import { dropOwnWordPins } from "./anchors";
-import { adoptIfNeeded, followClipsIn, freeSounds, makeRoomIn, recordSpans, rootIds, soundFirst, soundPerSceneIn, splitLinkedIn } from "./audio";
+import { adoptIfNeeded, followClipsIn, freeSounds, recordSpans, rootIds, soundFirst, soundPerSceneIn, splitLinkedIn } from "./audio";
 import { reachSoundIn, type VoiceSource } from "./recordings";
 import { footageEnd, sceneData } from "./scene-length";
 import { CompositionError, type CompositionFolders, type CompositionRecord, r3, type ShotRecord } from "./record";
 import { hostIn, hostOf, overlaysAfter, SAID, sceneFile, sceneRel, syncHosts } from "./root";
-import { aboveOf, clipPlaceIn, leafUnder, levelIn, mustFitAbove, resum, takenSlots } from "./tree";
+import { aboveOf, clipPlaceIn, leafUnder, levelIn, resum, takenSlots } from "./tree";
 import { unanchorMoved } from "./elements";
 import { newSlot } from "./scenes";
 import { PIECE_OF } from "./cues";
@@ -142,11 +142,7 @@ export function setHead(io: CompositionFolders, source: VoiceSource, name: strin
     const beforePlay = await openScene(io, name, leafSlot);
     const up = beforePlay.video ? aboveOf(beforeRecord, slot) : null;
     if (up) {
-      const { rate, head: was } = beforePlay;
-      head = headAbove({ start: up.start, head: was, rate }, head, up.end);
-      const by = (head - was) / rate;
-      const seconds = (Math.min(was + up.clip.seconds * rate, await footageSeconds(io, name, slot)) - head) / rate;
-      if (by < 0) mustFitAbove(beforeRecord, { row: up.clip.row, start: r3(Math.max(0, up.start + by)), seconds: r3(seconds) }, [slot]);
+      head = headAbove({ start: up.start, head: beforePlay.head, rate: beforePlay.rate }, head, up.end);
     }
     const slots = new Set([slot, leafSlot]);
     await soundFirst(io, name, async () => {
@@ -159,7 +155,6 @@ export function setHead(io: CompositionFolders, source: VoiceSource, name: strin
     const by = r3((to - beforePlay.head) / (beforePlay.rate || 1));
     const after = recordSpans(await io.record(name));
     await followClipsIn(io, name, before, after, Math.abs(by) > 1e-6 ? { headTrim: { slots, by } } : undefined);
-    if (up) await makeRoomIn(io, name, [slot]);
     await dropOwnWordPins(io, name);
     return io.editRead(name, `Composition: ${name}, ${slot} starts ${to} s into its footage`);
   });
@@ -204,8 +199,6 @@ export function setSpeed(io: CompositionFolders, name: string, slot: string, rat
     const scale = s.rate / to;
     const footage = (await footageSeconds(io, name, slot)) - s.head;
     const seconds = Math.min(shot.seconds * scale, footage / to);
-    const up = aboveOf(record, slot);
-    if (up) mustFitAbove(record, { row: up.clip.row, start: up.start, seconds: r3(seconds) }, [slot]);
     await adoptIfNeeded(io, name);
     await soundPerSceneIn(io, name, path);
     s.doc.setAttribute(s.video.id, "data-playback-rate", to === 1 ? null : String(to));
@@ -214,7 +207,6 @@ export function setSpeed(io: CompositionFolders, name: string, slot: string, rat
     await io.store.writeText(s.rel, s.doc.serialize());
     await syncHosts(io, name, record);
     await followClipsIn(io, name, before, recordSpans(record), { speed: { slot, from: s.rate, to } });
-    if (up) await makeRoomIn(io, name, [slot]);
     await dropOwnWordPins(io, name);
     return io.editRead(name, `Composition: ${name}, ${slot} at ${to}×`);
   });

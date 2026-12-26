@@ -312,6 +312,34 @@ describe("the page's timeline after an edit by hand is the engine's", () => {
     await agree({ do: "lower", slots: ["above-later", "first-over"], before: block });
   }, LIMIT);
 
+  it("for a clip above over one that is held to a word: put back on it, the clip and its sound go along", async () => {
+    const [a, , long, , held] = slots(await now()) as [string, string, string, string, string];
+    await agree({ do: "lift", slots: [a] });
+    await agree({ do: "moveAbove", slots: [a], at: 17.5 });
+    expect((await now()).above).toMatchObject([{ slot: a, over: held }]);
+    for (const seconds of [6, 8]) {
+      const { after } = await agree({ do: "trimEnd", slot: long, seconds });
+      const [up] = after.above!;
+      expect(up).toMatchObject({ over: held });
+      expect(up!.start).toBeCloseTo(17.1, 2);
+      expect(own(after, a).start).toBeCloseTo(up!.start, 2);
+    }
+  }, LIMIT);
+
+  it("for clips above that meet: the later goes a row up, and with three rows full the edit is refused", async () => {
+    const [a, , long, fast] = slots(await now()) as [string, string, string, string];
+    // Over the long one from 1 s of it, and in the same row over its end.
+    await agree({ do: "lift", slots: [fast], at: 8 });
+    await agree({ do: "lift", slots: [a], at: 9.5, row: 1 });
+    const { after } = await agree({ do: "cutRange", start: 5, end: 9 });
+    expect(after.above!.map((c) => [c.slot, c.row])).toEqual([[fast, 1], [a, 2]]);
+    for (const as of ["third", "fourth"]) await agree({ do: "paste", clips: [{ slot: fast, as, start: as === "third" ? 5.2 : 9 }] });
+    expect((await now()).above!.map((c) => c.row)).toEqual([1, 1, 2, 3]);
+    const was = await now();
+    for (const edit of [{ do: "moveAbove", slots: ["fourth"], at: 5.6 }, { do: "cutRange", start: 5.55, end: 8.9 }] satisfies HandEdit[]) expect((await agree(edit, was)).after).toBe(was);
+    await agree({ do: "trimEnd", slot: long, seconds: 5 });
+  }, LIMIT);
+
   it("for a split of a clip, under names given and without, in a block and at 2x", async () => {
     const t = await now();
     const [a, block, long, fast] = slots(t) as [string, string, string, string];
@@ -624,17 +652,28 @@ describe("200 edits in a row", () => {
     let mine = await now();
     const done = new Map<string, number>();
     const above = new Map<string, number>();
+    const under = new Map<string, number>();
+    let raised = 0;
     for (; made < 200; made++) {
       const edit = some(mine);
       const was = mine;
       ({ mine } = await agree(edit, was));
       if (mine === was) continue;
       done.set(edit.do, (done.get(edit.do) ?? 0) + 1);
+      // Never two in one row at one moment, and one the edit doesn't name goes up when another comes to it.
+      for (const c of mine.above ?? []) {
+        expect(mine.above!.filter((o) => o !== c && o.row === c.row && o.start < c.start + c.seconds - 0.002 && c.start < o.start + o.seconds - 0.002), `with ${c.slot} after ${JSON.stringify(edit)}`).toEqual([]);
+        if (edit.do !== "moveAbove" && c.row > (was.above?.find((x) => x.slot === c.slot)?.row ?? 9)) raised++;
+      }
+      const main = was.clips.length !== mine.clips.length || was.clips.some((c, i) => c.slot !== mine.clips[i]!.slot || Math.abs(c.seconds - mine.clips[i]!.seconds) > FRAME);
+      if (was.above?.length && main) under.set(edit.do, (under.get(edit.do) ?? 0) + 1);
       const up = "slot" in edit ? was.above?.some((c) => c.slot === edit.slot) : edit.do === "paste" && edit.clips?.some((c) => c.start !== undefined);
       if (up) above.set(edit.do, (above.get(edit.do) ?? 0) + 1);
     }
     // Every kind was really made, not refused each time.
     expect([...done.keys()].sort()).toEqual(["cutRange", "delete", "lift", "link", "lower", "move", "moveAbove", "moveSound", "paste", "speed", "split", "splitSound", "textTimes", "trimEnd", "trimSound", "trimStart", "unlink"]);
     expect([...above.keys()].sort(), "of clips above").toEqual(["paste", "speed", "split", "trimEnd", "trimStart"]);
+    expect([...under.keys()], "of the main row with clips above").toEqual(expect.arrayContaining(["cutRange", "delete", "move", "speed", "split", "trimEnd", "trimStart"]));
+    expect(raised, "clips above that went a row up").toBeGreaterThan(0);
   }, LIMIT);
 });

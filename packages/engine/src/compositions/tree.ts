@@ -1,4 +1,4 @@
-import { findScene, isHolding, leavesOf, rowTaken, slotsOf, spansWithAbove, sumUp, withoutEmpty } from "@homestudio/contract/scenes";
+import { findScene, isHolding, leavesOf, raiseAbove, ROWS, ROWS_FULL, type SceneSpan, slotsOf, spansWithAbove, sumUp, withoutEmpty } from "@homestudio/contract/scenes";
 import { type AboveRecord, CompositionError, type CompositionRecord, hashOf, r3, type ShotRecord } from "./record";
 
 /**
@@ -26,11 +26,15 @@ export function aboveOf(record: CompositionRecord, slot: string): { clip: AboveR
   return clip ? { clip, start: spansWithAbove(record.shots, record.above).get(slot)!.start, end: r3(record.shots.reduce((n, s) => n + s.seconds, 0)) } : null;
 }
 
-/** Refused (409) where a clip would lie on another of its row, the clips of `aside` not counted. */
-export function mustFitAbove(record: CompositionRecord, clip: { row: number; start: number; seconds: number }, aside: readonly string[]): void {
-  const others = [...spansWithAbove(record.shots, record.above)].flatMap(([slot, span]) => (aside.includes(slot) ? [] : [span]));
-  if (rowTaken(clip.row, clip.start, clip.seconds, others)) throw new CompositionError(409, `Row ${clip.row} has another clip there.`);
+/** The clips above that lie on another each put a row up in the record (`raiseAbove`), `was` being where all were: whether any moved, and `full` when the change left one with no row to go to. */
+export function raiseIn(record: CompositionRecord, was: ReadonlyMap<string, SceneSpan & { row?: number }>, dropped?: readonly string[]): { moved: boolean; full: boolean } {
+  const { rows, full } = raiseAbove(spansWithAbove(record.shots, record.above), was, dropped);
+  for (const a of record.above ?? []) a.row = rows.get(a.slot) ?? a.row;
+  return { moved: rows.size > 0, full };
 }
+
+/** The refusal of an edit that leaves a clip above with no row to go to. */
+export const rowsFull = () => new CompositionError(409, `Nothing was changed: ${ROWS_FULL}. The rows hold ${ROWS} clips at one moment; make room first, or put it at another moment.`);
 
 /** The clip with this slot, on the main row at any depth or in a row above it. */
 export const clipIn = (record: CompositionRecord, slot: string): ShotRecord | undefined => findScene(record.shots, slot)?.scene ?? record.above?.find((a) => a.slot === slot);

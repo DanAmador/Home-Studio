@@ -372,11 +372,12 @@ export async function soundsIn(io: CompositionFolders, name: string, ids: readon
   for (const id of ids) if (!clipOf(index, id)) throw new CompositionError(404, `"${name}" has no audio clip "${id}".`);
 }
 
-/** The sounds of clips put in another row, each on a track where it lies on no other sound (`trackWithRoom`): inside a change already queued. */
+/** The sounds of clips put in another row, each on a track where it lies on no other sound (`trackWithRoom`), of two that start together the first by name: inside a change already queued. */
 export async function makeRoomIn(io: CompositionFolders, name: string, slots: readonly string[]): Promise<void> {
   const { clips, tracks } = audioOf((await io.openIndex(name)).getElements(), []);
   const moves = new Map<string, { n: number; voice: boolean }>();
-  for (const c of clips.filter((x) => x.clip && slots.includes(x.clip))) {
+  const theirs = clips.filter((x) => x.clip && slots.includes(x.clip)).sort((a, b) => a.track - b.track || a.start - b.start || (a.id < b.id ? -1 : 1));
+  for (const c of theirs) {
     const n = trackWithRoom(c, clips, tracks);
     if (n === c.track) continue;
     const voice = tracks.some((t) => t.n === c.track && t.voice);

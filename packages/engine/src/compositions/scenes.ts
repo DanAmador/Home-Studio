@@ -20,7 +20,7 @@ import { dataRef, dataScript, HYPER, indexHtml, slotHtml, STYLESHEET } from "./p
 import { CompositionError, type CompositionFolders, type CompositionRecord, hashOf, r3, type ShotRecord } from "./record";
 import { holderFile, hostIn, overlaysIn, plan, sceneFile, sceneRel, syncHosts } from "./root";
 import { cueHtmlOf, declareOn, SCENE_FILE, type SceneRoot, sceneRootOf, sceneSlotHtml, sceneVariables } from "./scene-shots";
-import { aboveOf, clipIn, everySlot, levelIn, mustFitAbove, prune, resum, takenSlots } from "./tree";
+import { aboveOf, clipIn, everySlot, levelIn, prune, raiseIn, resum, rowsFull, takenSlots } from "./tree";
 import { LOG } from "./edits";
 import { writeVariables } from "./variables";
 import { moveFile } from "../replace-file";
@@ -230,8 +230,8 @@ export function liftClips(io: CompositionFolders, name: string, { slots, row, at
     if (!starts) throw new CompositionError(409, "Those clips lie too far apart for what would be left under them.");
     const others = lifted(record, before);
     const fits = (n: number) => !clips.some((c, i) => rowTaken(n, starts[i]!, c.seconds, others));
-    const to = Array.from({ length: ROWS }, (_, i) => i + 1).find((n) => (row === undefined || n === row) && fits(n));
-    if (to === undefined) throw new CompositionError(409, row === undefined ? "Every row above has a clip there." : `Row ${row} has a clip there.`);
+    const to = Array.from({ length: ROWS }, (_, i) => i + 1).find((n) => n >= (row ?? 1) && fits(n));
+    if (to === undefined) throw rowsFull();
     record.above = [...(record.above ?? []), ...clips.map((c, i) => ({ ...c, row: to, ...overAt(record.shots, starts[i]!, c.seconds) }))];
     await rerow(io, name, record, before, moved, emptied);
     return io.editRead(name, `Composition: ${name}, ${moved.length === 1 ? moved[0] : `${moved.length} clips`} lifted to row ${to}`);
@@ -265,7 +265,7 @@ export function lowerClips(io: CompositionFolders, name: string, { slots, before
   });
 }
 
-/** Clips of the rows above put at another moment or in other rows, together, as far apart as they were in both; refused where another clip lies. */
+/** Clips of the rows above put at another moment or in other rows, together, as far apart as they were in both; one that lands on another goes a row up. */
 export function moveAbove(io: CompositionFolders, name: string, { slots, at, row }: MoveAbove): Promise<CompositionDetail> {
   return io.one(name, async () => {
     const record = await io.writable(name);
@@ -277,11 +277,33 @@ export function moveAbove(io: CompositionFolders, name: string, { slots, at, row
     const moved = clips.map((c) => c.slot);
     const to = movedAbove(clips.map((c) => ({ ...before.get(c.slot)!, row: c.row })), aboveOf(record, moved[0]!)!.end, { at, row });
     if (typeof to === "string") throw new CompositionError(409, `Those clips can't go there: ${to}.`);
-    clips.forEach((c, i) => mustFitAbove(record, { ...to[i]!, seconds: c.seconds }, moved));
     clips.forEach((c, i) => Object.assign(c, { row: to[i]!.row }, overAt(record.shots, to[i]!.start, c.seconds)));
+    if (raiseIn(record, before, moved).full) throw rowsFull();
     await rerow(io, name, record, before, moved);
     return io.editRead(name, `Composition: ${name}, ${moved.length === 1 ? moved[0] : `${moved.length} clips`} moved above`);
   });
+}
+
+/**
+ * Two clips above never overlap in one row, whatever the change under way did to them or to the main row: the later one goes
+ * up, and their sounds lie on tracks with room. A change `byHand` that leaves one with no row to go to is taken back and
+ * refused; any other leaves it where it is, for the next edit of it. Run as the change settles.
+ */
+export async function seatAbove(io: CompositionFolders, name: string, byHand: boolean): Promise<void> {
+  const record = await io.record(name).catch(() => null);
+  if (!record?.above?.length) return;
+  const was = await io.edits.before(name, "composition.json");
+  const { moved, full } = raiseIn(record, recordSpans(was ? (JSON.parse(was.toString()) as CompositionRecord) : record));
+  if (full && byHand) {
+    await io.edits.takeBack(name);
+    await io.restored(name);
+    throw rowsFull();
+  }
+  if (moved) {
+    await io.writeRecord(name, record);
+    await syncHosts(io, name, record);
+  }
+  await makeRoomIn(io, name, record.above.map((a) => a.slot));
 }
 
 /** Clips in another row, in the record already: the files written, the sounds after their clips, those that moved each on a track with room. */

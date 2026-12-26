@@ -6,11 +6,11 @@ import { openComposition } from "@hyperframes/sdk";
 import { footageTag } from "../refs";
 import { columnsOf, shotFile } from "../shots";
 import { dropOwnWordPins } from "./anchors";
-import { adoptIfNeeded, followClipsIn, makeRoomIn, recordSpans, sceneSpansOf, soundFirst, soundPerSceneIn } from "./audio";
+import { adoptIfNeeded, followClipsIn, recordSpans, sceneSpansOf, soundFirst, soundPerSceneIn } from "./audio";
 import { endingWith, reachSoundIn, type VoiceSource } from "./recordings";
 import { CompositionError, type CompositionFolders, r3 } from "./record";
 import { isSceneHost, sceneRel, startsOf, syncHosts } from "./root";
-import { aboveOf, clipIn, clipPlaceIn, leafUnder, mustFitAbove, resum } from "./tree";
+import { clipIn, clipPlaceIn, leafUnder, resum } from "./tree";
 
 /**
  * How long a scene plays against its footage: what the footage recorded and where in its clip the
@@ -194,8 +194,6 @@ export function setSceneLength(io: CompositionFolders, source: VoiceSource, name
     if (!Number.isFinite(seconds) || seconds <= 0) throw new CompositionError(400, "A scene lasts longer than 0 s.");
     const beforeRecord = await io.record(name);
     const before = beforeRecord.source ? sceneSpansOf((await io.read(name)).shotsInOrder) : recordSpans(beforeRecord);
-    const up = aboveOf(beforeRecord, slot);
-    if (up) mustFitAbove(beforeRecord, { row: up.clip.row, start: up.start, seconds: heldTo(await sceneData(io, name, slot), seconds) }, [slot]);
     if (before.has(slot)) {
       await soundFirst(io, name, async () => {
         await adoptIfNeeded(io, name);
@@ -210,7 +208,6 @@ export function setSceneLength(io: CompositionFolders, source: VoiceSource, name
     const afterRecord = await io.record(name);
     const after = afterRecord.source ? sceneSpansOf((await io.read(name)).shotsInOrder) : recordSpans(afterRecord);
     await followClipsIn(io, name, before, after);
-    if (up) await makeRoomIn(io, name, [slot]);
     await dropOwnWordPins(io, name);
     return io.editRead(name, `Composition: ${name}, ${slot} lasts ${length} s`);
   });

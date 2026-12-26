@@ -164,13 +164,14 @@ describe("a clip above the main row", () => {
     expectInStep(down);
   });
 
-  it("goes a row up when the lowest is taken, and is refused in a row that is", () => {
+  it("goes a row up when the lowest is taken, whether that one is asked for or not", () => {
     const one = made(four(), { do: "lift", slots: ["a"], at: 1 });
     expect(aboveOf(made(one, { do: "lift", slots: ["c"], at: 2 }))).toEqual([["a", 1, 1, 3, "b"], ["c", 2, 2, 2, "b"]]);
-    for (const edit of [{ do: "lift", slots: ["c"], at: 2, row: 1 }, { do: "lift", slots: ["b", "c", "d"] }, { do: "lift", slots: ["a"] }, { do: "lower", slots: ["b"] }] satisfies HandEdit[]) expect(applyEdit(one, edit), JSON.stringify(edit)).toBe(one);
+    expect(aboveOf(made(one, { do: "lift", slots: ["c"], at: 2, row: 1 }))).toEqual([["a", 1, 1, 3, "b"], ["c", 2, 2, 2, "b"]]);
+    for (const edit of [{ do: "lift", slots: ["b", "c", "d"] }, { do: "lift", slots: ["a"] }, { do: "lower", slots: ["b"] }] satisfies HandEdit[]) expect(applyEdit(one, edit), JSON.stringify(edit)).toBe(one);
   });
 
-  it("is moved with others, as far apart in time and in rows, and never onto another", () => {
+  it("is moved with others, as far apart in time and in rows, and a row up from another it is put on", () => {
     const up = made(made(four(), { do: "lift", slots: ["a", "c"], at: 1 }), { do: "moveAbove", slots: ["c"], row: 2 });
     expect(aboveOf(up)).toEqual([["a", 1, 1, 3, "b"], ["c", 2, 8, 2, "d"]]);
     const on = made(up, { do: "moveAbove", slots: ["a", "c"], at: 0, row: 2 });
@@ -178,7 +179,11 @@ describe("a clip above the main row", () => {
     expectSounds(on);
     for (const edit of [{ slots: ["a", "c"], row: 3 }, { slots: ["b"], at: 1 }, { slots: [] }, { slots: ["a"], row: 0 }]) expect(applyEdit(up, { do: "moveAbove", ...edit })).toBe(up);
     const both = made(up, { do: "moveAbove", slots: ["c"], row: 1 });
-    expect(applyEdit(both, { do: "moveAbove", slots: ["c"], at: 3 })).toBe(both);
+    const onto = made(both, { do: "moveAbove", slots: ["c"], at: 3 });
+    expect(aboveOf(onto)).toEqual([["a", 1, 1, 3, "b"], ["c", 2, 3, 2, "b"]]);
+    expectSounds(onto);
+    // The one put down goes up, though the other starts later.
+    expect(aboveOf(made(both, { do: "moveAbove", slots: ["c"], at: 0 }))).toEqual([["a", 1, 1, 3, "b"], ["c", 2, 0, 2, "b"]]);
   });
 
   it("keeps its end when its start is trimmed, plays on in two halves, and changes speed from its start", () => {
@@ -193,8 +198,12 @@ describe("a clip above the main row", () => {
     const fast = made(halves, { do: "speed", slot: "a-later", rate: 3 });
     expect(aboveOf(fast)?.[1]).toEqual(["a-later", 1, 2.5, 0.5, "b"]);
     expectSounds(fast);
-    // Its second half is in the way of the first, let out or slower.
-    for (const edit of [{ do: "trimEnd", slot: "a", seconds: 1 }, { do: "speed", slot: "a", rate: 0.5 }, { do: "trimStart", slot: "a-later", head: 1 }] satisfies HandEdit[]) expect(applyEdit(halves, edit), JSON.stringify(edit)).toBe(halves);
+    // The first let out or slower, its second half goes up; that one let out over all of the first, the first is the later one.
+    for (const edit of [{ do: "trimEnd", slot: "a", seconds: 1 }, { do: "speed", slot: "a", rate: 0.5 }, { do: "trimStart", slot: "a-later", head: 1 }] satisfies HandEdit[]) {
+      const t = made(halves, edit);
+      expect(t.above!.map((c) => [c.slot, c.row]), JSON.stringify(edit)).toEqual(edit.do === "trimStart" ? [["a-later", 1], ["c", 1], ["a", 2]] : [["a", 1], ["c", 1], ["a-later", 2]]);
+      expectSounds(t);
+    }
   });
 
   it("is pasted where asked, in the lowest row with room, or in the main row", () => {
@@ -203,7 +212,8 @@ describe("a clip above the main row", () => {
     expect(clipsOf(t)).toEqual([["a", 0, 3], ["z", 3, 2], ["b", 5, 4], ["d", 9, 6]]);
     expect(aboveOf(t)).toEqual([["c", 1, 1, 2, "a"], ["y", 1, 7, 3, "b"], ["x", 2, 2, 2, "a"]]);
     expectSounds(t);
-    for (const clip of [{ slot: "a", start: 2, row: 1 }, { slot: "a", row: 1 }, { slot: "a", start: -1 }, { slot: "a", start: 0, row: 4 }]) expect(applyEdit(up, { do: "paste", clips: [clip] })).toBe(up);
+    expect(aboveOf(made(up, { do: "paste", clips: [{ slot: "a", as: "y", start: 2, row: 1 }] }))).toEqual([["c", 1, 1, 2, "a"], ["y", 2, 2, 3, "a"]]);
+    for (const clip of [{ slot: "a", row: 1 }, { slot: "a", start: -1 }, { slot: "a", start: 0, row: 4 }]) expect(applyEdit(up, { do: "paste", clips: [clip] })).toBe(up);
   });
 
   it("stays when the clip under it goes, and goes alone when deleted", () => {
@@ -215,6 +225,43 @@ describe("a clip above the main row", () => {
     expect(clipsOf(gone)).toEqual(clipsOf(up));
     expect(gone.above).toBeUndefined();
     expect(gone.sounds.map((s) => s.clip)).toEqual(["a", "b", "d"]);
+  });
+
+  it("goes with the clip it starts over, and is over the same moment when that one is split, cut or deleted", () => {
+    // Over b, from 1 s into it to 1 s into d.
+    const up = made(made(four(), { do: "lift", slots: ["c"] }), { do: "moveAbove", slots: ["c"], at: 4 });
+    expect([clipsOf(up), aboveOf(up)]).toEqual([[["a", 0, 3], ["b", 3, 4], ["d", 7, 6]], [["c", 1, 4, 2, "b"]]]);
+    const after = (edit: HandEdit) => {
+      const t = made(up, edit);
+      expectSounds(t);
+      return aboveOf(t);
+    };
+    expect(after({ do: "move", order: ["b", "d", "a"] })).toEqual([["c", 1, 1, 2, "b"]]);
+    expect(after({ do: "split", slot: "b", at: 0.5, next: "b-later" })).toEqual([["c", 1, 4, 2, "b-later"]]);
+    expect(after({ do: "split", slot: "b", at: 2, next: "b-later" })).toEqual([["c", 1, 4, 2, "b"]]);
+    expect(after({ do: "delete", slots: ["b"] })).toEqual([["c", 1, 4, 2, "d"]]);
+    // Nothing plays there any more: over the last clip, to its end.
+    expect(after({ do: "delete", slots: ["b", "d"] })).toEqual([["c", 1, 1, 2, "a"]]);
+    // A range before it, one it starts in, one right after its start.
+    expect(after({ do: "cutRange", start: 1, end: 3.5 })).toEqual([["c", 1, 1.5, 2, "b"]]);
+    expect(after({ do: "cutRange", start: 2, end: 5 })).toEqual([["c", 1, 2, 2, "b"]]);
+    expect(after({ do: "cutRange", start: 4.5, end: 8 })).toEqual([["c", 1, 4, 2, "b"]]);
+  });
+
+  it("goes a row up when the main row brings two together, the later one, and an edit that leaves no room is refused", () => {
+    // c over a and d's first second, both in row 1: with a last they meet.
+    const base = timeline([clip("a", 0, 3), clip("b", 3, 4), clip("c", 7, 2), clip("d", 9, 6), clip("e", 15, 2), clip("f", 17, 2), clip("g", 19, 2)].map((c) => ({ ...c, copies: "anywhere" as const })));
+    let t = made(base, { do: "lift", slots: ["c"], at: 0.5 });
+    t = made(t, { do: "lift", slots: ["e"], at: 4 });
+    expect(aboveOf(t)).toEqual([["c", 1, 0.5, 2, "a"], ["e", 1, 4, 2, "b"]]);
+    const met = made(t, { do: "delete", slots: ["a"] });
+    expect(aboveOf(met)).toEqual([["c", 1, 0.5, 2, "b"], ["e", 2, 1, 2, "b"]]);
+    expectSounds(met);
+    // Two more over c: the three rows are full there, and e has none to go to.
+    t = made(t, { do: "lift", slots: ["f"], at: 0.5 });
+    t = made(t, { do: "lift", slots: ["g"], at: 0.5 });
+    expect(t.above!.map((c) => [c.slot, c.row])).toEqual([["c", 1], ["e", 1], ["f", 2], ["g", 3]]);
+    for (const edit of [{ do: "moveAbove", slots: ["e"], at: 1 }, { do: "delete", slots: ["a"] }, { do: "cutRange", start: 1, end: 4 }, { do: "paste", clips: [{ slot: "e", start: 1 }] }, { do: "lift", slots: ["b"], at: 0 }] satisfies HandEdit[]) expect(applyEdit(t, edit), JSON.stringify(edit)).toBe(t);
   });
 });
 
