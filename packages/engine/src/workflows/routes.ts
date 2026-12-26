@@ -57,7 +57,7 @@ const FILE_SHAPE =
   'Workflow `{ name, inputs?, nodes }`: `nodes` lists `{ id, node, from?, params? }`. Edges are implied by `from` (`"<step>.<port>"` or run input name; omitted defaults to input name). A `"workflow"` node embeds another workflow.';
 /** What `run_workflow` and `plan_run` say of where a run starts. */
 const RUN_WORDS =
-  'Pass `input` (`{ "<name>": { kind, id } }`). With `startFrom`, binds that step\'s inputs directly (e.g. `{"id":"carousel-set","startFrom":"carousel","input":{"approved":{"kind":"approved","id":"my-short"}}}`; `approved` skips Review). `overrides` override step params.';
+  'Pass `input` (`{ "<name>": { kind, id } }`). With `startFrom`, binds that step\'s inputs directly (e.g. `{"id":"carousel-set","startFrom":"carousel","input":{"approved":{"kind":"approved","id":"my-short"}}}`; `approved` is only for what a person approved already). `overrides` override step params.';
 
 /** A run's input in a few words for the Runs list: each recording's file, composition's or cut's source's name, three at most. */
 function inputLabel(run: WorkflowRun): string {

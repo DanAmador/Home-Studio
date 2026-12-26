@@ -1086,7 +1086,7 @@ const TOOLS = {
     args: { from: "Seconds of the composition.", to: "Seconds of the composition.", heard: "true for the times the captions and camera use." },
   },
   whoSaid: {
-    name: "who_said", set: "sound",
+    name: "who_said", set: "sound", undo: false,
     title: "Find who said each word",
     description:
       "Over a stretch of a composition of a recording with people, gives each word of its voice (the composition's voice clip, synced through it, else the recording's own) the person of the picture who said it, from three votes and the conversation: " +
@@ -1103,7 +1103,7 @@ const TOOLS = {
     },
   },
   planShots: {
-    name: "plan_shots", set: "camera",
+    name: "plan_shots", set: "camera", undo: false,
     title: "Plan the camera's shots",
     description:
       "Plans the camera's shots over a stretch of a composition of a recording with two or more people, like an editor, from each person's box over the stretch, who speaks (the speakers linked to the people) and the reactions the audio events heard: " +
@@ -1195,7 +1195,7 @@ const TOOLS = {
     args: { slots: "Every slot of the level, in the new order.", in: "The scene whose scenes these are; leave out for the top level." },
   },
   addAudioFile: {
-    name: "add_audio_file", set: "sound",
+    name: "add_audio_file", set: "sound", undo: false,
     title: "Add a sound file",
     description:
       "Copies a sound file from this machine (a voiceover, music or effect, e.g. one a media-use resolve wrote) into the composition's audio/ folder, and with `track` places it there at `start` " +
@@ -1280,14 +1280,14 @@ const TOOLS = {
     title: "Caption overrides",
     description: `Overrides on the captions made from the voice's words, by word id (\`<clip>:w<n>\`): \`hide\` a word from the captions (still heard), show it as other \`text\` ("15%" for "fifteen percent"; null goes back), or start a caption group at it (\`breaks\`); false or null takes an override away. ${UNDO}`,
   },
-  undo: { name: "undo", set: "studio", title: "Undo", description: "Takes back the composition's last change, as the studio's ⌘Z does: answers what it undid and the composition after.", idempotent: false, answers: false },
+  undo: { name: "undo", set: "studio", undo: false, title: "Undo", description: "Takes back the composition's last change, as the studio's ⌘Z does: answers what it undid and the composition after.", idempotent: false, answers: false },
   // 352: what the studio does that Claude couldn't.
-  copyComposition: { name: "copy_composition", set: "studio", title: "Copy a composition", description: "Makes a new composition `to`, a copy of this one at `width`×`height` (its framing re-fitted), whose history starts there. `add_format` is how one composition renders in another shape; this makes a second one to change apart. Answers the copy.", answers: false, editsComposition: (args) => (typeof args.to === "string" ? args.to : undefined), args: { to: "The new composition's name.", width: "Pixels.", height: "Pixels." } },
+  copyComposition: { name: "copy_composition", set: "studio", undo: false, title: "Copy a composition", description: "Makes a new composition `to`, a copy of this one at `width`×`height` (its framing re-fitted), whose history starts there. `add_format` is how one composition renders in another shape; this makes a second one to change apart. Answers the copy.", answers: false, editsComposition: (args) => (typeof args.to === "string" ? args.to : undefined), args: { to: "The new composition's name.", width: "Pixels.", height: "Pixels." } },
   history: { name: "history", set: "runs", title: "A composition's history", description: "A composition's edit log, newest last (`limit` lines, 200 when left out): each edit, undo and redo with its label, the files it changed, the comment it answered and what made it (`madeBy`: the person in the studio, Claude by a tool and turn, a workflow run's item with its node and prompt, the engine, or a change outside HomeStudio). Its first line, when the log goes back that far, is what made the composition.", effect: "read", args: { limit: "At most this many of the newest lines." } },
   setAbout: { name: "set_about", set: "studio", title: "Set the title and about", description: `Sets the composition's title, its about, its language (a BCP 47 tag) or its meta facts (\`meta\`, each a string; one left out stays, \`meta:project\` is \`move_to_project\`'s). ${UNDO}`, args: { title: "Its title.", about: "A sentence on what it is.", language: "A BCP 47 tag: `en`, `de`.", meta: "Facts by key: `{ channel: \"…\" }`." } },
   copyElement: { name: "copy_cue_element", set: "cues", title: "Copy a cue element", description: `Copies a cue element (its scene's \`slot\` and its \`id\`, from \`timeline\`) in the same scene, at \`start\` seconds of the scene or where it starts. Answers the copy. ${UNDO}`, args: { id: "The element's id.", start: "Where the copy starts, in the scene's seconds." } },
   setTimes: { name: "set_element_times", set: "cues", title: "Move several elements' times", description: `Moves the start and length of several cue elements at once (\`edits\`: each \`{ slot, id, start?, duration? }\` in its scene's seconds), as the studio's drag of a selection does. ${UNDO}` },
-  transcribe: { name: "transcribe", set: "sound", title: "Transcribe a voice", description: "Transcribes a voice file of the composition's sound (its `file` from `composition`'s audio) again, and answers its words. Its words' edits are kept where they still fit.", openWorld: true, args: { file: "The sound file's name in the composition's audio folder." } },
+  transcribe: { name: "transcribe", set: "sound", undo: false, title: "Transcribe a voice", description: "Transcribes a voice file of the composition's sound (its `file` from `composition`'s audio) again, and answers its words. Its words' edits are kept where they still fit.", openWorld: true, args: { file: "The sound file's name in the composition's audio folder." } },
   hearAgain: {
     name: "hear_again", set: "sound",
     title: "Hear a stretch again",

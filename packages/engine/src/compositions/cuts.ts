@@ -24,6 +24,7 @@ import { CAROUSEL_SIZE } from "@homestudio/contract/carousel";
 import type { EditEntry } from "./edits";
 import { formatId } from "./project";
 import { timelineOf } from "./timeline";
+import { ONLY_A_PERSON } from "../parity";
 import { replaceFile } from "../replace-file";
 
 /**
@@ -980,7 +981,7 @@ export function registerCuts(app: FastifyInstance, deps: CutsDeps): void {
     {
       schema: { body: { type: "object", required: ["run", "item", "unit"], additionalProperties: false, properties: { run: { type: "string", minLength: 1 }, item: { type: "string", minLength: 1 }, unit: { type: "string", minLength: 1 } } } },
       // 352: the board's "Bring back" of a dropped unit.
-      config: { tool: { name: "restore_cut", set: "cut", title: "Bring back a dropped unit", description: "Makes a cut of the source from a unit a run's picking step dropped (its `run`, `item` and `unit`, from `cuts`' `dropped`), as the Cuts board's Bring back does: no run holds it, so approving it is rendering it. Answers the cut.", args: { run: "The run that dropped it.", item: "The item that dropped it.", unit: "The unit's id." } } },
+      config: { tool: { name: "restore_cut", set: "cut", undo: false, title: "Bring back a dropped unit", description: "Makes a cut of the source from a unit a run's picking step dropped (its `run`, `item` and `unit`, from `cuts`' `dropped`), as the Cuts board's Bring back does: no run holds it, so approving it is rendering it. Answers the cut.", args: { run: "The run that dropped it.", item: "The item that dropped it.", unit: "The unit's id." } } },
     },
     async (req, reply) => {
       try {
@@ -1060,8 +1061,8 @@ const RANGE_TOOLS = {
   },
   state: {
     name: "set_cut_state", set: "cut",
-    title: "Approve or reject a cut",
-    description: `Sets a range cut's state: \`proposed\`, \`approved\` or \`rejected\` (rendered and stale are read from its renders). ${MADE} ${UNDONE}`,
+    title: "Mark a cut approved or rejected",
+    description: `Marks a cut \`proposed\`, \`approved\` or \`rejected\`. ${ONLY_A_PERSON}: it still waits for them. (Rendered and stale are read from its renders.) ${MADE} ${UNDONE}`,
     args: { id: "The cut's id, from `cuts`' `ranges`.", state: "proposed, approved or rejected." },
     // A workflow's item says what set it; nobody else does.
     omit: ["run", "item", "node"],
@@ -1127,7 +1128,7 @@ const RANGE_TOOLS = {
     omit: ["run", "item", "node"],
   },
   promote: {
-    name: "promote_cut", set: "cut",
+    name: "promote_cut", set: "cut", undo: false,
     title: "Make a cut a composition",
     description:
       "Makes a range cut a composition of its own, for editing it deeply (cut words, add scenes, music) or using it in another composition: its span of the source placed on a new composition in the source's shape, every camera and lapel in sync, named after the cut (`as` names it). " +
@@ -1174,7 +1175,7 @@ const RANGE_TOOLS = {
     omit: ["run", "item", "node"],
   },
   render: {
-    name: "render_cut", set: "cut",
+    name: "render_cut", set: "cut", undo: false,
     title: "Render a cut",
     description:
       "Renders a range cut straight from its source, in the source's own shape (9:16 when it has it) or the cut's `formats`, labelled with its name: its captions play from its moment, in the cut's look when it has one (`set_cut_look`: the brand's caption style, and its end card when asked), else as the source has them. " +

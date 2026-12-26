@@ -4534,3 +4534,23 @@ export interface SaveToFolderResult {
   folder: string;
   saved: SavedExportFile[];
 }
+
+/** One thing Claude can do: an MCP tool. */
+export interface ToolLine {
+  name: string;
+  /** What it is called, in plain words. */
+  title: string;
+  /** The id of its group in `ToolsView.groups`. */
+  group: string;
+  does: "reads" | "changes" | "deletes";
+  /** Undo takes back what it changed. False for one that only reads. */
+  undo: boolean;
+}
+
+/** `GET /api/tools`: what Claude can do in HomeStudio, and what only a person can. */
+export interface ToolsView {
+  /** In the order a page lists them; each has at least one tool. */
+  groups: { id: string; title: string }[];
+  tools: ToolLine[];
+  onlyYou: { what: string; why: string }[];
+}

@@ -146,6 +146,7 @@ import type {
   ProjectPick,
   ProjectRecordings,
   ProjectSummary,
+  ToolsView,
 } from "@homestudio/contract/api";
 import type { AgentSignIn, AgentsView } from "@homestudio/contract/api";
 import type { PrepRecipe } from "@homestudio/contract/prep";
@@ -503,6 +504,8 @@ export const api = {
   /** External programs checked by the engine (ffmpeg); AI agents are listed by `agents()`. */
   programs: () => get<ProgramsView>("programs"),
   configuration: () => get<ConfigurationSummary>("configuration"),
+  /** What Claude can do, and what only a person can. */
+  tools: () => get<ToolsView>("tools"),
   reloadConfiguration: () => post<ConfigurationSummary>("configuration/reload", {}),
   switchConfiguration: (configuration: string) => post<ConfigurationSummary>("configuration/switch", { configuration }),
   exportConfiguration: () => get<ConfigurationBundle>("configuration/export"),
@@ -903,6 +906,9 @@ export const api = {
   retryWorkflowRun: (run: string, body: { item: string } | { step: string }) => post<WorkflowRun>(`workflow-runs/${encodeURIComponent(run)}/retry`, body),
 };
 
+/** Where HomeStudio's engine really answers: the page's own address, since the engine serves the page; under the dev server, the engine behind its proxy. */
+export const engineAddress = (behindProxy: string = import.meta.env.HOMESTUDIO_ENGINE): string => behindProxy || window.location.host;
+
 /**
  * An error from the engine in words for the page. A 503 is the Editor refusing: nothing happened,
  * and a `filming` one is expected while a film runs, so it reads as a wait, not a crash.
@@ -919,7 +925,7 @@ export function explain(error: unknown): { title: string; detail: string; raw?: 
     if (error.status === 502) return { title: "The producer's answer didn't match the contract", ...plainly(error.message, "Nothing was changed.") };
     return { title: "The engine refused it", ...plainly(error.message, "Nothing was changed.") };
   }
-  if (error instanceof TypeError) return { title: "The engine isn't answering", detail: `Is HomeStudio still running? The page looks for it at ${import.meta.env.HOMESTUDIO_ENGINE}. Close HomeStudio and open it again if it isn't.` };
+  if (error instanceof TypeError) return { title: "The engine isn't answering", detail: `Is HomeStudio still running? The page looks for it at ${engineAddress()}. Close HomeStudio and open it again if it isn't.` };
   return { title: "Something went wrong", ...plainly(error instanceof Error ? error.message : String(error), "Try again; if it keeps happening, open Details.") };
 }
 

@@ -212,7 +212,7 @@ export function registerConnections(app: FastifyInstance, options: ConnectionRou
       },
       config: {
         tool: {
-          name: "send_to_youtube", set: "render",
+          name: "send_to_youtube", set: "render", undo: false,
           title: "Send to YouTube",
           description:
             "Puts a composition's renders on the owner's YouTube channel, one video per format, with the title, description and tags of its delivery (its own title and about where the delivery says none). It cannot be taken back here, and a take already sent is refused unless `replace`. Always private when you send it: a `privacy` of public or unlisted is ignored, the owner changes it on YouTube. `publishAt` schedules it. Ask the owner before sending: `connections` says whether YouTube is connected.",

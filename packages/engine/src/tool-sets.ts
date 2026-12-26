@@ -21,6 +21,23 @@ export const TOOL_SETS = {
 
 export type ToolSet = keyof typeof TOOL_SETS;
 
+/** Each set's name for a person, in the order a page lists them (`GET /api/tools`). */
+export const TOOL_SET_TITLES: Record<ToolSet, string> = {
+  studio: "The edit",
+  scenes: "Clips and scenes",
+  cues: "Captions, highlights and looks",
+  camera: "Camera and shapes",
+  sound: "Sound and words",
+  cut: "Cuts",
+  library: "Your recordings",
+  projects: "Projects",
+  shots: "Recipes and shots",
+  film: "Filming",
+  comments: "Comments",
+  render: "Exports",
+  runs: "Workflows and history",
+};
+
 export const TOOL_SET_NAMES = Object.keys(TOOL_SETS) as ToolSet[];
 
 /** Why a `tools` parameter can't be read: a set that isn't one. */

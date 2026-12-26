@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Comment, CompositionDetail } from "@homestudio/contract/api";
+import { engineAddress } from "@/lib/api";
 import { briefFor, commentTarget, sceneTarget, scopedUrl } from "./claude-brief";
 
 const comment = (id: string, start: number, end: number, extra: Partial<Comment> = {}): Comment => ({ id, start, end, words: `${id} words`, who: "owner", state: "open", at: "2026-10-13T10:00:00Z", thread: [], answeredBy: [], ...extra });
@@ -52,6 +53,22 @@ describe("a brief for Claude Code", () => {
     expect(text).toContain('git -C "/store/compositions/playtest" diff --stat -- .');
     expect(text).toContain("answer_comment");
     expect(text).toContain("Leave it open");
+  });
+});
+
+describe("the address in a brief", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("is the page's own: the port HomeStudio really runs on, never one fixed when the page was built", () => {
+    vi.stubGlobal("window", { location: { host: "127.0.0.1:4987" } });
+    const text = briefFor({ detail: detail(), target: sceneTarget(detail(), "round1", []), engine: engineAddress("") });
+    expect(text).toContain("claude mcp add --transport http homestudio-clip 'http://127.0.0.1:4987/mcp/compose?scope=playtest:round1'");
+    expect(text).not.toContain("4710");
+  });
+
+  it("is the engine behind the dev server's proxy, which doesn't pass on /mcp", () => {
+    vi.stubGlobal("window", { location: { host: "localhost:4711" } });
+    expect(engineAddress("127.0.0.1:4712")).toBe("127.0.0.1:4712");
   });
 });
 

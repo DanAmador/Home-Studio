@@ -6,17 +6,18 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { type CreateTaskRequestHandlerExtra, InMemoryTaskStore, isTerminal, type TaskRequestHandlerExtra } from "@modelcontextprotocol/sdk/experimental/tasks";
 import type { CallToolResult, ServerCapabilities, Task } from "@modelcontextprotocol/sdk/types.js";
 import type { CatalogResponse, DescribeResponse, Producer, RecipeSpec } from "@homestudio/contract";
-import type { DataColumn, JobsView, RenderJob, ShotSummary, WorkflowRunBrief } from "@homestudio/contract/api";
+import type { DataColumn, JobsView, RenderJob, ShotSummary, ToolLine, ToolsView, WorkflowRunBrief } from "@homestudio/contract/api";
 import { briefOf } from "./brief";
 import type { ResolvedProducer } from "./config";
 import { ContractViolation, ProducerUnavailable } from "./errors";
 import { hyperframesSnapshot } from "./compositions/check";
 import { CompositionError, type Compositions } from "./compositions/compositions";
 import type { Operations } from "./operations";
+import { ONLY_A_PERSON, onlyAPerson } from "./parity";
 import type { ProducerFiles } from "./producer-files";
 import { type EditScope, parseScope, ScopeError, scopeText } from "./scope";
 import { readShotDetail, recipeLabel, scanShots, shotFile } from "./shots";
-import { parseToolSets, type ToolSet, ToolSetError } from "./tool-sets";
+import { parseToolSets, TOOL_SET_NAMES, TOOL_SET_TITLES, type ToolSet, ToolSetError } from "./tool-sets";
 
 /**
  * HomeStudio's MCP server at `/mcp`, for a local agent session (`claude -p`) that suggests a
@@ -51,6 +52,29 @@ const INSTRUCTIONS =
   "Library: `library`, `prep`, `recording_tracks`, `track_query`, `track_lines`, `cut_bits`. " +
   "Cuts: `cuts`, `add_cut`, `edit_cut_edges`, `set_cut_state`, `render_cut`. " +
   "Compose: `composition`, `timeline`, `script`, `studio_state`, `mention`, `set_cue`, `set_camera`, `render`, `undo`.";
+
+/** The tools written in this file rather than on a route, each with its title: all of them read. The first five are in the set `shots`, the last two in `studio`. */
+const OWN_TOOLS = {
+  producers: "Producers",
+  recipe: "Recipe",
+  catalog: "Catalog",
+  shots: "Shots",
+  shot_brief: "Shot brief",
+  composition: "Composition",
+  snapshot: "Look at a format",
+} as const;
+const OWN_STUDIO: ReadonlySet<string> = new Set(["composition", "snapshot"]);
+
+/** What Claude can do, for a page (`GET /api/tools`): every tool `/mcp/compose` lists, under its group, and what only a person can do. */
+export function toolsView(operations: Operations): ToolsView {
+  const own = Object.entries(OWN_TOOLS).map(([name, title]): ToolLine => ({ name, title, group: OWN_STUDIO.has(name) ? "studio" : "shots", does: "reads", undo: false }));
+  const declared = operations.tools(true).map((t): ToolLine => ({ name: t.name, title: t.title, group: t.set, does: t.readOnly ? "reads" : t.annotations.destructiveHint ? "deletes" : "changes", undo: t.undo }));
+  return {
+    groups: TOOL_SET_NAMES.map((id) => ({ id, title: TOOL_SET_TITLES[id] })),
+    tools: [...own, ...declared],
+    onlyYou: onlyAPerson(),
+  };
+}
 
 const SHOTS_LIMIT = 50;
 const CATALOG_LIMIT = 50;
@@ -253,7 +277,7 @@ function buildServer(sources: McpSources, write: boolean, host: string, scope?: 
   if (wants("shots"))
     server.registerTool(
       "producers",
-      { title: "Producers", description: "The producers HomeStudio films with: id, name and the adapter that drives each.", inputSchema: {}, annotations: READ_ONLY },
+      { title: OWN_TOOLS.producers, description: "The producers HomeStudio films with: id, name and the adapter that drives each.", inputSchema: {}, annotations: READ_ONLY },
       () => answer(async () => sources.producers.map((p) => ({ id: p.id, name: p.name, adapter: p.adapter }))),
     );
 
@@ -261,7 +285,7 @@ function buildServer(sources: McpSources, write: boolean, host: string, scope?: 
     server.registerTool(
       "recipe",
       {
-        title: "Recipe",
+        title: OWN_TOOLS.recipe,
         description:
           "List a producer's recipes (omit `name`), or inspect one recipe's parameters, parameter rules, and value types.",
         inputSchema: { producer: producerArg, name: recipeArg.optional() },
@@ -280,7 +304,7 @@ function buildServer(sources: McpSources, write: boolean, host: string, scope?: 
     server.registerTool(
       "catalog",
       {
-        title: "Catalog",
+        title: OWN_TOOLS.catalog,
         description: "Search catalog entries a recipe's `entry`/`entries` parameters accept, filtered by `kind` and `search`, with kind counts.",
         inputSchema: {
           producer: producerArg,
@@ -313,7 +337,7 @@ function buildServer(sources: McpSources, write: boolean, host: string, scope?: 
     server.registerTool(
       "shots",
       {
-        title: "Shots",
+        title: OWN_TOOLS.shots,
         description:
           "Filmed shots. Pass `recipe` to list shots newest first (id, parameters, experiment, case, review, marks), or `id` for one shot's manifest, health, marks, and data-track column summary.",
         inputSchema: {
@@ -352,7 +376,7 @@ function buildServer(sources: McpSources, write: boolean, host: string, scope?: 
     server.registerTool(
       "shot_brief",
       {
-        title: "Shot brief",
+        title: OWN_TOOLS.shot_brief,
         description:
           "What a filmed shot did in seconds: clip copy, actions (verb, target, words, box), beats, tracked regions, and pinned marks (case-pinned marks carry onto newer shots).",
         inputSchema: { producer: producerArg, id: z.string().describe("Shot id (`name` or `experiment/case`).") },
@@ -608,7 +632,8 @@ async function follow(tasks: Tasks, taskId: string, start: () => Promise<{ statu
 const COMPOSE_INSTRUCTIONS =
   "Compose tools edit compositions atomically (each supports `undo`/`redo`). Read with `timeline`, `script`, `studio_state`, `mention`. " +
   "Library tracks and words: `recording_tracks`, `track_query`, `track_lines`, `cut_bits`, `cut_words`, `recut`, `cuts`. " +
-  "Runs: watch with `run_status` (`since`/`wait_seconds`), never poll. Review approvals, deletes and holds stay the owner's.";
+  "Runs: watch with `run_status` (`since`/`wait_seconds`), never poll. " +
+  `${ONLY_A_PERSON}; deletes and holds are the owner's too.`;
 
 const setsInstructions = (sets: ReadonlySet<ToolSet>) =>
   `This session loaded only the tool sets ${[...sets].join(", ")}: a tool named above that isn't listed is in another set, and isn't here.`;
@@ -635,7 +660,7 @@ function compositionTools(server: McpServer, compositions: Compositions, write: 
   server.registerTool(
     "composition",
     {
-      title: "Composition",
+      title: OWN_TOOLS.composition,
       description:
         "List compositions (omit `name`), or inspect one in full: metadata, shots, cues, cue elements, variables, marksChanged, and formats.",
       inputSchema: { name: nameArg.optional() },
@@ -649,7 +674,7 @@ function compositionTools(server: McpServer, compositions: Compositions, write: 
   server.registerTool(
     "snapshot",
     {
-      title: "Look at a format",
+      title: OWN_TOOLS.snapshot,
       description: "Render PNG frames of a composition format (`16x9`, `9x16`, …) at given seconds into `.hyper/snapshots/`.",
       inputSchema: { name: nameArg, format: z.string().optional().describe("Format id; default is index."), at: z.array(z.number().min(0)).min(1).max(6).describe("Seconds to capture.") },
       annotations: READ_ONLY,

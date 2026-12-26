@@ -6,24 +6,31 @@ import type { OperationRoute } from "./operations";
  * a new button without a tool, or a reason that names no route, fails the build. The owner-only list is reviewable here.
  */
 
-/** A person's gate Claude can't pass: approvals, deletes, account settings, the queue's order (352 R1, HomeStudio#107). */
+/** What an assistant may approve, said the same wherever it is said (mcp.ts, `set_cut_state`, the page's list). */
+export const ONLY_A_PERSON = "Only a person passes a run's review";
+
+/**
+ * What only a person can do (352 R1, HomeStudio#107): approvals, deletes, account settings, the queue's order. Each with what it is
+ * and why, in words a page shows as they are (`onlyAPerson`).
+ */
 const OWNER = {
-  agent: "The owner's: which agent and account does the work, and is paid for, is never the agent's own to change.",
-  gate: "The owner's gate: a run waits on the owner's own yes, which is what makes it checkable (352 R1).",
-  review: "The owner's own review flag on a shot (HomeStudio#107).",
-  marks: "The owner's pinned marks on a shot (HomeStudio#107).",
-  values: "The owner's saved recipe values (HomeStudio#107).",
-  experiments: "The owner's experiments with a producer (HomeStudio#107).",
-  words: "The owner's own words in a comment: Claude answers and resolves, never rewrites or deletes them.",
-  remove: "Deleting what was made (footage, a composition, a render, a prep, a formula) stays the owner's: Undo can't bring it back.",
-  trash: "Emptying or restoring from the store's trash stays the owner's: Claude never empties the trash or puts deleted files back.",
-  storage: "Clearing what takes room on the disk (Settings → Storage, 696) stays the owner's: Claude never removes caches, models or snapshots.",
-  runPreset: "Saving the owner's own Run form answers as a named shortcut: Claude passes its choices straight to the workflow.",
-  posting: "The owner posts by hand (posting-queue 816): which folder their phone sees, and which approved video goes into it, are the owner's picks on the page.",
-  account: "The owner's YouTube account: connecting, disconnecting, the audit flag.",
-  queue: "The queue's order and holds are the owner's (HomeStudio#107): Claude asks for work; the owner says what goes first.",
-  configuration: "Which configuration this HomeStudio runs (reload, switch, import a bundle) is the owner's setup: it changes every page and tool Claude sees.",
-} as const;
+  gate: { what: "Pass a run's review", why: `${ONLY_A_PERSON}: the run waits there for your yes.` },
+  posting: { what: "Pick what goes in your post folder", why: "You post by hand: which folder your phone sees, and which approved video goes into it, are your picks." },
+  remove: { what: "Delete a recording, an edit, an export, a prep or a formula", why: "Undo can't bring these back, so Claude leaves them to you." },
+  trash: { what: "Empty the trash, or put something back from it", why: "Claude never empties the trash or puts deleted files back." },
+  storage: { what: "Clear room on the disk", why: "Claude never removes caches, models or snapshots." },
+  download: { what: "Say yes or not now to a download", why: "A model is big and stays on your disk, so HomeStudio asks you first." },
+  words: { what: "Change or delete your comments", why: "Claude answers and resolves a comment, and never rewrites your words." },
+  queue: { what: "Say what goes first in the queue, or hold it", why: "Claude asks for work; you say what goes first." },
+  account: { what: "Connect or disconnect your YouTube account", why: "The account is yours, and so is who may use it." },
+  agent: { what: "Choose which assistant and account does the work", why: "Which account does the work, and is paid for, is never the assistant's own to change." },
+  configuration: { what: "Change how HomeStudio is set up", why: "It changes every page, and every tool Claude sees." },
+  runPreset: { what: "Save your answers to a workflow as a shortcut", why: "Claude passes its choices straight to the workflow." },
+  review: { what: "Flag a shot as good or bad", why: "The flag is your own verdict on a shot." },
+  marks: { what: "Pin marks on a shot", why: "The marks you pin on a shot are yours." },
+  values: { what: "Save a recipe's settings as yours", why: "The settings you keep for a recipe are yours." },
+  experiments: { what: "Set up experiments with a producer", why: "What a producer tries out is yours to plan." },
+} as const satisfies Record<string, { what: string; why: string }>;
 
 /** Claude's own lanes: Claude starting Claude (352 R2). */
 const CLAUDE = "Claude's own lane: the drawer, a comment pass, compose and variations are Claude at work, not something Claude asks for (352 R2).";
@@ -61,40 +68,41 @@ const HOUSEKEEPING = {
 /** Every write route with no tool, by `<METHOD> <url>`, with why. */
 export const NO_TOOL: Record<string, string> = {
   // Owner-only (R1).
-  "POST /api/workflow-runs/:run/continue": OWNER.gate,
-  "PUT /api/review": OWNER.review,
-  "PUT /api/marks": OWNER.marks,
-  "PUT /api/values": OWNER.values,
-  "DELETE /api/values": OWNER.values,
-  "POST /api/experiments/check": OWNER.experiments,
-  "POST /api/experiments": OWNER.experiments,
-  "POST /api/experiments/views": OWNER.experiments,
-  "POST /api/experiments/from-shots": OWNER.experiments,
-  "PATCH /api/compositions/:name/comments/:id": OWNER.words,
-  "DELETE /api/compositions/:name/comments/:id": OWNER.words,
-  "DELETE /api/compositions/:name/comments": OWNER.words,
-  "DELETE /api/compositions/:name": OWNER.remove,
-  "DELETE /api/library/recordings/:folder/:file": OWNER.remove,
-  "DELETE /api/preps/:id": OWNER.remove,
-  "DELETE /api/formulas/:id": OWNER.remove,
-  "DELETE /api/renders/:composition/:id": OWNER.remove,
-  "DELETE /api/renders/:composition/:format/:id": OWNER.remove,
-  "DELETE /api/trash": OWNER.trash,
-  "POST /api/trash/restore": OWNER.trash,
-  "POST /api/storage/:id/clear": OWNER.storage,
-  "POST /api/models/:id/download": OWNER.storage,
-  "POST /api/workflows/:id/presets": OWNER.runPreset,
-  "DELETE /api/connections/youtube": OWNER.account,
-  "PATCH /api/connections/youtube": OWNER.account,
-  "POST /api/prep-jobs/:id/run-next": OWNER.queue,
-  "POST /api/render-jobs/:id/run-next": OWNER.queue,
-  "POST /api/films/:id/run-next": OWNER.queue,
-  "PUT /api/producers/:id/hold": OWNER.queue,
-  "POST /api/agents": OWNER.agent,
-  "POST /api/agents/signin": OWNER.agent,
-  "POST /api/configuration/reload": OWNER.configuration,
-  "POST /api/configuration/switch": OWNER.configuration,
-  "POST /api/configuration/import": OWNER.configuration,
+  "POST /api/workflow-runs/:run/continue": OWNER.gate.why,
+  "PUT /api/review": OWNER.review.why,
+  "PUT /api/marks": OWNER.marks.why,
+  "PUT /api/values": OWNER.values.why,
+  "DELETE /api/values": OWNER.values.why,
+  "POST /api/experiments/check": OWNER.experiments.why,
+  "POST /api/experiments": OWNER.experiments.why,
+  "POST /api/experiments/views": OWNER.experiments.why,
+  "POST /api/experiments/from-shots": OWNER.experiments.why,
+  "PATCH /api/compositions/:name/comments/:id": OWNER.words.why,
+  "DELETE /api/compositions/:name/comments/:id": OWNER.words.why,
+  "DELETE /api/compositions/:name/comments": OWNER.words.why,
+  "DELETE /api/compositions/:name": OWNER.remove.why,
+  "DELETE /api/library/recordings/:folder/:file": OWNER.remove.why,
+  "DELETE /api/preps/:id": OWNER.remove.why,
+  "DELETE /api/formulas/:id": OWNER.remove.why,
+  "DELETE /api/renders/:composition/:id": OWNER.remove.why,
+  "DELETE /api/renders/:composition/:format/:id": OWNER.remove.why,
+  "DELETE /api/trash": OWNER.trash.why,
+  "POST /api/trash/restore": OWNER.trash.why,
+  "POST /api/storage/:id/clear": OWNER.storage.why,
+  "POST /api/models/:id/download": OWNER.download.why,
+  "POST /api/models/not-now": OWNER.download.why,
+  "POST /api/workflows/:id/presets": OWNER.runPreset.why,
+  "DELETE /api/connections/youtube": OWNER.account.why,
+  "PATCH /api/connections/youtube": OWNER.account.why,
+  "POST /api/prep-jobs/:id/run-next": OWNER.queue.why,
+  "POST /api/render-jobs/:id/run-next": OWNER.queue.why,
+  "POST /api/films/:id/run-next": OWNER.queue.why,
+  "PUT /api/producers/:id/hold": OWNER.queue.why,
+  "POST /api/agents": OWNER.agent.why,
+  "POST /api/agents/signin": OWNER.agent.why,
+  "POST /api/configuration/reload": OWNER.configuration.why,
+  "POST /api/configuration/switch": OWNER.configuration.why,
+  "POST /api/configuration/import": OWNER.configuration.why,
   "POST /api/producers/:id/check": HOUSEKEEPING.producerCheck,
   // Claude's own lanes (R2).
   "POST /api/compositions/:name/conversation": CLAUDE,
@@ -115,8 +123,8 @@ export const NO_TOOL: Record<string, string> = {
   "POST /api/library/pick-files": PAGE.pick,
   "PUT /api/brands/:id/picture": PAGE.picture,
   "POST /api/exports/:composition/:format/:id/show-in-folder": PAGE.folder,
-  "PUT /api/post-folder": OWNER.posting,
-  "POST /api/exports/save-to-folder": OWNER.posting,
+  "PUT /api/post-folder": OWNER.posting.why,
+  "POST /api/exports/save-to-folder": OWNER.posting.why,
   "POST /api/hyperframes/stills/:name": PAGE.still,
   // Covered by another tool.
   "POST /api/compositions/:name/shots/:slot/move": COVERED.move,
@@ -138,6 +146,12 @@ export const NO_TOOL: Record<string, string> = {
   "POST /api/determinism": HOUSEKEEPING.qa,
   "POST /api/compositions/:name/shots/:slot/marks": HOUSEKEEPING.marks,
 };
+
+/** What only a person can do, from `NO_TOOL`: each reason that keeps a route the owner's, said once. The other reasons name what Claude does another way, or never needs. */
+export function onlyAPerson(): { what: string; why: string }[] {
+  const kept = new Set(Object.values(NO_TOOL));
+  return Object.values(OWNER).filter((o) => kept.has(o.why));
+}
 
 /** HyperFrames Studio's own routes, which the engine proxies to its bridge as they are: not HomeStudio's. */
 export const BRIDGED = ["/api/projects", "/api/projects/*", "/api/render/*"];

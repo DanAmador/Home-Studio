@@ -1,0 +1,1349 @@
+{
+  "groups": [
+    {
+      "id": "studio",
+      "title": "The edit"
+    },
+    {
+      "id": "scenes",
+      "title": "Clips and scenes"
+    },
+    {
+      "id": "cues",
+      "title": "Captions, highlights and looks"
+    },
+    {
+      "id": "camera",
+      "title": "Camera and shapes"
+    },
+    {
+      "id": "sound",
+      "title": "Sound and words"
+    },
+    {
+      "id": "cut",
+      "title": "Cuts"
+    },
+    {
+      "id": "library",
+      "title": "Your recordings"
+    },
+    {
+      "id": "projects",
+      "title": "Projects"
+    },
+    {
+      "id": "shots",
+      "title": "Recipes and shots"
+    },
+    {
+      "id": "film",
+      "title": "Filming"
+    },
+    {
+      "id": "comments",
+      "title": "Comments"
+    },
+    {
+      "id": "render",
+      "title": "Exports"
+    },
+    {
+      "id": "runs",
+      "title": "Workflows and history"
+    }
+  ],
+  "tools": [
+    {
+      "name": "producers",
+      "title": "Producers",
+      "group": "shots",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "recipe",
+      "title": "Recipe",
+      "group": "shots",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "catalog",
+      "title": "Catalog",
+      "group": "shots",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "shots",
+      "title": "Shots",
+      "group": "shots",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "shot_brief",
+      "title": "Shot brief",
+      "group": "shots",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "composition",
+      "title": "Composition",
+      "group": "studio",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "snapshot",
+      "title": "Look at a format",
+      "group": "studio",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "check",
+      "title": "Check",
+      "group": "shots",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "refilm",
+      "title": "Film footage again",
+      "group": "film",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "use_newer_footage",
+      "title": "Use a newer film of a shot's case",
+      "group": "film",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "add_recipe_scene",
+      "title": "Add a recipe as a scene",
+      "group": "scenes",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "make_scene_recipe",
+      "title": "Make a scene a recipe",
+      "group": "scenes",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "scene_footage",
+      "title": "Read a scene's linked footage",
+      "group": "film",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "set_footage_parameters",
+      "title": "Set a linked footage's parameters",
+      "group": "film",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "refilm_footage",
+      "title": "Film a linked footage's case again",
+      "group": "film",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "format_needs",
+      "title": "What a format needs",
+      "group": "camera",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "film_format_passes",
+      "title": "Film all the passes a format needs",
+      "group": "camera",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "use_footage_film",
+      "title": "Use a film of a linked footage's case",
+      "group": "film",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "comments",
+      "title": "Comments",
+      "group": "comments",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "add_comment",
+      "title": "Pin a comment",
+      "group": "comments",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "answer_comment",
+      "title": "Answer a comment",
+      "group": "comments",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "resolve_comment",
+      "title": "Resolve a comment",
+      "group": "comments",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "reopen_comment",
+      "title": "Reopen a comment",
+      "group": "comments",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "threads",
+      "title": "Open comment threads",
+      "group": "comments",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "comment_brief",
+      "title": "A comment's brief",
+      "group": "comments",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "narration_brief",
+      "title": "Narration brief",
+      "group": "studio",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "timeline",
+      "title": "Timeline",
+      "group": "studio",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "script",
+      "title": "Script",
+      "group": "studio",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "create_composition",
+      "title": "Create a composition",
+      "group": "studio",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "set_about",
+      "title": "Set the title and about",
+      "group": "studio",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "set_clip_copy",
+      "title": "Set a scene's clip copy",
+      "group": "scenes",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "caption_actions",
+      "title": "Caption a scene's actions",
+      "group": "cues",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "set_camera",
+      "title": "Set a scene's camera track",
+      "group": "camera",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "set_scene_joint",
+      "title": "Set how a scene joins the one before",
+      "group": "scenes",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "make_tracks_continuous",
+      "title": "Make tracks continuous",
+      "group": "camera",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "follow_speakers",
+      "title": "Camera follows who talks",
+      "group": "camera",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "plan_shots",
+      "title": "Plan the camera's shots",
+      "group": "camera",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "who_said",
+      "title": "Find who said each word",
+      "group": "sound",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "voice_words",
+      "title": "A stretch's voice words",
+      "group": "sound",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "add_shots",
+      "title": "Add shots",
+      "group": "scenes",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "remove_shot",
+      "title": "Remove a shot",
+      "group": "scenes",
+      "does": "deletes",
+      "undo": true
+    },
+    {
+      "name": "delete_items",
+      "title": "Delete several things",
+      "group": "scenes",
+      "does": "deletes",
+      "undo": true
+    },
+    {
+      "name": "lift_clips",
+      "title": "Lift clips to a row above",
+      "group": "scenes",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "lower_clips",
+      "title": "Bring clips down to the main row",
+      "group": "scenes",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "move_clips_above",
+      "title": "Move clips of the rows above",
+      "group": "scenes",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "paste_items",
+      "title": "Copy and paste several things",
+      "group": "scenes",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "set_cue",
+      "title": "Set a cue",
+      "group": "cues",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "remove_cue",
+      "title": "Remove a cue",
+      "group": "cues",
+      "does": "deletes",
+      "undo": true
+    },
+    {
+      "name": "edit_cue_element",
+      "title": "Edit any cue",
+      "group": "cues",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "copy_cue_element",
+      "title": "Copy a cue element",
+      "group": "cues",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "remove_cue_element",
+      "title": "Remove any cue",
+      "group": "cues",
+      "does": "deletes",
+      "undo": true
+    },
+    {
+      "name": "remove_overlay",
+      "title": "Remove an overlay",
+      "group": "cues",
+      "does": "deletes",
+      "undo": true
+    },
+    {
+      "name": "set_scene_variables",
+      "title": "Set a scene's variables",
+      "group": "scenes",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "add_authored_scene",
+      "title": "Add an authored scene",
+      "group": "scenes",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "read_scene_html",
+      "title": "Read a scene's HTML",
+      "group": "scenes",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "edit_scene_html",
+      "title": "Edit an authored scene's HTML",
+      "group": "scenes",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "set_scene_length",
+      "title": "Set a scene's length",
+      "group": "scenes",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "trim_scene_head",
+      "title": "Trim a scene's head",
+      "group": "scenes",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "set_scene_speed",
+      "title": "Set a scene's speed",
+      "group": "scenes",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "split_scene",
+      "title": "Split a scene",
+      "group": "scenes",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "cut_range",
+      "title": "Cut a range",
+      "group": "scenes",
+      "does": "deletes",
+      "undo": true
+    },
+    {
+      "name": "recut",
+      "title": "Cut a cut again from its source",
+      "group": "scenes",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "set_scene_order",
+      "title": "Order the scenes",
+      "group": "scenes",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "group_scenes",
+      "title": "Group scenes",
+      "group": "scenes",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "ungroup_scene",
+      "title": "Ungroup a scene",
+      "group": "scenes",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "set_element_times",
+      "title": "Move several elements' times",
+      "group": "cues",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "transcribe",
+      "title": "Transcribe a voice",
+      "group": "sound",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "hear_again",
+      "title": "Hear a stretch again",
+      "group": "sound",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "add_audio_clip",
+      "title": "Place a sound",
+      "group": "sound",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "edit_audio_clip",
+      "title": "Edit a sound clip",
+      "group": "sound",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "remove_audio_clip",
+      "title": "Remove a sound clip",
+      "group": "sound",
+      "does": "deletes",
+      "undo": true
+    },
+    {
+      "name": "link_sound",
+      "title": "Link a sound to a scene",
+      "group": "sound",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "unlink_sound",
+      "title": "Unlink a sound",
+      "group": "sound",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "split_sound",
+      "title": "Split a sound",
+      "group": "sound",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "cut_words",
+      "title": "Cut words out of a voice",
+      "group": "sound",
+      "does": "deletes",
+      "undo": true
+    },
+    {
+      "name": "edit_word",
+      "title": "Correct or retime a word",
+      "group": "sound",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "set_anchor",
+      "title": "Hold something to a word or a moment",
+      "group": "camera",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "edit_captions",
+      "title": "Caption overrides",
+      "group": "sound",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "edit_audio_track",
+      "title": "Edit an audio track",
+      "group": "sound",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "set_row",
+      "title": "Lock or hide a row",
+      "group": "scenes",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "history",
+      "title": "A composition's history",
+      "group": "runs",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "undo",
+      "title": "Undo",
+      "group": "studio",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "redo",
+      "title": "Redo",
+      "group": "studio",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "copy_composition",
+      "title": "Copy a composition",
+      "group": "studio",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "add_format",
+      "title": "Add a format",
+      "group": "camera",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "remove_format",
+      "title": "Remove a format",
+      "group": "camera",
+      "does": "deletes",
+      "undo": true
+    },
+    {
+      "name": "add_language",
+      "title": "Add a language",
+      "group": "sound",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "remove_language",
+      "title": "Remove a language",
+      "group": "sound",
+      "does": "deletes",
+      "undo": true
+    },
+    {
+      "name": "lines",
+      "title": "A composition's lines",
+      "group": "sound",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "set_line",
+      "title": "Set a line's words",
+      "group": "sound",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "framing",
+      "title": "Framing",
+      "group": "camera",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "set_framing",
+      "title": "Frame an element in a format",
+      "group": "camera",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "connections",
+      "title": "Connections",
+      "group": "render",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "send_to_youtube",
+      "title": "Send to YouTube",
+      "group": "render",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "library",
+      "title": "The library",
+      "group": "library",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "bring_recording",
+      "title": "Bring a recording in",
+      "group": "library",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "bring_folder",
+      "title": "Bring a folder in",
+      "group": "library",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "move_recording",
+      "title": "Rename or move a recording",
+      "group": "library",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "set_folder_project",
+      "title": "Put a folder in a project",
+      "group": "projects",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "add_recording",
+      "title": "Add a recording",
+      "group": "library",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "save_prep",
+      "title": "Save a prep",
+      "group": "library",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "bind_folder",
+      "title": "Bind a folder to a prep",
+      "group": "library",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "prep",
+      "title": "Prep a recording",
+      "group": "library",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "prep_folder",
+      "title": "Prep a folder",
+      "group": "library",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "cancel_prep",
+      "title": "Cancel a prep",
+      "group": "library",
+      "does": "deletes",
+      "undo": false
+    },
+    {
+      "name": "track_query",
+      "title": "Query a recording's tracks",
+      "group": "library",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "recording_tracks",
+      "title": "A recording's tracks",
+      "group": "library",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "track_lines",
+      "title": "A recording's words as lines",
+      "group": "library",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "edit_tracks",
+      "title": "Edit a recording's tracks",
+      "group": "library",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "undo_track_edit",
+      "title": "Undo a track edit",
+      "group": "library",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "redo_track_edit",
+      "title": "Redo a track edit",
+      "group": "library",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "script_lines",
+      "title": "Composition lines",
+      "group": "studio",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "cut_bits",
+      "title": "Cut a recording into bits",
+      "group": "library",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "cuts",
+      "title": "A source's cuts",
+      "group": "cut",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "add_cut",
+      "title": "Add a cut to a source",
+      "group": "cut",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "edit_cut_edges",
+      "title": "Move a cut's edges",
+      "group": "cut",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "set_cut_state",
+      "title": "Mark a cut approved or rejected",
+      "group": "cut",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "remove_cut",
+      "title": "Remove a cut",
+      "group": "cut",
+      "does": "deletes",
+      "undo": true
+    },
+    {
+      "name": "render_cut",
+      "title": "Render a cut",
+      "group": "cut",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "clean_sound",
+      "title": "Clean a cut's sound",
+      "group": "cut",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "better_picture",
+      "title": "Make a cut's picture better",
+      "group": "cut",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "set_cut_look",
+      "title": "Dress a cut in a brand's look",
+      "group": "cut",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "take_out_words",
+      "title": "Take words out inside a cut",
+      "group": "cut",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "bring_back_words",
+      "title": "Bring taken-out words back",
+      "group": "cut",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "split_cut",
+      "title": "Split a cut into two",
+      "group": "cut",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "rename_cut",
+      "title": "Rename a cut",
+      "group": "cut",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "frame_cut",
+      "title": "Frame a cut left or right",
+      "group": "cut",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "join_cuts",
+      "title": "Join a cut with the next one",
+      "group": "cut",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "promote_cut",
+      "title": "Make a cut a composition",
+      "group": "cut",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "fold_back_cuts",
+      "title": "Fold cut compositions back into ranges",
+      "group": "cut",
+      "does": "deletes",
+      "undo": false
+    },
+    {
+      "name": "restore_cut",
+      "title": "Bring back a dropped unit",
+      "group": "cut",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "projects",
+      "title": "Projects",
+      "group": "projects",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "new_project",
+      "title": "New project",
+      "group": "projects",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "pick_for_project",
+      "title": "Pick for a project",
+      "group": "projects",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "edit_project",
+      "title": "Edit a project",
+      "group": "projects",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "move_to_project",
+      "title": "Move to project",
+      "group": "projects",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "add_block",
+      "title": "Put a registry block on the cut",
+      "group": "scenes",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "apply_component",
+      "title": "Apply a registry component to a scene",
+      "group": "scenes",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "save_formula",
+      "title": "Save a formula",
+      "group": "cues",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "apply_formula",
+      "title": "Apply a formula",
+      "group": "cues",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "brands",
+      "title": "Brand kits",
+      "group": "cues",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "save_brand",
+      "title": "Save a brand kit",
+      "group": "cues",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "apply_look",
+      "title": "Put a brand's look on a composition",
+      "group": "cues",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "studio_state",
+      "title": "What the studio shows",
+      "group": "studio",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "mention",
+      "title": "Resolve mentions",
+      "group": "studio",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "add_composition_scene",
+      "title": "Put a composition inside this one",
+      "group": "scenes",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "scene_alternatives",
+      "title": "A scene's choices of footage",
+      "group": "scenes",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "add_scene_alternative",
+      "title": "Add a film to a scene's choices",
+      "group": "scenes",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "choose_scene_alternative",
+      "title": "Choose which film a scene plays",
+      "group": "scenes",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "choose_linked_footage",
+      "title": "Choose a linked footage's film",
+      "group": "film",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "footage_candidates",
+      "title": "Shots a clip can swap to",
+      "group": "film",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "swap_footage",
+      "title": "Swap a clip for another shot",
+      "group": "film",
+      "does": "changes",
+      "undo": true
+    },
+    {
+      "name": "add_audio_file",
+      "title": "Add a sound file",
+      "group": "sound",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "save_brand_end_card",
+      "title": "Give a brand kit its own end card",
+      "group": "cues",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "film",
+      "title": "Film a recipe",
+      "group": "film",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "render",
+      "title": "Render",
+      "group": "render",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "cancel_render",
+      "title": "Cancel a render",
+      "group": "render",
+      "does": "deletes",
+      "undo": false
+    },
+    {
+      "name": "retry_render",
+      "title": "Retry a render",
+      "group": "render",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "render_again",
+      "title": "Render again",
+      "group": "render",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "exports",
+      "title": "Every render",
+      "group": "runs",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "record_status",
+      "title": "Record run",
+      "group": "film",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "record",
+      "title": "Record a performance",
+      "group": "film",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "cancel_recording",
+      "title": "Cancel a recording",
+      "group": "film",
+      "does": "deletes",
+      "undo": false
+    },
+    {
+      "name": "verify_all",
+      "title": "Verify every recipe",
+      "group": "film",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "verify_all_report",
+      "title": "Verify-all report",
+      "group": "film",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "cancel_film",
+      "title": "Cancel a film",
+      "group": "film",
+      "does": "deletes",
+      "undo": false
+    },
+    {
+      "name": "check_workflow",
+      "title": "Check a workflow",
+      "group": "runs",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "save_workflow",
+      "title": "Save a workflow",
+      "group": "runs",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "plan_run",
+      "title": "Plan a workflow run",
+      "group": "runs",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "run_workflow",
+      "title": "Run a workflow",
+      "group": "runs",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "runs",
+      "title": "Workflow runs",
+      "group": "runs",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "run_status",
+      "title": "A workflow run's status",
+      "group": "runs",
+      "does": "reads",
+      "undo": false
+    },
+    {
+      "name": "run_again",
+      "title": "Run a failed step again",
+      "group": "runs",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "cancel_run",
+      "title": "Cancel a workflow run",
+      "group": "runs",
+      "does": "changes",
+      "undo": false
+    },
+    {
+      "name": "nodes",
+      "title": "Workflow nodes",
+      "group": "runs",
+      "does": "reads",
+      "undo": false
+    }
+  ],
+  "onlyYou": [
+    {
+      "what": "Pass a run's review",
+      "why": "Only a person passes a run's review: the run waits there for your yes."
+    },
+    {
+      "what": "Pick what goes in your post folder",
+      "why": "You post by hand: which folder your phone sees, and which approved video goes into it, are your picks."
+    },
+    {
+      "what": "Delete a recording, an edit, an export, a prep or a formula",
+      "why": "Undo can't bring these back, so Claude leaves them to you."
+    },
+    {
+      "what": "Empty the trash, or put something back from it",
+      "why": "Claude never empties the trash or puts deleted files back."
+    },
+    {
+      "what": "Clear room on the disk",
+      "why": "Claude never removes caches, models or snapshots."
+    },
+    {
+      "what": "Say yes or not now to a download",
+      "why": "A model is big and stays on your disk, so HomeStudio asks you first."
+    },
+    {
+      "what": "Change or delete your comments",
+      "why": "Claude answers and resolves a comment, and never rewrites your words."
+    },
+    {
+      "what": "Say what goes first in the queue, or hold it",
+      "why": "Claude asks for work; you say what goes first."
+    },
+    {
+      "what": "Connect or disconnect your YouTube account",
+      "why": "The account is yours, and so is who may use it."
+    },
+    {
+      "what": "Choose which assistant and account does the work",
+      "why": "Which account does the work, and is paid for, is never the assistant's own to change."
+    },
+    {
+      "what": "Change how HomeStudio is set up",
+      "why": "It changes every page, and every tool Claude sees."
+    },
+    {
+      "what": "Save your answers to a workflow as a shortcut",
+      "why": "Claude passes its choices straight to the workflow."
+    },
+    {
+      "what": "Flag a shot as good or bad",
+      "why": "The flag is your own verdict on a shot."
+    },
+    {
+      "what": "Pin marks on a shot",
+      "why": "The marks you pin on a shot are yours."
+    },
+    {
+      "what": "Save a recipe's settings as yours",
+      "why": "The settings you keep for a recipe are yours."
+    },
+    {
+      "what": "Set up experiments with a producer",
+      "why": "What a producer tries out is yours to plan."
+    }
+  ]
+}

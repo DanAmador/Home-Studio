@@ -7,7 +7,7 @@ import { type HandEdit, lockedBy, movedTexts, orderAfterMove, timelineOf } from 
 import { findScene, placedLeaves, sceneOf } from "@homestudio/contract/scenes";
 import { lockedWords } from "@homestudio/contract/rows";
 import { TryAgainNotice } from "@/components/Notice";
-import { api, explain, failedActions, retryReach } from "@/lib/api";
+import { api, engineAddress, explain, failedActions, retryReach } from "@/lib/api";
 import { compositionHref } from "@/lib/route";
 import { liveValue, useLiveAtRest, useLiveSelect } from "@/lib/live-value";
 import { ClaudeDrawer, useConversation, withMentions } from "../composition/ClaudeDrawer";
@@ -914,7 +914,7 @@ function StudioBody({ producer, name, outer, path, setPath }: { producer: Produc
   /** "Copy brief for Claude Code" on a scene's or a comment's right-click: a prompt for a session outside the studio, held to that clip (claude-brief.ts). */
   const copyBrief = (target: BriefTarget) => {
     if (!detail) return;
-    const text = briefFor({ detail, target, engine: import.meta.env.HOMESTUDIO_ENGINE });
+    const text = briefFor({ detail, target, engine: engineAddress() });
     const copied = navigator.clipboard?.writeText(text);
     if (!copied) return setSaid("No clipboard here to copy the brief to");
     void copied.then(

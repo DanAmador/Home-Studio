@@ -34,10 +34,10 @@ const compilerOptions = {
     : {}),
 };
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   plugins: [pluginImports(), react(compiler ? { babel: { plugins: [["babel-plugin-react-compiler", compilerOptions]] } } : {}), tailwindcss(), hfStudioCss()],
-  // The engine's address, for the pages that tell you to start it: they name the one this UI talks to.
-  define: { "import.meta.env.HOMESTUDIO_ENGINE": JSON.stringify(`127.0.0.1:${engine}`) },
+  // The engine's address behind this dev server's proxy. A built page has none: the engine serves it, on whatever port it runs (`engineAddress`, lib/api.ts).
+  define: { "import.meta.env.HOMESTUDIO_ENGINE": JSON.stringify(command === "serve" ? `127.0.0.1:${engine}` : "") },
   resolve: { alias: { "@": path.resolve(import.meta.dirname, "src") } },
   server: {
     port,
@@ -64,4 +64,4 @@ export default defineConfig({
   // suite, which opens the built screens on a throwaway store, has its own config: vitest.e2e.config.ts.
   // A plug-in's own tests run with the app's when its folder is there.
   test: { include: ["src/**/*.test.ts", "src/**/*.test.tsx", "../../plugins/*/ui/**/*.test.ts", "../../plugins/*/ui/**/*.test.tsx"] },
-});
+}));

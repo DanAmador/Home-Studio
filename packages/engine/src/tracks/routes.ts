@@ -380,7 +380,7 @@ const TOOLS = {
   },
   // 352: the track bands' edits, as the Library page makes them.
   editTracks: {
-    name: "edit_tracks", set: "library",
+    name: "edit_tracks", set: "library", undo: true,
     title: "Edit a recording's tracks",
     description:
       "Changes what the prep learned of a library recording, as the track bands do: `segments` (track id, then segment id: `{ start?, end?, title?, tags?, removed? }`), `added` (track id: segments drawn by hand, `{ label, start, end, title?, tags? }`), `labels` (track id, then label id: `{ name?, link? }`, a speaker's or a person's name), `params` (query handle, then param: a value, null for the recipe's) and `queries` (`put` named queries, `remove` by handle). " +
@@ -388,5 +388,5 @@ const TOOLS = {
     args: { folder: "The recording's folder, from `library`.", file: "The recording's file, from `library`." },
   },
   undoTracks: { name: "undo_track_edit", set: "library", title: "Undo a track edit", description: "Takes back the last edit of a library recording's tracks (by anyone), as the Library page's Undo does. Answers the edits after, and what it undid.", idempotent: false, args: { folder: "The recording's folder.", file: "The recording's file." } },
-  redoTracks: { name: "redo_track_edit", set: "library", title: "Redo a track edit", description: "Brings back the last track edit `undo_track_edit` took back on a library recording, while nothing changed since.", idempotent: false, args: { folder: "The recording's folder.", file: "The recording's file." } },
+  redoTracks: { name: "redo_track_edit", set: "library", undo: true, title: "Redo a track edit", description: "Brings back the last track edit `undo_track_edit` took back on a library recording, while nothing changed since.", idempotent: false, args: { folder: "The recording's folder.", file: "The recording's file." } },
 } satisfies Record<string, ToolDeclaration>;

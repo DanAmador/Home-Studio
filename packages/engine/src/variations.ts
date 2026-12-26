@@ -1107,7 +1107,7 @@ export function landedShot(shotsDir: string, job: FilmJob, clip: string | undefi
 }
 
 const REFILM_TOOL: ToolDeclaration = {
-  name: "refilm", set: "film",
+  name: "refilm", set: "film", undo: false,
   title: "Film footage again",
   description:
     "Films a composition's footage again from each scene's case, in the owner's app: with nothing said, only shots whose footage is missing (copied back from a film of their case when there is one); " +
@@ -1129,7 +1129,7 @@ const FOOTAGE_TOOL: ToolDeclaration = {
 };
 
 const SET_FOOTAGE_TOOL: ToolDeclaration = {
-  name: "set_footage_parameters", set: "film",
+  name: "set_footage_parameters", set: "film", undo: false,
   title: "Set a linked footage's parameters",
   description:
     "Changes the parameters of the case an authored scene's footage names (`scene_footage`): `values` over the case's own (a null takes one back to the experiment's or the recipe's default), saved in the producer's store and checked. " +
@@ -1153,7 +1153,7 @@ const FORMAT_NEEDS_TOOL: ToolDeclaration = {
 };
 
 const FORMAT_PASSES_TOOL: ToolDeclaration = {
-  name: "film_format_passes", set: "camera",
+  name: "film_format_passes", set: "camera", undo: false,
   title: "Film all the passes a format needs",
   description:
     "Films every tall (or square) pass a format needs, one per case however many clips play it, through the experiment's view for the format's shape: the cases with none and those whose case changed since. " +
@@ -1191,7 +1191,7 @@ const LINKED_TOOLS = {
     args: { recipe: "A recipe's name." },
   },
   refilm: {
-    name: "refilm_footage", set: "film",
+    name: "refilm_footage", set: "film", undo: false,
     title: "Film a linked footage's case again",
     description: "Films the case an authored scene's linked footage names (`case`, from `scene_footage`) again on its producer: the new film is offered, and `use_footage_film` puts it in. Answers the footage and the film job.",
     openWorld: true,

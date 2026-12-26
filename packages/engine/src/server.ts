@@ -10,7 +10,7 @@ import Fastify, { type FastifyInstance, type FastifyPluginAsync, type FastifyRep
 import type { CatalogResponse, CheckRequest, CheckResponse, DescribeResponse, Producer, ShotManifest } from "@homestudio/contract";
 import type { Problem, RecordRequest } from "@homestudio/contract";
 import { placedLeaves } from "@homestudio/contract/scenes";
-import type { ConfigurationBundle, ConfigurationImportAnswer, ConfigurationSummary, ProducerCheckLine, ProducerCheckResult, ModelsView, PostFolderView, ProgramsView, SaveToFolderResult, StorageRowId, StorageView, ConversationMessage, Export, ExportsView, FilmJob, FilmJobRequest, HoldRequest, Job, JobsView, LibraryReading, ProducerSummary, RecordRun, RenderJob, RenderQuality, RenderRecord, RangeSetState, RenderRequest, Requester, ReviewRequest, ShotMarks, VerifyAllReport, VerifyAllStarted, Worker } from "@homestudio/contract/api";
+import type { ConfigurationBundle, ConfigurationImportAnswer, ConfigurationSummary, ProducerCheckLine, ProducerCheckResult, ModelsView, ToolsView, PostFolderView, ProgramsView, SaveToFolderResult, StorageRowId, StorageView, ConversationMessage, Export, ExportsView, FilmJob, FilmJobRequest, HoldRequest, Job, JobsView, LibraryReading, ProducerSummary, RecordRun, RenderJob, RenderQuality, RenderRecord, RangeSetState, RenderRequest, Requester, ReviewRequest, ShotMarks, VerifyAllReport, VerifyAllStarted, Worker } from "@homestudio/contract/api";
 import type { Adapters } from "./adapter";
 import type { KeepAwake } from "./awake";
 import { pluginFolders } from "./agent/claude-cli";
@@ -38,7 +38,7 @@ import { guardHosts } from "./guard";
 import { Holds } from "./holds";
 import { MarksError, parseMarks } from "./marks";
 import { shotCaseIn } from "./shot-case";
-import { ASSISTANT_PATH, registerMcp } from "./mcp";
+import { ASSISTANT_PATH, registerMcp, toolsView } from "./mcp";
 import { Operations } from "./operations";
 import { editingOf, RUN_HEADER, runHeader } from "./made-by";
 import { CAPTIONS_SRC, neverCaptioned, neverCaptionedWarning } from "./compositions/captions";
@@ -1302,6 +1302,9 @@ async function assemble(options: EngineOptions, app: FastifyInstance, store: Sto
     compositions,
     operations,
   });
+
+  // What Claude can do, and what only a person can (859).
+  app.get("/api/tools", async (): Promise<ToolsView> => toolsView(operations));
 
   // The connect-an-assistant page: the address an assistant is pointed at, and who asked it lately.
   app.get("/api/assistants", async (req) => ({

@@ -45,6 +45,11 @@ export interface ToolDeclaration {
   fixed?: Record<string, unknown>;
   /** Arguments left out of the derived schema (the tool sends them some other way, or not at all). */
   omit?: string[];
+  /**
+   * Whether Undo takes back what it changed (the studio's, or the Library's for a track edit; a film it also queued stays). Unsaid, an edit on a composition's own route
+   * (`/api/compositions/:name…`) is one its history keeps, and nothing else is.
+   */
+  undo?: boolean;
   /** An edit of a composition takes `answers` (a comment's id: the edit is made for it, HomeStudio#113); false for one that isn't an edit, or is a comment's own. */
   answers?: boolean;
   /** The composition this call changes when its route isn't one of the composition's own (`/api/compositions/:name…`): a tool that makes one from elsewhere. Told as any edit is, so a page open on the list or the composition reads it again. */
@@ -78,6 +83,8 @@ export interface OperationTool {
   inputSchema: z.ZodObject;
   annotations: ToolAnnotations;
   readOnly: boolean;
+  /** Undo takes back what it changed; never for a read. */
+  undo: boolean;
   /** Calls the route; `host` is the Host the MCP request came in on, which the engine's guard knows. With `scope`, a write outside it is refused (409 `out_of_scope`, scope.ts). */
   call(args: Record<string, unknown>, host: string, scope?: EditScope, headers?: Record<string, string>): Promise<{ status: number; body: unknown }>;
 }
@@ -189,6 +196,7 @@ export class Operations {
     const inputSchema = (answers ? base.extend({ answers: z.string().optional().describe(ANSWERS_WORDS) }) : base).meta({ additionalProperties: undefined });
     const readOnly = tool.effect === "read" || (tool.effect === undefined && !WRITE_METHODS.has(method));
     const destructive = tool.effect === "destroy";
+    const undo = !readOnly && (tool.undo ?? url.startsWith("/api/compositions/:name"));
     const annotations: ToolAnnotations = {
       readOnlyHint: readOnly,
       destructiveHint: destructive,
@@ -215,6 +223,7 @@ export class Operations {
       inputSchema,
       annotations,
       readOnly,
+      undo,
       call: async (given, host, scope, extra) => {
         const { answers: forComment, ...args } = given;
         if (scope && !readOnly) {
