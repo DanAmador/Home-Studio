@@ -438,18 +438,13 @@ export class PrepRunner {
   private async step(run: Run, s: PlanStep, forced: boolean): Promise<StepResult> {
     if (run.dry) return this.stepOf(run, s, forced);
     const key = `${run.rec}\0${s.id}`;
-    let waited = false;
-    for (let other = this.making.get(key); other; other = this.making.get(key)) {
-      await other;
-      waited = true;
-    }
-    if (waited) {
-      const disk = await readJson<PrepRecord>(run.recordFile, this.warn);
-      if (disk && disk.version === 1 && disk.recipe === run.recipe.id && disk.steps[s.id]) run.record.steps[s.id] = disk.steps[s.id]!;
-    }
+    for (let other = this.making.get(key); other; other = this.making.get(key)) await other;
     let release!: () => void;
     this.making.set(key, new Promise<void>((resolve) => (release = resolve)));
     try {
+      // Its record as it is now, not as it was when this run began: another may have made the step since, waited for here or not.
+      const disk = await readJson<PrepRecord>(run.recordFile, this.warn);
+      if (disk && disk.version === 1 && disk.recipe === run.recipe.id && disk.steps[s.id]) run.record.steps[s.id] = disk.steps[s.id]!;
       return await this.stepOf(run, s, forced);
     } finally {
       this.making.delete(key);

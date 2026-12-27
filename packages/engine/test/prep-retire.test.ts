@@ -57,6 +57,45 @@ describe("PrepRunner.retire and adoption", () => {
     expect(existsSync(path.join(meta, "clip.mp4.slow.json"))).toBe(true);
   });
 
+  it("makes a step once when another run finished it after this one began", async () => {
+    const f = await fixtureLibrary();
+    const builtin = path.join(f.base, "builtin");
+    for (const id of ["first", "clean"]) await writeModule(builtin, manifest({ id: `${id}.fake`, capability: id, run: { builtin: id }, makes: [{ name: id, kind: "json", format: "json" }] }));
+    const catalog = new PrepCatalog({ builtin: [builtin] });
+    await catalog.scan();
+    let [begun, cleaned] = [false, 0];
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    const runner = new PrepRunner({
+      library: f.library,
+      root: f.root,
+      cacheDir: f.cacheDir,
+      catalog,
+      builtins: {
+        first: async (request, line) => {
+          begun = true;
+          await released;
+          await writeFile(request.outputs.first!, "{}");
+          line({ done: {} });
+        },
+        clean: async (request, line) => {
+          // The first time it can't yet, as one that waits for a download: that is noted too.
+          if (++cleaned === 1) throw new Error("Not yet.");
+          await writeFile(request.outputs.clean!, "{}");
+          line({ done: {} });
+        },
+      },
+    });
+    const recipe: PrepRecipe = { id: "r", name: "R", steps: [{ id: "first", capability: "first" }, { id: "clean", capability: "clean" }] };
+    expect((await runner.ensure(REC, recipe, "clean")).state).toBe("failed");
+    const whole = runner.run(REC, recipe);
+    await until(() => begun, 5000, "the first step to start");
+    expect((await runner.ensure(REC, recipe, "clean")).state).toBe("done");
+    release();
+    expect((await whole).steps.map((s) => [s.id, s.state, s.hit])).toEqual([["first", "done", false], ["clean", "done", true]]);
+    expect(cleaned).toBe(2);
+  });
+
   it("adopts a sidecar only beside the file its record was written for", async () => {
     const f = await fixtureLibrary();
     await writeModule(f.modules, numbersManifest(), NUMBERS);

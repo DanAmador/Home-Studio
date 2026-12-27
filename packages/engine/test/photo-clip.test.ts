@@ -16,7 +16,9 @@ import { makeProducer, makeStore } from "./fixtures";
  * its top and another at its bottom, so a picture shows whether it is whole.
  */
 
-const LIMIT = 300_000;
+// A machine of GitHub's has no graphics chip: its Mac takes over four minutes for the two exports.
+const EXPORTS = process.env.CI ? 600_000 : 240_000;
+const LIMIT = EXPORTS + 60_000;
 const EDIT = "/api/compositions/edit";
 const media = new Map<string, Buffer>();
 /** A JPEG with the mark a phone held upright writes (EXIF orientation 6): stored on its side, shown a quarter turn to the right. */
@@ -149,7 +151,7 @@ it("is in the export: made 20 seconds, split and faded in and out of, whole over
       expect(jobs).toHaveLength(2);
       return jobs;
     },
-    { timeout: 240_000, interval: 500 },
+    { timeout: EXPORTS, interval: 500 },
   );
   expect(ended.map((j) => [j.state, j.error])).toEqual(ended.map(() => ["done", null]));
   const done = await ok<RenderRecord[]>("GET", "/api/renders?composition=edit");
