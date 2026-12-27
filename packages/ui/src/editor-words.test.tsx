@@ -135,6 +135,13 @@ async function getReadyAgain() {
   plain("getting ready");
 }
 
+/** Whether Undo's tooltip says this yet, the mouse moving on it until it does: one move alone is lost when the button is drawn anew just then. */
+function undoSays(words: string): boolean {
+  if (document.body.textContent?.includes(words)) return true;
+  document.querySelector('button[aria-label="Undo"]')?.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" }));
+  return false;
+}
+
 async function walk(change: Answers) {
   studio = await openStudio({ ...zoomed, ...later, ...change });
   const { host, until } = studio;
@@ -171,8 +178,7 @@ async function walk(change: Answers) {
   await savedClip();
   // What Undo would take back: the engine's own name for the last change, `cut "opener" added, 1–3 s`.
   const undo = await until(() => document.querySelector<HTMLElement>('button[aria-label="Undo"]:not(:disabled)'), "Undo");
-  await act(async () => void undo.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" })));
-  await until(() => document.body.textContent?.includes('Undo clip "opener" added, 1–3 s'), "what Undo takes back");
+  await until(() => undoSays('Undo clip "opener" added, 1–3 s'), "what Undo takes back");
   plain("Undo's tooltip");
   await act(async () => void undo.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, pointerType: "mouse", relatedTarget: document.body })));
   expect([...seen].join("\n")).toMatch(/All clips of/);
@@ -224,8 +230,7 @@ describe("the editor's words", () => {
     const mute = await until(() => document.querySelector<HTMLElement>('[role=switch][aria-label="Mute"]'), "the row inspector's Mute");
     await act(async () => mute.click());
     const undo = await until(() => document.querySelector<HTMLElement>('button[aria-label="Undo"]:not(:disabled)'), "Undo");
-    await act(async () => void undo.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" })));
-    await until(() => document.body.textContent?.includes("Undo sound row A1"), "the sound row edit's Undo label");
+    await until(() => undoSays("Undo sound row A1"), "the sound row edit's Undo label");
     plain("sound row Undo");
     await act(async () => void undo.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, pointerType: "mouse", relatedTarget: document.body })));
 

@@ -61,7 +61,7 @@ const label = (hand: Hand) => hand.page.locator("[data-edge-label]");
 
 /** The film's own time and whether it's dawn (red) or dusk (blue), as the picture on the page shows them now. */
 async function onScreen(hand: Hand): Promise<{ film: string; second: number }> {
-  const box = (await hand.page.locator("hyperframes-player").first().boundingBox())!;
+  const box = await hand.playerBox();
   const shot = (await hand.page.screenshot({ clip: box })).toString("base64");
   return reader.evaluate(
     async ({ shot, wide, bar, seconds }) => {

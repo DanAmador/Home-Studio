@@ -289,7 +289,7 @@ async function pitch(hand: Hand, file: string, from: number): Promise<number> {
 }
 /** The colour of a spot of the composition's picture, shares of its width and height, as red, green and blue. */
 async function pictured(hand: Hand, x = 0.5, y = 1 / 3): Promise<number[]> {
-  const box = (await hand.page.locator("hyperframes-player").last().boundingBox())!;
+  const box = await hand.playerBox();
   const shot = await hand.page.screenshot({ clip: { x: box.x + box.width * x - 2, y: box.y + box.height * y, width: 4, height: 4 } });
   const r = spawnSync(ffmpeg(), ["-loglevel", "error", "-i", "-", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], { input: shot });
   return [...r.stdout.subarray(0, 3)];

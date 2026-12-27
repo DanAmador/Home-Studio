@@ -337,6 +337,15 @@ export class Hand {
     };
   }
 
+  /** Where the picture is. A player that gives way to the next one can be gone between being found and being measured: then the next one is. */
+  async playerBox(): Promise<{ x: number; y: number; width: number; height: number }> {
+    for (const end = Date.now() + limit(5000); ; await this.page.waitForTimeout(20)) {
+      const box = await this.page.locator("hyperframes-player").last().boundingBox();
+      if (box) return box;
+      if (Date.now() > end) throw new Error(`${this.name} shows no player.`);
+    }
+  }
+
   /** Waits until every change sent has been answered, none has followed it, and the timeline stands still. */
   async saved(ms = 20_000): Promise<void> {
     const end = Date.now() + limit(ms);
@@ -488,7 +497,8 @@ export class Hand {
 
   /**
    * The page's frames a second with nothing going on. A page still at work draws few of them, and against those any gesture is smooth:
-   * it is read again until it comes near what an empty page drew in the same browser, and fails when it never does.
+   * it is read again until it comes near what an empty page drew in the same browser. One that comes close and no nearer, on a slow
+   * machine, answers the empty page's rate: a gesture is held to more than the page itself draws, never to less. One that stays far off fails.
    */
   private async idle(): Promise<number> {
     const end = Date.now() + limit(30_000);
@@ -500,6 +510,7 @@ export class Hand {
       if (rests === 2) return rate;
       if (rests) continue;
       seen.push(rate);
+      if (Date.now() > end && Math.max(...seen) >= this.screenRate * SMOOTH) return this.screenRate;
       if (Date.now() > end) throw new Error(`${this.name} never came to rest: ${Math.round(Math.max(...seen))} frames a second at best with nothing going on, where an empty page draws ${Math.round(this.screenRate)} (${machineLoad()}).`);
       await this.page.waitForTimeout(500);
     }

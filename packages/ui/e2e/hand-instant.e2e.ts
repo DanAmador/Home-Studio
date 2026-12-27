@@ -217,7 +217,7 @@ it("ten Undos in a row bring back the first state, on the screen at once and in 
 
 /** How many of the frames the browser painted during `gesture` and the 3 seconds after it show a clip's colour in the player, and what the others show there. */
 async function picture(hand: Hand, reader: Page, gesture: () => Promise<unknown>): Promise<{ frames: number; without: string[] }> {
-  const box = (await hand.page.locator("hyperframes-player").first().boundingBox())!;
+  const box = await hand.playerBox();
   const view = hand.page.viewportSize()!;
   const cast = await hand.page.context().newCDPSession(hand.page);
   const frames: { data: string; at: number }[] = [];

@@ -69,7 +69,7 @@ const menu = async (hand: Hand, slot: string, item: string) => {
 
 /** Which of the three videos the picture shows, by its colour in the middle. */
 async function onScreen(hand: Hand): Promise<string> {
-  const box = (await hand.page.locator("hyperframes-player").first().boundingBox())!;
+  const box = await hand.playerBox();
   const spot = { x: box.x + box.width / 2 - 4, y: box.y + box.height * 0.4, width: 8, height: 8 };
   const shot = (await hand.page.screenshot({ clip: spot })).toString("base64");
   const [r, g, b] = await hand.page.evaluate(async (data) => {

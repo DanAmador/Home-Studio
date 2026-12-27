@@ -72,7 +72,7 @@ async function dragText(hand: Hand, words: string, seconds: number, by: "middle"
 
 /** How much of the picture's middle, clear of the player's controls, isn't the plain colour of its clip, and which clip that is. */
 async function pictured(hand: Hand): Promise<{ clip: string; text: number }> {
-  const box = (await hand.page.locator("hyperframes-player").last().boundingBox())!;
+  const box = await hand.playerBox();
   const shot = await hand.page.screenshot({ clip: { x: box.x + box.width * 0.1, y: box.y + box.height * 0.3, width: box.width * 0.8, height: box.height * 0.4 } });
   const { stdout } = spawnSync(ffmpeg(), ["-loglevel", "error", "-i", "-", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], { input: shot, maxBuffer: 1 << 26 });
   const plain = [stdout[0]!, stdout[1]!, stdout[2]!];
