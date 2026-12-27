@@ -16,7 +16,7 @@ const recorded = answers[CUTS];
 type Range = Omit<(typeof recorded.ranges)[number], "state"> & { runExports?: true; state: string; review?: { run: string; item: string } };
 
 // jsdom's frames have no `sandbox`, which the video player sets as it is made.
-Object.defineProperty(HTMLIFrameElement.prototype, "sandbox", { configurable: true, value: { add() {} } });
+Object.defineProperty(HTMLIFrameElement.prototype, "sandbox", { configurable: true, get: () => document.createElement("i").classList });
 
 let page: OpenStudio | null = null;
 afterEach(async () => {

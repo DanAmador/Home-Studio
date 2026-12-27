@@ -63,7 +63,7 @@ const prep: StepDef = {
   summary: "Learns a recording's words, sounds, speakers and picture.",
   stage: "read",
   shows: "tracks",
-  version: "1.5.0",
+  version: "1.5.1",
   about:
     "Learns a recording's words, sounds, speakers and picture. Learns what is in a recording: its words, sounds, speakers, picture and bits, by the folder's prep recipe. Cached by what each step read. Given the stack the recording is the reference of, each room recorder on it (a sound quieter than the reference) is prepped for the audience's sounds too, and what it heard, placed on the reference by its sync offset, ends each section with what the reference heard.",
   takes: [port("recording", "recording", "A library recording, `<folder>/<file>`."), { ...port("composition", "composition", "The stack from Stack the recording is the reference of: what its room recorders heard of the audience ends the sections too. Left out, what the recording heard alone."), optional: true }],
