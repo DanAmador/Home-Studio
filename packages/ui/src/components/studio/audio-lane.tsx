@@ -16,7 +16,7 @@ import { useRowHeight } from "./row-height";
 import { soundBand, wordBox } from "./bands";
 import { inSpan, Row, useAxis, useAxisSource, useScale, useViewSpan } from "../recipe-editor/timeline";
 import { r3 } from "./composition-helpers";
-import { EdgeLabelAt, edgeStyles, NARROW_PX, useEdgeDrag, type EdgeSays } from "./edge-drag";
+import { EdgeLabelAt, edgeStyles, NARROW_PX, TINY_EDGE, TINY_PX, useEdgeDrag, type EdgeSays } from "./edge-drag";
 import { IncomingBlocks } from "./lanes/incoming";
 import type { EditByHand } from "./use-hand-edits";
 import { type Carry, type CarryHand, GLIDE, useCarried, useCarry, useCarryNow, useSnapPoints, useStudioDnd, type DragData, type DropData } from "./timeline-dnd";
@@ -295,7 +295,7 @@ const TrackRow = memo(function TrackRow({
   );
   const label = track ? (
     <div className={cn("flex h-full items-center pl-3.5 pr-1.5", on ? "bg-accent text-foreground" : "text-muted-foreground")}>
-      <Button variant="ghost" onClick={() => onPickTrack(n)} className={cn("h-6 min-w-0 flex-1 justify-start px-0 font-normal hover:bg-transparent dark:hover:bg-transparent", track.hidden && "line-through opacity-60")} title={`${track.label}: pick it for its loudness, its name and whether it is a voice`}>
+      <Button variant="ghost" onClick={() => onPickTrack(n)} className={cn("h-6 min-w-0 flex-1 justify-start px-0 font-normal hover:bg-transparent dark:hover:bg-transparent", track.hidden && "line-through opacity-60")} title={`${track.label}: loudness, name, and whether it is a voice`}>
         <span className="truncate">{track.label}</span>
       </Button>
       {editable && (
@@ -329,7 +329,7 @@ const TrackRow = memo(function TrackRow({
       >
         {!track && <EmptyRow lit={offered && isOver} label={offered && isOver ? "Let go to put it on a new row" : only ? "Drop a song here, or press to add one" : "Drop a sound here, or press to add one"} onPress={() => openLibrary("audio")} />}
         {clips.filter((c) => view.to === Infinity || c.id === pickedClip || carry?.sounds.has(c.id) || inSpan(a, view, Math.round(c.start * fps), Math.round((c.start + c.duration) * fps))).map((c) => (
-          <AudioClipBlock key={c.id} carry={carry?.sounds.has(c.id) ? carry : null} glide={!!carry && (carry.room || carry.clips.size > 0)} composition={composition} clip={c} file={fileOf.get(c.file)} h={h} color={color} band={voice && showWords} on={pickedClip === c.id || picked.has(c.id)} editable={editable} fps={fps} edit={edit} run={run} onPick={onPickClip} anchored={anchored} fits={fits} onPeek={onPeek} menu={menu} narrow={narrow(c)} density={narrow(c) ? coarse : density} {...seen(c)} simpleShow={simpleShow} />
+          <AudioClipBlock key={c.id} carry={carry?.sounds.has(c.id) ? carry : null} glide={!!carry && (carry.room || carry.clips.size > 0)} composition={composition} clip={c} file={fileOf.get(c.file)} h={h} color={color} band={voice && showWords} on={pickedClip === c.id || picked.has(c.id)} editable={editable} fps={fps} edit={edit} run={run} onPick={onPickClip} anchored={anchored} fits={fits} onPeek={onPeek} menu={menu} narrow={narrow(c)} tiny={c.duration * pxPerSec < TINY_PX} density={narrow(c) ? coarse : density} {...seen(c)} simpleShow={simpleShow} />
         ))}
         <IncomingBlocks track={n} />
       </div>
@@ -359,6 +359,7 @@ const AudioClipBlock = memo(function AudioClipBlock({
   onPeek,
   menu,
   narrow,
+  tiny,
   density,
   seenFrom,
   seenTo,
@@ -389,6 +390,8 @@ const AudioClipBlock = memo(function AudioClipBlock({
   menu?: (clip: AudioClip) => MenuItem[] | null;
   /** Too narrow for its gain and fades to be dragged, and for its edges to be grabbed all the way up. */
   narrow: boolean;
+  /** Too narrow for its name (see a clip's, in tracks.tsx). */
+  tiny: boolean;
   /** Pixels a second it is drawn in (`detailOf`). */
   density: number;
   /** The seconds of it in view: its waveform and words are drawn there. */
@@ -548,7 +551,7 @@ const AudioClipBlock = memo(function AudioClipBlock({
         "group/audio absolute top-1 touch-none select-none rounded-md border outline-none",
         on ? "z-10 border-primary shadow-[0_0_0_1px_var(--primary)]" : "border-black/40 hover:brightness-110 has-[>[data-clip-button]:focus-visible]:ring-2 has-[>[data-clip-button]:focus-visible]:ring-ring",
         editable && "cursor-grab active:cursor-grabbing",
-        glide && !carry && GLIDE,
+        glide && !carry && !tiny && GLIDE,
         carry && "z-[18] opacity-85 shadow-[0_10px_24px_-8px_rgb(0_0_0/0.9)]",
         carry?.refused && "border-destructive ring-2 ring-destructive",
       )}
@@ -564,7 +567,7 @@ const AudioClipBlock = memo(function AudioClipBlock({
         {fi > 0 && <line x1={0} y1={wave - 8} x2={fi} y2={0} stroke="white" strokeOpacity={0.7} strokeWidth={1} vectorEffect="non-scaling-stroke" />}
         {fo > 0 && <line x1={width} y1={wave - 8} x2={width - fo} y2={0} stroke="white" strokeOpacity={0.7} strokeWidth={1} vectorEffect="non-scaling-stroke" />}
       </svg>
-      <span className="tc pointer-events-none absolute bottom-0.5 left-1.5 max-w-[90%] truncate text-[12px] text-white/85" style={hasWords ? { bottom: 22 } : undefined}>
+      <span className={cn("tc pointer-events-none absolute bottom-0.5 left-1.5 max-w-[90%] truncate text-[12px] text-white/85", tiny && "hidden")} style={hasWords ? { bottom: 22 } : undefined}>
         {c.file}
         {c.ducked && " · ducked"}
       </span>
@@ -583,8 +586,8 @@ const AudioClipBlock = memo(function AudioClipBlock({
       )}
       {editable && (
         <>
-          <span data-sound-edge="start" onPointerDown={trim("head")} onClick={(e) => e.stopPropagation()} className="absolute z-[11] cursor-ew-resize hover:bg-white/40" style={zones.start} title="Drag to trim its start" />
-          <span data-sound-edge="end" onPointerDown={trim("tail")} onClick={(e) => e.stopPropagation()} className="absolute z-[11] cursor-ew-resize hover:bg-white/40" style={zones.end} title="Drag to trim its end" />
+          <span data-sound-edge="start" onPointerDown={trim("head")} onClick={(e) => e.stopPropagation()} className={cn("absolute z-[11] cursor-ew-resize hover:bg-white/40", tiny && !on && TINY_EDGE)} style={zones.start} title="Drag to trim its start" />
+          <span data-sound-edge="end" onPointerDown={trim("tail")} onClick={(e) => e.stopPropagation()} className={cn("absolute z-[11] cursor-ew-resize hover:bg-white/40", tiny && !on && TINY_EDGE)} style={zones.end} title="Drag to trim its end" />
         </>
       )}
       {c.volume === 0 && <VolumeX className="pointer-events-none absolute right-1.5 top-1 size-3 text-white/80" />}

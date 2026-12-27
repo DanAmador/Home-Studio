@@ -221,6 +221,8 @@ it("while a start is dragged the picture shows the frame it starts on, and the n
 it("Escape in a trim changes nothing and sends nothing, and the picture goes back to the playhead", async () => {
   const hand = await open("escape", { dawn: 6 });
   await hand.goTo(2);
+  // The film may still be loading: what it goes back to is read once it is there.
+  await expectPicture(hand, "dawn", 2);
   const [rows, kept] = [await hand.rows(), JSON.stringify(await detailOf(hand))];
   const { second: was } = await onScreen(hand);
   for (const [i, side, by] of [[0, "end", -3], [0, "end", 2], [1, "start", 2], [0, "start", 1.5]] as const) {

@@ -1068,7 +1068,13 @@ function reachSound(t: Timeline, spans: ReadonlyMap<string, SceneSpan>, slots: R
 function followClips(t: Timeline, before: ReadonlyMap<string, SceneSpan>, how: { headTrim?: { slots: ReadonlySet<string>; by: number }; speed?: { slot: string; from: number; to: number } } = {}): void {
   const after = spansIn(t);
   const kinOf = (s: TimelineSound) => `${s.clip} ${s.wordsOf}`;
-  const were = t.sounds.filter((s) => s.clip).map((s) => ({ kin: kinOf(s), start: s.start }));
+  // When the first and the last piece of each sound started, once for them all: a long show has hundreds, followed at each step of a drag.
+  const were = new Map<string, { first: number; last: number }>();
+  for (const s of t.sounds) {
+    if (!s.clip) continue;
+    const kin = were.get(kinOf(s));
+    were.set(kinOf(s), { first: Math.min(kin?.first ?? Infinity, s.start), last: Math.max(kin?.last ?? -Infinity, s.start) });
+  }
   const headTrim = how.headTrim && Math.abs(how.headTrim.by) > 1e-6 ? how.headTrim : null;
   /** The sound changed, or false when it goes. */
   const follow = (s: TimelineSound): boolean => {
@@ -1077,9 +1083,9 @@ function followClips(t: Timeline, before: ReadonlyMap<string, SceneSpan>, how: {
     const now = after.get(s.clip!);
     if (!now) return false;
     const p = { ...s };
-    const kin = were.filter((q) => q.kin === kinOf(s));
-    const follows = kin.some((q) => q.start < p.start - 1e-6);
-    const leads = kin.some((q) => q.start > p.start + 1e-6);
+    const kin = were.get(kinOf(s))!;
+    const follows = kin.first < p.start - 1e-6;
+    const leads = kin.last > p.start + 1e-6;
     const shift = r3(now.start - was.start);
     const startAt = (at: number) => (s.start = r3(Math.max(0, at)));
 

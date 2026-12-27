@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CompositionDetail } from "@homestudio/contract/api";
+import { FILMS_WAIT } from "../src/compositions/runtime";
 import { resolveConfig } from "../src/config";
 import { createEngine, type Engine } from "../src/server";
 import { FakeProducer } from "./fake-producer";
@@ -28,7 +29,7 @@ describe("the player document", () => {
     expect(made.statusCode, made.body).toBe(201);
     expect((made.json() as CompositionDetail).name).toBe("first");
     const page = (await engine.app.inject({ method: "GET", url: "/api/compositions/first/files/index.html" })).body;
-    const tag = /<head[^>]*><script>window\.__timelines = window\.__timelines \|\| \{\};<\/script><script src="(\/api\/runtime\/hyperframes-core-[\d.]+\.js)"><\/script>/.exec(page);
+    const tag = /<head[^>]*><script>window\.__timelines = window\.__timelines \|\| \{\};<\/script><script src="(\/api\/runtime\/hyperframes-core-[\d.]+\.js)"><\/script>/.exec(page.replace(FILMS_WAIT, ""));
     expect(tag, page.slice(0, 400)).not.toBeNull();
     expect(page).not.toContain("jsdelivr");
     const runtime = await engine.app.inject({ method: "GET", url: tag![1]! });

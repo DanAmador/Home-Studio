@@ -32,6 +32,21 @@ export function limit(ms: number): number {
 /** How much of the idle frame rate a gesture must keep to be called smooth. */
 export const SMOOTH = 0.8;
 
+/** How near an idle page must come to the frame rate of an empty one before anything is held against it. */
+const IDLE = 0.9;
+
+const rateOf = (times: number[]) => ((times.length - 1) * 1000) / (times.at(-1)! - times[0]!);
+
+/** The frames a second a page draws now, over 45 of them. */
+const frameRate = async (page: Page) =>
+  rateOf(
+    await page.evaluate(async () => {
+      const times: number[] = [];
+      for (let i = 0; i < 45; i++) times.push(await new Promise<number>((r) => requestAnimationFrame(r)));
+      return times;
+    }),
+  );
+
 /** The machine's load as a time is printed with it: a slow answer on a busy Mac isn't a slow editor. (Windows has none and says 0.) */
 export const machineLoad = () => `load ${loadavg()[0]!.toFixed(1)} on ${cpus().length} cores`;
 
@@ -86,8 +101,10 @@ const SAID = ["so", "I", "went", "to", "the", "doctor", "and", "he", "says", "yo
 export async function seedLong(studio: Studio, name: string): Promise<void> {
   const file = LONG.recording.slice(FOLDER.length + 1);
   const made = path.join(studio.root, file);
-  const [picture, sound] = [`color=c=0x505090:size=320x180:rate=30:duration=${LONG.seconds}`, `sine=frequency=330:duration=${LONG.seconds}`];
-  run(ffmpeg(), ["-loglevel", "error", "-y", "-f", "lavfi", "-i", picture, "-f", "lavfi", "-i", sound, "-c:v", "libx264", "-preset", "ultrafast", "-g", "30", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", made], studio.root, `Making ${file}`);
+  // A minute of it, played over and over without encoding it again: 40 minutes of frames all alike would take one.
+  const minute = path.join(studio.root, "minute.mp4");
+  run(ffmpeg(), ["-loglevel", "error", "-y", "-f", "lavfi", "-i", "color=c=0x505090:size=320x180:rate=30:duration=60", "-f", "lavfi", "-i", "sine=frequency=330:duration=60", "-c:v", "libx264", "-preset", "ultrafast", "-g", "30", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", minute], studio.root, "Making a minute of the show");
+  run(ffmpeg(), ["-loglevel", "error", "-y", "-stream_loop", "-1", "-i", minute, "-t", String(LONG.seconds), "-c", "copy", made], studio.root, `Making ${file}`);
   await call(studio.url, "POST", `library/recordings?${new URLSearchParams({ folder: FOLDER, name: file })}`, new Blob([new Uint8Array(readFileSync(made))]), "video/mp4");
   writeTranscript(studio.root, LONG.recording, LONG.seconds, Array.from({ length: LONG.words }, (_, i) => SAID[i % SAID.length]!));
   await call(studio.url, "POST", "compositions", { name, title: name, shots: [], width: 320, height: 180 });
@@ -239,6 +256,8 @@ export class Hand {
   readonly sent: string[] = [];
   private readonly open = new Set<Request>();
   private began = 0;
+  /** What an empty page draws in this browser, frames a second: read before the editor opens. */
+  private screenRate = 0;
   private slowed: ((route: Route) => Promise<void>) | null = null;
 
   private constructor(
@@ -269,10 +288,25 @@ export class Hand {
     const screen = await newScreen(browser);
     if (beforeOpen) await beforeOpen(screen.page);
     const hand = new Hand(screen.page, screen.thrown, studio.url, name);
+    // The better of two: one window may meet something else at work.
+    hand.screenRate = Math.max(await frameRate(screen.page), await frameRate(screen.page));
     await openScreen(screen, studio.url, compositionHref(name), "Export");
     if (empty) await hand.page.evaluate(install);
     else await hand.drawn(ready);
     return hand;
+  }
+
+  /** Waits until its player has the film: until then the page is still at work loading it. */
+  async playerReady(): Promise<void> {
+    await this.page
+      .waitForFunction(() => {
+        const players = [...document.querySelectorAll<HTMLElement & { ready?: boolean }>("hyperframes-player")];
+        return players.length > 0 && players.every((p) => p.ready === true);
+      }, undefined, { timeout: limit(30_000) })
+      .catch(() => {
+        throw new Error(`The player of ${this.name} wasn't ready in ${limit(30_000)} ms.`);
+      });
+    await this.saved();
   }
 
   /** Opens the page again, as ⌘R does: what it shows then is what the engine kept. */
@@ -284,17 +318,7 @@ export class Hand {
   private async drawn(ready: boolean): Promise<void> {
     await this.page.locator("button[data-clip]").first().waitFor({ timeout: limit(30_000) });
     await this.page.evaluate(install);
-    if (ready) {
-      await this.page
-        .waitForFunction(() => {
-          const players = [...document.querySelectorAll<HTMLElement & { ready?: boolean }>("hyperframes-player")];
-          return players.length > 0 && players.every((p) => p.ready === true);
-        }, undefined, { timeout: limit(30_000) })
-        .catch(() => {
-          throw new Error(`The player of ${this.name} wasn't ready in ${limit(30_000)} ms.`);
-        });
-      await this.saved();
-    }
+    if (ready) await this.playerReady();
   }
 
   /** The clips and the sounds as the screen shows them now, left to right. */
@@ -462,26 +486,35 @@ export class Hand {
     return { ms, rows: await this.rows() };
   }
 
+  /**
+   * The page's frames a second with nothing going on. A page still at work draws few of them, and against those any gesture is smooth:
+   * it is read again until it comes near what an empty page drew in the same browser, and fails when it never does.
+   */
+  private async idle(): Promise<number> {
+    const end = Date.now() + limit(30_000);
+    const seen: number[] = [];
+    // Two in a row: a page still loading has quiet moments too.
+    for (let rests = 0; ; ) {
+      const rate = await frameRate(this.page);
+      rests = rate >= this.screenRate * IDLE ? rests + 1 : 0;
+      if (rests === 2) return rate;
+      if (rests) continue;
+      seen.push(rate);
+      if (Date.now() > end) throw new Error(`${this.name} never came to rest: ${Math.round(Math.max(...seen))} frames a second at best with nothing going on, where an empty page draws ${Math.round(this.screenRate)} (${machineLoad()}).`);
+      await this.page.waitForTimeout(500);
+    }
+  }
+
   /** The page's frames a second over `gesture` until it lets go, against the same page's with nothing going on, before it and once it's saved. */
   async smoothness(gesture: () => Promise<unknown>): Promise<Smoothness> {
-    const rate = (frames: { t: number }[]) => ((frames.length - 1) * 1000) / (frames.at(-1)!.t - frames[0]!.t);
-    const idle = async () =>
-      rate(
-        await this.page.evaluate(async () => {
-          const h = (window as unknown as HandWindow).__hand;
-          h.start(false);
-          for (let i = 0; i < 45; i++) await new Promise((r) => requestAnimationFrame(r));
-          return h.stop().frames;
-        }),
-      );
-    const before = await idle();
+    const before = await this.idle();
     await this.page.evaluate(() => (window as unknown as HandWindow).__hand.start(false));
     await gesture();
     const { release, frames } = await this.page.evaluate(() => (window as unknown as HandWindow).__hand.stop());
     await this.saved();
-    // The slower of the two: a machine that got busy meanwhile isn't a gesture that stutters.
-    const still = Math.min(before, await idle());
-    const moving = rate(frames.filter((f) => !(f.t > release)));
+    // The faster of the two: a browser skips a frame now and then on an empty page too, and a low reading would flatter the gesture.
+    const still = Math.max(before, await this.idle());
+    const moving = rateOf(frames.filter((f) => !(f.t > release)).map((f) => f.t));
     return { idle: still, moving, share: moving / still };
   }
 

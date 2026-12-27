@@ -12,7 +12,7 @@ interface Place {
 }
 
 const HOST = "[data-composition-id]";
-const documentOf = (iframe: HTMLIFrameElement | null | undefined): Document | null => {
+export const documentOf = (iframe: HTMLIFrameElement | null | undefined): Document | null => {
   try {
     return iframe?.contentDocument ?? null;
   } catch {
@@ -66,6 +66,30 @@ export function clipInDocument(iframe: HTMLIFrameElement | null | undefined, slo
 /** Winds a film to this second of it. The player's next seek takes it back to where the document has it. */
 export function windTo(film: HTMLVideoElement, second: number): void {
   if (Math.abs(film.currentTime - second) > 1e-3) film.currentTime = second;
+}
+
+/**
+ * After every seek of a film in this document, asks for its frame until the one it was taken to is on the screen. Chromium can leave
+ * out that last paint when one seek follows another closely: the film says it is there, and the picture stays at the frame before
+ * (Escape in a trim, about 1 time in 35). It never does while a frame is asked for.
+ */
+export function paintSeeks(doc: Document | null | undefined): void {
+  const asking = new WeakSet<HTMLVideoElement>();
+  doc?.addEventListener(
+    "seeking",
+    (e) => {
+      const film = e.target as HTMLVideoElement;
+      if (film.tagName !== "VIDEO" || !film.requestVideoFrameCallback || asking.has(film)) return;
+      asking.add(film);
+      const seen = (_: number, frame: { mediaTime: number }) => {
+        if (film.paused && (film.seeking || Math.abs(frame.mediaTime - film.currentTime) > 1.5 * FRAME)) film.requestVideoFrameCallback(seen);
+        else asking.delete(film);
+      };
+      film.requestVideoFrameCallback(seen);
+    },
+    // A film's events don't bubble.
+    true,
+  );
 }
 
 const visibility = (el: Element) => el.ownerDocument.defaultView?.getComputedStyle(el).visibility;

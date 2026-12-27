@@ -9,7 +9,7 @@ import type { AgentSessions } from "../agent/session";
 import { sendFile } from "../files";
 import { MarksError } from "../marks";
 import { StoreError } from "../store";
-import { hasRuntime, runtimeSource, runtimeUrl } from "./runtime";
+import { FILMS_WAIT, hasRuntime, runtimeSource, runtimeUrl } from "./runtime";
 import { AUDIO_TYPES } from "./audio";
 import { CompositionError, type Compositions } from "./compositions";
 import { registerComments } from "./comment-routes";
@@ -787,7 +787,7 @@ export function registerCompositions(app: FastifyInstance, compositions: Composi
       // HyperFrames' runtime ahead of everything, from here: the player finds it on its first look instead of fetching it from a CDN.
       const runtime = runtimeUrl();
       const load = runtime && !hasRuntime(html) ? `<script src="${runtime}"></script>` : "";
-      return reply.type("text/html; charset=utf-8").send(html.replace(/<head([^>]*)>/i, `<head$1><script>window.__timelines = window.__timelines || {};</script>${load}`));
+      return reply.type("text/html; charset=utf-8").send(html.replace(/<head([^>]*)>/i, `<head$1><script>window.__timelines = window.__timelines || {};</script>${FILMS_WAIT}${load}`));
     }
     return sendFile(req, reply, file, MEDIA[path.extname(file).toLowerCase()] ?? "application/octet-stream");
   });

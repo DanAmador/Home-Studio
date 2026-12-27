@@ -13,6 +13,10 @@ import { useStudioDnd } from "./timeline-dnd";
 export const EDGE_PX = 8;
 /** Under this width the two edges keep to the bottom: the rest, its middle too, is free to pick and move it by. */
 export const NARROW_PX = 30;
+/** Under this width a clip has no room for a letter of its name. */
+export const TINY_PX = 14;
+/** The edges of a clip that narrow, laid out only while it is pointed at or has the keyboard: a long show seen whole has hundreds of them. */
+export const TINY_EDGE = "hidden group-hover/clip:block group-focus-within/clip:block group-hover/audio:block group-focus-within/audio:block";
 
 /** A box in pixels, from the box of the thing it is on. */
 export interface EdgeZone {

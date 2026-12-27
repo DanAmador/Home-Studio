@@ -219,7 +219,7 @@ describe("the editor's words", () => {
       },
     });
     const { until } = studio;
-    const voice = await until(() => document.querySelector<HTMLElement>('button[title^="Voice: pick it"]'), "the Voice row");
+    const voice = await until(() => document.querySelector<HTMLElement>('button[title^="Voice: loudness"]'), "the Voice row");
     await act(async () => voice.click());
     const mute = await until(() => document.querySelector<HTMLElement>('[role=switch][aria-label="Mute"]'), "the row inspector's Mute");
     await act(async () => mute.click());

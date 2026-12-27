@@ -18,6 +18,7 @@ import { exportsHref, runExportsHref } from "@/lib/route";
 import { cn } from "@/lib/utils";
 import { clock } from "./script-lines";
 import { FPS } from "./composition-helpers";
+import { documentOf, paintSeeks } from "./films";
 import { pickable } from "@/components/workflows/graph";
 
 /**
@@ -196,6 +197,7 @@ export function HfPlayer({
     };
     const resume = () => {
       endedMediaIsLoaded(el.iframeElement?.contentWindow);
+      paintSeeks(documentOf(el.iframeElement));
       el.iframeElement?.contentWindow?.addEventListener("keydown", forward);
       ready = true;
       const target = at();

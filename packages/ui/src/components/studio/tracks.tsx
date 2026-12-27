@@ -8,7 +8,7 @@ import { inSpan, Row, useAxis, useAxisSource, useScale, useViewSpan } from "../r
 import { kindLook, packRows } from "./kinds";
 import { splitCueKey } from "./selection";
 import { ItemMenu, type MenuItem } from "./studio-toolbar";
-import { EdgeLabel, EdgeLabelAt, edgeStyles, edgeZones, NARROW_PX, useEdgeDrag, type EdgeSays } from "./edge-drag";
+import { EdgeLabel, EdgeLabelAt, edgeStyles, edgeZones, NARROW_PX, TINY_EDGE, TINY_PX, useEdgeDrag, type EdgeSays } from "./edge-drag";
 import { type Carry, GLIDE, useCarried, useCarryNow, useDraggingId, useSnapPoints, useStudioDnd, type DragData } from "./timeline-dnd";
 import { usePoster } from "@/lib/poster";
 import type { SceneTransition } from "@homestudio/contract/api";
@@ -443,7 +443,8 @@ const CueBlock = memo(function CueBlock({
           const next = Math.max(min, Math.min(max, now + (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 10 : 1)));
           if (next !== now) void onRetime?.(cue, mode === "start" ? next : cue.from, mode === "end" ? next : cue.to);
         }}
-        className="absolute z-[11] cursor-ew-resize touch-none opacity-0 outline-none transition-opacity hover:bg-black/30 hover:opacity-100 focus-visible:bg-foreground focus-visible:opacity-100 peer-hover/cue:bg-black/20 peer-hover/cue:opacity-100"
+        // Seen while its chip is pointed at. Not `peer-hover`, which has the browser style every later sibling of anything pointed at: each clip of a long row.
+        className="absolute z-[11] cursor-ew-resize touch-none opacity-0 outline-none transition-opacity hover:bg-black/30 hover:opacity-100 focus-visible:bg-foreground focus-visible:opacity-100 [[data-cue]:hover~&]:bg-black/20 [[data-cue]:hover~&]:opacity-100"
         style={{ ...zones[mode], left: mode === "start" ? `calc(${place.left} + ${dx + zones.start.left}px)` : `calc(${place.left} + ${place.width} + ${dx + zones.end.left - width}px)`, top: 3 + zones[mode].top }}
       />
     );
@@ -473,7 +474,7 @@ const CueBlock = memo(function CueBlock({
           listeners?.onKeyDown?.(e);
         }}
         className={cn(
-          "peer/cue absolute top-[3px] flex touch-none select-none items-center gap-1 overflow-hidden rounded-[5px] px-1.5 text-[12px] font-medium text-black/85 shadow-[inset_0_-1px_0_rgb(0_0_0/0.25)] outline-none transition-[filter,box-shadow]",
+          "absolute top-[3px] flex touch-none select-none items-center gap-1 overflow-hidden rounded-[5px] px-1.5 text-[12px] font-medium text-black/85 shadow-[inset_0_-1px_0_rgb(0_0_0/0.25)] outline-none transition-[filter,box-shadow]",
           movable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer",
           on ? "z-10 ring-2 ring-primary ring-offset-1 ring-offset-background" : "hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring",
           isDragging && "z-20 shadow-[0_8px_20px_-6px_rgb(0_0_0/0.9)]",
@@ -596,6 +597,7 @@ export const ClipRow = memo(function ClipRow({
             glide={moving}
             h={h}
             narrow={a.x(c.to) - a.x(c.from) - 4 < NARROW_PX}
+            tiny={a.x(c.to) - a.x(c.from) - 4 < TINY_PX}
             on={selected === c.key || !!picked?.has(c.key)}
             also={!!picked && picked.size > 1 && picked.has(c.key)}
             onPick={onPick}
@@ -623,6 +625,7 @@ const ClipBlock = memo(function ClipBlock({
   glide,
   h,
   narrow,
+  tiny,
   on,
   also,
   onPick,
@@ -644,6 +647,8 @@ const ClipBlock = memo(function ClipBlock({
   h: number;
   /** Too narrow for its edges to be grabbed all the way up (`edge-drag.tsx`). */
   narrow: boolean;
+  /** Too narrow for its name: neither that nor its edges cost a zoom of a long show anything, and it steps aside without gliding. */
+  tiny: boolean;
   on: boolean;
   /** One of several picked. */
   also: boolean;
@@ -774,11 +779,12 @@ const ClipBlock = memo(function ClipBlock({
         listeners?.onKeyDown?.(e);
       }}
       aria-pressed={on}
+      aria-label={tiny ? c.label : undefined}
       data-clip={c.key}
       title={onEnter ? `${c.label} · double-click, or Enter again, to open` : c.label}
       className={cn(
         "group/clip absolute top-1 touch-none rounded-md border bg-card text-left outline-none",
-        glide && !carry ? GLIDE : "transition-shadow",
+        glide && !carry && !tiny ? GLIDE : "transition-shadow",
         on ? "z-10 border-primary shadow-[0_0_0_1px_var(--primary),0_0_18px_-4px_var(--primary)]" : "border-white/10 hover:border-white/25 focus-visible:ring-2 focus-visible:ring-ring",
         also && "ring-2 ring-primary/50 ring-offset-1 ring-offset-background",
         c.missing && "border-dashed",
@@ -793,7 +799,7 @@ const ClipBlock = memo(function ClipBlock({
       <Filmstrip picture={c.picture} missing={c.missing} />
       {/* Where the scenes it holds meet. */}
       {c.seams?.map((f) => <span key={f} data-seam aria-hidden className="pointer-events-none absolute inset-y-0 z-[1] w-[3px] -translate-x-1/2 bg-background shadow-[0_0_0_1px_rgb(255_255_255/0.45)]" style={{ left: `${+(((f - from) / Math.max(1, to - from)) * 100).toFixed(4)}%` }} />)}
-      <span className="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-gradient-to-t from-black/85 to-transparent px-1.5 pb-1 pt-3">
+      <span className={cn("absolute inset-x-0 bottom-0 flex items-center gap-1 bg-gradient-to-t from-black/85 to-transparent px-1.5 pb-1 pt-3", tiny && "hidden")}>
         <span className="tc truncate text-[12px] text-white/95">{c.label}</span>
         {!!c.choices && (
           // One text node, no icon: on a long cut most blocks have one, and an icon is a dozen nodes each.
@@ -814,7 +820,7 @@ const ClipBlock = memo(function ClipBlock({
           title={`${onRetrimHead ? "Drag to trim its head: picture and sound start later (or earlier) in its footage" : ""}${onMoveStart ? `${onRetrimHead ? ". " : ""}⌥ drag to move where it starts: the scene before it ends there` : ""}`}
           {...head}
           style={zones.start}
-          className={cn("absolute z-[11] cursor-ew-resize outline-none transition-colors", on && !narrow ? "bg-primary hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring" : "bg-primary/0 hover:bg-primary/60 focus-visible:bg-primary/60")}
+          className={cn("absolute z-[11] cursor-ew-resize outline-none transition-colors", tiny && !on && TINY_EDGE, on && !narrow ? "bg-primary hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring" : "bg-primary/0 hover:bg-primary/60 focus-visible:bg-primary/60")}
         />
       )}
       {tail && (
@@ -826,7 +832,7 @@ const ClipBlock = memo(function ClipBlock({
           title="Drag to trim its end (← → a frame, ⇧ ten, when focused)"
           {...tail}
           style={zones.end}
-          className={cn("absolute z-[11] cursor-ew-resize outline-none transition-colors", on && !narrow ? "bg-primary hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring" : "bg-primary/0 hover:bg-primary/60 focus-visible:bg-primary/60")}
+          className={cn("absolute z-[11] cursor-ew-resize outline-none transition-colors", tiny && !on && TINY_EDGE, on && !narrow ? "bg-primary hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring" : "bg-primary/0 hover:bg-primary/60 focus-visible:bg-primary/60")}
         />
       )}
     </button>

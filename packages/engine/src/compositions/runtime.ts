@@ -48,3 +48,24 @@ export async function runtimeSource(): Promise<{ plain: Buffer; gzip: Buffer } |
 
 /** A document that already carries the runtime (a brought-in project's own, or one HyperFrames' tools wrote in). */
 export const hasRuntime = (html: string): boolean => /hyperframe\.runtime|__hyperframeRuntime|hyperframes-preview-runtime/.test(html);
+
+/**
+ * Keeps a clip's film from loading until the runtime comes near it. A browser starts on every `<video>` the moment it is in the
+ * page, and the runtime loads every one that doesn't say how long it plays, to learn it: 300 clips of one recording froze the whole
+ * studio for seconds (editor-by-hand 845). So each is told to wait, and that it plays to the end of its scene (whose length the
+ * runtime keeps under a name of its own once it is in the page). Only HomeStudio's own clips: another project's film may have no
+ * scene that says. And only past the first 40 films: that many load at once without a hitch, and then a picture is there the moment
+ * it is gone to, on opening too.
+ */
+export const FILMS_WAIT = `<script>new MutationObserver(function (all) {
+  if (!all.some(function (m) { return m.addedNodes.length; })) return;
+  if (document.getElementsByTagName("video").length <= 40) return;
+  document.querySelectorAll("[data-hs-slot] video:not([preload]):not([data-duration])").forEach(function (film) {
+    var slot = film.closest("[data-hs-slot]").getAttribute("data-hs-slot"), seconds = 0;
+    for (var at = film.parentElement; at; at = at.parentElement) if (at.getAttribute("data-composition-id") === slot) seconds = Math.max(seconds, parseFloat(at.getAttribute("data-hf-authored-duration") || at.getAttribute("data-duration")) || 0);
+    seconds -= parseFloat(film.getAttribute("data-start")) || 0;
+    if (!(seconds > 0)) return;
+    film.setAttribute("data-duration", String(seconds));
+    film.preload = "none";
+  });
+}).observe(document, { childList: true, subtree: true });</script>`;

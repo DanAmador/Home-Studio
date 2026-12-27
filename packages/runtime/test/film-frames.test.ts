@@ -19,6 +19,9 @@ interface Fake {
 
 const el = (dataset: Record<string, string> = {}, parts: Partial<Fake> = {}): Fake => ({ dataset, style: {}, offsetWidth: 0, setAttribute() {}, querySelector: () => null, querySelectorAll: () => [], childNodes: [], ...parts });
 
+/** A camera with a film in it: no photo, whose clip has no end. */
+const filmed = () => el({}, { querySelector: (s) => (s.startsWith("img") ? null : el()) });
+
 let draws: ((t: number) => void)[];
 let length: number;
 
@@ -43,7 +46,7 @@ beforeEach(() => {
 function scene(slot: string, data: object, cue: Record<string, string> = { cue: "zoom", start: "2", duration: "1", crop: "0.25,0.25,0.5,0.5", pad: "0" }): (t: number) => string {
   const win = (globalThis as unknown as { window: { __homestudioData: Record<string, unknown>; homestudioCues: { timeline: (slot: string) => unknown } } }).window;
   win.__homestudioData[slot] = data;
-  const camera = el({}, { querySelector: () => el() });
+  const camera = filmed();
   const cueEl = el(cue);
   const root = el({ width: "1920", height: "1080" }, {
     offsetWidth: 1920,
@@ -93,7 +96,7 @@ describe("a shot filmed by a producer, whose rows are one per frame", () => {
 function tall(slot: string, data: object): { at: (t: number) => string; frame: (paths: object[]) => void } {
   const win = (globalThis as unknown as { window: { __homestudioData: Record<string, unknown>; __timelines?: Record<string, unknown>; homestudioCues: { timeline: (slot: string) => unknown; frame: (slot: string, paths: object[], seconds: number) => void } } }).window;
   win.__homestudioData[slot] = data;
-  const camera = el({}, { querySelector: () => el() });
+  const camera = filmed();
   const root = el({ width: "1080", height: "1920" }, {
     offsetWidth: 1080,
     querySelector: (s) => (s.startsWith(".hs-camera") ? camera : null),
