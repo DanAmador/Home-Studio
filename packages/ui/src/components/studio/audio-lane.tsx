@@ -559,7 +559,8 @@ const AudioClipBlock = memo(function AudioClipBlock({
     >
       {/* The clip's own control lies under its words and handles, which are controls too: none sits inside another. */}
       <span {...attributes} data-clip-button role="button" tabIndex={0} aria-pressed={on} aria-label={c.file} title={`${c.file} · ${c.start.toFixed(2)}s for ${c.duration.toFixed(2)}s${c.ducked ? " · ducked" : ""}`} className="absolute inset-0 outline-none" />
-      <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
+      {/* Its corners are said again, not inherited: a part that inherits one style is styled anew, with all in it, whenever the clip moves. */}
+      <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-md">
       <svg className="pointer-events-none absolute inset-x-0 top-0" width="100%" height={wave - 8} viewBox={`0 0 ${+width.toFixed(2)} ${wave - 8}`} preserveAspectRatio="none" aria-hidden>
         {p && <Waveform peaks={p} loudest={loudest} ms={band.from} duration={band.to - band.from} cols={cols} from={colFrom} to={colTo} mid={(wave - 8) / 2} volume={volume} color={color} />}
         {fi > 0 && <polygon points={`0,0 ${fi},0 0,${wave - 8}`} fill="rgb(0 0 0 / 0.45)" />}

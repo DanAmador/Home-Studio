@@ -19,7 +19,8 @@ async function atRest(change?: Answers): Promise<string[]> {
   await until(() => host.querySelector("[data-clip]"), "the clips");
   await until(() => controlsIn(host).some((c) => nameOf(c) === "Export"), "Export");
   // A resize handle was on screen before it took the focus (763): a keyboard's way to drag, not one more control.
-  return controlsIn(host).filter((c) => !isContent(c) && c.getAttribute("role") !== "separator").map(nameOf);
+  // A notice comes and goes (a slow machine has time to ask for something nobody recorded): its button isn't one of the screen's.
+  return controlsIn(host).filter((c) => !isContent(c) && c.getAttribute("role") !== "separator" && !c.closest("[role=alert]")).map(nameOf);
 }
 
 /** What the one calm screen has at rest: the play row, the tools and a lock for each row came to stay (editor-by-hand 846). It was 20 before; it is not to grow. */

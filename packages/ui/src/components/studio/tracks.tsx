@@ -795,7 +795,8 @@ const ClipBlock = memo(function ClipBlock({
       )}
       style={{ left: scale.at(from), width: scale.wide(from, to, 2, 4), height: `var(--carried-h, ${clipHeight(h)}px)` }}
     >
-      <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
+      {/* Its corners are said again, not inherited: a part that inherits one style is styled anew, with all in it, whenever the clip moves. */}
+      <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-md">
       <Filmstrip picture={c.picture} missing={c.missing} />
       {/* Where the scenes it holds meet. */}
       {c.seams?.map((f) => <span key={f} data-seam aria-hidden className="pointer-events-none absolute inset-y-0 z-[1] w-[3px] -translate-x-1/2 bg-background shadow-[0_0_0_1px_rgb(255_255_255/0.45)]" style={{ left: `${+(((f - from) / Math.max(1, to - from)) * 100).toFixed(4)}%` }} />)}
