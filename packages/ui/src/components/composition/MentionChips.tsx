@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 
 const KIND_WORDS: Record<Mention["kind"], string> = {
   scene: "scene",
-  cue: "cue",
+  cue: "text or effect",
   camera: "camera key",
   words: "words",
   audioClip: "audio clip",

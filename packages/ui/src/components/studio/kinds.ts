@@ -47,6 +47,7 @@ const WORDS: readonly (readonly [RegExp, string])[] = [
   [/(?<![\w-])cues(?![\w-])/g, "texts or effects"],
   [/(?<![\w-])cue(?![\w-])/g, "text or effect"],
   [/\btracks made continuous\b/, "tracking data made continuous"],
+  [/^track (A\d+)$/, "sound row $1"],
   [/^track edit$/, "an edit of what HomeStudio found"],
   [/\bon a voice track\b/, "on a voice row"],
   [/\blet go of its moment$/, "let go of its line"],

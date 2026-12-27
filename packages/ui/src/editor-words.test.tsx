@@ -171,10 +171,10 @@ async function walk(change: Answers) {
   await savedClip();
   // What Undo would take back: the engine's own name for the last change, `cut "opener" added, 1–3 s`.
   const undo = await until(() => document.querySelector<HTMLElement>('button[aria-label="Undo"]:not(:disabled)'), "Undo");
-  await act(async () => undo.focus());
+  await act(async () => void undo.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" })));
   await until(() => document.body.textContent?.includes('Undo clip "opener" added, 1–3 s'), "what Undo takes back");
   plain("Undo's tooltip");
-  await act(async () => undo.blur());
+  await act(async () => void undo.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, pointerType: "mouse", relatedTarget: document.body })));
   expect([...seen].join("\n")).toMatch(/All clips of/);
   await getReadyAgain();
 
@@ -207,6 +207,44 @@ describe("the editor's words", () => {
     expect([...seen].join("\n")).toContain("Show what HomeStudio found");
     expect(sheet).toContain("highlights picked");
     expect(sheet).toContain("Footage and cases");
+  });
+
+  it("uses plain words in Claude's mention picker and chips and after changing a sound row", async () => {
+    studio = await openStudio({
+      ...zoomed,
+      "/api/compositions/e2e-cut/audio/tracks/1": {
+        ...zoomed["/api/compositions/e2e-cut"] as typeof detail,
+        audio: { ...detail.audio, tracks: detail.audio.tracks.map((row) => ({ ...row, muted: true })) },
+        history: { ...detail.history, head: "muted", undo: "track A1", redo: null },
+      },
+    });
+    const { until } = studio;
+    const voice = await until(() => document.querySelector<HTMLElement>('button[title^="Voice: pick it"]'), "the Voice row");
+    await act(async () => voice.click());
+    const mute = await until(() => document.querySelector<HTMLElement>('[role=switch][aria-label="Mute"]'), "the row inspector's Mute");
+    await act(async () => mute.click());
+    const undo = await until(() => document.querySelector<HTMLElement>('button[aria-label="Undo"]:not(:disabled)'), "Undo");
+    await act(async () => void undo.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" })));
+    await until(() => document.body.textContent?.includes("Undo sound row A1"), "the sound row edit's Undo label");
+    plain("sound row Undo");
+    await act(async () => void undo.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, pointerType: "mouse", relatedTarget: document.body })));
+
+    const claude = await until(() => document.querySelector<HTMLElement>('button[aria-label="Talk to Claude"]'), "Claude");
+    await act(async () => claude.click());
+    const input = await until(() => document.querySelector<HTMLTextAreaElement>('textarea[placeholder="Ask Claude"]'), "Claude's message box");
+    await act(async () => {
+      input.focus();
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input, "@z1");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const option = await until(() => document.querySelector<HTMLElement>('[role=option] button'), "the effect's mention");
+    expect(option.textContent).toContain("@z1 in clip");
+    expect(option.textContent).toContain("text or effect");
+    plain("mention picker");
+    await act(async () => option.click());
+    const chip = await until(() => document.querySelector('[data-mention="cue"]'), "the effect's mention chip");
+    expect(chip.getAttribute("title")).toBe("text or effect");
+    plain("mention chip");
   });
 
   it("are plain on a highlights row (the camera's rows are the same one), copied, pasted and taken out", async () => {
