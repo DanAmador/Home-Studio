@@ -76,10 +76,34 @@ export interface ViewSpan {
   from: number;
   to: number;
 }
-const WHOLE: ViewSpan = { from: 0, to: Infinity };
-const ViewContext = createContext<LiveValue<ViewSpan>>(liveValue(WHOLE));
+/** A span as it was read, with how wide the plot was then: a zoom makes the plot wider or narrower under it. */
+export interface ReadSpan extends ViewSpan {
+  plotW: number;
+}
+const WHOLE: ReadSpan = { from: 0, to: Infinity, plotW: 0 };
+const ViewContext = createContext<LiveValue<ReadSpan>>(liveValue(WHOLE));
 /** The span of the plot on screen, the component rendered again as the scroller moves into new ground. */
-export const useViewSpan = (): ViewSpan => useLiveSelect(useContext(ViewContext), (v) => v);
+export function useViewSpan(): ViewSpan {
+  const { plotW } = useAxis();
+  const read = useLiveSelect(useContext(ViewContext), (v) => v);
+  return useMemo(() => spanOn(read, plotW), [read, plotW]);
+}
+
+/**
+ * The same stretch of the clip on a plot `plotW` wide. A zoom draws the rows before the scroller has moved to its new place:
+ * read as old pixels, the span would be another stretch, and nearly every block would go and come back at each step of the wheel.
+ */
+export function spanOn(read: ReadSpan, plotW: number): ViewSpan {
+  if (read.to === Infinity || read.plotW === plotW) return read;
+  const k = (plotW - PAD * 2) / Math.max(1, read.plotW - PAD * 2);
+  return { from: Math.max(0, PAD + (read.from - PAD) * k), to: PAD + (read.to - PAD) * k };
+}
+
+/** Whether what is drawn for `span` still does: it reaches a third of a screen past what shows on either side, and isn't twice what `next` asks for. */
+export function stillDoes(span: ViewSpan, next: ViewSpan, scrollLeft: number, viewW: number, gutter: number): boolean {
+  const width = Math.max(1, viewW - gutter);
+  return span.from <= Math.max(0, scrollLeft - width / 3) && span.to >= scrollLeft + (width * 4) / 3 && span.to - span.from <= (next.to - next.from) * 2;
+}
 
 /** The scroll position of a scroller as the span `viewSpanOf` makes of it; the same object while it stays the same. */
 export function viewSpanOf(scrollLeft: number, viewW: number, gutter: number, step = Math.max(200, Math.round(viewW / 2))): ViewSpan {
@@ -193,20 +217,6 @@ export function Timeline({
   const origin = crop?.from ?? 0;
   const span = crop ? Math.max(1, crop.to - crop.from) : Math.max(1, frames);
   const plotW = Math.max(320, Math.floor((viewW - gutter) * zoom));
-  // What of the plot is on screen, kept up as the scroller scrolls or resizes (see ViewSpan).
-  const [view$] = useState<SettableValue<ViewSpan>>(() => liveValue(WHOLE));
-  useLayoutEffect(() => {
-    const el = scroller.current;
-    if (!el || viewW === 0) return;
-    const read = () => {
-      const next = viewSpanOf(el.scrollLeft, viewW, gutter);
-      const was = view$.get();
-      if (was.from !== next.from || was.to !== next.to) view$.set(next);
-    };
-    read();
-    el.addEventListener("scroll", read, { passive: true });
-    return () => el.removeEventListener("scroll", read);
-  }, [view$, viewW, gutter, plotW]);
   // The frame under the pointer when a zoom began, so it is still under the pointer when the zoom has landed.
   const anchor = useRef<{ frac: number; off: number } | null>(null);
   const live = useRef({ zoom, plotW, gutter, onZoom });
@@ -337,6 +347,19 @@ export function Timeline({
     wantFocus.current = null;
     scrollTo(PAD + (w.from / Math.max(1, frames)) * (plotW - PAD * 2) - 24);
   }, [zoom, plotW, frames, focusKey, scrollTo]);
+  // What of the plot is on screen, kept up as the scroller scrolls, zooms or resizes (see ViewSpan). After the zooms above have scrolled it.
+  const [view$] = useState<SettableValue<ReadSpan>>(() => liveValue(WHOLE));
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el || viewW === 0) return;
+    const read = () => {
+      const next = viewSpanOf(el.scrollLeft, viewW, gutter);
+      if (!stillDoes(spanOn(view$.get(), plotW), next, el.scrollLeft, viewW, gutter)) view$.set({ ...next, plotW });
+    };
+    read();
+    el.addEventListener("scroll", read, { passive: true });
+    return () => el.removeEventListener("scroll", read);
+  }, [view$, viewW, gutter, plotW]);
   const axis = useMemo<Axis>(() => {
     const inner = plotW - PAD * 2;
     const n = span;
@@ -550,15 +573,18 @@ export function Ruler({
           hover.current?.show(null);
         }}
       >
-        {minors.map((t) => (
-          <span key={`m${t}`} className="absolute bottom-0 h-1 w-px bg-muted-foreground/30" style={{ left: scale.at((t + base) * a.fps) }} />
-        ))}
-        {ticks.map((t) => (
-          <div key={t} className="absolute inset-y-0" style={{ left: scale.at((t + base) * a.fps) }}>
-            <span className="absolute bottom-0 h-2 w-px bg-muted-foreground/60" />
-            {calm ? <span className="tc absolute bottom-1 left-1.5 text-xs leading-none text-muted-foreground">{clockOf(t)}</span> : <span className="tc absolute bottom-2.5 left-1 text-[9.5px] text-muted-foreground">{+t.toFixed(2)}s</span>}
-          </div>
-        ))}
+        {/* The last label ends here too: past the plot, it would let the whole edit be scrolled sideways. */}
+        <div className="pointer-events-none absolute inset-0 overflow-x-clip">
+          {minors.map((t) => (
+            <span key={`m${t}`} className="absolute bottom-0 h-1 w-px bg-muted-foreground/30" style={{ left: scale.at((t + base) * a.fps) }} />
+          ))}
+          {ticks.map((t) => (
+            <div key={t} className="absolute inset-y-0" style={{ left: scale.at((t + base) * a.fps) }}>
+              <span className="absolute bottom-0 h-2 w-px bg-muted-foreground/60" />
+              {calm ? <span className="tc absolute bottom-1 left-1.5 text-xs leading-none text-muted-foreground">{clockOf(t)}</span> : <span className="tc absolute bottom-2.5 left-1 text-[9.5px] text-muted-foreground">{+t.toFixed(2)}s</span>}
+            </div>
+          ))}
+        </div>
         {a.guides.map((g) => (
           <span key={g.label} className="tc absolute top-0.5 -translate-x-1/2 whitespace-nowrap rounded-sm px-1 text-[8.5px] leading-[11px] text-black" style={{ left: a.x(g.frame), background: g.color }}>
             {g.label}

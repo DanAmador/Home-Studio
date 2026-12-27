@@ -82,7 +82,8 @@ describe("what an edit keeps in memory", () => {
     const at = files.path("compositions/c/index.html");
     await files.writeText("compositions/c/index.html", "ours");
     expect(await files.readText("compositions/c/index.html")).toBe("ours");
-    // As long as ours was, in the same file.
+    // As long as ours was, in the same file; once Windows' clock, which stands still for 16 ms at a time, says another time.
+    await new Promise((r) => setTimeout(r, 40));
     await writeFile(at, "hand");
     expect(await files.readText("compositions/c/index.html")).toBe("hand");
     await rm(at);

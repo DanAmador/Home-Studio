@@ -6,6 +6,7 @@ import { stampNow } from "./remembered";
  * Files as last read, answered again without opening them while they are the same file (`stampNow`): one edit asks for the same
  * record, page and scene files many times over. Each ask looks at the file's stamp, so a write by anything at all shows at the
  * next one. For what a composition is made of (its pages, records and words), never for footage.
+ * On Windows, whose file times move 16 ms at a time, one that comes within that of the last and is exactly as long doesn't show.
  */
 
 interface File {
